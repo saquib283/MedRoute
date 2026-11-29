@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Building2,
   Stethoscope,
+  Hotel as HotelIcon,
   Mail,
   Lock,
   Eye,
@@ -25,6 +26,7 @@ const DEMO_ACCOUNTS = [
   { role: 'Manager', email: 'manager@afzalhealthcare.in', pass: 'Manager@123', icon: Briefcase },
   { role: 'Doctor', email: 'doctor@afzalhealthcare.in', pass: 'Doctor@123', icon: Stethoscope },
   { role: 'Hospital', email: 'fortis.ips@mediroute.in', pass: 'Hospital@123', icon: Building2 },
+  { role: 'Hotel', email: 'taj.concierge@afzalhealthcare.in', pass: 'Hotel@123', icon: HotelIcon },
   { role: 'Admin', email: 'admin@afzalhealthcare.in', pass: 'Admin@123', icon: ShieldCheck },
 ];
 
@@ -33,7 +35,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberEmail, setRememberEmail] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<'credentials' | '2fa' | '2fa-setup'>('credentials');
@@ -48,6 +50,15 @@ export default function LoginPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      try {
+        const savedEmail = window.localStorage.getItem('afzal_remembered_email');
+        if (savedEmail) {
+          setEmail(savedEmail);
+          setRememberEmail(true);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
       const reason = new URLSearchParams(window.location.search).get('reason');
       if (reason === 'maintenance') {
         setReasonNotice(
@@ -114,6 +125,9 @@ export default function LoginPage() {
         case 'HOSPITAL':
           router.push('/hospital/dashboard');
           break;
+        case 'HOTEL':
+          router.push('/hotel/dashboard');
+          break;
         case 'MANAGER':
           router.push('/manager/dashboard');
           break;
@@ -123,6 +137,19 @@ export default function LoginPage() {
         default:
           router.push('/login');
       }
+      try {
+        if (rememberEmail && email.trim()) {
+          window.localStorage.setItem('afzal_remembered_email', email.trim());
+        } else {
+          window.localStorage.removeItem('afzal_remembered_email');
+        }
+      } catch {
+        // Ignore storage write errors
+      }
+    } catch {
+      const msg = 'Network error during sign in. Please check your connection and try again.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -190,6 +217,9 @@ export default function LoginPage() {
         case 'HOSPITAL':
           router.push('/hospital/dashboard');
           break;
+        case 'HOTEL':
+          router.push('/hotel/dashboard');
+          break;
         case 'DOCTOR':
           router.push('/doctor/dashboard');
           break;
@@ -218,45 +248,55 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Demo Role Credentials Selector */}
-          <div className="space-y-2 bg-surface-50 p-2.5 sm:p-3 rounded-lg border border-surface-200">
-            <span className="text-xs font-medium text-surface-600 block">
-              Demo test accounts
-            </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const IconComponent = acc.icon;
-                const isSelected = email === acc.email;
-                return (
-                  <button
-                    key={acc.role}
-                    type="button"
-                    onClick={() => fillDemoAccount(acc.email, acc.pass)}
-                    className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
-                      isSelected
-                        ? 'bg-primary-600 text-white border-primary-600'
-                        : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-200'
-                    }`}
-                  >
-                    <IconComponent className="w-3.5 h-3.5 shrink-0" />
-                    <span>{acc.role}</span>
-                  </button>
-                );
-              })}
+          {/* Developer / QA Demo Role Credentials Disclosure */}
+          <details className="bg-surface-50 rounded-lg border border-surface-200 group">
+            <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-xs font-medium text-surface-700 select-none">
+              <span>Developer &amp; Demo Role Accounts</span>
+              <span className="text-primary-700 font-semibold group-open:hidden">Show</span>
+              <span className="text-surface-500 font-medium hidden group-open:inline">Hide</span>
+            </summary>
+            <div className="px-3 pb-3 pt-1 border-t border-surface-200/70 space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                {DEMO_ACCOUNTS.map((acc) => {
+                  const IconComponent = acc.icon;
+                  const isSelected = email === acc.email;
+                  return (
+                    <button
+                      key={acc.role}
+                      type="button"
+                      onClick={() => fillDemoAccount(acc.email, acc.pass)}
+                      className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
+                        isSelected
+                          ? 'bg-primary-600 text-white border-primary-600'
+                          : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
+                      }`}
+                    >
+                      <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{acc.role}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </details>
 
           <form onSubmit={handleLogin} className="space-y-4">
             {reasonNotice && (
-              <div className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down">
-                <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" />
+              <div
+                role="status"
+                className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down"
+              >
+                <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{reasonNotice}</span>
               </div>
             )}
 
             {error && (
-              <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down">
-                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down"
+              >
+                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
@@ -269,7 +309,7 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
-              icon={<Mail className="w-4 h-4 text-surface-400" />}
+              icon={<Mail className="w-4 h-4" />}
             />
 
             <div className="relative">
@@ -281,36 +321,36 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                icon={<Lock className="w-4 h-4 text-surface-400" />}
-                className="pr-11"
+                icon={<Lock className="w-4 h-4" />}
+                className="pe-11"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-0 bottom-0 w-11 h-11 flex items-center justify-center text-surface-400 hover:text-surface-700 transition-colors"
+                className="absolute end-0 bottom-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" />
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
                 ) : (
-                  <Eye className="w-4 h-4" />
+                  <Eye className="w-4 h-4" aria-hidden="true" />
                 )}
               </button>
             </div>
 
             <div className="flex items-center justify-between text-xs pt-0.5">
-              <label className="min-h-9 inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
+              <label className="min-h-11 inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
                 <input
                   type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-surface-300 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0"
+                  checked={rememberEmail}
+                  onChange={(e) => setRememberEmail(e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0"
                 />
-                <span>Keep session active</span>
+                <span>Remember email on this device</span>
               </label>
               <Link
                 href="/forgot-password"
-                className="min-h-9 inline-flex items-center font-medium text-primary-600 hover:text-primary-700 transition-colors"
+                className="min-h-11 inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
               >
                 Forgot password?
               </Link>
@@ -379,7 +419,7 @@ export default function LoginPage() {
                 required
                 autoFocus
                 autoComplete="one-time-code"
-                className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-300 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
+                className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
                 maxLength={6}
               />
             </div>
@@ -434,8 +474,11 @@ export default function LoginPage() {
               {totpSecret && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-surface-700">2FA secret key</label>
+                  <p className="text-xs text-surface-500">
+                    Open your authenticator app (Google Authenticator, Authy, or Microsoft Authenticator) and enter this setup key manually:
+                  </p>
                   <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between font-mono text-xs tracking-wider text-surface-800">
-                    <span className="select-all break-all pr-2">{totpSecret}</span>
+                    <span className="select-all break-all pe-2">{totpSecret.replace(/(.{4})/g, '$1 ').trim()}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -443,7 +486,7 @@ export default function LoginPage() {
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
                       }}
-                      className="min-h-8 px-2 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors shrink-0"
+                      className="min-h-11 px-3 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
                       {copied ? 'Copied' : 'Copy'}
                     </button>
@@ -457,9 +500,9 @@ export default function LoginPage() {
                   <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between gap-2 text-xs">
                     <a
                       href={totpUri}
-                      className="font-mono text-primary-600 hover:text-primary-700 underline break-all"
+                      className="font-mono text-primary-700 hover:text-primary-800 underline break-all"
                     >
-                      {totpUri}
+                      Open in Authenticator App
                     </a>
                     <button
                       type="button"
@@ -468,7 +511,7 @@ export default function LoginPage() {
                         setCopiedUri(true);
                         setTimeout(() => setCopiedUri(false), 2000);
                       }}
-                      className="min-h-8 px-2 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors shrink-0"
+                      className="min-h-11 px-3 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
                       {copiedUri ? 'Copied' : 'Copy URI'}
                     </button>
@@ -489,7 +532,7 @@ export default function LoginPage() {
                   required
                   autoFocus
                   autoComplete="one-time-code"
-                  className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-300 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
+                  className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
                   maxLength={6}
                 />
               </div>

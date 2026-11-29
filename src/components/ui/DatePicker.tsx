@@ -5,7 +5,7 @@
  * Interactive calendar modal popover with Lucide icons, month navigation, and time selection.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 export function parseLocalCalendarDate(value: string): Date {
@@ -24,6 +24,7 @@ interface DatePickerProps {
   disabled?: boolean;
   includeTime?: boolean;
   showTimePicker?: boolean;
+  timezoneLabel?: string;
   helperText?: string;
   error?: string;
   className?: string;
@@ -38,6 +39,7 @@ export function DatePicker({
   disabled = false,
   includeTime = false,
   showTimePicker,
+  timezoneLabel,
   helperText,
   error,
   className = '',
@@ -46,6 +48,10 @@ export function DatePicker({
   const hasTimePicker = showTimePicker !== undefined ? showTimePicker : includeTime;
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const controlId = useId();
+  const labelId = useId();
+  const descId = useId();
+  const timeInputId = useId();
 
   // Selected date object parsing
   const parsedDate = value ? parseLocalCalendarDate(value) : new Date();
@@ -175,40 +181,44 @@ export function DatePicker({
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label className="block text-xs font-medium text-surface-700">
-          {label} {required && <span className="text-danger-500">*</span>}
+        <label id={labelId} htmlFor={controlId} className="block text-xs font-medium text-surface-700">
+          {label} {required && <span className="text-danger-600">*</span>}
         </label>
       )}
 
       <div className="relative">
         {/* Trigger input button */}
         <button
+          id={controlId}
           type="button"
           onClick={handleToggleOpen}
           disabled={disabled}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
+          aria-labelledby={label ? labelId : undefined}
+          aria-invalid={error ? 'true' : 'false'}
+          aria-describedby={error || helperText ? descId : undefined}
           className={`
-            w-full min-h-[44px] px-3 py-2 ${value && !disabled ? 'pr-9' : ''} rounded-md border text-sm text-left flex items-center justify-between gap-2 transition-colors
+            w-full min-h-[44px] px-3 py-2 ${value && !disabled ? 'pe-10' : ''} rounded-md border text-sm text-start flex items-center justify-between gap-2 transition-colors
             ${
               disabled
-                ? 'bg-surface-100 border-surface-200 text-surface-400 cursor-not-allowed'
+                ? 'bg-surface-100 border-surface-200 text-surface-500 cursor-not-allowed'
                 : isOpen
                 ? 'bg-white border-primary-600 text-surface-900'
                 : error
-                ? 'bg-white border-danger-400 text-surface-900 hover:border-danger-500'
-                : 'bg-white border-surface-300 text-surface-900 hover:border-surface-400'
+                ? 'bg-white border-danger-500 text-surface-900 hover:border-danger-600'
+                : 'bg-white border-surface-400 text-surface-900 hover:border-surface-600'
             }
           `}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <CalendarIcon className="w-4 h-4 text-surface-400 shrink-0" />
-            <span className={`truncate ${!value ? 'text-surface-400 font-normal' : 'font-normal text-surface-900'}`}>
+            <CalendarIcon className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
+            <span className={`truncate ${!value ? 'text-surface-500 font-normal' : 'font-normal text-surface-900'}`}>
               {formatDisplay() || placeholder}
             </span>
           </div>
 
-          {!value && <Clock className="w-3.5 h-3.5 text-surface-400 shrink-0" />}
+          {!value && <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />}
         </button>
 
         {value && !disabled && (
@@ -219,23 +229,24 @@ export function DatePicker({
               e.stopPropagation();
               onChange('');
             }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-surface-400 hover:text-surface-600 rounded-md"
+            className="absolute end-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 after:content-[''] after:absolute after:-inset-1 text-surface-500 hover:text-surface-700 rounded-md"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         )}
 
         {/* Calendar Popover */}
         {isOpen && (
-          <div className="absolute z-50 left-0 mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3.5 w-72 space-y-3 animate-scale-in">
+          <div className="absolute z-50 start-0 mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3.5 w-72 space-y-3 animate-scale-in">
             {/* Header: Month & Year Navigator */}
             <div className="flex items-center justify-between pb-2 border-b border-surface-100">
               <button
                 type="button"
+                aria-label="Previous month"
                 onClick={handlePrevMonth}
-                className="p-1 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
+                className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
 
               <span className="text-xs font-bold text-surface-900">
@@ -244,10 +255,11 @@ export function DatePicker({
 
               <button
                 type="button"
+                aria-label="Next month"
                 onClick={handleNextMonth}
-                className="p-1 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
+                className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
             </div>
 
@@ -287,7 +299,7 @@ export function DatePicker({
                     aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}`}
                     onClick={() => handleDaySelect(day)}
                     className={`
-                      w-8 h-8 rounded-md text-xs font-medium flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
+                      w-8 h-8 rounded-md text-xs font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
                       ${
                         isSelected
                           ? 'bg-primary-600 text-white font-semibold'
@@ -305,15 +317,17 @@ export function DatePicker({
 
             {/* Time Picker Controls (If hasTimePicker is true) */}
             {hasTimePicker && (
-              <div className="pt-3 border-t border-surface-100 flex items-center justify-between">
-                <span className="text-xs font-bold text-surface-600 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-primary-600" /> Time:
-                </span>
+              <div className="pt-3 border-t border-surface-100 flex items-center justify-between gap-2">
+                <label htmlFor={timeInputId} className="text-xs font-bold text-surface-600 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                  <span>Time{timezoneLabel ? ` (${timezoneLabel})` : ''}:</span>
+                </label>
                 <input
+                  id={timeInputId}
                   type="time"
                   value={selectedTime}
                   onChange={(e) => handleTimeChange(e.target.value)}
-                  className="px-2 py-1 bg-surface-50 border border-surface-200 rounded-lg text-xs font-semibold text-surface-900 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  className="px-2 py-1 min-h-[36px] bg-surface-50 border border-surface-400 rounded-lg text-xs font-semibold tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
               </div>
             )}
@@ -321,8 +335,16 @@ export function DatePicker({
         )}
       </div>
 
-      {helperText && !error && <p className="text-xs text-surface-500">{helperText}</p>}
-      {error && <p className="text-[11px] text-danger-600 font-semibold mt-1">{error}</p>}
+      {helperText && !error && (
+        <p id={descId} className="text-xs text-surface-600">
+          {helperText}
+        </p>
+      )}
+      {error && (
+        <p id={descId} role="alert" className="text-xs text-danger-600 font-medium mt-1">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

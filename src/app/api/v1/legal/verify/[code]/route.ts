@@ -48,20 +48,36 @@ export async function GET(
       ? consent.ipAddress.replace(/\.\d+$/, '.***')
       : '—';
 
+    const redactPassportText = (text: string) =>
+      text.replace(/(Passport(?:\s*No\.?|\s*Number)?\s*[:#]?\s*)([A-Z0-9]{4,})/gi, (_, prefix, num: string) =>
+        `${prefix}${'*'.repeat(Math.max(0, num.length - 4))}${num.slice(-4)}`
+      );
+
+    const sanitizedMetadata =
+      consent.metadata && typeof consent.metadata === 'object' && !Array.isArray(consent.metadata)
+        ? Object.fromEntries(
+            Object.entries(consent.metadata as Record<string, unknown>).filter(
+              ([k]) => !/passport|phone|email|ssn|dob|address/i.test(k)
+            )
+          )
+        : undefined;
+
+    const hasValidDigestFormat = Boolean(consent.documentHash && /^[a-f0-9]{64}$/i.test(consent.documentHash));
+
     return apiSuccess({
       verification: {
         verificationCode: consent.verificationCode,
-        isValid: true,
-        status: 'VERIFIED_AUTHENTIC',
+        isValid: hasValidDigestFormat,
+        status: hasValidDigestFormat ? 'VERIFIED_AUTHENTIC' : 'INVALID_DIGEST',
         consentType: consent.consentType,
         signerFullName: consent.signerFullName,
         signerEmailMasked: maskedEmail,
         signerRole: consent.signerRole,
-        statement: consent.statement,
+        statement: redactPassportText(consent.statement),
         documentHash: consent.documentHash,
         entityType: consent.entityType,
         entityId: consent.entityId,
-        metadata: consent.metadata,
+        metadata: sanitizedMetadata,
         ipAddressMasked: maskedIp,
         geoCountry: consent.geoCountry || 'IN',
         signedAt: consent.signedAt.toISOString(),

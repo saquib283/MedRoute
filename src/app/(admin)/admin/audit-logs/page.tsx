@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel, humanizeRole } from '@/lib/labels';
 
 interface AuditLog {
   id: string;
@@ -74,7 +75,7 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
 
   return (
     <div className="border border-surface-200 rounded-md overflow-hidden text-xs bg-white divide-y divide-surface-200 w-full">
-      <div className="px-3 py-2 bg-surface-100 font-medium text-surface-500 uppercase tracking-wide text-[11px] grid grid-cols-3 gap-4">
+      <div className="px-3 py-2 bg-surface-100 font-semibold text-surface-600 uppercase tracking-wide text-xs grid grid-cols-3 gap-4">
         <span>Field</span>
         <span>Before</span>
         <span>After</span>
@@ -174,11 +175,11 @@ export default function AdminAuditLogsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Audit Logs</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Chronological record of all administrative actions on the platform.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Audit Logs</h1>
+          <p className="text-xs sm:text-sm text-surface-600 mt-1">Chronological record of all administrative actions on the platform.</p>
         </div>
         {isSuperAdmin && (
-          <Button variant="secondary" onClick={handleExport}>↓ Export CSV</Button>
+          <Button variant="secondary" onClick={handleExport} className="min-h-11">↓ Export CSV</Button>
         )}
       </div>
 
@@ -186,10 +187,11 @@ export default function AdminAuditLogsPage() {
         <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
+            aria-label="Search audit logs by actor name"
             placeholder="Search by actor name..."
             value={actorSearch}
             onChange={(e) => setActorSearch(e.target.value)}
-            className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
           />
           <Select
             value={entityFilter}
@@ -225,7 +227,7 @@ export default function AdminAuditLogsPage() {
         </div>
       </Card>
 
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16"><div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : (
@@ -248,7 +250,7 @@ export default function AdminAuditLogsPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-surface-800">
                         <span className="font-medium text-surface-900">{log.actor.fullName}</span>{' '}
-                        <Badge variant="default" size="sm" className="mx-1">{log.action}</Badge>{' '}
+                        <Badge variant="default" size="sm" className="mx-1">{humanizeLabel(log.action)}</Badge>{' '}
                         <span className="font-medium text-surface-700">{log.entityType}</span>{' '}
                         <span className="text-surface-500 text-xs tabular-nums">({log.entityId.substring(0, 8)}…)</span>
                       </p>
@@ -256,7 +258,7 @@ export default function AdminAuditLogsPage() {
                         {new Date(log.createdAt).toLocaleString()} {log.ipAddress && `• IP: ${log.ipAddress}`}
                       </p>
                     </div>
-                    <Badge variant="default" size="sm">{log.actor.role}</Badge>
+                    <Badge variant="default" size="sm">{humanizeRole(log.actor.role)}</Badge>
                     <svg className={`w-4 h-4 text-surface-400 transition-transform ${expandedId === log.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                   </button>
                   {expandedId === log.id && (

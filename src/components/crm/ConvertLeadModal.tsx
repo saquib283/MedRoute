@@ -15,6 +15,7 @@ import { Select, type SelectOption } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from '@/components/ui/Toast';
 import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
+import { humanizeStatus } from '@/lib/labels';
 import {
   formatDoctorDisplayName,
   isPassportValidForMedicalVisa,
@@ -25,7 +26,7 @@ import type {
   HospitalDirectoryItem,
   LeadRecord,
 } from './crm-helpers';
-import { AlertTriangle, CheckCircle2, UserCheck, UserPlus } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, UserCheck, UserPlus } from 'lucide-react';
 
 export interface ConvertLeadModalProps {
   open: boolean;
@@ -65,6 +66,12 @@ function ConvertLeadModalBody({
   const [mode, setMode] = useState<'NEW_PATIENT' | 'EXISTING_PATIENT'>(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    caseId: string;
+    email: string;
+    tempPassword: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   // NEW_PATIENT fields
   const [email, setEmail] = useState(lead.email || '');
@@ -92,7 +99,7 @@ function ConvertLeadModalBody({
 
   const hospitalOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Assign Hospital Later (INQUIRY_RECEIVED)' },
+      { value: '', label: 'Assign Hospital Later (Inquiry Received)' },
       ...hospitals.map((h) => ({
         value: h.id,
         label: h.name,
@@ -205,10 +212,21 @@ function ConvertLeadModalBody({
 
       const caseId = json.data?.caseId as string;
       const tempPwd = json.data?.generatedTemporaryPassword as string | undefined;
+      if (tempPwd) {
+        toast.success(
+          `Lead ${lead.referenceNo} converted. Copy the generated temporary portal password below.`,
+          'Conversion Complete'
+        );
+        setCreatedCredentials({
+          caseId,
+          email: email.trim(),
+          tempPassword: tempPwd,
+        });
+        return;
+      }
+
       toast.success(
-        tempPwd
-          ? `Converted to Patient & Case. Temporary portal credentials generated cleanly.`
-          : `Lead ${lead.referenceNo} converted to Case #${caseId.slice(0, 8)}.`,
+        `Lead ${lead.referenceNo} converted to Case #${caseId.slice(0, 8)}.`,
         'Conversion Complete'
       );
       onClose();
@@ -221,6 +239,65 @@ function ConvertLeadModalBody({
     }
   };
 
+  if (createdCredentials) {
+    return (
+      <div className="space-y-4">
+        <div className="p-4 rounded-lg bg-success-50 border border-success-200 flex items-start gap-3">
+          <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-semibold text-success-900">
+              Patient Account &amp; Clinical Case Created
+            </p>
+            <p className="text-xs text-success-800 mt-0.5">
+              Share these one-time portal credentials securely with the patient. This password cannot be retrieved again after closing.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2.5 text-xs">
+          <div>
+            <span className="font-medium text-surface-500 block">Login Email</span>
+            <span className="font-mono font-semibold text-surface-900 select-all">
+              {createdCredentials.email}
+            </span>
+          </div>
+          <div>
+            <span className="font-medium text-surface-500 block">Temporary Password</span>
+            <span className="font-mono font-bold text-primary-700 text-sm select-all">
+              {createdCredentials.tempPassword}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              const text = `MediRoute India Patient Portal\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.tempPassword}`;
+              void navigator.clipboard?.writeText(text);
+              setCopiedCreds(true);
+              toast.success('Credentials copied to clipboard');
+            }}
+          >
+            {copiedCreds ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {copiedCreds ? 'Copied' : 'Copy Credentials'}
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              const targetId = createdCredentials.caseId;
+              onClose();
+              router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${targetId}`);
+            }}
+          >
+            Open Case Workspace
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Patient summary banner */}
@@ -232,7 +309,7 @@ function ConvertLeadModalBody({
           </p>
         </div>
         <Badge variant={hospitalId && primaryDoctorId ? 'primary' : 'info'}>
-          {hospitalId && primaryDoctorId ? 'Starts as UNDER_REVIEW' : 'Starts as INQUIRY_RECEIVED'}
+          {hospitalId && primaryDoctorId ? 'Starts as Under Review' : 'Starts as Inquiry Received'}
         </Badge>
       </div>
 
@@ -351,14 +428,14 @@ function ConvertLeadModalBody({
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-semibold truncate">{pat.fullName}</p>
-                      <p className="text-[11px] text-surface-500 mt-0.5">
+                      <p className="text-xs text-surface-500 mt-0.5">
                         {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} · Matched by{' '}
                         {pat.matchedBy.join(' & ')}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <Badge variant="default" size="sm">
-                        {pat.status}
+                        {humanizeStatus(pat.status)}
                       </Badge>
                       {selected && (
                         <CheckCircle2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
@@ -424,7 +501,7 @@ function ConvertLeadModalBody({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Summarize pre-conversion discussions, uploaded reports, or special travel needs..."
-            className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+            className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
           />
         </div>
       </div>

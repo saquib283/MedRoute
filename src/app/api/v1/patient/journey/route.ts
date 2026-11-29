@@ -37,9 +37,9 @@ export async function GET(request: Request) {
           include: { hospital: { select: { name: true } } },
         },
         transferBookings: { orderBy: { scheduledAt: 'asc' } },
-        accommodationBookings: {
-          include: { hostel: { select: { name: true, city: true, address: true } } },
-          orderBy: { checkIn: 'asc' },
+        hotelBookings: {
+          include: { hotel: { select: { name: true, city: true, address: true } } },
+          orderBy: { checkInDate: 'asc' },
         },
         appointments: {
           include: {

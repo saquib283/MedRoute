@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { canAccessRoute, getDefaultRoute, hasPermission, PUBLIC_ROUTES, SKIP_ROUTES } from '../rbac';
 import { extractRefreshTokenFromRequest } from '@/lib/api/auth-helper';
+import { USER_ROLES } from '@/lib/constants';
+import { ROLE_LABELS } from '@/lib/labels';
 
 describe('RBAC & Edge Proxy Route Protection', () => {
   it('restricts /doctor routes exclusively to DOCTOR role', () => {
@@ -53,5 +55,22 @@ describe('extractRefreshTokenFromRequest', () => {
       method: 'POST',
     });
     await expect(extractRefreshTokenFromRequest(req)).resolves.toBeNull();
+  });
+
+  it('scopes HOTEL partner routes, default dashboard, and hotel workflow permissions', () => {
+    expect(USER_ROLES.HOTEL).toBe('HOTEL');
+    expect(ROLE_LABELS.HOTEL).toBe('Partner Hotel');
+    expect(getDefaultRoute('HOTEL')).toBe('/hotel/dashboard');
+    expect(canAccessRoute('HOTEL', '/hotel/dashboard')).toBe(true);
+    expect(canAccessRoute('HOTEL', '/hotel/bookings')).toBe(true);
+    expect(canAccessRoute('HOTEL', '/hotel/form-c')).toBe(true);
+    expect(canAccessRoute('HOTEL', '/hotel/finance')).toBe(true);
+    expect(canAccessRoute('HOTEL', '/hotel/property')).toBe(true);
+    expect(canAccessRoute('HOTEL', '/admin/dashboard')).toBe(false);
+    expect(canAccessRoute('HOTEL', '/doctor/dashboard')).toBe(false);
+    expect(canAccessRoute('PATIENT', '/hotel/dashboard')).toBe(false);
+    expect(hasPermission('HOTEL', 'manage:hotel-bookings')).toBe(true);
+    expect(hasPermission('HOTEL', 'manage:form-c')).toBe(true);
+    expect(hasPermission('HOTEL', 'view:accommodations')).toBe(true);
   });
 });

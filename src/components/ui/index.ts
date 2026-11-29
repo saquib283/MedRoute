@@ -16,4 +16,13 @@ export { EmptyState } from './EmptyState';
 export { CurrencySelector } from './CurrencySelector';
 export { PriceTag } from './PriceTag';
 export { Modal } from './Modal';
+export { GlossaryTerm } from './GlossaryTerm';
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from './Table';
 export { useCurrency } from '@/lib/currency/CurrencyContext';

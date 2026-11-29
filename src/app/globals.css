@@ -15,7 +15,9 @@
 
 /* ─── Clinical Design System — Restrained Institutional Palette ──── */
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-arabic), var(--font-bengali), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
 }
 
 @theme {
@@ -34,13 +36,13 @@
   --color-primary-950: #061c1a;
 
   /* ── Surface (clean cool-slate neutral hierarchy — 90% canvas) ─── */
-  --color-surface-50: #ffffff;
-  --color-surface-100: #f8fafc;
-  --color-surface-150: #f3f6f9;
+  --color-surface-50: #f8fafc;
+  --color-surface-100: #f1f5f9;
+  --color-surface-150: #e7edf4;
   --color-surface-200: #e2e8f0;
   --color-surface-300: #cbd5e1;
-  --color-surface-400: #94a3b8;
-  --color-surface-500: #64748b;
+  --color-surface-400: #8492a6;
+  --color-surface-500: #526075;
   --color-surface-600: #475569;
   --color-surface-700: #334155;
   --color-surface-800: #1e293b;
@@ -123,7 +125,37 @@
   color-scheme: light;
   accent-color: var(--color-primary-600);
   caret-color: var(--color-primary-600);
-  scrollbar-color: var(--color-surface-300) var(--color-surface-100);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-300) transparent;
+}
+
+@supports not (scrollbar-width: thin) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-surface-300);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-surface-400);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 ::selection {
@@ -227,6 +259,8 @@ textarea {
 body {
   background-color: var(--color-surface-100);
   color: var(--color-surface-900);
+  font-size: 1rem;
+  line-height: 1.5;
   min-height: 100vh;
   overflow-wrap: break-word;
   text-rendering: optimizeLegibility;
@@ -234,7 +268,8 @@ body {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   text-wrap: balance;
 }
 
@@ -288,10 +323,9 @@ textarea:focus-visible {
   outline-offset: 0px;
 }
 
-/* ─── Touch Target (44x44 per WCAG 2.5.5) ───────────────────────── */
-.touch-target {
-  min-height: 44px;
-  min-width: 44px;
+/* ─── RTL Support Utilities ─────────────────────────────────────── */
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
 }
 
 /* ─── Accessible Horizontal Scroller with Edge-Fade Affordance ──── */
@@ -324,6 +358,10 @@ textarea:focus-visible {
 
 .edge-fade-scroller.more-end {
   --fade-end: var(--fade-size);
+}
+
+[dir="rtl"] .edge-fade-scroller {
+  --fade-dir: left;
 }
 
 /* ─── Forced-Colors-Safe Accessible Underline Tab ───────────────── */
@@ -394,9 +432,9 @@ textarea:focus-visible {
   .invoice-table-region tbody td::before {
     content: attr(data-label);
     font-weight: 500;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     color: var(--color-surface-500);
-    text-align: left;
+    text-align: start;
   }
 
   .invoice-table-region tfoot tr {
@@ -413,50 +451,6 @@ textarea:focus-visible {
   }
 }
 
-/* ─── Status Colors ─────────────────────────────────────────────── */
-.status-inquiry {
-  color: var(--color-info-600);
-}
-
-.status-review {
-  color: var(--color-warning-600);
-}
-
-.status-confirmed {
-  color: var(--color-primary-600);
-}
-
-.status-treatment {
-  color: var(--color-warning-700);
-}
-
-.status-post-treatment {
-  color: var(--color-success-600);
-}
-
-.status-closed {
-  color: var(--color-surface-500);
-}
-
-/* ─── Responsive Grid ───────────────────────────────────────────── */
-.dashboard-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-}
-
-@media (min-width: 640px) {
-  .dashboard-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 1024px) {
-  .dashboard-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -465,5 +459,36 @@ textarea:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .edge-fade-scroller {
+    animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-dialog * {
+    visibility: hidden;
+  }
+
+  body.printing-dialog .print-dialog-surface,
+  body.printing-dialog .print-dialog-surface * {
+    visibility: visible;
+  }
+
+  body.printing-dialog .print-dialog-surface {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
   }
 }

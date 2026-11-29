@@ -96,10 +96,10 @@ const APPT_TYPE_LABELS: Record<string, string> = {
 };
 
 const APPT_TYPE_COLORS: Record<string, string> = {
-  CONSULTATION: '#0d9488',
-  PRE_OP_ASSESSMENT: '#f59e0b',
-  SURGERY: '#ef4444',
-  POST_OP_REVIEW: '#8b5cf6',
+  CONSULTATION: 'var(--color-primary-500)',
+  PRE_OP_ASSESSMENT: 'var(--color-warning-500)',
+  SURGERY: 'var(--color-danger-500)',
+  POST_OP_REVIEW: 'var(--color-info-600)',
 };
 
 function formatUsd(amount: number): string {
@@ -187,7 +187,7 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Advanced Analytics</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Advanced Analytics</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform insights, trends, financial settlement, and operational intelligence.</p>
         </div>
       </div>
@@ -482,7 +482,7 @@ export default function AnalyticsPage() {
             </Card>
           </div>
 
-          <Card className="p-0! overflow-hidden">
+          <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm sm:text-base font-semibold text-surface-900">
@@ -498,28 +498,28 @@ export default function AnalyticsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-surface-200 bg-surface-100">
-                    <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Partner
                     </th>
-                    <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Country
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Comm. %
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Leads
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Converted
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Cases
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Attributed Revenue
                     </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                       Est. Commission
                     </th>
                   </tr>
@@ -611,7 +611,7 @@ export default function AnalyticsPage() {
                   <div className="h-2 bg-surface-100 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${pct}%`, backgroundColor: APPT_TYPE_COLORS[a.type] || '#94a3b8' }}
+                      style={{ width: `${pct}%`, backgroundColor: APPT_TYPE_COLORS[a.type] || 'var(--color-surface-400)' }}
                     />
                   </div>
                 </div>
@@ -699,7 +699,7 @@ export default function AnalyticsPage() {
       {/* Row 3: Hospital Utilization + Doctor Leaderboard */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Hospital Utilization */}
-        <Card className="p-0! overflow-hidden">
+        <Card padding="none" className="overflow-hidden">
           <div className="px-5 py-4 border-b border-surface-200">
             <h2 className="text-sm sm:text-base font-semibold text-surface-900">Hospital utilization</h2>
             <p className="text-xs text-surface-500 mt-0.5">Top 10 by appointment volume</p>
@@ -717,7 +717,7 @@ export default function AnalyticsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-medium text-surface-900">{h.name}</p>
                           {h.hasActiveOverride && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-warning-50 text-warning-800 border border-warning-200">
+                            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-warning-50 text-warning-800 border border-warning-200">
                               Override active
                             </span>
                           )}
@@ -743,7 +743,7 @@ export default function AnalyticsPage() {
         </Card>
 
         {/* Doctor Leaderboard */}
-        <Card className="p-0! overflow-hidden">
+        <Card padding="none" className="overflow-hidden">
           <div className="px-5 py-4 border-b border-surface-200">
             <h2 className="text-sm sm:text-base font-semibold text-surface-900">Doctor consultation leaderboard</h2>
             <p className="text-xs text-surface-500 mt-0.5">Top 10 by total appointments</p>

@@ -5,9 +5,11 @@
  * Renders list of assigned patient conversation threads with messaging feeds.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { toast } from '@/components/ui/Toast';
+import { Search } from 'lucide-react';
 
 interface ChatThread {
   patientUserId: string;
@@ -28,6 +30,7 @@ interface Message {
 
 export default function ChatCenter() {
   const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [threadSearch, setThreadSearch] = useState('');
   const [selectedThread, setSelectedThread] = useState<ChatThread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
@@ -121,8 +124,7 @@ export default function ChatCenter() {
     e.preventDefault();
     if (!selectedThread || !inputText.trim() || sending) return;
 
-    const bodyText = inputText;
-    setInputText('');
+    const bodyText = inputText.trim();
     setSending(true);
 
     try {
@@ -137,8 +139,9 @@ export default function ChatCenter() {
 
       if (res.ok) {
         const data = await res.json();
+        setInputText('');
         setMessages((prev) => [...prev, data.message]);
-        
+
         // Update threads list locally
         setThreads((prev) =>
           prev.map((t) =>
@@ -147,13 +150,28 @@ export default function ChatCenter() {
               : t
           )
         );
+      } else {
+        const errData = await res.json().catch(() => null);
+        toast.apiError(errData, 'Failed to send coordination message.', 'Send Failed');
       }
     } catch (err) {
       console.error('Failed to send message:', err);
+      toast.error('Network error sending message. Your draft was preserved.');
     } finally {
       setSending(false);
     }
   };
+
+  const filteredThreads = useMemo(() => {
+    const q = threadSearch.trim().toLowerCase();
+    if (!q) return threads;
+    return threads.filter(
+      (t) =>
+        t.fullName.toLowerCase().includes(q) ||
+        t.email.toLowerCase().includes(q) ||
+        (t.lastMessage || '').toLowerCase().includes(q)
+    );
+  }, [threads, threadSearch]);
 
   if (loadingThreads) {
     return (
@@ -170,30 +188,45 @@ export default function ChatCenter() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Coordination Chat Center</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Coordination Chat Center</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
             Unified secure communications hub to check in and converse with your cohort.
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 h-[600px] items-stretch text-xs">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 min-h-[480px] lg:h-[calc(100dvh-12rem)] items-stretch text-xs">
         {/* Threads Side Panel */}
-        <Card className="!p-0 overflow-hidden flex flex-col md:col-span-1">
-          <div className="px-4 py-3.5 border-b border-surface-200 bg-surface-50">
+        <Card padding="none" className="overflow-hidden flex flex-col md:col-span-1">
+          <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 space-y-2.5">
             <h2 className="font-semibold text-surface-900 text-sm">Patient Threads</h2>
+            <div className="relative">
+              <Search
+                className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Filter patient chat threads"
+                value={threadSearch}
+                onChange={(e) => setThreadSearch(e.target.value)}
+                placeholder="Search threads..."
+                className="w-full min-h-10 ps-8 pe-3 py-1.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+              />
+            </div>
           </div>
           <div className="divide-y divide-surface-200 flex-1 overflow-y-auto">
-            {threads.length === 0 ? (
+            {filteredThreads.length === 0 ? (
               <div className="p-8 text-center text-surface-500 font-medium">
-                No active patient channels.
+                {threads.length === 0 ? 'No active patient channels.' : 'No matching threads.'}
               </div>
             ) : (
-              threads.map((thread) => (
-                <div
+              filteredThreads.map((thread) => (
+                <button
                   key={thread.patientUserId}
+                  type="button"
                   onClick={() => handleSelectThread(thread)}
-                  className={`p-4 cursor-pointer transition-colors flex justify-between items-start gap-3 hover:bg-surface-50 ${
+                  className={`w-full text-start p-4 cursor-pointer transition-colors flex justify-between items-start gap-3 hover:bg-surface-50 ${
                     selectedThread?.patientUserId === thread.patientUserId ? 'bg-primary-50/40' : ''
                   }`}
                 >
@@ -201,7 +234,7 @@ export default function ChatCenter() {
                     <div className="flex items-center gap-2">
                       <p className="font-semibold text-surface-900 truncate text-sm">{thread.fullName}</p>
                       {thread.unreadCount > 0 && (
-                        <span className="bg-primary-600 text-white font-medium text-[11px] px-1.5 py-0.5 rounded tabular-nums shrink-0">
+                        <span className="bg-primary-600 text-white font-medium text-xs px-1.5 py-0.5 rounded tabular-nums shrink-0">
                           {thread.unreadCount}
                         </span>
                       )}
@@ -214,21 +247,21 @@ export default function ChatCenter() {
                     )}
                   </div>
                   {thread.lastMessageTime && (
-                    <span className="text-[11px] text-surface-500 whitespace-nowrap tabular-nums">
+                    <span className="text-xs text-surface-500 whitespace-nowrap tabular-nums">
                       {new Date(thread.lastMessageTime).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
                       })}
                     </span>
                   )}
-                </div>
+                </button>
               ))
             )}
           </div>
         </Card>
 
         {/* Message Feed Display */}
-        <Card className="!p-0 flex flex-col md:col-span-2 h-full overflow-hidden">
+        <Card padding="none" className="flex flex-col md:col-span-2 h-full overflow-hidden">
           {selectedThread ? (
             <div className="flex flex-col h-full overflow-hidden">
               {/* Header */}
@@ -266,7 +299,7 @@ export default function ChatCenter() {
                         >
                           <p>{msg.body}</p>
                           <p
-                            className={`text-[11px] mt-1 text-right block tabular-nums ${
+                            className={`text-xs mt-1 text-end block tabular-nums ${
                               isSelf ? 'text-primary-100' : 'text-surface-500'
                             }`}
                           >
@@ -287,8 +320,9 @@ export default function ChatCenter() {
               <form onSubmit={handleSendMessage} className="p-3 border-t border-surface-200 bg-white flex gap-2 shrink-0">
                 <input
                   type="text"
+                  aria-label={`Message ${selectedThread.fullName}`}
                   placeholder={`Send a secure coordination update to ${selectedThread.fullName}...`}
-                  className="flex-1 px-3.5 py-2 rounded-md border border-surface-300 bg-white text-surface-900 focus:outline-none focus:border-primary-600 text-xs"
+                  className="flex-1 min-h-11 px-3.5 py-2 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 text-xs"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   disabled={sending}
@@ -301,7 +335,7 @@ export default function ChatCenter() {
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full p-6 text-center">
-              <svg className="w-10 h-10 text-surface-400 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <svg className="w-10 h-10 text-surface-500 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
               </svg>
               <h2 className="text-sm font-semibold text-surface-700 mb-1">No Conversation Active</h2>

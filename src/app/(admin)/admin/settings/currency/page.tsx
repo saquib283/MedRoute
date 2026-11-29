@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * MediRoute India — Admin Forex & Currency Management Page
+ * Afzal Healthcare (MediRoute India) — Admin Forex & Currency Management Page
  * Allows administrator to configure supported currencies, view/edit exchange rates, set markup buffers, and sync live rates.
  */
 
@@ -212,20 +212,21 @@ export default function CurrencySettingsPage() {
       <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-surface-100">
           <div>
-            <h3 className="text-base font-bold text-surface-900">Exchange Rates vs INR</h3>
+            <h2 className="text-base font-bold text-surface-900">Exchange Rates vs INR</h2>
             <p className="text-xs text-surface-500">
               Live conversion rates used across patient portal, inquiry estimates, and treatment plans.
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Search currency by code or name"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search currency..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-surface-50 border border-surface-200 focus:bg-white focus:border-primary-500 focus:ring-2 focus:ring-primary-100 outline-none transition-all"
+              className="w-full min-h-11 pl-9 pr-3 py-2 text-sm rounded-md bg-white border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 outline-none transition-colors"
             />
           </div>
         </div>
@@ -238,7 +239,7 @@ export default function CurrencySettingsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="text-[11px] uppercase tracking-wider text-surface-400 font-bold border-b border-surface-200">
+                <tr className="text-xs uppercase tracking-wider text-surface-600 font-semibold border-b border-surface-200">
                   <th className="pb-3 px-3">Currency</th>
                   <th className="pb-3 px-3">Symbol</th>
                   <th className="pb-3 px-3 text-right">1 INR = (Target)</th>
@@ -262,7 +263,7 @@ export default function CurrencySettingsPage() {
                           <span className="text-lg">{meta?.flag || 'FX'}</span>
                           <div>
                             <p className="font-bold text-surface-900">{r.toCurrency}</p>
-                            <p className="text-[11px] text-surface-400">{meta?.name || r.toCurrency}</p>
+                            <p className="text-xs text-surface-500">{meta?.name || r.toCurrency}</p>
                           </div>
                         </div>
                       </td>
@@ -278,17 +279,18 @@ export default function CurrencySettingsPage() {
                           <input
                             type="number"
                             step="any"
+                            aria-label={`${r.toCurrency} rate per 1 INR`}
                             value={editRate}
                             onChange={(e) => setEditRate(e.target.value)}
-                            className="w-28 text-right px-2 py-1 text-xs border border-primary-400 rounded focus:ring-1 focus:ring-primary-500 outline-none"
+                            className="w-28 min-h-11 text-right px-2 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
                           />
                         ) : (
-                          <span className="text-surface-900 font-semibold">{r.rate}</span>
+                          <span className="text-surface-900 font-semibold tabular-nums">{r.rate}</span>
                         )}
                       </td>
 
                       {/* Inverse Rate (1 Target = Y INR) */}
-                      <td className="py-3 px-3 text-right font-mono font-bold text-primary-700">
+                      <td className="py-3 px-3 text-right font-mono font-bold text-primary-700 tabular-nums">
                         {r.rate > 0 ? `₹${(1 / r.rate).toFixed(2)}` : '—'}
                       </td>
 
@@ -298,23 +300,24 @@ export default function CurrencySettingsPage() {
                           <input
                             type="number"
                             step="0.1"
+                            aria-label={`${r.toCurrency} markup percentage`}
                             value={editMarkup}
                             onChange={(e) => setEditMarkup(e.target.value)}
-                            className="w-16 text-center px-1.5 py-1 text-xs border border-primary-400 rounded focus:ring-1 focus:ring-primary-500 outline-none"
+                            className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
                           />
                         ) : r.markupPercent > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning-50 text-warning-700 border border-warning-200">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
                             +{r.markupPercent}%
                           </span>
                         ) : (
-                          <span className="text-surface-400 text-xs">—</span>
+                          <span className="text-surface-500 text-xs">—</span>
                         )}
                       </td>
 
                       {/* Source */}
                       <td className="py-3 px-3 text-center">
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-600">
-                          {r.source.replace('_', ' ')}
+                        <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
+                          {r.source.replace(/_/g, ' ')}
                         </span>
                       </td>
 
@@ -322,15 +325,16 @@ export default function CurrencySettingsPage() {
                       <td className="py-3 px-3 text-center">
                         <button
                           type="button"
+                          aria-label={r.isLocked ? `Unlock ${r.toCurrency} automatic rate updates` : `Lock ${r.toCurrency} rate from automatic updates`}
                           onClick={() => handleToggleLock(r)}
-                          className={`p-1.5 rounded-md transition-colors ${
+                          className={`min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors ${
                             r.isLocked
-                              ? 'text-warning-600 hover:bg-warning-50'
-                              : 'text-surface-300 hover:text-surface-500 hover:bg-surface-100'
+                              ? 'text-warning-700 hover:bg-warning-50'
+                              : 'text-surface-500 hover:text-surface-800 hover:bg-surface-100'
                           }`}
                           title={r.isLocked ? 'Rate is locked. Click to unlock.' : 'Rate updates automatically. Click to lock.'}
                         >
-                          {r.isLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                          {r.isLocked ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Unlock className="w-4 h-4" aria-hidden="true" />}
                         </button>
                       </td>
 
@@ -340,29 +344,31 @@ export default function CurrencySettingsPage() {
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               size="sm"
+                              aria-label={`Save ${r.toCurrency} rate`}
                               onClick={() => saveEdit(r.toCurrency)}
                               isLoading={savingEdit}
-                              className="!px-2 !py-1 text-xs"
                             >
-                              <Check className="w-3.5 h-3.5" />
+                              <Check className="w-4 h-4" aria-hidden="true" />
                             </Button>
                             <Button
                               size="sm"
                               variant="ghost"
+                              aria-label={`Cancel editing ${r.toCurrency} rate`}
                               onClick={() => setEditingCurrency(null)}
-                              className="!px-2 !py-1 text-xs text-danger-600"
+                              className="text-danger-700"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-4 h-4" aria-hidden="true" />
                             </Button>
                           </div>
                         ) : (
                           <button
                             type="button"
+                            aria-label={`Edit ${r.toCurrency} exchange rate`}
                             onClick={() => startEdit(r)}
-                            className="p-1.5 text-surface-400 hover:text-primary-600 hover:bg-primary-50 rounded transition-colors"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
                             title="Edit exchange rate"
                           >
-                            <Edit2 className="w-4 h-4" />
+                            <Edit2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         )}
                       </td>

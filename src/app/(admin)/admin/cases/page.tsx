@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { CASE_STATUS_LABELS, CASE_STATUS_ORDER } from '@/lib/constants';
@@ -129,13 +130,19 @@ export default function AdminCasesPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">All Cases</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform-wide case oversight across all managers and patients.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">All Cases</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform-wide case oversight across all coordinators and patients.</p>
         </div>
         <Button
           variant="secondary"
           onClick={() => {
-            window.open(`/api/v1/admin/export/cases?status=${statusFilter}`, '_blank');
+            const params = new URLSearchParams();
+            if (search) params.set('search', search);
+            if (statusFilter) params.set('status', statusFilter);
+            if (managerFilter) params.set('managerId', managerFilter);
+            if (urgentOnly) params.set('urgent', 'true');
+            const qs = params.toString();
+            window.open(`/api/v1/admin/export/cases${qs ? `?${qs}` : ''}`, '_blank');
             toast.success('Export started — check your downloads.');
           }}
         >
@@ -146,10 +153,11 @@ export default function AdminCasesPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3 items-center">
         <input
           type="text"
+          aria-label="Search cases by patient name"
           placeholder="Search patient name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full sm:flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="w-full sm:flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Select
           value={statusFilter}
@@ -165,18 +173,18 @@ export default function AdminCasesPage() {
           value={managerFilter}
           onChange={setManagerFilter}
           options={[
-            { value: '', label: 'All Managers' },
+            { value: '', label: 'All Coordinators' },
             ...managers.map((m) => ({ value: m.id, label: m.fullName }))
           ]}
-          placeholder="All Managers"
+          placeholder="All Coordinators"
           className="w-full sm:w-48"
         />
-        <label className="flex items-center gap-2 text-sm font-medium text-surface-700 whitespace-nowrap self-start sm:self-center">
-          <input type="checkbox" checked={urgentOnly} onChange={(e) => setUrgentOnly(e.target.checked)} className="rounded accent-primary-600" /> Urgent
+        <label className="flex items-center gap-2 min-h-11 px-2 text-sm font-medium text-surface-700 whitespace-nowrap self-start sm:self-center cursor-pointer">
+          <input type="checkbox" checked={urgentOnly} onChange={(e) => setUrgentOnly(e.target.checked)} className="w-4 h-4 rounded accent-primary-600" /> Urgent
         </label>
       </Card>
 
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16"><div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : (
@@ -184,13 +192,13 @@ export default function AdminCasesPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Patient</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Manager</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Status</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Appts</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Created</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Flags</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Patient</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Coordinator</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Appts</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Created</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Flags</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -245,90 +253,81 @@ export default function AdminCasesPage() {
       </Card>
 
       {/* Case Detail Modal */}
-      {selectedCase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-2xl animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">Case details</h3>
-              <button
-                onClick={() => setSelectedCase(null)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+      <Modal
+        open={Boolean(selectedCase)}
+        onClose={() => setSelectedCase(null)}
+        title="Case Details"
+        maxWidth="2xl"
+      >
+        {selectedCase && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><p className="text-xs font-medium text-surface-500">Patient</p><p className="text-sm font-medium text-surface-900 mt-0.5">{selectedCase.patient.user.fullName}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Coordinator</p><p className="text-sm text-surface-700 mt-0.5">{selectedCase.manager?.fullName || 'Unassigned'}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Status</p><p className="mt-0.5"><Badge variant={STATUS_BADGE[selectedCase.status] || 'default'}>{CASE_STATUS_LABELS[selectedCase.status] || selectedCase.status}</Badge></p></div>
+              <div><p className="text-xs font-medium text-surface-500">Appointments</p><p className="text-sm text-surface-700 tabular-nums mt-0.5">{selectedCase._count.appointments}</p></div>
             </div>
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div><p className="text-xs font-medium text-surface-500">Patient</p><p className="text-sm font-medium text-surface-900 mt-0.5">{selectedCase.patient.user.fullName}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Manager</p><p className="text-sm text-surface-700 mt-0.5">{selectedCase.manager?.fullName || 'Unassigned'}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Status</p><p className="mt-0.5"><Badge variant={STATUS_BADGE[selectedCase.status] || 'default'}>{CASE_STATUS_LABELS[selectedCase.status] || selectedCase.status}</Badge></p></div>
-                <div><p className="text-xs font-medium text-surface-500">Appointments</p><p className="text-sm text-surface-700 tabular-nums mt-0.5">{selectedCase._count.appointments}</p></div>
+
+            {selectedCase.notes && (
+              <div><p className="text-xs font-medium text-surface-500 mb-1">Notes</p><p className="text-sm text-surface-700 bg-surface-100 p-3 rounded-md border border-surface-200">{selectedCase.notes}</p></div>
+            )}
+            {selectedCase.escalationNote && (
+              <div><p className="text-xs font-medium text-warning-700 mb-1">Escalation note</p><p className="text-sm text-warning-800 bg-warning-50 p-3 rounded-md border border-warning-200">{selectedCase.escalationNote}</p></div>
+            )}
+
+            {/* Status Transition */}
+            {selectedCase.status !== 'CLOSED' && (
+              <div className="pt-4 border-t border-surface-200 space-y-2">
+                <p className="text-xs font-medium text-surface-700">Advance status</p>
+                {(() => {
+                  const next = getNextStatus(selectedCase.status);
+                  return next ? (
+                    <Button size="sm" className="w-full" onClick={() => handleStatusChange(selectedCase.id, next)} isLoading={updating}>
+                      Move to → {CASE_STATUS_LABELS[next]}
+                    </Button>
+                  ) : null;
+                })()}
               </div>
+            )}
 
-              {selectedCase.notes && (
-                <div><p className="text-xs font-medium text-surface-500 mb-1">Notes</p><p className="text-sm text-surface-700 bg-surface-100 p-3 rounded-md border border-surface-200">{selectedCase.notes}</p></div>
-              )}
-              {selectedCase.escalationNote && (
-                <div><p className="text-xs font-medium text-warning-700 mb-1">Escalation note</p><p className="text-sm text-warning-800 bg-warning-50 p-3 rounded-md border border-warning-200">{selectedCase.escalationNote}</p></div>
-              )}
+            {/* Reassign Coordinator */}
+            <div className="space-y-2 pt-4 border-t border-surface-200">
+              <p className="text-xs font-medium text-surface-700">Reassign coordinator</p>
+              <Select
+                value={selectedCase.manager?.id || ''}
+                onChange={(val) => handleReassign(selectedCase.id, val)}
+                options={[
+                  { value: '', label: '— Select Coordinator —' },
+                  ...managers.map((m) => ({ value: m.id, label: m.fullName }))
+                ]}
+                placeholder="Select Coordinator"
+                disabled={updating}
+              />
+            </div>
 
-              {/* Status Transition */}
-              {selectedCase.status !== 'CLOSED' && (
-                <div className="pt-4 border-t border-surface-200 space-y-2">
-                  <p className="text-xs font-medium text-surface-700">Advance status</p>
-                  {(() => {
-                    const next = getNextStatus(selectedCase.status);
-                    return next ? (
-                      <Button size="sm" className="w-full" onClick={() => handleStatusChange(selectedCase.id, next)} isLoading={updating}>
-                        Move to → {CASE_STATUS_LABELS[next]}
-                      </Button>
-                    ) : null;
-                  })()}
-                </div>
-              )}
+            {/* Clinical Workspace & Pathway Navigation */}
+            <div className="pt-4 border-t border-surface-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Link
+                href={`/admin/cases/${selectedCase.id}`}
+                className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
+              >
+                Open Case Workspace
+              </Link>
+              <Link
+                href={`/admin/cases/${selectedCase.id}/pathway`}
+                className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
+              >
+                Configure Clinical Pathway
+              </Link>
+            </div>
 
-              {/* Reassign Manager */}
-              <div className="space-y-2 pt-4 border-t border-surface-200">
-                <p className="text-xs font-medium text-surface-700">Reassign manager</p>
-                <Select
-                  value={selectedCase.manager?.id || ''}
-                  onChange={(val) => handleReassign(selectedCase.id, val)}
-                  options={[
-                    { value: '', label: '— Select Manager —' },
-                    ...managers.map((m) => ({ value: m.id, label: m.fullName }))
-                  ]}
-                  placeholder="Select Manager"
-                  disabled={updating}
-                />
-              </div>
-
-              {/* Clinical Workspace & Pathway Navigation */}
-              <div className="pt-4 border-t border-surface-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <Link
-                  href={`/admin/cases/${selectedCase.id}`}
-                  className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
-                >
-                  Open Case Workspace
-                </Link>
-                <Link
-                  href={`/admin/cases/${selectedCase.id}/pathway`}
-                  className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
-                >
-                  Configure Clinical Pathway
-                </Link>
-              </div>
-
-              {/* Case Documents Verification & Official Certificate Issuance */}
-              <div className="pt-4 border-t border-surface-200">
-                <CaseDocumentsManagerPanel key={selectedCase.id} caseId={selectedCase.id} canVerify />
-              </div>
+            {/* Case Documents Verification & Official Certificate Issuance */}
+            <div className="pt-4 border-t border-surface-200">
+              <CaseDocumentsManagerPanel key={selectedCase.id} caseId={selectedCase.id} canVerify />
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

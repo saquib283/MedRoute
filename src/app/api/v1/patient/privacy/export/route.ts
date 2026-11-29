@@ -1,10 +1,12 @@
 import { NextResponse, NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
-import { apiError, apiSuccess } from '@/lib/api/response';
+import { apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { computeSha256 } from '@/lib/legal/crypto-proof';
 import { createAuditLog } from '@/lib/api/audit-logger';
+import { decryptMedicalProfile } from '@/lib/api/phi-encryption';
+import { formatTravelLogisticsForViewer, safeDecryptString } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -86,8 +88,20 @@ export async function GET(request: NextRequest) {
         primaryLanguage: patient.primaryLanguage,
         memberSince: patient.user.createdAt,
       },
-      medicalProfile: patient.medicalProfile,
-      casesAndClinicalJourney: patient.cases,
+      medicalProfile: patient.medicalProfile
+        ? decryptMedicalProfile(patient.medicalProfile as Record<string, unknown>)
+        : null,
+      casesAndClinicalJourney: patient.cases.map((c) => ({
+        ...c,
+        notes: c.notes ? safeDecryptString(c.notes) : c.notes,
+        travelLogistics: c.travelLogistics
+          ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
+          : c.travelLogistics,
+        visaAssistances: c.visaAssistances.map((v) => ({
+          ...v,
+          passportNumber: v.passportNumber ? safeDecryptString(v.passportNumber) : v.passportNumber,
+        })),
+      })),
       documentVaultSignatures: patient.documents,
       signedLegalConsentsAndProofs: patient.legalConsents,
       statutoryGrievances: patient.grievanceRecords,

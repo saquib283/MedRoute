@@ -64,12 +64,21 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // 2. Fetch all cases that are open or referred
+    // 2. Fetch cases referred or assigned to this hospital only
     const allReferredCases = await prisma.case.findMany({
+      where: {
+        OR: [
+          { hospitalId },
+          { hospitalQuotes: { some: { hospitalId } } },
+          { appointments: { some: { hospitalId } } },
+          { treatmentPlans: { some: { items: { some: { hospitalId } } } } },
+          { visaAssistances: { some: { hospitalId } } },
+        ],
+      },
       take: 20,
       orderBy: { createdAt: 'desc' },
       include: {
-        patient: { select: { nationality: true, user: { select: { fullName: true, email: true } } } },
+        patient: { select: { nationality: true, user: { select: { fullName: true } } } },
         hospitalQuotes: { where: { hospitalId } },
         appointments: { where: { hospitalId } },
       },
@@ -89,15 +98,24 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // 4. Invoices linked to this hospital
+    // 4. Invoices linked to this hospital (excluding drafts, cancelled, and refunded)
     const invoices = await prisma.invoice.findMany({
-      where: { hospitalId },
+      where: {
+        hospitalId,
+        status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
+      },
       include: { payments: true },
     });
 
     const grossHospitalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-    const commRate = Number(hospital.commissionRate || 10) / 100;
-    const commissionDue = grossHospitalBilled * commRate;
+    const defaultCommRate = Number(hospital.commissionRate || 10);
+    const commissionDue = invoices.reduce((sum, inv) => {
+      if (inv.commissionAmount !== null && inv.commissionAmount !== undefined) {
+        return sum + Number(inv.commissionAmount);
+      }
+      const invRate = Number(inv.commissionRate ?? defaultCommRate);
+      return sum + Number(inv.totalAmount) * (invRate / 100);
+    }, 0);
 
     const admittedInpatients = allReferredCases.filter(
       (c) => c.status === 'IN_TREATMENT' && c.hospitalQuotes.some((q) => q.status === 'ACCEPTED_BY_PATIENT')

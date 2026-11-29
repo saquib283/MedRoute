@@ -1,0 +1,56 @@
+'use client';
+
+/**
+ * Afzal Healthcare — Inline Plain-Language Glossary Helper
+ * Explains unfamiliar cross-border clinical or Indian regulatory acronyms inline.
+ */
+
+import React, { useState, useId } from 'react';
+import { HelpCircle } from 'lucide-react';
+import { MEDICAL_GLOSSARY } from '@/lib/labels';
+
+interface GlossaryTermProps {
+  glossaryKey: keyof typeof MEDICAL_GLOSSARY;
+  label?: string;
+  className?: string;
+}
+
+export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTermProps) {
+  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  const entry = MEDICAL_GLOSSARY[glossaryKey];
+
+  if (!entry) {
+    return <span>{label || String(glossaryKey)}</span>;
+  }
+
+  const displayLabel = label || entry.term;
+
+  return (
+    <span className={`inline-flex items-center gap-1 relative ${className}`}>
+      <span>{displayLabel}</span>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        onBlur={() => setOpen(false)}
+        aria-expanded={open}
+        aria-controls={tipId}
+        aria-label={`What does ${displayLabel} mean?`}
+        title={entry.plainEnglish}
+        className="relative inline-flex items-center justify-center w-5 h-5 rounded-full text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600 after:content-[''] after:absolute after:-inset-2.5"
+      >
+        <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <span
+          id={tipId}
+          role="note"
+          className="absolute bottom-full start-0 mb-1.5 z-40 w-72 max-w-[85vw] p-3 rounded-lg bg-surface-900 text-white text-xs font-normal leading-relaxed shadow-md"
+        >
+          <span className="font-semibold block text-primary-200 mb-0.5">{entry.term}</span>
+          <span>{entry.plainEnglish}</span>
+        </span>
+      )}
+    </span>
+  );
+}

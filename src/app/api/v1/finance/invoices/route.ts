@@ -12,6 +12,10 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (!['ADMIN', 'MANAGER', 'HOSPITAL', 'PATIENT'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to view invoices', 403);
+    }
+
     const { searchParams } = new URL(request.url);
     const caseId = searchParams.get('caseId');
     const status = searchParams.get('status');
@@ -24,8 +28,24 @@ export async function GET(request: NextRequest) {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
       where.case = { patientId: patient.id };
-    } else if (authUser!.role === 'HOSPITAL' && authUser!.hospitalId) {
+      if (!status) {
+        where.status = { not: 'DRAFT' };
+      }
+    } else if (authUser!.role === 'HOSPITAL') {
+      if (!authUser!.hospitalId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
+      }
       where.hospitalId = authUser!.hospitalId;
+      if (!status) {
+        where.status = { not: 'DRAFT' };
+      }
+    } else if (authUser!.role === 'MANAGER') {
+      where.case = {
+        OR: [
+          { managerId: authUser!.userId },
+          { patient: { assignedManagerId: authUser!.userId } },
+        ],
+      };
     }
 
     const invoices = await prisma.invoice.findMany({
@@ -78,7 +98,7 @@ export async function POST(request: NextRequest) {
     const {
       caseId,
       hospitalId,
-      hostelId,
+      hotelId,
       invoiceType = 'TREATMENT',
       currency = 'USD',
       lineItems = [],
@@ -91,13 +111,36 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'caseId and at least one line item are required', 400);
     }
 
+    const patientCase = await prisma.case.findUnique({
+      where: { id: caseId },
+      select: {
+        id: true,
+        managerId: true,
+        patient: { select: { assignedManagerId: true } },
+      },
+    });
+    if (!patientCase) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
+    }
+    if (
+      authUser!.role === 'MANAGER' &&
+      patientCase.managerId !== authUser!.userId &&
+      patientCase.patient?.assignedManagerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only generate invoices for your assigned cases', 403);
+    }
+
     const subtotal = lineItems.reduce(
-      (sum: number, item: { unitPrice: number; quantity: number }) => sum + Number(item.unitPrice) * (item.quantity || 1),
+      (sum: number, item: { unitPrice: number; quantity: number }) =>
+        sum + Math.max(0, Number(item.unitPrice) || 0) * Math.max(1, Number(item.quantity) || 1),
       0
     );
+    if (!Number.isFinite(subtotal) || subtotal <= 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invoice total must be greater than zero', 400);
+    }
 
     // Run dynamic commission engine calculation
-    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hostelId, currency);
+    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hotelId, currency);
 
     const invoiceNumber = generateVerificationCode('MR-INV');
     const now = new Date();

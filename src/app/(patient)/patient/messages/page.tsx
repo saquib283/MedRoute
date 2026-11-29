@@ -238,8 +238,8 @@ export default function SecureMessagesPage() {
   return (
     <div className="h-[calc(100dvh-7.5rem)] min-h-[28rem] flex flex-col">
       <Card
-        padding="sm"
-        className="flex-1 flex flex-col min-h-0 p-0 overflow-hidden relative"
+        padding="none"
+        className="flex-1 flex flex-col min-h-0 overflow-hidden relative"
       >
         {/* Coordinator Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-surface-200 flex items-center justify-between gap-3 shrink-0 bg-white">
@@ -258,14 +258,14 @@ export default function SecureMessagesPage() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-sm sm:text-base font-semibold text-surface-900">
+                <h1 className="text-base sm:text-lg font-bold text-surface-900">
                   {manager ? manager.fullName : 'Awaiting Care Coordinator'}
                 </h1>
                 {manager && <Badge variant="primary" size="sm">Assigned</Badge>}
               </div>
               <p className="text-xs text-surface-500 truncate mt-0.5">
                 {manager
-                  ? `Case Coordinator • ${manager.email}`
+                  ? `Case Coordinator • ${manager.email} • Typical reply within 2–4 hours`
                   : 'Your coordinator will connect here as soon as assigned.'}
               </p>
             </div>
@@ -319,7 +319,7 @@ export default function SecureMessagesPage() {
           {groupedMessages.map((group) => (
             <div key={group.date} className="space-y-3.5">
               <div className="flex items-center justify-center my-1">
-                <span className="px-2.5 py-0.5 bg-white border border-surface-200 text-surface-500 rounded text-[11px] font-medium">
+                <span className="px-2.5 py-0.5 bg-white border border-surface-200 text-surface-600 rounded text-xs font-medium">
                   {group.date}
                 </span>
               </div>
@@ -347,8 +347,8 @@ export default function SecureMessagesPage() {
                       <p className="whitespace-pre-wrap">{msg.body}</p>
 
                       <div
-                        className={`flex items-center justify-end gap-1 text-[11px] mt-1.5 tabular-nums ${
-                          isMe ? 'text-primary-100' : 'text-surface-400'
+                        className={`flex items-center justify-end gap-1 text-xs mt-1.5 tabular-nums ${
+                          isMe ? 'text-primary-100' : 'text-surface-500'
                         }`}
                       >
                         <span>
@@ -397,7 +397,11 @@ export default function SecureMessagesPage() {
                 <button
                   key={item.label}
                   type="button"
-                  onClick={() => setInputMessage(item.prompt)}
+                  onClick={() =>
+                    setInputMessage((prev) =>
+                      prev.trim() ? `${prev.trim()}\n\n${item.prompt}` : item.prompt
+                    )
+                  }
                   disabled={!manager}
                   className="flex-none min-h-11 px-3 bg-surface-50 hover:bg-surface-100 border border-surface-200 rounded-md text-xs font-medium text-surface-700 whitespace-nowrap transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -422,19 +426,25 @@ export default function SecureMessagesPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-2 min-w-0">
-              <input
-                type="text"
+            <div className="flex items-end gap-2 min-w-0">
+              <textarea
+                rows={2}
                 aria-label="Write a message to your care coordinator"
                 placeholder={
                   manager
-                    ? 'Message your coordinator...'
+                    ? 'Message your coordinator (Shift+Enter for a new line)...'
                     : 'Awaiting coordinator assignment...'
                 }
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
                 disabled={!manager || isSending}
-                className="flex-1 min-w-0 min-h-11 px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 transition-colors disabled:bg-surface-100 disabled:cursor-not-allowed"
+                className="flex-1 min-w-0 px-3 py-2.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors disabled:bg-surface-100 disabled:cursor-not-allowed resize-none"
               />
               <Button
                 type="submit"
@@ -447,6 +457,9 @@ export default function SecureMessagesPage() {
                 <span>Send</span>
               </Button>
             </div>
+            <p className="text-xs text-surface-500">
+              For urgent medical emergencies, call <a href="tel:112" className="text-danger-700 font-semibold underline">112</a> or <a href="tel:+911140501122" className="text-primary-700 font-semibold underline">+91 11 4050 1122</a> instead of waiting for chat.
+            </p>
           </form>
         </div>
       </Card>

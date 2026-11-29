@@ -23,10 +23,28 @@ export async function GET(request: NextRequest) {
   try {
     const authUser = getAuthUser(request);
     const { searchParams } = new URL(request.url);
+    const hotelIdParam = searchParams.get('id');
     const city = searchParams.get('city');
     const hospitalId = searchParams.get('hospitalId');
     const isStaff = authUser?.role === 'ADMIN' || authUser?.role === 'MANAGER';
     const includeInactive = isStaff && searchParams.get('includeInactive') === 'true';
+
+    if (hotelIdParam) {
+      const hotel = await prisma.hotel.findFirst({
+        where: includeInactive ? { id: hotelIdParam } : { id: hotelIdParam, isActive: true },
+        include: {
+          nearHospital: { select: { id: true, name: true, city: true } },
+        },
+      });
+      if (!hotel) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+      }
+      const [sanitizedHotel] = sanitizeHotelsForViewer(
+        [hotel as unknown as Record<string, unknown>],
+        authUser?.role
+      );
+      return apiSuccess({ hotel: sanitizedHotel });
+    }
 
     const where: Prisma.HotelWhereInput = includeInactive ? {} : { isActive: true };
     if (city) where.city = city;

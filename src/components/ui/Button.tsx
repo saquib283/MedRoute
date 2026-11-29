@@ -19,7 +19,7 @@ const variantStyles: Record<string, string> = {
   primary:
     'bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 shadow-2xs',
   secondary:
-    'bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 hover:border-surface-400 shadow-2xs',
+    'bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 hover:border-surface-600 shadow-2xs',
   ghost:
     'bg-transparent hover:bg-surface-150 text-surface-600 hover:text-surface-900 border border-transparent',
   danger:
@@ -29,7 +29,7 @@ const variantStyles: Record<string, string> = {
 const sizeStyles: Record<string, string> = {
   sm: 'px-3 py-1.5 text-xs min-h-[44px]',
   md: 'px-4 py-2 text-sm min-h-[44px]',
-  lg: 'px-5 py-2.5 text-sm min-h-[44px]',
+  lg: 'px-6 py-2.5 text-base font-semibold min-h-[48px]',
 };
 
 export function Button({

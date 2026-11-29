@@ -22,7 +22,7 @@ export function Timeline({ events, className = '' }: TimelineProps) {
   return (
     <div className={`relative ${className}`}>
       {/* Vertical line */}
-      <div className="absolute left-[19px] top-3 bottom-3 w-0.5 bg-surface-200" />
+      <div className="absolute start-[19px] top-3 bottom-3 w-0.5 bg-surface-200" />
 
       <div className="space-y-0">
         {events.map((event) => (
@@ -35,38 +35,38 @@ export function Timeline({ events, className = '' }: TimelineProps) {
                   : event.status === 'active'
                   ? 'bg-primary-50 border-primary-600 text-primary-700 ring-4 ring-primary-100'
                   : event.status === 'cancelled'
-                  ? 'bg-danger-50 border-danger-300 text-danger-500'
-                  : 'bg-surface-50 border-surface-300 text-surface-400'
+                  ? 'bg-danger-50 border-danger-300 text-danger-600'
+                  : 'bg-surface-50 border-surface-300 text-surface-500'
               }`}>
                 {event.icon || (
                   event.status === 'completed' ? (
-                    <Check className="w-4 h-4" />
+                    <Check className="w-4 h-4" aria-hidden="true" />
                   ) : event.status === 'active' ? (
                     <div className="w-2.5 h-2.5 rounded-full bg-primary-600" />
                   ) : (
-                    <div className="w-2 h-2 rounded-full bg-surface-300" />
+                    <div className="w-2 h-2 rounded-full bg-surface-400" />
                   )
                 )}
               </div>
             </div>
 
             {/* Content */}
-            <div className={`flex-1 min-w-0 pt-1.5 ${event.status === 'upcoming' ? 'opacity-60' : ''}`}>
+            <div className={`flex-1 min-w-0 pt-1.5 ${event.status === 'upcoming' ? 'opacity-75' : ''}`}>
               <div className="flex items-start justify-between gap-2">
                 <h4 className={`text-sm font-bold ${
                   event.status === 'active' ? 'text-primary-700' : 'text-surface-900'
                 }`}>
                   {event.title}
                 </h4>
-                <time className="text-[11px] text-surface-400 font-medium whitespace-nowrap shrink-0">
+                <time className="text-xs text-surface-500 font-medium whitespace-nowrap shrink-0 tabular-nums">
                   {event.date}
                 </time>
               </div>
               {event.description && (
-                <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">{event.description}</p>
+                <p className="text-xs text-surface-600 mt-0.5 leading-relaxed">{event.description}</p>
               )}
               {event.meta && (
-                <span className="inline-block mt-1.5 text-[10px] font-bold text-surface-400 bg-surface-100 px-2 py-0.5 rounded">
+                <span className="inline-block mt-1.5 text-xs font-semibold text-surface-600 bg-surface-100 px-2 py-0.5 rounded">
                   {event.meta}
                 </span>
               )}

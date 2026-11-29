@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useId, useRef } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -14,7 +14,7 @@ interface ConfirmDialogProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: 'danger' | 'warning';
+  variant?: 'danger' | 'warning' | 'primary';
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -39,6 +39,8 @@ export function ConfirmDialog({
   const confirmColor =
     variant === 'danger'
       ? 'bg-danger-600 hover:bg-danger-700 text-white'
+      : variant === 'primary'
+      ? 'bg-primary-600 hover:bg-primary-700 text-white'
       : 'bg-warning-600 hover:bg-warning-700 text-white';
 
   useEffect(() => {
@@ -84,7 +86,7 @@ export function ConfirmDialog({
         }
       }}
       {...({ closedby: loading ? 'none' : 'closerequest' } as Record<string, unknown>)}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-surface-200 bg-white p-0 text-surface-900 shadow-md open:animate-scale-in"
+      className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[min(90dvh,32rem)] overflow-y-auto overscroll-contain rounded-lg border border-surface-200 bg-white p-0 text-surface-900 shadow-md open:animate-scale-in"
     >
       <div className="p-5 space-y-4">
         <div className="flex items-start gap-3.5">
@@ -92,10 +94,16 @@ export function ConfirmDialog({
             className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${
               variant === 'danger'
                 ? 'bg-danger-50 text-danger-600 border border-danger-200'
+                : variant === 'primary'
+                ? 'bg-primary-50 text-primary-600 border border-primary-200'
                 : 'bg-warning-50 text-warning-700 border border-warning-200'
             }`}
           >
-            <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+            {variant === 'primary' ? (
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+            )}
           </div>
 
           <div className="min-w-0 flex-1">

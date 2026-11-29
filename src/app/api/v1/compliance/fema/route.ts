@@ -14,7 +14,20 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Finance or Admin access required', 403);
     }
 
+    const where: Record<string, unknown> = {};
+    if (authUser!.role === 'MANAGER') {
+      where.invoice = {
+        case: {
+          OR: [
+            { managerId: authUser!.userId },
+            { patient: { assignedManagerId: authUser!.userId } },
+          ],
+        },
+      };
+    }
+
     const remittances = await prisma.femaRemittance.findMany({
+      where,
       orderBy: { realizedAt: 'desc' },
       include: {
         invoice: {
@@ -87,6 +100,34 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing mandatory FEMA remittance fields', 400);
     }
 
+    const foreignNum = parseFloat(foreignAmount);
+    const inrNum = parseFloat(inrRealizedAmount);
+    if (!Number.isFinite(foreignNum) || foreignNum <= 0 || !Number.isFinite(inrNum) || inrNum <= 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'FEMA remittance amounts must be positive numbers', 400);
+    }
+
+    const invoice = await prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: {
+        case: {
+          select: {
+            managerId: true,
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
+      },
+    });
+    if (!invoice) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Invoice not found', 404);
+    }
+    if (
+      authUser!.role === 'MANAGER' &&
+      invoice.case.managerId !== authUser!.userId &&
+      invoice.case.patient?.assignedManagerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only record FEMA remittances for assigned cases', 403);
+    }
+
     const remittance = await prisma.femaRemittance.create({
       data: {
         invoiceId,
@@ -95,8 +136,8 @@ export async function POST(request: NextRequest) {
         remittingBank,
         remittingCountry,
         foreignCurrency,
-        foreignAmount: parseFloat(foreignAmount),
-        inrRealizedAmount: parseFloat(inrRealizedAmount),
+        foreignAmount: foreignNum,
+        inrRealizedAmount: inrNum,
         exchangeRateApplied: exchangeRateApplied ? parseFloat(exchangeRateApplied) : 1,
         isLutExportCovered: true,
         fircCertificateUrl: fircCertificateUrl || null,

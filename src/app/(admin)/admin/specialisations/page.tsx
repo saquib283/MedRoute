@@ -5,10 +5,11 @@
  * CRUD for specialisations with search, deactivation guards, and toast notifications.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 
@@ -38,6 +39,8 @@ export default function AdminSpecialisationsPage() {
     name: '',
   });
   const [deactivating, setDeactivating] = useState(false);
+  const specNameId = useId();
+  const specDescId = useId();
 
   const fetchSpecs = useCallback(async () => {
     setLoading(true);
@@ -143,7 +146,7 @@ export default function AdminSpecialisationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Specialisations</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Specialisations</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage medical classifications used across partner hospitals and doctors.</p>
         </div>
         <Button onClick={openCreate}>+ Add Specialisation</Button>
@@ -153,17 +156,18 @@ export default function AdminSpecialisationsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
+          aria-label="Search specialisation name"
           placeholder="Search specialisation name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchSpecs()}>
           Search
         </Button>
       </Card>
 
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -217,67 +221,60 @@ export default function AdminSpecialisationsPage() {
         )}
       </Card>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-sm animate-scale-in">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">{editing ? 'Edit specialisation' : 'Add specialisation'}</h3>
-              <button
-                onClick={() => setShowModal(false)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Name</label>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Description</label>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                />
-              </div>
-              {editing && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="specActive"
-                    checked={form.isActive}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="rounded accent-primary-600"
-                  />
-                  <label htmlFor="specActive" className="text-sm font-medium text-surface-700">
-                    Active
-                  </label>
-                </div>
-              )}
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" className="flex-1" isLoading={saving}>
-                  {editing ? 'Save' : 'Create'}
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? 'Edit Specialisation' : 'Add Specialisation'}
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor={specNameId} className="block text-xs font-medium text-surface-700">
+              Name
+            </label>
+            <input
+              id={specNameId}
+              type="text"
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            />
           </div>
-        </div>
-      )}
+          <div className="space-y-1.5">
+            <label htmlFor={specDescId} className="block text-xs font-medium text-surface-700">
+              Description
+            </label>
+            <textarea
+              id={specDescId}
+              rows={3}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            />
+          </div>
+          {editing && (
+            <label htmlFor="specActive" className="inline-flex items-center gap-2 text-sm font-medium text-surface-700 min-h-11 cursor-pointer">
+              <input
+                type="checkbox"
+                id="specActive"
+                checked={form.isActive}
+                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                className="w-4 h-4 rounded accent-primary-600"
+              />
+              <span>Active</span>
+            </label>
+          )}
+          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>
+              {editing ? 'Save' : 'Create'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Confirm Deactivation */}
       <ConfirmDialog

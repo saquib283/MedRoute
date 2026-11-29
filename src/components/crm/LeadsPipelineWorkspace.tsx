@@ -21,6 +21,7 @@ import {
   LEAD_STATUS_LABELS,
   MVT_SPECIALTY_OPTIONS,
 } from '@/lib/constants';
+import { humanizeLabel } from '@/lib/labels';
 import {
   LEAD_SOURCES,
   LEAD_STATUSES,
@@ -170,6 +171,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [movingStageId, setMovingStageId] = useState<string | null>(null);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkTargetStage, setBulkTargetStage] = useState('CONTACTED');
 
   // Filters
   const [search, setSearch] = useState('');
@@ -245,6 +250,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           return;
         }
         setLeads(json.data?.leads || []);
+        setSelectedLeadIds([]);
         setKpis(json.data?.kpis || DEFAULT_KPIS);
         setMeta(json.meta || { page, limit, total: 0 });
       } catch (err) {
@@ -459,12 +465,126 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     }
   };
 
+  const handleQuickStageMove = async (leadId: string, nextStatus: string) => {
+    setMovingStageId(leadId);
+    try {
+      const res = await fetch(`/api/v1/leads/${leadId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.apiError(json, 'Unable to update pipeline stage.');
+        return;
+      }
+      toast.success(`Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`, 'Stage Updated');
+      await fetchLeads(meta.page);
+    } catch (err) {
+      toast.apiError(err, 'Network error updating lead stage.');
+    } finally {
+      setMovingStageId(null);
+    }
+  };
+
+  const toggleSelectLead = (leadId: string) => {
+    setSelectedLeadIds((prev) =>
+      prev.includes(leadId) ? prev.filter((id) => id !== leadId) : [...prev, leadId]
+    );
+  };
+
+  const selectableLeads = useMemo(
+    () => leads.filter((l) => l.status !== 'CONVERTED'),
+    [leads]
+  );
+
+  const toggleSelectAllVisible = () => {
+    if (selectableLeads.length === 0) return;
+    if (selectedLeadIds.length === selectableLeads.length) {
+      setSelectedLeadIds([]);
+    } else {
+      setSelectedLeadIds(selectableLeads.map((l) => l.id));
+    }
+  };
+
+  const handleBulkClaim = async () => {
+    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && !l.assignedManagerId && l.status !== 'CONVERTED' && l.status !== 'LOST');
+    if (targets.length === 0) {
+      toast.info('None of the selected leads are unclaimed active leads.');
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        targets.map(async (lead) => {
+          const res = await fetch(`/api/v1/leads/${lead.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'CLAIM' }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Claim failed');
+        })
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failCount = results.length - okCount;
+      if (okCount > 0) {
+        toast.success(`Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${failCount > 0 ? ` (${failCount} skipped)` : ''}.`, 'Bulk Claim Complete');
+      } else {
+        toast.error('Unable to claim the selected leads.');
+      }
+      setSelectedLeadIds([]);
+      await fetchLeads(meta.page);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkStageMove = async () => {
+    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && l.status !== 'CONVERTED' && l.status !== bulkTargetStage);
+    if (targets.length === 0) {
+      toast.info('Selected leads are already in that stage or locked.');
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        targets.map(async (lead) => {
+          const res = await fetch(`/api/v1/leads/${lead.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: bulkTargetStage }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Update failed');
+        })
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failCount = results.length - okCount;
+      if (okCount > 0 && failCount === 0) {
+        toast.success(`Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)}.`, 'Bulk Stage Update');
+      } else if (okCount > 0) {
+        toast.warning(`Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`, 'Partial Bulk Update');
+      } else {
+        toast.error('Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.');
+      }
+      setSelectedLeadIds([]);
+      await fetchLeads(meta.page);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const handleAdminExportCsv = () => {
     const params = new URLSearchParams();
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
     if (statusFilter) params.set('status', statusFilter);
     if (sourceFilter) params.set('source', sourceFilter);
     if (temperatureFilter) params.set('temperature', temperatureFilter);
+    if (slaFilter) params.set('slaState', slaFilter);
+    if (specialtyFilter) params.set('specialtyInterest', specialtyFilter);
     if (partnerFilter) params.set('referralPartnerId', partnerFilter);
+    if (assignedFilter) params.set('assignedManagerId', assignedFilter);
     const qs = params.toString();
     window.open(`/api/v1/admin/export/leads${qs ? `?${qs}` : ''}`, '_blank');
     toast.success('Leads CSV export started.');
@@ -527,7 +647,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const temperatureOptions: SelectOption[] = useMemo(
     () => [
       { value: '', label: 'All Temperatures' },
-      ...LEAD_TEMPERATURES.map((t) => ({ value: t, label: t })),
+      ...LEAD_TEMPERATURES.map((t) => ({
+        value: t,
+        label: t === 'HOT' ? 'Priority / Hot' : t === 'WARM' ? 'Warm' : 'Nurture / Cold',
+      })),
     ],
     []
   );
@@ -570,6 +693,19 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     [partners]
   );
 
+  const coordinatorFilterOptions: SelectOption[] = useMemo(
+    () => [
+      { value: '', label: role === 'ADMIN' ? 'All Coordinators' : 'All Assigned / Pool' },
+      { value: 'UNASSIGNED', label: 'Unclaimed Pool Only' },
+      ...coordinators.map((c) => ({
+        value: c.id,
+        label: c.fullName,
+        description: c.email,
+      })),
+    ],
+    [coordinators, role]
+  );
+
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / (meta.limit || 25)));
 
   return (
@@ -577,7 +713,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       {/* ─── Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
             International Patient Leads CRM
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -645,7 +781,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-surface-500 uppercase tracking-wide">
+          <p className="text-xs font-medium text-surface-500 uppercase tracking-wide">
             New Unclaimed
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
@@ -667,7 +803,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 bg-white hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-danger-700 uppercase tracking-wide flex items-center gap-1">
+          <p className="text-xs font-medium text-danger-700 uppercase tracking-wide flex items-center gap-1">
             <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
             <span>SLA Breached / Soon</span>
           </p>
@@ -688,7 +824,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-warning-600" aria-hidden="true" />
             <span>Follow-Ups Due</span>
           </p>
@@ -709,9 +845,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-danger-600" aria-hidden="true" />
-            <span>Hot Leads</span>
+            <span>Priority / Hot</span>
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {kpis.hotCount}
@@ -730,7 +866,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-surface-500 uppercase tracking-wide">
+          <p className="text-xs font-medium text-surface-500 uppercase tracking-wide">
             Quotes Shared
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
@@ -750,7 +886,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               : 'border-surface-200 hover:border-surface-300'
           }`}
         >
-          <p className="text-[11px] font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
             <span>Converted</span>
           </p>
@@ -770,10 +906,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             />
             <input
               type="text"
+              aria-label="Search leads by reference number, name, phone, email, nationality, or medical condition"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search reference no, patient name, phone, email, nationality, or condition..."
-              className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-300 rounded-md text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+              className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
@@ -807,7 +944,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
           <Select value={statusFilter} onChange={setStatusFilter} options={statusFilterOptions} />
           <Select value={temperatureFilter} onChange={setTemperatureFilter} options={temperatureOptions} />
           <Select value={slaFilter} onChange={setSlaFilter} options={slaOptions} />
@@ -819,7 +956,65 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             options={partnerOptions}
             searchable
           />
+          <Select
+            value={assignedFilter}
+            onChange={setAssignedFilter}
+            options={coordinatorFilterOptions}
+            searchable={role === 'ADMIN'}
+          />
         </div>
+
+        {selectedLeadIds.length > 0 && (
+          <div className="p-3 rounded-md bg-primary-50/70 border border-primary-200 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-primary-900 tabular-nums">
+              {selectedLeadIds.length} lead{selectedLeadIds.length === 1 ? '' : 's'} selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                isLoading={bulkBusy}
+                onClick={() => void handleBulkClaim()}
+              >
+                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Claim Selected</span>
+              </Button>
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Bulk target pipeline stage"
+                  value={bulkTargetStage}
+                  onChange={(e) => setBulkTargetStage(e.target.value)}
+                  disabled={bulkBusy}
+                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+                >
+                  {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => (
+                    <option key={st} value={st}>
+                      {LEAD_STATUS_LABELS[st] || st}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  isLoading={bulkBusy}
+                  onClick={() => void handleBulkStageMove()}
+                >
+                  Apply Stage
+                </Button>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={bulkBusy}
+                onClick={() => setSelectedLeadIds([])}
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+        )}
 
         {hasActiveFilters && (
           <div className="flex items-center justify-between pt-1 text-xs text-surface-600">
@@ -846,149 +1041,213 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </div>
         </Card>
       ) : viewMode === 'KANBAN' ? (
-        <div className="flex gap-4 overflow-x-auto pb-4 items-start">
-          {LEAD_STATUSES.map((colStatus) => {
-            const columnLeads = leadsByStatus[colStatus] || [];
-            return (
-              <div
-                key={colStatus}
-                className="w-80 shrink-0 rounded-lg border border-surface-200 bg-surface-50/70 flex flex-col max-h-[72vh]"
+        <div className="space-y-3">
+          {meta.total > leads.length && (
+            <div className="p-3 rounded-md bg-info-50 border border-info-200 text-xs text-info-900 flex flex-wrap items-center justify-between gap-2">
+              <span className="tabular-nums">
+                Showing the latest {leads.length} of {meta.total} matching leads on the Kanban board. Switch to Triage Table or narrow filters to view all.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setViewMode('TABLE')}
               >
-                <div className="px-3.5 py-3 border-b border-surface-200 bg-white rounded-t-lg flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-xs font-semibold text-surface-900 truncate">
-                    {LEAD_STATUS_LABELS[colStatus] || colStatus}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 text-[11px] font-medium text-surface-700 tabular-nums">
-                    {columnLeads.length}
-                  </span>
-                </div>
+                Switch to Triage Table
+              </Button>
+            </div>
+          )}
 
-                <div className="p-2.5 space-y-2.5 overflow-y-auto flex-1">
-                  {columnLeads.length === 0 ? (
-                    <div className="py-8 px-3 text-center text-[11px] text-surface-400">
-                      No leads in stage
-                    </div>
-                  ) : (
-                    columnLeads.map((lead) => (
-                      <div
-                        key={lead.id}
-                        className="rounded-lg border border-surface-200 bg-white p-3.5 space-y-2.5 shadow-2xs"
-                      >
-                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                          <span className="font-mono text-[11px] text-surface-500">
-                            {lead.referenceNo}
-                          </span>
-                          <LeadTemperatureBadge
-                            temperature={lead.temperature}
-                            score={lead.leadScore}
-                          />
-                        </div>
+          <div className="flex gap-4 overflow-x-auto pb-4 items-start snap-x edge-fade-scroller">
+            {LEAD_STATUSES.map((colStatus) => {
+              const columnLeads = leadsByStatus[colStatus] || [];
+              return (
+                <div
+                  key={colStatus}
+                  className="w-80 shrink-0 snap-start rounded-lg border border-surface-200 bg-surface-50/70 flex flex-col max-h-[72vh]"
+                >
+                  <div className="px-3.5 py-3 border-b border-surface-200 bg-white rounded-t-lg flex items-center justify-between gap-2 shrink-0">
+                    <span className="text-xs font-semibold text-surface-900 truncate">
+                      {LEAD_STATUS_LABELS[colStatus] || colStatus}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 tabular-nums">
+                      {columnLeads.length}
+                    </span>
+                  </div>
 
-                        <div>
-                          <Link
-                            href={`${basePath}/${lead.id}`}
-                            className="text-sm font-semibold text-surface-900 hover:text-primary-700 transition-colors block truncate"
-                          >
-                            {lead.fullName}
-                          </Link>
-                          <p className="text-xs text-surface-500 mt-0.5 truncate">
-                            {lead.nationality}
-                            {lead.preferredLanguage ? ` · ${lead.preferredLanguage}` : ''}
-                          </p>
-                        </div>
-
-                        <p className="text-xs text-surface-700 line-clamp-2 leading-relaxed">
-                          {lead.medicalCondition}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <LeadSlaBadge
-                            firstResponseDueAt={lead.firstResponseDueAt}
-                            firstRespondedAt={lead.firstRespondedAt}
-                            status={lead.status}
-                            slaState={lead.slaState}
-                            nowMs={nowMs}
-                          />
-                          <Badge variant="default" size="sm">
-                            {LEAD_SOURCE_LABELS[lead.source] || lead.source}
-                          </Badge>
-                          {lead.referralPartner && (
-                            <Badge variant="primary" size="sm">
-                              {lead.referralPartner.code}
-                            </Badge>
-                          )}
-                        </div>
-
-                        {(lead.preliminaryQuoteUsd || lead.specialtyInterest) && (
-                          <div className="text-[11px] text-surface-600 flex items-center justify-between gap-2 pt-1 border-t border-surface-100 tabular-nums">
-                            <span className="truncate">{lead.specialtyInterest || 'General'}</span>
-                            {lead.preliminaryQuoteUsd && (
-                              <span className="font-medium text-surface-800">
-                                {formatCurrencyUsd(lead.preliminaryQuoteUsd)}
+                  <div className="p-2.5 space-y-2.5 overflow-y-auto flex-1">
+                    {columnLeads.length === 0 ? (
+                      <div className="py-8 px-3 text-center text-xs text-surface-500">
+                        No leads in stage
+                      </div>
+                    ) : (
+                      columnLeads.map((lead) => (
+                        <div
+                          key={lead.id}
+                          className="rounded-lg border border-surface-200 bg-white p-3.5 space-y-2.5 shadow-2xs"
+                        >
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              {lead.status !== 'CONVERTED' && (
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select lead ${lead.fullName}`}
+                                  checked={selectedLeadIds.includes(lead.id)}
+                                  onChange={() => toggleSelectLead(lead.id)}
+                                  className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
+                                />
+                              )}
+                              <span className="font-mono text-xs text-surface-500">
+                                {lead.referenceNo}
                               </span>
+                            </div>
+                            <LeadTemperatureBadge
+                              temperature={lead.temperature}
+                              score={lead.leadScore}
+                            />
+                          </div>
+
+                          <div>
+                            <Link
+                              href={`${basePath}/${lead.id}`}
+                              className="text-sm font-semibold text-surface-900 hover:text-primary-700 transition-colors block truncate"
+                            >
+                              {lead.fullName}
+                            </Link>
+                            <p className="text-xs text-surface-500 mt-0.5 truncate">
+                              {lead.nationality}
+                              {lead.preferredLanguage ? ` · ${lead.preferredLanguage}` : ''}
+                            </p>
+                          </div>
+
+                          <p className="text-xs text-surface-700 line-clamp-2 leading-relaxed">
+                            {lead.medicalCondition}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <LeadSlaBadge
+                              firstResponseDueAt={lead.firstResponseDueAt}
+                              firstRespondedAt={lead.firstRespondedAt}
+                              status={lead.status}
+                              slaState={lead.slaState}
+                              nowMs={nowMs}
+                            />
+                            <Badge variant="default" size="sm">
+                              {LEAD_SOURCE_LABELS[lead.source] || lead.source}
+                            </Badge>
+                            {lead.referralPartner && (
+                              <Badge variant="primary" size="sm">
+                                {lead.referralPartner.code}
+                              </Badge>
                             )}
                           </div>
-                        )}
 
-                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-surface-100">
-                          {!lead.assignedManagerId ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              isLoading={claimingId === lead.id}
-                              onClick={() => void handleClaimLead(lead.id)}
-                              className="flex-1"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Claim</span>
-                            </Button>
-                          ) : (
-                            <span className="text-[11px] text-surface-500 truncate flex-1">
-                              {lead.assignedManager?.fullName || 'Assigned'}
-                            </span>
+                          {(lead.preliminaryQuoteUsd || lead.specialtyInterest) && (
+                            <div className="text-xs text-surface-600 flex items-center justify-between gap-2 pt-1 border-t border-surface-100 tabular-nums">
+                              <span className="truncate">{lead.specialtyInterest || 'General'}</span>
+                              {lead.preliminaryQuoteUsd && (
+                                <span className="font-medium text-surface-800">
+                                  {formatCurrencyUsd(lead.preliminaryQuoteUsd)}
+                                </span>
+                              )}
+                            </div>
                           )}
 
-                          <Link
-                            href={`${basePath}/${lead.id}`}
-                            className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors shrink-0"
-                          >
-                            Open Dossier
-                          </Link>
+                          {lead.status !== 'CONVERTED' && (
+                            <div className="pt-1">
+                              <select
+                                aria-label={`Move stage for ${lead.fullName}`}
+                                value={lead.status}
+                                disabled={movingStageId === lead.id}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  if (nextVal && nextVal !== lead.status) {
+                                    void handleQuickStageMove(lead.id, nextVal);
+                                  }
+                                }}
+                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
+                              >
+                                {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => (
+                                  <option key={st} value={st}>
+                                    Stage: {LEAD_STATUS_LABELS[st] || st}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-surface-100">
+                            {!lead.assignedManagerId ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                isLoading={claimingId === lead.id}
+                                onClick={() => void handleClaimLead(lead.id)}
+                                className="flex-1"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Claim</span>
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-surface-500 truncate flex-1">
+                                {lead.assignedManager?.fullName || 'Assigned'}
+                              </span>
+                            )}
+
+                            <Link
+                              href={`${basePath}/${lead.id}`}
+                              className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors shrink-0"
+                            >
+                              Open Dossier
+                            </Link>
+                          </div>
                         </div>
-                      </div>
-                    ))
-                  )}
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       ) : (
-        <Card className="p-0! overflow-hidden">
+        <Card padding="none" className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible active leads"
+                      checked={
+                        selectableLeads.length > 0 &&
+                        selectedLeadIds.length === selectableLeads.length
+                      }
+                      onChange={toggleSelectAllVisible}
+                      className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Lead &amp; Nationality
                   </th>
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Clinical &amp; Quote
                   </th>
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Score
                   </th>
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     SLA &amp; Follow-Up
                   </th>
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Stage &amp; Source
                   </th>
-                  <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Coordinator
                   </th>
-                  <th className="px-4 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Actions
                   </th>
                 </tr>
@@ -996,7 +1255,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               <tbody className="divide-y divide-surface-200">
                 {leads.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-xs text-surface-500">
+                    <td colSpan={8} className="px-5 py-12 text-center text-xs text-surface-500">
                       No leads match your current filters.
                     </td>
                   </tr>
@@ -1004,7 +1263,18 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   leads.map((lead) => (
                     <tr key={lead.id} className="hover:bg-surface-50 transition-colors">
                       <td className="px-4 py-3.5 align-top">
-                        <p className="font-mono text-[11px] text-surface-500">{lead.referenceNo}</p>
+                        {lead.status !== 'CONVERTED' && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select lead ${lead.fullName}`}
+                            checked={selectedLeadIds.includes(lead.id)}
+                            onChange={() => toggleSelectLead(lead.id)}
+                            className="w-4 h-4 mt-1 rounded accent-primary-600 cursor-pointer"
+                          />
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 align-top">
+                        <p className="font-mono text-xs text-surface-500">{lead.referenceNo}</p>
                         <Link
                           href={`${basePath}/${lead.id}`}
                           className="font-semibold text-surface-900 hover:text-primary-700"
@@ -1044,7 +1314,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                           nowMs={nowMs}
                         />
                         {lead.nextFollowUpAt && (
-                          <p className="text-[11px] text-surface-500 tabular-nums">
+                          <p className="text-xs text-surface-500 tabular-nums">
                             Next: {formatDateTimeShort(lead.nextFollowUpAt)}
                           </p>
                         )}
@@ -1242,7 +1512,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               label="Urgency Level"
               value={newLead.urgencyLevel}
               onChange={(val) => setNewLead((p) => ({ ...p, urgencyLevel: val }))}
-              options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: u }))}
+              options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: humanizeLabel(u) }))}
             />
           </div>
 
@@ -1325,7 +1595,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               value={newLead.medicalCondition}
               onChange={(e) => setNewLead((p) => ({ ...p, medicalCondition: e.target.value }))}
               placeholder="Describe diagnosis, requested procedure, symptoms, and companion count..."
-              className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
@@ -1390,7 +1660,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           <form onSubmit={handleBulkImportSubmit} className="space-y-4">
             <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600 space-y-1">
               <p className="font-medium text-surface-800">Supported CSV Headers</p>
-              <p className="font-mono text-[11px] break-all">
+              <p className="font-mono text-xs break-all">
                 fullName,nationality,phone,whatsappNumber,email,medicalCondition,specialtyInterest,urgencyLevel,preferredLanguage,source,preferredTravelWindow,estimatedBudgetUsd,hasDiagnosticReports,passportReady
               </p>
             </div>
@@ -1407,7 +1677,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 type="file"
                 accept=".csv,text/csv"
                 onChange={handleCsvFileUpload}
-                className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-300 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50 min-h-11"
+                className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50 min-h-11"
               />
             </div>
 
@@ -1425,7 +1695,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   setImportResult(null);
                 }}
                 placeholder={`fullName,nationality,phone,medicalCondition,source\nTariq Al-Said,Oman,+96891234567,Coronary bypass evaluation,WHATSAPP`}
-                className="w-full p-2.5 rounded-md border border-surface-300 bg-white font-mono text-xs text-surface-900 focus:outline-none focus:border-primary-600"
+                className="w-full p-2.5 rounded-md border border-surface-400 bg-white font-mono text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
               />
             </div>
 

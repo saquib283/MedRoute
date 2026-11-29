@@ -11,7 +11,11 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Select, SelectOption } from '@/components/ui/Select';
+import { PriceTag } from '@/components/ui/PriceTag';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { toast } from '@/components/ui/Toast';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
+import type { CurrencyCode } from '@/lib/currency/types';
 import {
   Receipt,
   Download,
@@ -23,6 +27,7 @@ import {
   Landmark,
   FileCheck,
   RefreshCw,
+  Copy,
 } from 'lucide-react';
 
 interface BillItem {
@@ -101,6 +106,7 @@ const PAYMENT_METHOD_OPTIONS: SelectOption[] = [
 ];
 
 export default function PatientBillingPage() {
+  const { format } = useCurrency();
   const [bills, setBills] = useState<MedicalBill[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,6 +117,15 @@ export default function PatientBillingPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('CARD');
   const [referenceNo, setReferenceNo] = useState('');
   const [isPaying, setIsPaying] = useState(false);
+
+  const copyToClipboard = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied (${value}).`);
+    } catch {
+      toast.error(`Could not copy ${label.toLowerCase()}.`);
+    }
+  };
 
   const fetchPatientBills = useCallback(async () => {
     setIsLoading(true);
@@ -167,8 +182,11 @@ export default function PatientBillingPage() {
     }
 
     if (amount > remainingDue + 0.005) {
+      const formattedDue = format(remainingDue, undefined, {
+        sourceCurrency: (paymentModalBill.currency as CurrencyCode) || 'USD',
+      });
       toast.error(
-        `Payment amount cannot exceed remaining balance ($${remainingDue.toFixed(2)}).`,
+        `Payment amount cannot exceed remaining balance (${formattedDue}).`,
         'Validation Error'
       );
       return;
@@ -188,8 +206,11 @@ export default function PatientBillingPage() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        const formattedPaid = format(amount, undefined, {
+          sourceCurrency: (paymentModalBill.currency as CurrencyCode) || 'USD',
+        });
         toast.success(
-          `Payment of $${amount.toFixed(2)} ${paymentModalBill.currency} recorded for ${paymentModalBill.billNumber}.`,
+          `Payment of ${formattedPaid} recorded for ${paymentModalBill.billNumber}.`,
           'Payment Recorded'
         );
         setPaymentModalBill(null);
@@ -234,15 +255,11 @@ export default function PatientBillingPage() {
 
   return (
     <div className="space-y-6 pb-10 animate-fade-in">
-      {/* Flat Aligned Page Header */}
-      <div className="pb-5 border-b border-surface-200">
-        <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
-          Medical Billing &amp; Receipts
-        </h1>
-        <p className="text-xs sm:text-sm text-surface-500 mt-1 max-w-2xl">
-          Review verified hospital statements, inspect itemized department charges, and download official tax receipts.
-        </p>
-      </div>
+      <PageHeader
+        title="Invoices & Receipts"
+        subtitle="Review verified hospital statements, inspect itemized department charges in your preferred currency, and download official tax receipts."
+        className="pb-5 border-b border-surface-200"
+      />
 
       {loadError ? (
         <div
@@ -309,19 +326,30 @@ export default function PatientBillingPage() {
                     </p>
                   </div>
 
-                  <div className="sm:text-right sm:border-l sm:border-surface-200 sm:pl-6">
+                  <div className="sm:text-end sm:border-s sm:border-surface-200 sm:ps-6">
                     <p className="text-xs font-medium text-surface-500">Total Invoice</p>
-                    <p className="text-2xl font-semibold tracking-tight text-surface-900 mt-0.5 tabular-nums">
-                      ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })} {bill.currency}
-                    </p>
+                    <div className="mt-0.5">
+                      <PriceTag
+                        amountInINR={total}
+                        sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                        size="2xl"
+                        showCode
+                        showOriginalINR
+                      />
+                    </div>
                     {due > 0 ? (
-                      <p className="text-xs font-medium text-warning-700 mt-0.5 tabular-nums">
-                        Balance due: ${due.toLocaleString('en-US', { minimumFractionDigits: 2 })}{' '}
-                        {bill.currency}
-                      </p>
+                      <div className="text-xs font-medium text-warning-800 mt-1 flex items-center sm:justify-end gap-1 flex-wrap">
+                        <span>Balance due:</span>
+                        <PriceTag
+                          amountInINR={due}
+                          sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                          size="xs"
+                          className="text-warning-800 font-semibold"
+                        />
+                      </div>
                     ) : (
-                      <p className="text-xs font-medium text-success-700 mt-0.5 tabular-nums">
-                        Paid in full ($0.00 due)
+                      <p className="text-xs font-medium text-success-700 mt-1 tabular-nums">
+                        Paid in full (0.00 due)
                       </p>
                     )}
                   </div>
@@ -331,10 +359,20 @@ export default function PatientBillingPage() {
                 <div className="bg-surface-50 px-4 py-3 rounded-md border border-surface-200 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
                     <span className="font-medium text-surface-600">Settlement Progress</span>
-                    <span className="font-medium text-surface-900 tabular-nums">
-                      {paidPercent}% settled ($
-                      {paid.toLocaleString('en-US', { minimumFractionDigits: 2 })} of $
-                      {total.toLocaleString('en-US', { minimumFractionDigits: 2 })})
+                    <span className="font-medium text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
+                      <span>{paidPercent}% settled (</span>
+                      <PriceTag
+                        amountInINR={paid}
+                        sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                        size="xs"
+                      />
+                      <span>of</span>
+                      <PriceTag
+                        amountInINR={total}
+                        sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                        size="xs"
+                      />
+                      <span>)</span>
                     </span>
                   </div>
                   <div className="h-1.5 bg-surface-200 rounded-full overflow-hidden">
@@ -357,8 +395,8 @@ export default function PatientBillingPage() {
                     aria-labelledby={breakdownHeadingId}
                     className="invoice-table-region border border-surface-200 rounded-lg bg-white"
                   >
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-surface-50 border-b border-surface-200 text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                    <table className="w-full text-start text-xs">
+                      <thead className="bg-surface-50 border-b border-surface-200 text-xs font-semibold uppercase tracking-wide text-surface-600">
                         <tr>
                           <th scope="col" className="px-4 py-3">
                             Description
@@ -369,22 +407,22 @@ export default function PatientBillingPage() {
                           <th scope="col" className="px-4 py-3 text-center">
                             Qty
                           </th>
-                          <th scope="col" className="px-4 py-3 text-right">
+                          <th scope="col" className="px-4 py-3 text-end">
                             Unit Rate
                           </th>
-                          <th scope="col" className="px-4 py-3 text-right">
+                          <th scope="col" className="px-4 py-3 text-end">
                             Amount
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-surface-100">
                         {bill.items.map((item) => (
-                          <tr key={item.id} className="hover:bg-surface-50/60">
+                          <tr key={item.id} className="hover:bg-surface-50">
                             <th scope="row" className="px-4 py-3 font-medium text-surface-900">
                               {item.description}
                             </th>
                             <td data-label="Department" className="px-4 py-3">
-                              <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-[11px] font-medium">
+                              <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
                                 {formatBillCategory(item.category)}
                               </span>
                             </td>
@@ -396,33 +434,40 @@ export default function PatientBillingPage() {
                             </td>
                             <td
                               data-label="Unit Rate"
-                              className="px-4 py-3 text-right text-surface-600 tabular-nums"
+                              className="px-4 py-3 text-end text-surface-700 tabular-nums"
                             >
-                              ${Number(item.unitPrice).toLocaleString('en-US', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
+                              <PriceTag
+                                amountInINR={item.unitPrice}
+                                sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                                size="xs"
+                                className="font-normal text-surface-700"
+                              />
                             </td>
                             <td
                               data-label="Amount"
-                              className="px-4 py-3 text-right font-semibold text-surface-900 tabular-nums"
+                              className="px-4 py-3 text-end font-semibold text-surface-900 tabular-nums"
                             >
-                              ${Number(item.amount).toLocaleString('en-US', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
+                              <PriceTag
+                                amountInINR={item.amount}
+                                sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                                size="xs"
+                              />
                             </td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot className="bg-surface-50 border-t border-surface-200">
                         <tr>
-                          <td colSpan={4} className="px-4 py-3 sm:text-right font-medium text-surface-600 text-xs">
+                          <td colSpan={4} className="px-4 py-3 sm:text-end font-medium text-surface-600 text-xs">
                             Net Invoiced Total
                           </td>
-                          <td className="px-4 py-3 text-right text-sm text-surface-900 font-semibold tabular-nums">
-                            ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })}{' '}
-                            {bill.currency}
+                          <td className="px-4 py-3 text-end text-sm text-surface-900 font-semibold tabular-nums">
+                            <PriceTag
+                              amountInINR={total}
+                              sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                              size="sm"
+                              showCode
+                            />
                           </td>
                         </tr>
                       </tfoot>
@@ -504,10 +549,13 @@ export default function PatientBillingPage() {
           <form onSubmit={handlePaymentSubmit} className="space-y-4">
             <div className="px-3.5 py-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between text-xs">
               <span className="font-medium text-surface-600">Remaining Balance Due</span>
-              <span className="text-base font-semibold text-surface-900 tabular-nums">
-                ${modalDue.toLocaleString('en-US', { minimumFractionDigits: 2 })}{' '}
-                {paymentModalBill.currency}
-              </span>
+              <PriceTag
+                amountInINR={modalDue}
+                sourceCurrency={(paymentModalBill.currency as CurrencyCode) || 'USD'}
+                size="md"
+                showCode
+                showOriginalINR
+              />
             </div>
 
             <fieldset className="space-y-2">
@@ -519,25 +567,31 @@ export default function PatientBillingPage() {
                     setPaymentMode('FULL');
                     setCustomAmount(modalDue.toFixed(2));
                   }}
-                  className={`min-h-14 p-3 rounded-md border text-left transition-colors ${
+                  className={`min-h-14 p-3 rounded-md border text-start transition-colors ${
                     paymentMode === 'FULL'
                       ? 'border-primary-600 bg-primary-50/70 text-surface-900'
-                      : 'border-surface-300 bg-white text-surface-700 hover:bg-surface-50'
+                      : 'border-surface-400 bg-white text-surface-700 hover:bg-surface-50'
                   }`}
                 >
                   <span className="text-xs font-medium block">Full Remaining Balance</span>
-                  <span className="text-xs text-primary-700 mt-0.5 block tabular-nums font-medium">
-                    ${modalDue.toFixed(2)} {paymentModalBill.currency}
+                  <span className="mt-0.5 block">
+                    <PriceTag
+                      amountInINR={modalDue}
+                      sourceCurrency={(paymentModalBill.currency as CurrencyCode) || 'USD'}
+                      size="xs"
+                      showCode
+                      className="text-primary-700"
+                    />
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPaymentMode('CUSTOM')}
-                  className={`min-h-14 p-3 rounded-md border text-left transition-colors ${
+                  className={`min-h-14 p-3 rounded-md border text-start transition-colors ${
                     paymentMode === 'CUSTOM'
                       ? 'border-primary-600 bg-primary-50/70 text-surface-900'
-                      : 'border-surface-300 bg-white text-surface-700 hover:bg-surface-50'
+                      : 'border-surface-400 bg-white text-surface-700 hover:bg-surface-50'
                   }`}
                 >
                   <span className="text-xs font-medium block">Custom Deposit</span>
@@ -564,7 +618,7 @@ export default function PatientBillingPage() {
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
                     placeholder={`Up to ${modalDue.toFixed(2)}`}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
                     required
                   />
                 </div>
@@ -585,10 +639,10 @@ export default function PatientBillingPage() {
                   <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
                   <span>International Wire Beneficiary Details</span>
                 </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
                   <div>
                     <dt className="text-surface-500">Beneficiary</dt>
-                    <dd className="font-medium text-surface-900">MediRoute India Escrow</dd>
+                    <dd className="font-medium text-surface-900">Afzal Healthcare Escrow</dd>
                   </div>
                   <div>
                     <dt className="text-surface-500">Bank &amp; Branch</dt>
@@ -596,17 +650,37 @@ export default function PatientBillingPage() {
                   </div>
                   <div>
                     <dt className="text-surface-500">SWIFT / BIC Code</dt>
-                    <dd className="font-mono font-medium text-surface-900">HDFCINBBXXX</dd>
+                    <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
+                      <span>HDFCINBBXXX</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyToClipboard('HDFCINBBXXX', 'SWIFT code')}
+                        aria-label="Copy SWIFT code"
+                        className="p-1 text-primary-700 hover:bg-primary-50 rounded"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-surface-500">Escrow Account</dt>
-                    <dd className="font-mono font-medium text-surface-900 tabular-nums">
-                      50200078419204
+                    <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
+                      <span>50200078419204</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyToClipboard('50200078419204', 'Escrow account number')}
+                        aria-label="Copy escrow account number"
+                        className="p-1 text-primary-700 hover:bg-primary-50 rounded"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
                     </dd>
                   </div>
                 </dl>
-                <p className="text-[11px] text-surface-600 pt-1.5 border-t border-surface-200">
-                  Include invoice reference <strong className="font-medium text-surface-900">{paymentModalBill.billNumber}</strong> in the transfer memo, then enter your bank UTR/SWIFT reference below.
+                <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
+                  Include invoice reference{' '}
+                  <strong className="font-medium text-surface-900">{paymentModalBill.billNumber}</strong>{' '}
+                  in the transfer memo, then enter your bank UTR/SWIFT reference below to notify our finance team.
                 </p>
               </div>
             )}
@@ -644,7 +718,7 @@ export default function PatientBillingPage() {
                     ? 'e.g. GOP-AXA-44109'
                     : 'Optional card receipt or authorization code'
                 }
-                className="w-full min-h-11 px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
+                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
@@ -660,7 +734,13 @@ export default function PatientBillingPage() {
               </Button>
               <Button type="submit" size="sm" isLoading={isPaying}>
                 <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isPaying ? 'Recording…' : 'Record Payment'}</span>
+                <span>
+                  {isPaying
+                    ? 'Submitting…'
+                    : paymentMethod === 'CARD'
+                    ? 'Confirm Card Payment'
+                    : 'Submit Settlement Reference'}
+                </span>
               </Button>
             </div>
           </form>

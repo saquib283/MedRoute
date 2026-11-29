@@ -5,13 +5,15 @@
  * Paginated patient list with search, filters, and manager reassignment.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
 import { URGENCY_LEVEL_LABELS } from '@/lib/constants';
+import { humanizeLabel } from '@/lib/labels';
 
 interface Patient {
   id: string;
@@ -48,6 +50,14 @@ export default function AdminPatientsPage() {
   // Onboard modal
   const [showOnboardModal, setShowOnboardModal] = useState(false);
   const [onboarding, setOnboarding] = useState(false);
+  const fullNameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const phoneId = useId();
+  const nationalityId = useId();
+  const passportId = useId();
+  const dobId = useId();
+  const conditionId = useId();
   const [onboardForm, setOnboardForm] = useState({
     fullName: '',
     email: '',
@@ -161,7 +171,7 @@ export default function AdminPatientsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Patients</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Patients</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage registered patients and their coordinator assignments.</p>
         </div>
         <Button onClick={() => setShowOnboardModal(true)}>+ Onboard Patient</Button>
@@ -171,17 +181,18 @@ export default function AdminPatientsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
+          aria-label="Search patients by name, email, or nationality"
           placeholder="Search name, email, nationality..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Select
           value={urgencyFilter}
           onChange={setUrgencyFilter}
           options={[
             { value: '', label: 'All Urgency' },
-            ...URGENCY_OPTIONS.map((u) => ({ value: u, label: URGENCY_LEVEL_LABELS[u] || u }))
+            ...URGENCY_OPTIONS.map((u) => ({ value: u, label: URGENCY_LEVEL_LABELS[u] || humanizeLabel(u) }))
           ]}
           placeholder="All Urgency"
           className="w-full sm:w-48"
@@ -190,17 +201,17 @@ export default function AdminPatientsPage() {
           value={managerFilter}
           onChange={setManagerFilter}
           options={[
-            { value: '', label: 'All Managers' },
+            { value: '', label: 'All Coordinators' },
             ...managers.map((m) => ({ value: m.id, label: m.fullName }))
           ]}
-          placeholder="All Managers"
+          placeholder="All Coordinators"
           className="w-full sm:w-48"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchPatients()}>Search</Button>
       </Card>
 
       {/* Table */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16"><div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : (
@@ -208,13 +219,13 @@ export default function AdminPatientsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Patient</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Nationality</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Urgency</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Manager</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Cases</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Joined</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Patient</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Nationality</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Urgency</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Coordinator</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Cases</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Joined</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -256,192 +267,181 @@ export default function AdminPatientsPage() {
       </Card>
 
       {/* Patient Detail Modal */}
-      {selectedPatient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-lg animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">Patient details</h3>
-              <button
-                onClick={() => setSelectedPatient(null)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+      <Modal
+        open={Boolean(selectedPatient)}
+        onClose={() => setSelectedPatient(null)}
+        title="Patient Details"
+        maxWidth="lg"
+      >
+        {selectedPatient && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><p className="text-xs font-medium text-surface-500">Name</p><p className="text-sm font-medium text-surface-900 mt-0.5">{selectedPatient.user.fullName}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Email</p><p className="text-sm text-surface-700 mt-0.5 break-all">{selectedPatient.user.email}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Nationality</p><p className="text-sm text-surface-700 mt-0.5">{selectedPatient.nationality}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Language</p><p className="text-sm text-surface-700 mt-0.5">{selectedPatient.primaryLanguage || '—'}</p></div>
+              <div><p className="text-xs font-medium text-surface-500">Urgency</p><p className="mt-0.5"><Badge variant={URGENCY_BADGE[selectedPatient.urgencyLevel] || 'default'}>{URGENCY_LEVEL_LABELS[selectedPatient.urgencyLevel] || humanizeLabel(selectedPatient.urgencyLevel)}</Badge></p></div>
+              <div><p className="text-xs font-medium text-surface-500">Status</p><p className="mt-0.5"><Badge variant={selectedPatient.user.isActive ? 'success' : 'danger'} dot>{selectedPatient.user.isActive ? 'Active' : 'Inactive'}</Badge></p></div>
             </div>
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div><p className="text-xs font-medium text-surface-500">Name</p><p className="text-sm font-medium text-surface-900 mt-0.5">{selectedPatient.user.fullName}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Email</p><p className="text-sm text-surface-700 mt-0.5">{selectedPatient.user.email}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Nationality</p><p className="text-sm text-surface-700 mt-0.5">{selectedPatient.nationality}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Language</p><p className="text-sm text-surface-700 mt-0.5">{selectedPatient.primaryLanguage || '—'}</p></div>
-                <div><p className="text-xs font-medium text-surface-500">Urgency</p><p className="mt-0.5"><Badge variant={URGENCY_BADGE[selectedPatient.urgencyLevel] || 'default'}>{URGENCY_LEVEL_LABELS[selectedPatient.urgencyLevel]}</Badge></p></div>
-                <div><p className="text-xs font-medium text-surface-500">Status</p><p className="mt-0.5"><Badge variant={selectedPatient.user.isActive ? 'success' : 'danger'} dot>{selectedPatient.user.isActive ? 'Active' : 'Inactive'}</Badge></p></div>
-              </div>
-              <div className="grid grid-cols-3 gap-4 p-3 bg-surface-100 rounded-md border border-surface-200">
-                <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.cases}</p><p className="text-xs text-surface-500 font-medium">Cases</p></div>
-                <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.appointments}</p><p className="text-xs text-surface-500 font-medium">Appointments</p></div>
-                <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.documents}</p><p className="text-xs text-surface-500 font-medium">Documents</p></div>
-              </div>
+            <div className="grid grid-cols-3 gap-4 p-3 bg-surface-100 rounded-md border border-surface-200">
+              <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.cases}</p><p className="text-xs text-surface-500 font-medium">Cases</p></div>
+              <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.appointments}</p><p className="text-xs text-surface-500 font-medium">Appointments</p></div>
+              <div className="text-center"><p className="text-lg font-semibold tabular-nums text-surface-900">{selectedPatient._count.documents}</p><p className="text-xs text-surface-500 font-medium">Documents</p></div>
+            </div>
 
-              {/* Reassign Manager */}
-              <div className="space-y-2 pt-3 border-t border-surface-200">
-                <p className="text-xs font-medium text-surface-700">Assigned manager</p>
-                <p className="text-sm text-surface-600">{selectedPatient.assignedManager?.fullName || 'No manager assigned'}</p>
-                <Select
-                  value={reassignManagerId}
-                  onChange={setReassignManagerId}
-                  options={[
-                    { value: '', label: '— No Manager —' },
-                    ...managers.map((m) => ({ value: m.id, label: m.fullName }))
-                  ]}
-                  placeholder="Select Manager"
-                />
-                <Button size="sm" className="w-full" onClick={handleReassign} isLoading={reassigning}>Reassign Manager</Button>
-              </div>
+            {/* Reassign Coordinator */}
+            <div className="space-y-2.5 pt-3 border-t border-surface-200">
+              <p className="text-xs font-medium text-surface-700">Assigned Coordinator</p>
+              <p className="text-sm text-surface-600">{selectedPatient.assignedManager?.fullName || 'No coordinator assigned'}</p>
+              <Select
+                value={reassignManagerId}
+                onChange={setReassignManagerId}
+                options={[
+                  { value: '', label: '— No Coordinator —' },
+                  ...managers.map((m) => ({ value: m.id, label: m.fullName }))
+                ]}
+                placeholder="Select Coordinator"
+              />
+              <Button size="sm" className="w-full" onClick={handleReassign} isLoading={reassigning}>Reassign Coordinator</Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Onboard Patient Modal */}
-      {showOnboardModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-lg animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">Onboard new patient</h3>
-              <button
-                onClick={() => setShowOnboardModal(false)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+      <Modal
+        open={showOnboardModal}
+        onClose={() => setShowOnboardModal(false)}
+        title="Onboard New Patient"
+        subtitle="Creates a verified patient login and initial care case with coordinator routing."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleOnboardPatient} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor={fullNameId} className="block text-xs font-medium text-surface-700">Full Name *</label>
+              <input
+                id={fullNameId}
+                type="text"
+                required
+                value={onboardForm.fullName}
+                onChange={(e) => setOnboardForm({ ...onboardForm, fullName: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
             </div>
-            <form onSubmit={handleOnboardPatient} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={onboardForm.fullName}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, fullName: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={onboardForm.email}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Password *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    placeholder="Min 8 characters"
-                    value={onboardForm.password}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, password: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Phone</label>
-                  <input
-                    type="text"
-                    value={onboardForm.phone}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Nationality *</label>
-                  <input
-                    type="text"
-                    required
-                    value={onboardForm.nationality}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, nationality: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Passport No *</label>
-                  <input
-                    type="text"
-                    required
-                    minLength={5}
-                    value={onboardForm.passportNo}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, passportNo: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Date of Birth *</label>
-                  <input
-                    type="date"
-                    required
-                    value={onboardForm.dob}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, dob: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Select
-                  label="Urgency Level"
-                  value={onboardForm.urgencyLevel}
-                  onChange={(val) => setOnboardForm({ ...onboardForm, urgencyLevel: val })}
-                  options={URGENCY_OPTIONS.map((u) => ({ value: u, label: URGENCY_LEVEL_LABELS[u] || u }))}
-                  required
-                />
-                <Select
-                  label="Assigned Coordinator"
-                  value={onboardForm.assignedManagerId}
-                  onChange={(val) => setOnboardForm({ ...onboardForm, assignedManagerId: val })}
-                  options={[
-                    { value: '', label: 'Auto-assign (least loaded)' },
-                    ...managers.map((m) => ({ value: m.id, label: m.fullName })),
-                  ]}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Medical Condition / Initial Case Notes</label>
-                <textarea
-                  rows={3}
-                  value={onboardForm.medicalCondition}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, medicalCondition: e.target.value })}
-                  placeholder="Diagnosis, treatment inquiry, or triage notes..."
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowOnboardModal(false)}>Cancel</Button>
-                <Button type="submit" className="flex-1" isLoading={onboarding}>Onboard Patient</Button>
-              </div>
-            </form>
+            <div className="space-y-1.5">
+              <label htmlFor={emailId} className="block text-xs font-medium text-surface-700">Email *</label>
+              <input
+                id={emailId}
+                type="email"
+                required
+                value={onboardForm.email}
+                onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor={passwordId} className="block text-xs font-medium text-surface-700">Password *</label>
+              <input
+                id={passwordId}
+                type="password"
+                required
+                minLength={8}
+                placeholder="Min 8 characters"
+                value={onboardForm.password}
+                onChange={(e) => setOnboardForm({ ...onboardForm, password: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={phoneId} className="block text-xs font-medium text-surface-700">Phone</label>
+              <input
+                id={phoneId}
+                type="text"
+                value={onboardForm.phone}
+                onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor={nationalityId} className="block text-xs font-medium text-surface-700">Nationality *</label>
+              <input
+                id={nationalityId}
+                type="text"
+                required
+                value={onboardForm.nationality}
+                onChange={(e) => setOnboardForm({ ...onboardForm, nationality: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={passportId} className="block text-xs font-medium text-surface-700">Passport No *</label>
+              <input
+                id={passportId}
+                type="text"
+                required
+                minLength={5}
+                value={onboardForm.passportNo}
+                onChange={(e) => setOnboardForm({ ...onboardForm, passportNo: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={dobId} className="block text-xs font-medium text-surface-700">Date of Birth *</label>
+              <input
+                id={dobId}
+                type="date"
+                required
+                value={onboardForm.dob}
+                onChange={(e) => setOnboardForm({ ...onboardForm, dob: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+            <Select
+              label="Urgency Level"
+              value={onboardForm.urgencyLevel}
+              onChange={(val) => setOnboardForm({ ...onboardForm, urgencyLevel: val })}
+              options={URGENCY_OPTIONS.map((u) => ({ value: u, label: URGENCY_LEVEL_LABELS[u] || humanizeLabel(u) }))}
+              required
+            />
+            <Select
+              label="Assigned Coordinator"
+              value={onboardForm.assignedManagerId}
+              onChange={(val) => setOnboardForm({ ...onboardForm, assignedManagerId: val })}
+              options={[
+                { value: '', label: 'Auto-assign (least loaded)' },
+                ...managers.map((m) => ({ value: m.id, label: m.fullName })),
+              ]}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor={conditionId} className="block text-xs font-medium text-surface-700">Medical Condition / Initial Case Notes</label>
+            <textarea
+              id={conditionId}
+              rows={3}
+              value={onboardForm.medicalCondition}
+              onChange={(e) => setOnboardForm({ ...onboardForm, medicalCondition: e.target.value })}
+              placeholder="Diagnosis, treatment inquiry, or triage notes..."
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowOnboardModal(false)}>Cancel</Button>
+            <Button type="submit" className="flex-1" isLoading={onboarding}>Onboard Patient</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

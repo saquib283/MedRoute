@@ -3,6 +3,7 @@
  * Implements Merkle/Blockchain-style hash chaining for immutable evidentiary logging.
  */
 
+import crypto from 'crypto';
 import prisma from '@/lib/prisma';
 import { computeSha256 } from './crypto-proof';
 
@@ -65,11 +66,13 @@ export async function createChainedAuditLog(params: ChainedAuditLogParams): Prom
           })
         : null;
 
+    const entryId = crypto.randomUUID();
     const previousHash = latestLog?.hash || GENESIS_HASH;
     const now = new Date();
 
-    // 2. Compute SHA-256 digest
+    // 2. Compute SHA-256 digest using deterministic entry ID so verifyAuditChainIntegrity matches
     const hash = computeAuditEntryHash({
+      id: entryId,
       actorId: params.actorId,
       action: params.action,
       entityType: params.entityType,
@@ -83,6 +86,7 @@ export async function createChainedAuditLog(params: ChainedAuditLogParams): Prom
     // 3. Persist chained audit log
     await prisma.auditLog.create({
       data: {
+        id: entryId,
         actorId: params.actorId,
         action: params.action,
         entityType: params.entityType,
@@ -139,14 +143,14 @@ export async function verifyAuditChainIntegrity(): Promise<{
   for (let i = 0; i < logs.length; i++) {
     const log = logs[i];
 
-    // For legacy logs created prior to hash chaining, skip previousHash check if null
+    // For legacy logs created prior to hash chaining, skip verification if null
     if (!log.hash) {
       unbroken++;
       continue;
     }
 
-    // Verify link to preceding hash
-    const prevMatches = !log.previousHash || log.previousHash === expectedPrevHash || i === 0;
+    // Verify link to preceding chained hash (must never accept stripped null previousHash)
+    const prevMatches = log.previousHash === expectedPrevHash;
 
     // Recalculate hash
     const computedHash = computeAuditEntryHash({

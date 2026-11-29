@@ -11,7 +11,12 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    if (authUser!.role !== 'ADMIN' && authUser!.role !== 'MANAGER' && authUser!.role !== 'HOSPITAL') {
+    if (
+      authUser!.role !== 'ADMIN' &&
+      authUser!.role !== 'MANAGER' &&
+      authUser!.role !== 'HOSPITAL' &&
+      authUser!.role !== 'HOTEL'
+    ) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized', 403);
     }
 
@@ -23,8 +28,27 @@ export async function GET(request: NextRequest) {
     if (partnerType) where.partnerType = partnerType;
     if (status) where.status = status as SettlementStatus;
 
-    if (authUser!.role === 'HOSPITAL' && authUser!.hospitalId) {
+    if (authUser!.role === 'HOSPITAL') {
+      if (!authUser!.hospitalId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
+      }
+      where.partnerType = 'HOSPITAL';
       where.partnerId = authUser!.hospitalId;
+    } else if (authUser!.role === 'HOTEL') {
+      if (!authUser!.hotelId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'No hotel assigned to this account', 400);
+      }
+      where.partnerType = 'HOTEL';
+      where.partnerId = authUser!.hotelId;
+    } else if (authUser!.role === 'MANAGER') {
+      where.invoice = {
+        case: {
+          OR: [
+            { managerId: authUser!.userId },
+            { patient: { assignedManagerId: authUser!.userId } },
+          ],
+        },
+      };
     }
 
     const settlements = await prisma.partnerSettlement.findMany({
@@ -83,8 +107,39 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Settlement id and status are required', 400);
     }
 
-    const existing = await prisma.partnerSettlement.findUnique({ where: { id } });
+    const validStatuses: SettlementStatus[] = ['PENDING', 'APPROVED', 'PROCESSED', 'DISPUTED'];
+    if (!validStatuses.includes(status as SettlementStatus)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid settlement status', 400);
+    }
+
+    if (status === 'PROCESSED' && authUser!.role !== 'ADMIN') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Only administrators can finalize partner disbursement payouts', 403);
+    }
+
+    const existing = await prisma.partnerSettlement.findUnique({
+      where: { id },
+      include: {
+        invoice: {
+          select: {
+            case: {
+              select: {
+                managerId: true,
+                patient: { select: { assignedManagerId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
     if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Settlement record not found', 404);
+
+    if (
+      authUser!.role === 'MANAGER' &&
+      existing.invoice.case.managerId !== authUser!.userId &&
+      existing.invoice.case.patient?.assignedManagerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only update settlements for your assigned cases', 403);
+    }
 
     const updateData: Record<string, unknown> = {
       status,

@@ -121,6 +121,26 @@ export async function PUT(request: Request) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'Transfer ID required' }, { status: 400 });
 
+    const existing = await prisma.transferBooking.findUnique({
+      where: { id },
+      include: {
+        case: {
+          select: {
+            managerId: true,
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
+      },
+    });
+    if (!existing) return NextResponse.json({ error: 'Transfer not found' }, { status: 404 });
+    if (
+      userRole === 'MANAGER' &&
+      existing.case.managerId !== userId &&
+      existing.case.patient?.assignedManagerId !== userId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const body = await request.json();
     const parsed = updateTransferSchema.safeParse(body);
     if (!parsed.success) {

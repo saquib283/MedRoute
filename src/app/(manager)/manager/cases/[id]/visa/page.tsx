@@ -177,14 +177,19 @@ export default function VisaRequestPage({ params }: { params: Promise<{ id: stri
           </Button>
         </div>
         {attendants.length === 0 ? (
-          <p className="text-sm text-surface-400">No attendants added. Click &ldquo;Add Attendant&rdquo; if the patient is travelling with family or caregivers.</p>
+          <p className="text-sm text-surface-500">No attendants added. Click &ldquo;Add Attendant&rdquo; if the patient is travelling with family or caregivers.</p>
         ) : (
           attendants.map((att, idx) => (
             <div key={idx} className="p-4 bg-surface-50 rounded-xl border border-surface-200">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-surface-500">Attendant {idx + 1}</span>
-                <button onClick={() => removeAttendant(idx)} className="text-danger-500 hover:text-danger-700 p-1">
-                  <Trash2 className="w-4 h-4" />
+                <span className="text-xs font-semibold text-surface-500">Attendant {idx + 1}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove attendant ${idx + 1}`}
+                  onClick={() => removeAttendant(idx)}
+                  className="inline-flex items-center justify-center w-10 h-10 text-danger-600 hover:text-danger-800 hover:bg-danger-50 rounded-md transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -200,12 +205,15 @@ export default function VisaRequestPage({ params }: { params: Promise<{ id: stri
       {/* Notes & Actions */}
       <Card className="p-6 bg-white border border-surface-200 space-y-4">
         <div>
-          <label className="text-xs font-bold text-surface-600 uppercase tracking-wider block mb-1">Additional Notes</label>
+          <label htmlFor="visa-additional-notes" className="text-xs font-semibold text-surface-600 uppercase tracking-wider block mb-1">
+            Additional Notes
+          </label>
           <textarea
+            id="visa-additional-notes"
             value={notes}
             onChange={e => setNotes(e.target.value)}
             rows={2}
-            className="w-full rounded-lg border border-surface-200 px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-500 outline-none transition-all resize-none"
+            className="w-full rounded-lg border border-surface-400 px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 outline-none transition-all resize-none"
             placeholder="Any special requirements or notes..."
           />
         </div>

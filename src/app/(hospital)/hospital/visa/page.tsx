@@ -1,18 +1,20 @@
 'use client';
 
 /**
- * MediRoute India — Hospital Visa Invitation Letter (VIL) Issuance Desk
+ * Afzal Healthcare (MediRoute India) — Hospital Visa Invitation Letter (VIL) Issuance Desk
  * Generates official embassy-ready medical visa invitation letters with FRRO hospital codes.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId, useMemo } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { Select, type SelectOption } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
+import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   Plane,
   Send,
@@ -20,6 +22,20 @@ import {
   Printer,
   ShieldCheck,
 } from 'lucide-react';
+
+interface HospitalCaseSummary {
+  id: string;
+  status: string;
+  patient: {
+    nationality: string;
+    medicalCondition: string | null;
+    user: { fullName: string };
+  };
+  hospitalQuotes?: {
+    title: string;
+    doctor?: { fullName: string };
+  }[];
+}
 
 interface VisaLetterItem {
   id: string;
@@ -48,10 +64,19 @@ interface VisaLetterItem {
 
 export default function HospitalVisaDeskPage() {
   const [visaLetters, setVisaLetters] = useState<VisaLetterItem[]>([]);
+  const [hospitalCases, setHospitalCases] = useState<HospitalCaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [previewLetter, setPreviewLetter] = useState<VisaLetterItem | null>(null);
+
+  const passportId = useId();
+  const doctorIdField = useId();
+  const procedureId = useId();
+  const embassyId = useId();
+  const attendantNameId = useId();
+  const attendantPassId = useId();
+  const durationId = useId();
 
   // Form Fields
   const [caseId, setCaseId] = useState('');
@@ -66,12 +91,18 @@ export default function HospitalVisaDeskPage() {
   const fetchVisaLetters = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/v1/hospital/visa');
-      const json = await res.json();
-      if (json.success && json.data?.visaLetters) {
-        setVisaLetters(json.data.visaLetters);
-        if (json.data.visaLetters.length > 0) {
-          setCaseId((prev) => prev || json.data.visaLetters[0].case.id);
+      const [visaRes, casesRes] = await Promise.all([
+        fetch('/api/v1/hospital/visa'),
+        fetch('/api/v1/hospital/cases'),
+      ]);
+      const visaJson = await visaRes.json();
+      if (visaJson.success && visaJson.data?.visaLetters) {
+        setVisaLetters(visaJson.data.visaLetters);
+      }
+      if (casesRes.ok) {
+        const casesJson = await casesRes.json();
+        if (casesJson.success && casesJson.data?.cases) {
+          setHospitalCases(casesJson.data.cases);
         }
       }
     } catch {
@@ -84,6 +115,44 @@ export default function HospitalVisaDeskPage() {
   useEffect(() => {
     queueMicrotask(() => fetchVisaLetters());
   }, [fetchVisaLetters]);
+
+  const caseOptions: SelectOption[] = useMemo(() => {
+    return hospitalCases.map((c) => {
+      const issuedCount = visaLetters.filter((v) => v.case?.id === c.id).length;
+      const suffix = issuedCount > 0 ? ` · ${issuedCount} VIL already issued` : '';
+      return {
+        value: c.id,
+        label: `${c.patient.user.fullName} (${c.patient.nationality})`,
+        description: `${c.patient.medicalCondition || 'Medical Case'}${suffix}`,
+      };
+    });
+  }, [hospitalCases, visaLetters]);
+
+  const handleSelectCase = (selectedId: string) => {
+    setCaseId(selectedId);
+    const matched = hospitalCases.find((c) => c.id === selectedId);
+    if (matched) {
+      const latestQuote = matched.hospitalQuotes?.[0];
+      if (latestQuote?.doctor?.fullName && !doctorName.trim()) {
+        setDoctorName(formatDoctorDisplayName(latestQuote.doctor.fullName));
+      }
+      if ((latestQuote?.title || matched.patient.medicalCondition) && !procedureName.trim()) {
+        setProcedureName(latestQuote?.title || matched.patient.medicalCondition || '');
+      }
+    }
+  };
+
+  const handlePrintPreview = () => {
+    if (typeof window === 'undefined') return;
+    document.body.classList.add('printing-dialog');
+    const cleanup = () => {
+      document.body.classList.remove('printing-dialog');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1000);
+  };
 
   const handleIssueVIL = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,7 +184,7 @@ export default function HospitalVisaDeskPage() {
         setShowModal(false);
         fetchVisaLetters();
       } else {
-        toast.error(json.error || 'Failed to issue VIL');
+        toast.error(json.error?.message || (typeof json.error === 'string' ? json.error : 'Failed to issue VIL'));
       }
     } catch {
       toast.error('Network error issuing VIL');
@@ -190,16 +259,16 @@ export default function HospitalVisaDeskPage() {
                   <tr key={v.id} className="hover:bg-surface-50">
                     <td className="py-3 px-3 font-semibold text-surface-900">
                       {v.case?.patient?.user?.fullName || 'Patient'}
-                      <span className="block text-[11px] font-normal text-surface-500">{v.case?.patient?.nationality}</span>
+                      <span className="block text-xs font-normal text-surface-500">{v.case?.patient?.nationality}</span>
                     </td>
                     <td className="py-3 px-3">
                       {v.attendantName ? (
                         <>
                           <span className="font-medium text-surface-800">{v.attendantName}</span>
-                          <span className="block text-[11px] text-surface-400 font-mono">Passport: {v.attendantPassportNo || 'On file'}</span>
+                          <span className="block text-xs text-surface-500 font-mono">Passport: {v.attendantPassportNo || 'On file'}</span>
                         </>
                       ) : (
-                        <span className="text-surface-400">None registered</span>
+                        <span className="text-surface-500">None registered</span>
                       )}
                     </td>
                     <td className="py-3 px-3 text-surface-700 font-medium">{v.embassyLocation || 'Embassy of India'}</td>
@@ -229,99 +298,135 @@ export default function HospitalVisaDeskPage() {
         maxWidth="xl"
       >
         <form onSubmit={handleIssueVIL} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-surface-700 mb-1">Case ID</label>
-            <input
-              type="text"
+          {caseOptions.length > 0 ? (
+            <Select
+              label="Referred Patient Case"
+              options={caseOptions}
               value={caseId}
-              onChange={(e) => setCaseId(e.target.value)}
-              placeholder="Enter case ID"
-              className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+              onChange={handleSelectCase}
+              placeholder="Select patient case..."
+              searchable
               required
             />
-          </div>
+          ) : (
+            <div>
+              <label htmlFor="vil-case-id-fallback" className="block font-semibold text-surface-700 mb-1">
+                Case ID
+              </label>
+              <input
+                id="vil-case-id-fallback"
+                type="text"
+                value={caseId}
+                onChange={(e) => setCaseId(e.target.value)}
+                placeholder="Enter referred case ID"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
+                required
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Patient Passport Number</label>
+              <label htmlFor={passportId} className="block font-semibold text-surface-700 mb-1">
+                Patient Passport Number
+              </label>
               <input
+                id={passportId}
                 type="text"
                 value={patientPassportNo}
                 onChange={(e) => setPatientPassportNo(e.target.value)}
                 placeholder="Passport number"
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
                 required
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Attending Specialist</label>
+              <label htmlFor={doctorIdField} className="block font-semibold text-surface-700 mb-1">
+                Attending Specialist
+              </label>
               <input
+                id={doctorIdField}
                 type="text"
                 value={doctorName}
                 onChange={(e) => setDoctorName(e.target.value)}
                 placeholder="Treating doctor name"
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-surface-700 mb-1">Proposed Medical / Surgical Procedure</label>
+            <label htmlFor={procedureId} className="block font-semibold text-surface-700 mb-1">
+              Proposed Medical / Surgical Procedure
+            </label>
             <input
+              id={procedureId}
               type="text"
               value={procedureName}
               onChange={(e) => setProcedureName(e.target.value)}
               placeholder="Recommended procedure"
-              className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
               required
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-surface-700 mb-1">Indian Embassy / Consulate</label>
+            <label htmlFor={embassyId} className="block font-semibold text-surface-700 mb-1">
+              Indian Embassy / Consulate
+            </label>
             <input
+              id={embassyId}
               type="text"
               value={embassyLocation}
               onChange={(e) => setEmbassyLocation(e.target.value)}
               placeholder="e.g. High Commission of India, Nairobi"
-              className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
               required
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Medical Attendant Name (Optional)</label>
+              <label htmlFor={attendantNameId} className="block font-semibold text-surface-700 mb-1">
+                Medical Attendant Name (Optional)
+              </label>
               <input
+                id={attendantNameId}
                 type="text"
                 value={attendantName}
                 onChange={(e) => setAttendantName(e.target.value)}
                 placeholder="Full legal name"
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Attendant Passport Number</label>
+              <label htmlFor={attendantPassId} className="block font-semibold text-surface-700 mb-1">
+                Attendant Passport Number
+              </label>
               <input
+                id={attendantPassId}
                 type="text"
                 value={attendantPassportNo}
                 onChange={(e) => setAttendantPassportNo(e.target.value)}
                 placeholder="Passport number"
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-surface-700 mb-1">Estimated Treatment Duration (Days)</label>
+            <label htmlFor={durationId} className="block font-semibold text-surface-700 mb-1">
+              Estimated Treatment Duration (Days)
+            </label>
             <input
+              id={durationId}
               type="number"
               value={estimatedDurationDays}
               onChange={(e) => setEstimatedDurationDays(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
               required
             />
           </div>
@@ -331,7 +436,7 @@ export default function HospitalVisaDeskPage() {
               Cancel
             </Button>
             <Button type="submit" isLoading={submitting} disabled={submitting} size="sm">
-              <Send className="w-3.5 h-3.5" /> Generate VIL
+              <Send className="w-3.5 h-3.5" aria-hidden="true" /> Generate VIL
             </Button>
           </div>
         </form>
@@ -348,6 +453,7 @@ export default function HospitalVisaDeskPage() {
             : undefined
         }
         maxWidth="3xl"
+        printSurface
       >
         {previewLetter && (
           <div className="space-y-6">
@@ -360,14 +466,14 @@ export default function HospitalVisaDeskPage() {
                 </p>
               </div>
               <div className="text-right">
-                <span className="text-[11px] font-bold uppercase px-2 py-1 rounded bg-primary-900 text-white block">
+                <span className="text-xs font-bold uppercase px-2 py-1 rounded bg-primary-900 text-white block">
                   VISA INVITATION LETTER
                 </span>
-                <span className="text-[11px] font-mono text-surface-500 block mt-1">Ref: {previewLetter.id}</span>
+                <span className="text-xs font-mono text-surface-500 block mt-1">Ref: {previewLetter.id}</span>
               </div>
             </div>
 
-            <div className="text-xs text-surface-800 space-y-4 leading-relaxed font-serif">
+            <div className="text-xs text-surface-800 space-y-4 leading-relaxed font-serif max-w-prose">
               <p>
                 <strong>Date:</strong> {new Date(previewLetter.createdAt).toLocaleDateString()}
               </p>
@@ -398,11 +504,11 @@ export default function HospitalVisaDeskPage() {
               <div>
                 <span className="font-semibold text-surface-900 block">Authorized Signatory</span>
                 <span className="text-surface-500">International Patient Services (IPS) Desk</span>
-                <span className="text-surface-400 block">{previewLetter.hospital?.name}</span>
+                <span className="text-surface-500 block">{previewLetter.hospital?.name}</span>
               </div>
-              <div className="flex items-center gap-2 print:hidden">
-                <Button size="sm" variant="secondary" onClick={() => window.print()}>
-                  <Printer className="w-3.5 h-3.5" /> Print VIL
+              <div className="flex items-center gap-2 print:hidden no-print">
+                <Button size="sm" variant="secondary" onClick={handlePrintPreview}>
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" /> Print VIL
                 </Button>
                 <Button size="sm" onClick={() => setPreviewLetter(null)}>
                   Close

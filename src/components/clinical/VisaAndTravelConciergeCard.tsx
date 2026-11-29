@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { toast } from '@/components/ui/Toast';
 import { SSR_ASSISTANCE_CODES, SSR_ASSISTANCE_LABELS } from '@/lib/constants';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
@@ -355,7 +356,7 @@ export function VisaAndTravelConciergeCard({
                   <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
                   <span>Passport &amp; Medical Visa (M-Visa) Readiness</span>
                 </h3>
-                <span className="text-[11px] font-normal text-surface-500">
+                <span className="text-xs font-normal text-surface-500">
                   Indian Immigration requires ≥ 6 months (180 days) passport validity at entry
                 </span>
               </div>
@@ -394,10 +395,10 @@ export function VisaAndTravelConciergeCard({
                 <div>
                   <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                    <span>MED-X Medical Attendants ({attendants.length} / 2)</span>
+                    <span>Medical Attendant Visas (MED-X) ({attendants.length} / 2)</span>
                   </h3>
-                  <p className="text-[11px] font-normal text-surface-500 mt-0.5">
-                    Indian MHA rules allow up to 2 family members or caregivers to receive co-sponsored MED-X visa invitation letters.
+                  <p className="text-xs font-normal text-surface-500 mt-0.5">
+                    Indian Ministry of Home Affairs rules allow up to 2 family members or caregivers to receive co-sponsored MED-X medical attendant visa invitation letters.
                   </p>
                 </div>
 
@@ -416,7 +417,7 @@ export function VisaAndTravelConciergeCard({
               </div>
 
               {attendants.length === 0 ? (
-                <div className="p-4 rounded-md border border-dashed border-surface-300 bg-surface-50/50 text-xs text-surface-500">
+                <div className="p-4 rounded-md border border-dashed border-surface-400 bg-surface-50/50 text-xs text-surface-500">
                   No MED-X medical attendants added yet. Add up to 2 companions if someone is accompanying you to India.
                 </div>
               ) : (
@@ -464,7 +465,7 @@ export function VisaAndTravelConciergeCard({
                             helperText={
                               isMasked
                                 ? 'Encrypted on file — leave unchanged to keep, or enter new number to replace.'
-                                : 'Encrypted at rest with AES-256.'
+                                : 'Stored with clinical-grade encryption.'
                             }
                             required
                           />
@@ -508,10 +509,11 @@ export function VisaAndTravelConciergeCard({
                   onChange={(e) => setArrivalFlightNo(e.target.value)}
                 />
                 <Input
-                  label="Arrival Date & Time"
+                  label="Arrival Date & Time (India Local / IST)"
                   type="datetime-local"
                   value={arrivalAt}
                   onChange={(e) => setArrivalAt(e.target.value)}
+                  helperText="Use local India arrival time on your ticket (IST)."
                 />
                 <Input
                   label="Arrival Airport"
@@ -522,13 +524,21 @@ export function VisaAndTravelConciergeCard({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Select
-                  label="Airline / Airport Wheelchair & Medical Assistance (SSR)"
-                  options={SSR_OPTIONS}
-                  value={wheelchairSsrCode}
-                  onChange={setWheelchairSsrCode}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-medium text-surface-700">
+                    <GlossaryTerm
+                      glossaryKey="WCHR"
+                      label="Airport Wheelchair & Medical Assistance"
+                    />
+                  </div>
+                  <Select
+                    aria-label="Airport Wheelchair and Medical Assistance"
+                    options={SSR_OPTIONS}
+                    value={wheelchairSsrCode}
+                    onChange={setWheelchairSsrCode}
+                  />
+                </div>
                 <Input
                   label="Dietary & Cultural Preferences"
                   type="text"
@@ -554,10 +564,11 @@ export function VisaAndTravelConciergeCard({
                   onChange={(e) => setDepartureFlightNo(e.target.value)}
                 />
                 <Input
-                  label="Departure Date & Time (Optional)"
+                  label="Departure Date & Time (IST, Optional)"
                   type="datetime-local"
                   value={departureAt}
                   onChange={(e) => setDepartureAt(e.target.value)}
+                  helperText="Schedule departure in India Standard Time (IST)."
                 />
               </div>
 
@@ -567,7 +578,7 @@ export function VisaAndTravelConciergeCard({
                     type="checkbox"
                     checked={airportPickupRequired}
                     onChange={(e) => setAirportPickupRequired(e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600"
+                    className="mt-1 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                   />
                   <span className="text-xs text-surface-700 leading-relaxed">
                     <strong className="font-medium text-surface-900 block">
@@ -584,7 +595,7 @@ export function VisaAndTravelConciergeCard({
                         type="checkbox"
                         checked={pickupConfirmed}
                         onChange={(e) => setPickupConfirmed(e.target.checked)}
-                        className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600"
+                        className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                       />
                       <span className="text-xs font-medium text-surface-900">
                         Coordinator: Confirm Airport Pickup Dispatch
@@ -617,13 +628,16 @@ export function VisaAndTravelConciergeCard({
                     {hasFormC ? (
                       <CheckCircle2 className="w-4 h-4 text-success-600 shrink-0" aria-hidden="true" />
                     ) : (
-                      <Clock className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
+                      <Clock className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
                     )}
                     <div>
-                      <span className="font-medium text-surface-900">
-                        Statutory FRRO / Form C Arrival Registration
+                      <span className="font-medium text-surface-900 inline-flex items-center">
+                        <GlossaryTerm
+                          glossaryKey="FRRO"
+                          label="Statutory FRRO / Form C Arrival Registration"
+                        />
                       </span>
-                      <span className="block text-[11px] text-surface-500 tabular-nums">
+                      <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
                         {hasFormC
                           ? `Filed ${new Date(travelLogistics!.formCSubmittedAt!).toLocaleString('en-US', {
                               month: 'short',

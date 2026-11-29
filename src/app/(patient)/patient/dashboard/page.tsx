@@ -282,10 +282,10 @@ export default function PatientDashboard() {
       {/* ─── Clean Flat Page Header ──────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             {firstName ? `Welcome back, ${firstName}` : 'Care Overview'}
           </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
+          <p className="text-sm text-surface-500 mt-1 leading-relaxed">
             Review your care milestones, share medical records, and stay connected with your
             coordinator.
           </p>
@@ -294,7 +294,7 @@ export default function PatientDashboard() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             href="/patient/profile"
-            className="inline-flex items-center justify-center min-h-11 px-3.5 bg-white hover:bg-surface-100 border border-surface-300 text-surface-700 rounded-md text-xs font-medium transition-colors shadow-2xs"
+            className="inline-flex items-center justify-center min-h-11 px-3.5 bg-white hover:bg-surface-100 border border-surface-400 text-surface-700 rounded-md text-xs font-medium transition-colors shadow-2xs"
           >
             Medical Profile
           </Link>
@@ -387,20 +387,19 @@ export default function PatientDashboard() {
         </Card>
 
         <Card className="p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-surface-500">Care Progress</span>
+          <div className="flex items-center justify-between text-xs gap-2">
+            <span className="font-medium text-surface-500">Journey Phase</span>
             <span className="font-semibold text-surface-900 tabular-nums">
-              {progressPercentage}%
+              {activeCase ? `Phase ${activeIndex + 1} of ${CASE_PHASE_GROUPS.length}` : 'Getting Started'}
             </span>
           </div>
           <div className="w-full bg-surface-150 h-2 rounded-full overflow-hidden my-3">
             <div
               className="bg-primary-600 h-full rounded-full transition-[width] duration-300"
-              style={{ width: `${progressPercentage}%` }}
+              style={{ width: `${activeCase ? progressPercentage : 10}%` }}
             />
           </div>
           <span className="text-xs text-surface-600 tabular-nums truncate">
-            Stage {activeIndex + 1} of {CASE_PHASE_GROUPS.length}:{' '}
             {activeCase
               ? CASE_STATUS_LABELS[effectiveCaseStatus] || effectiveCaseStatus
               : CASE_PHASE_GROUPS[0].label}
@@ -487,7 +486,7 @@ export default function PatientDashboard() {
                         >
                           {step.label}
                         </p>
-                        <p className="text-[11px] text-surface-500 mt-0.5 leading-snug max-w-[140px] sm:mx-auto">
+                        <p className="text-xs text-surface-500 mt-0.5 leading-snug max-w-[160px] sm:mx-auto">
                           {step.desc}
                         </p>
                       </div>
@@ -584,14 +583,14 @@ export default function PatientDashboard() {
                   <Building2 className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] font-medium text-surface-500 block">
+                  <span className="text-xs font-medium text-surface-600 block">
                     Assigned Hospital
                   </span>
                   <span className="text-xs font-semibold text-surface-900 block truncate">
                     {effectiveHospital?.name || 'Evaluating hospital match'}
                   </span>
                   {effectiveHospital?.city && (
-                    <span className="text-[11px] text-surface-500 block">
+                    <span className="text-xs text-surface-600 block">
                       {effectiveHospital.city}
                       {effectiveHospital.accreditation
                         ? ` • ${effectiveHospital.accreditation}`
@@ -606,7 +605,7 @@ export default function PatientDashboard() {
                   <Stethoscope className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] font-medium text-surface-500 block">
+                  <span className="text-xs font-medium text-surface-600 block">
                     Attending Specialist
                   </span>
                   <span className="text-xs font-semibold text-surface-900 block truncate">
@@ -615,7 +614,7 @@ export default function PatientDashboard() {
                       : 'Assigning specialist'}
                   </span>
                   {effectiveDoctor?.specialisation?.name && (
-                    <span className="text-[11px] text-surface-500 block truncate">
+                    <span className="text-xs text-surface-600 block truncate">
                       {effectiveDoctor.specialisation.name}
                     </span>
                   )}

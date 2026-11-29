@@ -87,7 +87,7 @@ const UPLOAD_CATEGORY_OPTIONS: SelectOption[] = [
   {
     value: 'FRRO_REGISTRATION',
     label: 'FRRO / Form C Registration',
-    description: 'Bureau of Immigration arrival registration proof',
+    description: 'Bureau of Immigration arrival registration (usually filed by coordinator/hospital)',
   },
 ];
 
@@ -136,7 +136,7 @@ const DISCHARGE_RETURN_DOCS = [
   {
     key: 'FRRO_REGISTRATION',
     label: 'FRRO / Form C Registration',
-    role: 'Coordinator / Patient',
+    role: 'Coordinator / Hospital',
     uploadable: true,
   },
 ];
@@ -350,15 +350,19 @@ export default function DocumentVaultPage() {
     const verifiedOrIssued = documents.filter(
       (d) => d.verificationStatus === 'VERIFIED' || d.verificationStatus === 'ISSUED_BY_HOSPITAL'
     );
+    const pendingReview = documents.filter((d) => d.verificationStatus === 'PENDING');
     const uploadedCategories = new Set(verifiedOrIssued.map((d) => d.category));
+    const pendingCategories = new Set(pendingReview.map((d) => d.category));
 
     let count = 0;
+    let pendingCount = 0;
     activeChecklistDocs.forEach((req) => {
       if (uploadedCategories.has(req.key)) count++;
+      else if (pendingCategories.has(req.key)) pendingCount++;
     });
 
     const percent = Math.round((count / activeChecklistDocs.length) * 100);
-    return { count, total: activeChecklistDocs.length, percent, uploadedCategories };
+    return { count, pendingCount, total: activeChecklistDocs.length, percent, uploadedCategories, pendingCategories };
   }, [documents, activeChecklistDocs]);
 
   const rejectedDocuments = useMemo(
@@ -416,7 +420,7 @@ export default function DocumentVaultPage() {
       {/* ─── Clean Flat Page Header with Compact Readiness Meter ────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div className="max-w-2xl">
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             Travel &amp; Medical Document Vault
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -424,11 +428,12 @@ export default function DocumentVaultPage() {
           </p>
         </div>
 
-        <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[220px]">
+        <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[230px]">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-medium text-surface-600">Travel Clearance</span>
             <span className="font-semibold text-surface-900 tabular-nums">
-              {readinessMetrics.count} of {readinessMetrics.total} ready
+              {readinessMetrics.count} of {readinessMetrics.total} verified
+              {readinessMetrics.pendingCount > 0 ? ` (${readinessMetrics.pendingCount} pending)` : ''}
             </span>
           </div>
           <div className="w-full h-1.5 bg-surface-150 rounded-full overflow-hidden">
@@ -576,6 +581,7 @@ export default function DocumentVaultPage() {
         >
           {activeChecklistDocs.map((doc) => {
             const isVerified = readinessMetrics.uploadedCategories.has(doc.key);
+            const isPending = !isVerified && readinessMetrics.pendingCategories.has(doc.key);
             const canQuickSelect = !isVerified && doc.uploadable;
 
             if (canQuickSelect) {
@@ -584,18 +590,34 @@ export default function DocumentVaultPage() {
                   key={doc.key}
                   type="button"
                   onClick={() => handleSelectChecklistCategory(doc.key)}
-                  className="p-3.5 rounded-md border border-warning-200 bg-warning-50/40 hover:bg-warning-50/80 text-left flex flex-col justify-between space-y-2.5 transition-colors min-h-[96px]"
+                  className={`p-3.5 rounded-md border text-left flex flex-col justify-between space-y-2.5 transition-colors min-h-[96px] ${
+                    isPending
+                      ? 'border-info-200 bg-info-50/40 hover:bg-info-50/80'
+                      : 'border-warning-200 bg-warning-50/40 hover:bg-warning-50/80'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 w-full">
-                    <span className="text-[11px] text-surface-500">{doc.role}</span>
-                    <AlertCircle className="w-3.5 h-3.5 text-warning-600 shrink-0" aria-hidden="true" />
+                    <span className="text-xs text-surface-500">{doc.role}</span>
+                    {isPending ? (
+                      <Clock className="w-3.5 h-3.5 text-info-700 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 text-warning-600 shrink-0" aria-hidden="true" />
+                    )}
                   </div>
                   <div>
                     <h3 className="text-xs font-medium text-surface-900 leading-snug">
                       {DOCUMENT_CATEGORY_LABELS[doc.key] || doc.label}
                     </h3>
-                    <p className="text-[11px] font-medium text-primary-700 mt-0.5">
-                      Select to upload →
+                    <p
+                      className={`text-xs font-medium mt-0.5 ${
+                        isPending ? 'text-info-800' : 'text-primary-700'
+                      }`}
+                    >
+                      {isPending
+                        ? 'Uploaded — Awaiting review'
+                        : doc.key === 'FRRO_REGISTRATION'
+                          ? 'Optional manual upload →'
+                          : 'Select to upload →'}
                     </p>
                   </div>
                 </button>
@@ -612,11 +634,11 @@ export default function DocumentVaultPage() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[11px] text-surface-500">{doc.role}</span>
+                  <span className="text-xs text-surface-500">{doc.role}</span>
                   {isVerified ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
                   ) : (
-                    <Clock className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                    <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   )}
                 </div>
 
@@ -624,8 +646,8 @@ export default function DocumentVaultPage() {
                   <h3 className="text-xs font-medium text-surface-900 leading-snug">
                     {DOCUMENT_CATEGORY_LABELS[doc.key] || doc.label}
                   </h3>
-                  <p className="text-[11px] text-surface-500 mt-0.5">
-                    {isVerified ? 'Verified' : 'Issued by hospital'}
+                  <p className="text-xs text-surface-500 mt-0.5">
+                    {isVerified ? 'Verified' : isPending ? 'Uploaded — Awaiting review' : 'Issued by hospital'}
                   </p>
                 </div>
               </div>
@@ -746,7 +768,7 @@ export default function DocumentVaultPage() {
                       ${
                         dragActive
                           ? 'border-primary-600 bg-primary-50/50'
-                          : 'border-surface-300 hover:border-surface-400 bg-surface-50/50 hover:bg-surface-50'
+                          : 'border-surface-400 hover:border-surface-500 bg-surface-50/50 hover:bg-surface-50'
                       }
                     `}
                   >
@@ -758,7 +780,7 @@ export default function DocumentVaultPage() {
                         Browse files or drag &amp; drop here
                       </span>
                       <span className="text-xs text-surface-500 mt-0.5 block">
-                        PDF, PNG, or JPG up to 25 MB
+                        PDF, PNG, or JPG up to 25 MB (export DICOM imaging as PDF or JPEG/PNG)
                       </span>
                     </div>
                   </button>
@@ -809,7 +831,7 @@ export default function DocumentVaultPage() {
           <div className="flex items-center gap-2 shrink-0">
             <div className="relative flex-1 sm:flex-initial">
               <Search
-                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-400 pointer-events-none"
+                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -818,7 +840,7 @@ export default function DocumentVaultPage() {
                 placeholder="Search documents..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-300 rounded-md text-xs text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+                className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
@@ -887,7 +909,7 @@ export default function DocumentVaultPage() {
                   </div>
 
                   <div>
-                    <span className="text-[11px] font-medium text-surface-500">
+                    <span className="text-xs font-medium text-surface-500">
                       {DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category}
                     </span>
                     <h3
@@ -929,7 +951,7 @@ export default function DocumentVaultPage() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
-                      className="inline-flex items-center justify-center w-11 h-11 text-surface-400 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                      className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                       aria-label={`Delete ${doc.fileName}`}
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -940,7 +962,7 @@ export default function DocumentVaultPage() {
             ))}
           </div>
         ) : (
-          <Card className="p-0 overflow-hidden">
+          <Card padding="none" className="overflow-hidden">
             <div
               tabIndex={0}
               role="region"
@@ -948,7 +970,7 @@ export default function DocumentVaultPage() {
               className="overflow-x-auto"
             >
               <table className="w-full text-left text-xs">
-                <thead className="bg-surface-50 border-b border-surface-200 text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                <thead className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
                   <tr>
                     <th scope="col" className="px-4 py-3">
                       Document Name
@@ -1011,7 +1033,7 @@ export default function DocumentVaultPage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
-                              className="inline-flex items-center justify-center w-11 h-11 text-surface-400 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                              className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                               aria-label={`Delete ${doc.fileName}`}
                             >
                               <Trash2 className="w-4 h-4" aria-hidden="true" />

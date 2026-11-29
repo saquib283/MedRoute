@@ -14,7 +14,12 @@ import { setAuthCookies } from '@/lib/api/auth-helper';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
 
     // Validate input
     const result = loginSchema.safeParse(body);
@@ -42,15 +47,6 @@ export async function POST(request: NextRequest) {
       return apiError(
         ERROR_CODES.ACCOUNT_DISABLED,
         'Account is disabled. Contact support.',
-        403
-      );
-    }
-
-    // Disable Doctor login
-    if (user.role === 'DOCTOR') {
-      return apiError(
-        ERROR_CODES.FORBIDDEN,
-        'Doctor portal login has been disabled.',
         403
       );
     }
@@ -148,6 +144,9 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         role: user.role,
         email: user.email,
+        hospitalId: user.hospitalId ?? null,
+        hotelId: user.hotelId ?? null,
+        fullName: user.fullName,
       }),
       signRefreshToken({
         userId: user.id,
@@ -163,6 +162,8 @@ export async function POST(request: NextRequest) {
         email: user.email,
         fullName: user.fullName,
         role: user.role,
+        hospitalId: user.hospitalId ?? null,
+        hotelId: user.hotelId ?? null,
       },
       accessToken,
       refreshToken,

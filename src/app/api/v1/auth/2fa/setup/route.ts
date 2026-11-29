@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — POST /api/v1/auth/2fa/setup
  * Generates a TOTP secret and QR URI for Manager/Admin 2FA setup.
  */
@@ -11,7 +11,12 @@ import { ERROR_CODES } from '@/lib/api/errors';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    let body: { tempSessionId?: string };
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
     const { tempSessionId } = body;
 
     if (!tempSessionId) {

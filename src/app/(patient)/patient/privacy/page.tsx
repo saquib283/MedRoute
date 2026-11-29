@@ -11,7 +11,9 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel } from '@/lib/labels';
 import {
   ShieldCheck,
   Lock,
@@ -58,24 +60,36 @@ export default function PatientPrivacyPage() {
   const handleDownloadDsar = async () => {
     try {
       setDownloading(true);
-      toast.success('Generating DSAR export packet...');
-      window.location.href = '/api/v1/patient/privacy/export';
+      const res = await fetch('/api/v1/patient/privacy/export');
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        toast.apiError(errJson, 'Unable to generate your personal data export right now.');
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `afzal-healthcare-health-records-export-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Your health and privacy records packet has been downloaded.');
     } catch {
-      toast.error('Failed to export privacy records');
+      toast.error('Network error while preparing your privacy data export. Please retry.');
     } finally {
-      setTimeout(() => setDownloading(false), 2000);
+      setDownloading(false);
     }
   };
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Privacy, Consent &amp; Data Export"
-        subtitle="Review signed consents and export your records under the DPDP Act 2023 and HIPAA § 164.524"
-        breadcrumbs={[
-          { label: 'Patient Portal', href: '/patient/dashboard' },
-          { label: 'Privacy & Data' },
-        ]}
+        title="Privacy, Consents &amp; Data Exports"
+        subtitle="Review signed agreements and download a full copy of your personal and medical records at any time."
         actions={
           <Button
             onClick={handleDownloadDsar}
@@ -83,19 +97,23 @@ export default function PatientPrivacyPage() {
             disabled={downloading}
             size="sm"
           >
-            <Download className="w-4 h-4" /> Download DSAR Packet
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>Export My Health Data</span>
           </Button>
         }
       />
 
       <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-primary-50 border-primary-200">
-        <div className="space-y-1 max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 text-primary-800 text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4" />
-            <span>DPDP Act 2023 &amp; HIPAA § 164.524 Data Rights</span>
+        <div className="space-y-1 max-w-prose">
+          <div className="inline-flex items-center gap-1.5 text-primary-900 text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              Protected under Indian DPDP Act &amp; HIPAA{' '}
+              <GlossaryTerm glossaryKey="DSAR" label="(Right of Access)" />
+            </span>
           </div>
           <p className="text-xs text-primary-900 leading-relaxed">
-            You have the right to access, rectify, export, or request revocation of consent for your personal and health data. Documents are encrypted with AES-256-GCM.
+            You have the full right to review, download, correct, or withdraw consent for your personal and medical records. Sensitive identity fields such as passport details are encrypted at rest (AES-256).
           </p>
         </div>
       </Card>
@@ -154,23 +172,25 @@ export default function PatientPrivacyPage() {
           <div className="divide-y divide-surface-200">
             {consents.map((c) => (
               <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="space-y-1 max-w-xl">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-semibold text-primary-700">{c.verificationCode}</span>
-                    <span className="font-semibold text-[11px] uppercase px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
-                      {c.consentType.replace(/_/g, ' ')}
+                <div className="space-y-1 max-w-prose">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-semibold text-primary-700 tabular-nums">{c.verificationCode}</span>
+                    <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
+                      {humanizeLabel(c.consentType)}
                     </span>
                   </div>
                   <p className="text-surface-700 font-serif">&ldquo;{c.statement}&rdquo;</p>
-                  <p className="text-[11px] text-surface-500 font-mono">
-                    Signed: {new Date(c.signedAt).toLocaleDateString()} · SHA-256: {c.documentHash.slice(0, 20)}...
+                  <p className="text-xs text-surface-500 font-mono tabular-nums">
+                    Signed: {new Date(c.signedAt).toLocaleDateString()} · Verification Hash: {c.documentHash.slice(0, 16)}…
                   </p>
                 </div>
 
-                <Link href={`/verify/${c.verificationCode}`} target="_blank" className="shrink-0">
-                  <Button size="sm" variant="secondary">
-                    <ExternalLink className="w-3.5 h-3.5" /> Verify Proof
-                  </Button>
+                <Link
+                  href={`/verify/${c.verificationCode}`}
+                  target="_blank"
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Verify Proof
                 </Link>
               </div>
             ))}
@@ -183,13 +203,14 @@ export default function PatientPrivacyPage() {
         <div className="space-y-1">
           <h3 className="font-semibold text-surface-900 text-sm">Consent Revocation &amp; Privacy Requests</h3>
           <p className="text-surface-600">
-            Contact our Data Protection Officer at <a href="mailto:privacy@mediroute.in" className="text-primary-700 underline font-semibold">privacy@mediroute.in</a> or message your assigned coordinator.
+            Contact our Data Protection Officer at <a href="mailto:privacy@afzalhealthcare.in" className="text-primary-700 underline font-semibold">privacy@afzalhealthcare.in</a> or message your assigned care coordinator.
           </p>
         </div>
-        <Link href="/privacy">
-          <Button variant="ghost" size="sm">
-            Privacy Policy
-          </Button>
+        <Link
+          href="/privacy"
+          className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md text-surface-700 hover:bg-surface-100 hover:text-surface-900 text-xs font-medium transition-colors shrink-0"
+        >
+          Privacy Policy
         </Link>
       </Card>
     </div>

@@ -183,16 +183,18 @@ export default function DoctorDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link href="/doctor/appointments">
-            <Button variant="secondary" size="sm">
-              <Calendar className="w-4 h-4" />
-              View Schedule
-            </Button>
+          <Link
+            href="/doctor/appointments"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+          >
+            <Calendar className="w-4 h-4" />
+            View Schedule
           </Link>
-          <Link href="/doctor/patients">
-            <Button size="sm">
-              My Patients
-            </Button>
+          <Link
+            href="/doctor/patients"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
+          >
+            My Patients
           </Link>
         </div>
       </div>
@@ -314,10 +316,11 @@ export default function DoctorDashboardPage() {
                     </div>
 
                     {targetCaseId && (
-                      <Link href={`/doctor/cases/${targetCaseId}`} className="shrink-0">
-                        <Button size="sm" variant="secondary">
-                          Open Case
-                        </Button>
+                      <Link
+                        href={`/doctor/cases/${targetCaseId}`}
+                        className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+                      >
+                        Open Case
                       </Link>
                     )}
                   </div>
@@ -403,10 +406,11 @@ export default function DoctorDashboardPage() {
                         )}
                       </div>
 
-                      <Link href={`/doctor/cases/${c.id}`}>
-                        <Button size="sm">
-                          Open Case
-                        </Button>
+                      <Link
+                        href={`/doctor/cases/${c.id}`}
+                        className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
+                      >
+                        Open Case
                       </Link>
                     </div>
 

@@ -5,11 +5,13 @@
  * CRUD for doctors with portal login provisioning/linking, search, filters, deactivation, and toast notifications.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { DAYS_OF_WEEK } from '@/lib/constants';
@@ -86,6 +88,12 @@ export default function AdminDoctorsPage() {
     name: '',
   });
   const [deactivating, setDeactivating] = useState(false);
+
+  const docNameId = useId();
+  const qualId = useId();
+  const feeId = useId();
+  const loginEmailId = useId();
+  const loginPassId = useId();
 
   const fetchDoctors = useCallback(async () => {
     setLoading(true);
@@ -259,7 +267,7 @@ export default function AdminDoctorsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Doctors</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Doctors</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage doctors, portal logins, qualifications, fees, and weekly schedule availability.</p>
         </div>
         <Button onClick={openCreate}>+ Add Doctor</Button>
@@ -269,10 +277,11 @@ export default function AdminDoctorsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
+          aria-label="Search doctors by name"
           placeholder="Search by doctor name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Select
           value={hospitalFilter}
@@ -299,7 +308,7 @@ export default function AdminDoctorsPage() {
         </Button>
       </Card>
 
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -309,14 +318,14 @@ export default function AdminDoctorsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Name</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Portal Login</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Hospital</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Specialisation</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Fee</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Appts</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Status</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Name</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Portal Login</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Hospital</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Specialisation</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Fee</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Appts</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -337,7 +346,7 @@ export default function AdminDoctorsPage() {
                         {d.user?.email ? (
                           <Badge variant="primary">{d.user.email}</Badge>
                         ) : (
-                          <span className="text-xs text-surface-400">Not linked</span>
+                          <span className="text-xs text-surface-500">Not linked</span>
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-surface-600">
@@ -347,7 +356,11 @@ export default function AdminDoctorsPage() {
                         <Badge variant="default">{d.specialisation.name}</Badge>
                       </td>
                       <td className="px-5 py-3.5 text-surface-600 tabular-nums">
-                        {d.consultationFee ? `₹${Number(d.consultationFee).toLocaleString()}` : '—'}
+                        {d.consultationFee ? (
+                          <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-5 py-3.5 text-surface-600 tabular-nums">{d._count.appointments}</td>
                       <td className="px-5 py-3.5">
@@ -381,188 +394,181 @@ export default function AdminDoctorsPage() {
         )}
       </Card>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-lg animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">{editing ? 'Edit doctor' : 'Add doctor'}</h3>
-              <button
-                onClick={() => setShowModal(false)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={form.fullName}
-                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <Select
-                  label="Hospital"
-                  value={form.hospitalId}
-                  onChange={(val) => setForm({ ...form, hospitalId: val })}
-                  options={hospitals.map((h) => ({ value: h.id, label: `${h.name} (${h.city})` }))}
-                  required
-                  className="col-span-1"
-                />
-                <Select
-                  label="Specialisation"
-                  value={form.specialisationId}
-                  onChange={(val) => setForm({ ...form, specialisationId: val })}
-                  options={specs.map((s) => ({ value: s.id, label: s.name }))}
-                  required
-                  className="col-span-1"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Qualification</label>
-                  <input
-                    type="text"
-                    value={form.qualification}
-                    onChange={(e) => setForm({ ...form, qualification: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Consultation Fee (₹)</label>
-                  <input
-                    type="number"
-                    value={form.consultationFee}
-                    onChange={(e) => setForm({ ...form, consultationFee: e.target.value })}
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Available Days</label>
-                <div className="flex flex-wrap gap-2">
-                  {DAYS_OF_WEEK.map((day) => (
-                    <button
-                      key={day}
-                      type="button"
-                      onClick={() => toggleDay(day)}
-                      className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors border ${
-                        form.availableDays.includes(day)
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-surface-100 text-surface-600 border-surface-200 hover:bg-surface-200'
-                      }`}
-                    >
-                      {day}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Portal Login Account */}
-              <div className="space-y-3 p-3.5 bg-surface-100 border border-surface-200 rounded-md">
-                <label className="block text-xs font-medium text-surface-700">Portal Login Account</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: 'none', label: 'No Login' },
-                      { id: 'link', label: 'Link Existing' },
-                      { id: 'create', label: 'Create New' },
-                    ] as const
-                  ).map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setForm({ ...form, accountMode: mode.id })}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                        form.accountMode === mode.id
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-white text-surface-700 border-surface-200 hover:bg-surface-100'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-
-                {form.accountMode === 'link' && (
-                  <Select
-                    label="Select Doctor User Account"
-                    value={form.userId}
-                    onChange={(val) => setForm({ ...form, userId: val })}
-                    options={[
-                      { value: '', label: '-- Choose DOCTOR user --' },
-                      ...linkableUserOptions,
-                    ]}
-                    placeholder="Choose DOCTOR user..."
-                  />
-                )}
-
-                {form.accountMode === 'create' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-surface-700">Login Email</label>
-                      <input
-                        type="email"
-                        required
-                        value={form.email}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
-                        placeholder="doctor@hospital.com"
-                        className="w-full p-2 border border-surface-300 bg-white rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-xs font-medium text-surface-700">Temporary Password</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={form.password}
-                        onChange={(e) => setForm({ ...form, password: e.target.value })}
-                        placeholder="Min 8 characters"
-                        className="w-full p-2 border border-surface-300 bg-white rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {editing && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="docActive"
-                    checked={form.isActive}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="rounded accent-primary-600"
-                  />
-                  <label htmlFor="docActive" className="text-sm font-medium text-surface-700">
-                    Active
-                  </label>
-                </div>
-              )}
-
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" className="flex-1" isLoading={saving}>
-                  {editing ? 'Save' : 'Create'}
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? 'Edit Doctor' : 'Add Doctor'}
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor={docNameId} className="block text-xs font-medium text-surface-700">Full Name</label>
+            <input
+              id={docNameId}
+              type="text"
+              required
+              value={form.fullName}
+              onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+            <Select
+              label="Hospital"
+              value={form.hospitalId}
+              onChange={(val) => setForm({ ...form, hospitalId: val })}
+              options={hospitals.map((h) => ({ value: h.id, label: `${h.name} (${h.city})` }))}
+              required
+              className="col-span-1"
+            />
+            <Select
+              label="Specialisation"
+              value={form.specialisationId}
+              onChange={(val) => setForm({ ...form, specialisationId: val })}
+              options={specs.map((s) => ({ value: s.id, label: s.name }))}
+              required
+              className="col-span-1"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor={qualId} className="block text-xs font-medium text-surface-700">Qualification</label>
+              <input
+                id={qualId}
+                type="text"
+                value={form.qualification}
+                onChange={(e) => setForm({ ...form, qualification: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={feeId} className="block text-xs font-medium text-surface-700">Consultation Fee (INR)</label>
+              <input
+                id={feeId}
+                type="number"
+                value={form.consultationFee}
+                onChange={(e) => setForm({ ...form, consultationFee: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-surface-700">Available Days</span>
+            <div className="flex flex-wrap gap-2">
+              {DAYS_OF_WEEK.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={form.availableDays.includes(day)}
+                  onClick={() => toggleDay(day)}
+                  className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium transition-colors border ${
+                    form.availableDays.includes(day)
+                      ? 'bg-primary-600 text-white border-primary-600'
+                      : 'bg-surface-100 text-surface-700 border-surface-300 hover:bg-surface-200'
+                  }`}
+                >
+                  {day}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Portal Login Account */}
+          <div className="space-y-3 p-3.5 bg-surface-100 border border-surface-200 rounded-md">
+            <span className="block text-xs font-medium text-surface-700">Portal Login Account</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'none', label: 'No Login' },
+                  { id: 'link', label: 'Link Existing' },
+                  { id: 'create', label: 'Create New' },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setForm({ ...form, accountMode: mode.id })}
+                  className={`min-h-11 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                    form.accountMode === mode.id
+                      ? 'bg-primary-600 text-white border-primary-600'
+                      : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-100'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            {form.accountMode === 'link' && (
+              <Select
+                label="Select Doctor User Account"
+                value={form.userId}
+                onChange={(val) => setForm({ ...form, userId: val })}
+                options={[
+                  { value: '', label: '-- Choose doctor user account --' },
+                  ...linkableUserOptions,
+                ]}
+                placeholder="Choose doctor user..."
+              />
+            )}
+
+            {form.accountMode === 'create' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor={loginEmailId} className="block text-xs font-medium text-surface-700">Login Email</label>
+                  <input
+                    id={loginEmailId}
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    placeholder="doctor@hospital.com"
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor={loginPassId} className="block text-xs font-medium text-surface-700">Temporary Password</label>
+                  <input
+                    id={loginPassId}
+                    type="password"
+                    required
+                    minLength={8}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="Min 8 characters"
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {editing && (
+            <label htmlFor="docActive" className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+              <input
+                type="checkbox"
+                id="docActive"
+                checked={form.isActive}
+                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                className="w-4 h-4 rounded accent-primary-600"
+              />
+              <span className="text-sm font-medium text-surface-700">Active</span>
+            </label>
+          )}
+
+          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>
+              {editing ? 'Save' : 'Create'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Confirm Deactivation */}
       <ConfirmDialog

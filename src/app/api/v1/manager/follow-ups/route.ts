@@ -123,6 +123,28 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
     }
 
+    const existing = await prisma.followUp.findUnique({
+      where: { id: parsed.data.id },
+      include: {
+        case: {
+          select: {
+            managerId: true,
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Follow-up not found' }, { status: 404 });
+    }
+    if (
+      userRole === 'MANAGER' &&
+      existing.case.managerId !== userId &&
+      existing.case.patient?.assignedManagerId !== userId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const updateData: Record<string, unknown> = {};
     if (parsed.data.status !== undefined) {
       updateData.status = parsed.data.status;

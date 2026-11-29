@@ -5,12 +5,13 @@
  * Paginated appointments list with search, filters, status progression, clinical notes, cancel, and reschedule actions.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
 import { APPOINTMENT_TYPE_LABELS, APPOINTMENT_STATUS_LABELS } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -62,6 +63,7 @@ export default function AdminAppointmentsPage() {
 
   // Reschedule dialog
   const [rescheduleModal, setRescheduleModal] = useState({ open: false, id: '', dateStr: '' });
+  const cancelReasonId = useId();
 
   const fetchAppointments = useCallback(async (page = 1) => {
     setLoading(true);
@@ -216,13 +218,19 @@ export default function AdminAppointmentsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">All Appointments</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">All Appointments</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform-wide overview and scheduling control of doctor appointments.</p>
         </div>
         <Button
           variant="secondary"
           onClick={() => {
-            window.open(`/api/v1/admin/export/appointments?status=${statusFilter}`, '_blank');
+            const params = new URLSearchParams();
+            if (search) params.set('search', search);
+            if (statusFilter) params.set('status', statusFilter);
+            if (typeFilter) params.set('type', typeFilter);
+            if (hospitalFilter) params.set('hospitalId', hospitalFilter);
+            const qs = params.toString();
+            window.open(`/api/v1/admin/export/appointments${qs ? `?${qs}` : ''}`, '_blank');
             toast.success('Export started — check your downloads.');
           }}
         >
@@ -234,10 +242,11 @@ export default function AdminAppointmentsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
+          aria-label="Search appointments by patient or doctor name"
           placeholder="Search patient or doctor name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Select
           value={statusFilter}
@@ -275,7 +284,7 @@ export default function AdminAppointmentsPage() {
       </Card>
 
       {/* Table */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -285,12 +294,12 @@ export default function AdminAppointmentsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Patient</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Doctor &amp; Hospital</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Date &amp; Time</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Type</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Status</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Patient</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Doctor &amp; Hospital</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Date &amp; Time</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Type</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -361,214 +370,219 @@ export default function AdminAppointmentsPage() {
       </Card>
 
       {/* Appointment Detail Modal */}
-      {selectedAppt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-md animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between sticky top-0 bg-white z-10">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">Appointment details</h3>
-              <button
-                onClick={() => setSelectedAppt(null)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="p-6 space-y-5">
-              <div className="space-y-3">
-                <div>
-                  <p className="text-xs font-medium text-surface-500">Patient</p>
-                  <p className="text-sm font-medium text-surface-900">{selectedAppt.patient.user.fullName}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-surface-500">Doctor</p>
-                  <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(selectedAppt.doctor.fullName)}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-surface-500">Hospital</p>
-                  <p className="text-sm text-surface-700">
-                    {selectedAppt.hospital.name} ({selectedAppt.hospital.city})
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-surface-500">Scheduled time</p>
-                  <p className="text-sm text-surface-700 tabular-nums">{new Date(selectedAppt.scheduledAt).toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-surface-500">Type &amp; status</p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <Badge variant="default">{APPOINTMENT_TYPE_LABELS[selectedAppt.appointmentType] || selectedAppt.appointmentType}</Badge>
-                    <Badge variant={STATUS_BADGE[selectedAppt.status] || 'default'}>
-                      {APPOINTMENT_STATUS_LABELS[selectedAppt.status] || selectedAppt.status}
-                    </Badge>
-                  </div>
-                </div>
-
-                {selectedAppt.cancellationReason && (
-                  <div>
-                    <p className="text-xs font-medium text-danger-600 mb-1">Cancellation reason</p>
-                    <p className="text-sm text-danger-700 bg-danger-50 p-3 rounded-md border border-danger-200">{selectedAppt.cancellationReason}</p>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <label htmlFor="admin-clinical-notes" className="block text-xs font-medium text-surface-700">
-                    Clinical notes
-                  </label>
-                  <textarea
-                    id="admin-clinical-notes"
-                    rows={3}
-                    value={notesDraft}
-                    onChange={(e) => setNotesDraft(e.target.value)}
-                    placeholder="Record clinical notes or visit summary..."
-                    className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      isLoading={actionLoading}
-                      onClick={() => handleUpdateDetails()}
-                    >
-                      Save Notes
-                    </Button>
-                  </div>
+      <Modal
+        open={Boolean(selectedAppt)}
+        onClose={() => setSelectedAppt(null)}
+        title="Appointment Details"
+        maxWidth="md"
+      >
+        {selectedAppt && (
+          <div className="space-y-5">
+            <div className="space-y-3">
+              <div>
+                <p className="text-xs font-medium text-surface-500">Patient</p>
+                <p className="text-sm font-medium text-surface-900">{selectedAppt.patient.user.fullName}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">Doctor</p>
+                <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(selectedAppt.doctor.fullName)}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">Hospital</p>
+                <p className="text-sm text-surface-700">
+                  {selectedAppt.hospital.name} ({selectedAppt.hospital.city})
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">Scheduled time</p>
+                <p className="text-sm text-surface-700 tabular-nums">{new Date(selectedAppt.scheduledAt).toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">Type &amp; status</p>
+                <div className="flex items-center gap-2 mt-1">
+                  <Badge variant="default">{APPOINTMENT_TYPE_LABELS[selectedAppt.appointmentType] || selectedAppt.appointmentType}</Badge>
+                  <Badge variant={STATUS_BADGE[selectedAppt.status] || 'default'}>
+                    {APPOINTMENT_STATUS_LABELS[selectedAppt.status] || selectedAppt.status}
+                  </Badge>
                 </div>
               </div>
 
-              {selectedAppt.status !== 'CANCELLED' && selectedAppt.status !== 'COMPLETED' && (
-                <div className="pt-4 border-t border-surface-200 space-y-3">
-                  <div className="flex flex-wrap gap-2">
-                    {selectedAppt.status !== 'CONFIRMED' && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        isLoading={actionLoading}
-                        onClick={() => handleUpdateDetails('CONFIRMED')}
-                      >
-                        Confirm
-                      </Button>
-                    )}
-                    {selectedAppt.status !== 'IN_PROGRESS' && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        isLoading={actionLoading}
-                        onClick={() => handleUpdateDetails('IN_PROGRESS')}
-                      >
-                        Mark In Progress
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      isLoading={actionLoading}
-                      onClick={() => handleUpdateDetails('COMPLETED')}
-                    >
-                      Mark Completed
-                    </Button>
-                  </div>
-
-                  <div className="flex gap-3">
-                    <Button
-                      variant="secondary"
-                      className="flex-1 text-danger-600 hover:bg-danger-50 border-danger-200"
-                      onClick={() => setCancelModal({ open: true, id: selectedAppt.id, reason: '' })}
-                    >
-                      Cancel Appointment
-                    </Button>
-                    <Button
-                      variant="primary"
-                      className="flex-1"
-                      onClick={() =>
-                        setRescheduleModal({
-                          open: true,
-                          id: selectedAppt.id,
-                          dateStr: new Date(selectedAppt.scheduledAt).toISOString().slice(0, 16),
-                        })
-                      }
-                    >
-                      Reschedule
-                    </Button>
-                  </div>
+              {selectedAppt.cancellationReason && (
+                <div>
+                  <p className="text-xs font-medium text-danger-600 mb-1">Cancellation reason</p>
+                  <p className="text-sm text-danger-700 bg-danger-50 p-3 rounded-md border border-danger-200">{selectedAppt.cancellationReason}</p>
                 </div>
               )}
+
+              <div className="space-y-1.5">
+                <label htmlFor="admin-clinical-notes" className="block text-xs font-medium text-surface-700">
+                  Clinical notes
+                </label>
+                <textarea
+                  id="admin-clinical-notes"
+                  rows={3}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  placeholder="Record clinical notes or visit summary..."
+                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                />
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    isLoading={actionLoading}
+                    onClick={() => handleUpdateDetails()}
+                  >
+                    Save Notes
+                  </Button>
+                </div>
+              </div>
             </div>
+
+            {selectedAppt.status !== 'CANCELLED' && selectedAppt.status !== 'COMPLETED' && (
+              <div className="pt-4 border-t border-surface-200 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {selectedAppt.status !== 'CONFIRMED' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      isLoading={actionLoading}
+                      onClick={() => handleUpdateDetails('CONFIRMED')}
+                    >
+                      Confirm
+                    </Button>
+                  )}
+                  {selectedAppt.status !== 'IN_PROGRESS' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      isLoading={actionLoading}
+                      onClick={() => handleUpdateDetails('IN_PROGRESS')}
+                    >
+                      Mark In Progress
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    isLoading={actionLoading}
+                    onClick={() => handleUpdateDetails('COMPLETED')}
+                  >
+                    Mark Completed
+                  </Button>
+                </div>
+
+                <div className="flex gap-3">
+                  <Button
+                    variant="secondary"
+                    className="flex-1 text-danger-600 hover:bg-danger-50 border-danger-200"
+                    onClick={() => {
+                      const apptId = selectedAppt.id;
+                      setSelectedAppt(null);
+                      setCancelModal({ open: true, id: apptId, reason: '' });
+                    }}
+                  >
+                    Cancel Appointment
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="flex-1"
+                    onClick={() => {
+                      const apptId = selectedAppt.id;
+                      const dtStr = new Date(selectedAppt.scheduledAt).toISOString().slice(0, 16);
+                      setSelectedAppt(null);
+                      setRescheduleModal({
+                        open: true,
+                        id: apptId,
+                        dateStr: dtStr,
+                      });
+                    }}
+                  >
+                    Reschedule
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Cancel Dialog */}
-      {cancelModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-sm animate-scale-in p-6">
-            <h3 className="text-base font-semibold text-surface-900 mb-1.5">Cancel appointment</h3>
-            <p className="text-sm text-surface-500 mb-4">Please provide a reason for cancelling this appointment.</p>
-            <form onSubmit={handleCancel} className="space-y-4">
-              <textarea
-                value={cancelModal.reason}
-                onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
-                required
-                rows={3}
-                placeholder="Reason for cancellation..."
-                className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-              <div className="flex gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={() => setCancelModal({ open: false, id: '', reason: '' })}
-                >
-                  Go Back
-                </Button>
-                <Button type="submit" className="flex-1" variant="primary" isLoading={actionLoading}>
-                  Confirm Cancel
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={cancelModal.open}
+        onClose={() => setCancelModal({ open: false, id: '', reason: '' })}
+        title="Cancel Appointment"
+        subtitle="Please provide a reason for cancelling this appointment."
+        maxWidth="sm"
+      >
+        <form onSubmit={handleCancel} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor={cancelReasonId} className="block text-xs font-medium text-surface-700">
+              Cancellation Reason *
+            </label>
+            <textarea
+              id={cancelReasonId}
+              value={cancelModal.reason}
+              onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
+              required
+              rows={3}
+              placeholder="Reason for cancellation..."
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            />
           </div>
-        </div>
-      )}
+          <div className="flex gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setCancelModal({ open: false, id: '', reason: '' })}
+            >
+              Go Back
+            </Button>
+            <Button type="submit" className="flex-1" variant="danger" isLoading={actionLoading}>
+              Confirm Cancel
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Reschedule Dialog */}
-      {rescheduleModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-sm animate-scale-in p-6">
-            <h3 className="text-base font-semibold text-surface-900 mb-1.5">Reschedule appointment</h3>
-            <p className="text-sm text-surface-500 mb-4">Select the new date and time for this appointment.</p>
-            <form onSubmit={handleReschedule} className="space-y-4">
-              <DatePicker
-                label="New Date & Time"
-                value={rescheduleModal.dateStr}
-                onChange={(dateStr) => setRescheduleModal({ ...rescheduleModal, dateStr })}
-                showTimePicker={true}
-                placeholder="Select date & time"
-                required
-              />
-              <div className="flex gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" className="flex-1" variant="primary" isLoading={actionLoading}>
-                  Reschedule
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={rescheduleModal.open}
+        onClose={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
+        title="Reschedule Appointment"
+        subtitle="Select the new date and time (IST) for this appointment."
+        maxWidth="sm"
+      >
+        <form onSubmit={handleReschedule} className="space-y-4">
+          <DatePicker
+            label="New Date & Time"
+            timezoneLabel="IST (Asia/Kolkata)"
+            value={rescheduleModal.dateStr}
+            onChange={(dateStr) => setRescheduleModal({ ...rescheduleModal, dateStr })}
+            showTimePicker={true}
+            placeholder="Select date & time"
+            required
+          />
+          <div className="flex gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" variant="primary" isLoading={actionLoading}>
+              Reschedule
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

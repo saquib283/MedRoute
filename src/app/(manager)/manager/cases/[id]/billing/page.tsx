@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * MediRoute India — Invoice Builder
+ * Afzal Healthcare (MediRoute India) — Invoice Builder
  * Full-page form for creating invoices with line items.
  */
 
@@ -12,8 +12,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
-import { formatCurrency, INVOICE_TYPE_LABELS } from '@/lib/constants';
+import { INVOICE_TYPE_LABELS } from '@/lib/constants';
 import { Plus, Trash2, Save, ArrowLeft } from 'lucide-react';
 
 interface LineItem {
@@ -60,9 +61,15 @@ export default function BillingPage({ params }: { params: Promise<{ id: string }
   };
 
   const updateItem = (idx: number, field: keyof LineItem, value: string | number) => {
-    const updated = [...lineItems];
-    (updated[idx] as unknown as Record<string, string | number>)[field] = value;
-    setLineItems(updated);
+    setLineItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        if (field === 'quantity' || field === 'unitPrice') {
+          return { ...item, [field]: Number(value) };
+        }
+        return { ...item, [field]: String(value) };
+      })
+    );
   };
 
   const subtotal = lineItems.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
@@ -188,48 +195,59 @@ export default function BillingPage({ params }: { params: Promise<{ id: string }
           </thead>
           <tbody>
             {lineItems.map((item, idx) => (
-              <tr key={idx} className="border-b border-surface-50">
-                <td className="py-2 pr-2">
+              <tr key={idx} className="border-b border-surface-100">
+                <td className="py-2 pe-2">
                   <input
                     type="text"
+                    aria-label={`Line item ${idx + 1} description`}
                     value={item.description}
                     onChange={e => updateItem(idx, 'description', e.target.value)}
-                    className="w-full rounded border border-surface-300 px-2 py-1.5 text-sm focus:border-primary-600"
+                    className="w-full min-h-10 rounded border border-surface-400 px-2.5 py-1.5 text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     placeholder="Item description"
                   />
                 </td>
-                <td className="py-2 pr-2">
+                <td className="py-2 pe-2">
                   <input
                     type="text"
+                    aria-label={`Line item ${idx + 1} category`}
                     value={item.category}
                     onChange={e => updateItem(idx, 'category', e.target.value)}
-                    className="w-full rounded border border-surface-300 px-2 py-1.5 text-sm focus:border-primary-600"
+                    className="w-full min-h-10 rounded border border-surface-400 px-2.5 py-1.5 text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     placeholder="Category"
                   />
                 </td>
-                <td className="py-2 pr-2">
+                <td className="py-2 pe-2">
                   <input
                     type="number"
+                    aria-label={`Line item ${idx + 1} quantity`}
                     min={1}
                     value={item.quantity}
                     onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value) || 1)}
-                    className="w-full rounded border border-surface-300 px-2 py-1.5 text-sm text-right focus:border-primary-600"
+                    className="w-full min-h-10 rounded border border-surface-400 px-2.5 py-1.5 text-sm text-end tabular-nums focus:outline-none focus:border-primary-600"
                   />
                 </td>
-                <td className="py-2 pr-2">
+                <td className="py-2 pe-2">
                   <input
                     type="number"
+                    aria-label={`Line item ${idx + 1} unit price in ${currency}`}
                     min={0}
                     value={item.unitPrice}
                     onChange={e => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
-                    className="w-full rounded border border-surface-300 px-2 py-1.5 text-sm text-right focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                    className="w-full min-h-10 rounded border border-surface-400 px-2.5 py-1.5 text-sm text-end tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                   />
                 </td>
-                <td className="py-2 text-right font-bold text-surface-900">{formatCurrency(item.unitPrice * item.quantity)}</td>
+                <td className="py-2 text-end font-semibold text-surface-900 tabular-nums">
+                  <PriceTag amountInINR={item.unitPrice * item.quantity} sourceCurrency={currency} showCode />
+                </td>
                 <td className="py-2 text-center">
                   {lineItems.length > 1 && (
-                    <button onClick={() => removeItem(idx)} className="text-danger-400 hover:text-danger-600 p-1">
-                      <Trash2 className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => removeItem(idx)}
+                      aria-label={`Remove line item ${idx + 1}`}
+                      className="inline-flex items-center justify-center w-10 h-10 text-danger-600 hover:text-danger-800 hover:bg-danger-50 rounded-md transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
                 </td>
@@ -243,13 +261,15 @@ export default function BillingPage({ params }: { params: Promise<{ id: string }
           <div className="w-64 space-y-2 pt-3 border-t border-surface-200">
             <div className="flex justify-between text-sm">
               <span className="text-surface-500">Subtotal</span>
-              <span className="font-bold">{formatCurrency(subtotal)}</span>
+              <span className="font-bold tabular-nums">
+                <PriceTag amountInINR={subtotal} sourceCurrency={currency} showCode />
+              </span>
             </div>
-            <div className="flex justify-between text-sm text-surface-400">
+            <div className="flex justify-between text-sm text-surface-500">
               <span>Tax (auto-calculated)</span>
               <span className="italic">Applied on save</span>
             </div>
-            <div className="flex justify-between text-sm text-surface-400">
+            <div className="flex justify-between text-sm text-surface-500">
               <span>Commission (auto-calculated)</span>
               <span className="italic">Applied on save</span>
             </div>
@@ -259,9 +279,9 @@ export default function BillingPage({ params }: { params: Promise<{ id: string }
 
       {/* Actions */}
       <div className="flex items-center justify-between pt-2 pb-8">
-        <Button variant="ghost" onClick={() => router.back()}>Cancel</Button>
-        <Button onClick={handleSave} isLoading={saving} disabled={saving}>
-          <Save className="w-4 h-4 mr-1" /> Create Invoice
+        <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
+        <Button type="button" onClick={handleSave} isLoading={saving} disabled={saving}>
+          <Save className="w-4 h-4" aria-hidden="true" /> Create Invoice
         </Button>
       </div>
     </div>

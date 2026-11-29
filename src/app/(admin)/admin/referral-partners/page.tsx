@@ -6,7 +6,7 @@
  * including commission percentages, active toggles, and 1-click /inquiry?ref=CODE attribution links.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -94,6 +94,7 @@ const EMPTY_FORM: PartnerFormState = {
 };
 
 export default function ReferralPartnersPage() {
+  const notesInputId = useId();
   const [partners, setPartners] = useState<ReferralPartnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -290,19 +291,19 @@ export default function ReferralPartnersPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
             B2B Referral Partners
           </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
+          <p className="text-xs sm:text-sm text-surface-600 mt-1">
             Manage international facilitator agencies, referring physicians, embassies, and attribution links.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => void loadPartners()}>
+          <Button variant="secondary" size="sm" onClick={() => void loadPartners()} className="min-h-11">
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             Refresh
           </Button>
-          <Button onClick={openCreateModal}>
+          <Button onClick={openCreateModal} className="min-h-11">
             <Plus className="w-4 h-4" aria-hidden="true" />
             New Partner
           </Button>
@@ -312,25 +313,25 @@ export default function ReferralPartnersPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-500">Total partners</p>
+          <p className="text-xs font-medium text-surface-600">Total partners</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
             {summaryStats.total}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-500">Active partners</p>
+          <p className="text-xs font-medium text-surface-600">Active partners</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-700 mt-1">
             {summaryStats.active}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-500">Attributed leads</p>
+          <p className="text-xs font-medium text-surface-600">Attributed leads</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
             {summaryStats.leads}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-500">Converted cases</p>
+          <p className="text-xs font-medium text-surface-600">Converted cases</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-700 mt-1">
             {summaryStats.cases}
           </p>
@@ -341,7 +342,7 @@ export default function ReferralPartnersPage() {
       <Card padding="sm" className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div className="relative flex-1">
           <Search
-            className="w-4 h-4 text-surface-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-surface-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -350,7 +351,7 @@ export default function ReferralPartnersPage() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search partner name, code, country, or contact..."
             aria-label="Search referral partners"
-            className="w-full min-h-11 pl-9 pr-3 py-2 bg-white border border-surface-300 rounded-md text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+            className="w-full min-h-11 pl-9 pr-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
           />
         </div>
 
@@ -389,7 +390,7 @@ export default function ReferralPartnersPage() {
       </Card>
 
       {/* Partners Table */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -399,25 +400,25 @@ export default function ReferralPartnersPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Partner &amp; Contact
                   </th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Type &amp; Country
                   </th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Attribution Link
                   </th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Commission
                   </th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Leads / Cases
                   </th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Status
                   </th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
                     Actions
                   </th>
                 </tr>
@@ -479,7 +480,7 @@ export default function ReferralPartnersPage() {
                             <button
                               type="button"
                               onClick={() => void handleCopyReferralLink(partner.code)}
-                              className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+                              className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                               title={`Copy /inquiry?ref=${partner.code}`}
                             >
                               {isCopied ? (
@@ -523,6 +524,7 @@ export default function ReferralPartnersPage() {
                             <Button
                               variant="secondary"
                               size="sm"
+                              className="min-h-11"
                               onClick={() => void handleToggleActive(partner)}
                               isLoading={togglingId === partner.id}
                               aria-label={
@@ -538,7 +540,7 @@ export default function ReferralPartnersPage() {
                                 </>
                               ) : (
                                 <>
-                                  <ToggleLeft className="w-4 h-4 text-surface-400" aria-hidden="true" />
+                                  <ToggleLeft className="w-4 h-4 text-surface-500" aria-hidden="true" />
                                   Enable
                                 </>
                               )}
@@ -547,6 +549,7 @@ export default function ReferralPartnersPage() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              className="min-h-11"
                               onClick={() => openEditModal(partner)}
                               aria-label={`Edit ${partner.name}`}
                             >
@@ -659,16 +662,16 @@ export default function ReferralPartnersPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="partner-notes" className="block text-xs font-medium text-surface-700">
+            <label htmlFor={notesInputId} className="block text-xs font-medium text-surface-700">
               Agreement Notes
             </label>
             <textarea
-              id="partner-notes"
+              id={notesInputId}
               rows={3}
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               placeholder="Contractual SLA terms, preferred specialties, or billing notes..."
-              className="w-full px-3 py-2 text-sm bg-white border border-surface-300 rounded-md text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+              className="w-full px-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
 
@@ -685,10 +688,10 @@ export default function ReferralPartnersPage() {
           </label>
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-surface-200">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button type="button" variant="secondary" className="min-h-11" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" isLoading={saving}>
+            <Button type="submit" className="min-h-11" isLoading={saving}>
               {editingPartner ? 'Save Changes' : 'Create Partner'}
             </Button>
           </div>

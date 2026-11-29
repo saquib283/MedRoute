@@ -6,7 +6,7 @@
  * and jump directly into the patient's Case Workspace.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -33,6 +33,7 @@ import {
   X,
   Video,
   Languages,
+  Search,
 } from 'lucide-react';
 
 type FilterTab = 'upcoming' | 'past' | 'all';
@@ -73,6 +74,7 @@ const STATUS_OPTIONS = [
 
 export default function DoctorAppointmentsPage() {
   const [filter, setFilter] = useState<FilterTab>('upcoming');
+  const [searchQuery, setSearchQuery] = useState('');
   const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -182,32 +184,58 @@ export default function DoctorAppointmentsPage() {
     }
   };
 
+  const filteredAppointments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return appointments;
+    return appointments.filter(
+      (a) =>
+        a.patient.user.fullName.toLowerCase().includes(q) ||
+        a.patient.nationality.toLowerCase().includes(q) ||
+        (a.hospital?.name || '').toLowerCase().includes(q) ||
+        (APPOINTMENT_TYPE_LABELS[a.appointmentType] || a.appointmentType).toLowerCase().includes(q)
+    );
+  }, [appointments, searchQuery]);
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header & Filter Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">Clinical schedule</h1>
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">Clinical schedule</h1>
           <p className="text-sm text-surface-500 mt-0.5">
             Manage encounter statuses, document clinical observations, and open patient case workspaces.
           </p>
         </div>
 
-        <div className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start">
-          {(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`min-h-9 px-3.5 py-1.5 rounded text-xs font-medium capitalize transition-colors ${
-                filter === tab
-                  ? 'bg-white text-surface-900 shadow-2xs'
-                  : 'text-surface-600 hover:text-surface-900'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search clinical encounters"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter patient or hospital..."
+              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+            />
+          </div>
+
+          <div className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start">
+            {(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setFilter(tab)}
+                className={`min-h-10 px-3.5 py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+                  filter === tab
+                    ? 'bg-white text-surface-900 shadow-2xs font-semibold'
+                    : 'text-surface-600 hover:text-surface-900'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -219,13 +247,15 @@ export default function DoctorAppointmentsPage() {
             <span className="text-sm font-medium text-surface-500">Loading encounters...</span>
           </div>
         </div>
-      ) : appointments.length === 0 ? (
+      ) : filteredAppointments.length === 0 ? (
         <Card className="p-10 text-center text-sm text-surface-500">
-          No {filter === 'all' ? '' : `${filter} `}appointments found.
+          {appointments.length === 0
+            ? `No ${filter === 'all' ? '' : `${filter} `}appointments found.`
+            : 'No encounters match your search filter.'}
         </Card>
       ) : (
         <div className="space-y-4">
-          {appointments.map((appt) => {
+          {filteredAppointments.map((appt) => {
             const targetCaseId = appt.case?.id || appt.caseId;
             const isEditingNotes = editingNotesId === appt.id;
             const isSaving = updatingId === appt.id;
@@ -279,12 +309,12 @@ export default function DoctorAppointmentsPage() {
                           {dualTz.istLabel}
                         </span>
                       </span>
-                      <span className="text-[11px] text-surface-500 tabular-nums">
+                      <span className="text-xs text-surface-500 tabular-nums">
                         Local: {dualTz.localLabel}
                       </span>
                       {appt.hospital?.name && (
                         <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-surface-400" />
+                          <MapPin className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                           {appt.hospital.name}
                           {appt.hospital.city ? `, ${appt.hospital.city}` : ''}
                         </span>
@@ -308,6 +338,7 @@ export default function DoctorAppointmentsPage() {
                     )}
                     <div className="w-44">
                       <Select
+                        aria-label={`Encounter status for ${appt.patient.user.fullName}`}
                         value={appt.status}
                         onChange={(newStatus) => void handleUpdateAppointment(appt, newStatus)}
                         options={STATUS_OPTIONS}
@@ -329,42 +360,20 @@ export default function DoctorAppointmentsPage() {
                         }
                       }}
                     >
-                      <FileText className="w-3.5 h-3.5" />
+                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                       {appt.clinicalNotes ? 'Edit Notes' : 'Add Notes'}
                     </Button>
 
                     {targetCaseId && (
-                      <Link href={`/doctor/cases/${targetCaseId}`}>
-                        <Button size="sm">
-                          Case Workspace <ExternalLink className="w-3.5 h-3.5" />
-                        </Button>
+                      <Link
+                        href={`/doctor/cases/${targetCaseId}`}
+                        className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
+                      >
+                        <span>Case Workspace</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                       </Link>
                     )}
                   </div>
-                </div>
-
-                {/* Quick Transition Strip */}
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-surface-100">
-                  <span className="text-xs font-medium text-surface-500 mr-1">
-                    Quick status:
-                  </span>
-                  {(['CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map(
-                    (statusOption) => (
-                      <button
-                        key={statusOption}
-                        type="button"
-                        disabled={isSaving || appt.status === statusOption}
-                        onClick={() => void handleUpdateAppointment(appt, statusOption)}
-                        className={`min-h-8 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                          appt.status === statusOption
-                            ? 'bg-primary-50 text-primary-700 border-primary-200 cursor-default'
-                            : 'bg-white text-surface-600 border-surface-200 hover:bg-surface-50 hover:text-surface-900 disabled:opacity-50'
-                        }`}
-                      >
-                        {APPOINTMENT_STATUS_LABELS[statusOption]}
-                      </button>
-                    )
-                  )}
                 </div>
 
                 {/* Existing Notes Preview */}
@@ -387,7 +396,7 @@ export default function DoctorAppointmentsPage() {
                       value={notesDraft}
                       onChange={(e) => setNotesDraft(e.target.value)}
                       placeholder="Document assessment findings, vitals, operative summary, or post-op instructions..."
-                      className="w-full p-3 rounded-md border border-surface-300 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
+                      className="w-full p-3 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                     <div className="flex items-center justify-end gap-2">
                       <Button

@@ -13,8 +13,11 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
+import { humanizeLabel, humanizeRole, humanizeStatus } from '@/lib/labels';
 import {
   FOLLOW_UP_MILESTONES,
   FOLLOW_UP_MILESTONE_LABELS,
@@ -199,6 +202,14 @@ function normalizeList(items: unknown[] | undefined | null): string[] {
   return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
 }
 
+function maskPassportDisplay(passportNo?: string | null): string {
+  const trimmed = (passportNo || '').trim();
+  if (!trimmed) return '—';
+  if (trimmed.startsWith('*')) return trimmed;
+  if (trimmed.length <= 4) return '****';
+  return `${'*'.repeat(trimmed.length - 4)}${trimmed.slice(-4)}`;
+}
+
 export default function DoctorCaseWorkspacePage({
   params,
 }: {
@@ -221,6 +232,8 @@ export default function DoctorCaseWorkspacePage({
 
   // Pre-Travel Treatment Plan & Opinion state
   const [showPlanEditor, setShowPlanEditor] = useState(false);
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
+  const [expandedStages, setExpandedStages] = useState<Record<number, boolean>>({});
   const [planDiagnosis, setPlanDiagnosis] = useState('');
   const [planProcedure, setPlanProcedure] = useState('');
   const [planSpecialty, setPlanSpecialty] = useState('');
@@ -489,7 +502,7 @@ export default function DoctorCaseWorkspacePage({
     }
   };
 
-  const handlePublishTreatmentPlan = async (e: React.FormEvent) => {
+  const handleRequestPublishPlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!planDiagnosis.trim() || !planProcedure.trim()) {
       toast.error('Diagnosis and proposed procedure are required.', 'Validation Error');
@@ -505,6 +518,12 @@ export default function DoctorCaseWorkspacePage({
       toast.error('Enter a valid deposit amount in USD.', 'Validation Error');
       return;
     }
+    setConfirmPublishOpen(true);
+  };
+
+  const handleConfirmPublishTreatmentPlan = async () => {
+    const parsedCost = Number(planEstimatedCost);
+    const parsedDeposit = planDepositCost.trim() ? Number(planDepositCost) : null;
 
     setSavingPlan(true);
     try {
@@ -536,6 +555,7 @@ export default function DoctorCaseWorkspacePage({
         'Clinical opinion and treatment plan published for patient review.',
         'Treatment Plan Published'
       );
+      setConfirmPublishOpen(false);
       setShowPlanEditor(false);
       await loadCaseWorkspace({ silent: true });
     } catch (err) {
@@ -662,12 +682,13 @@ export default function DoctorCaseWorkspacePage({
           {loadError || 'Case not found'}
         </p>
         <div className="flex items-center gap-3">
-          <Link href="/doctor/dashboard">
-            <Button size="sm" variant="secondary">
-              <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-            </Button>
+          <Link
+            href="/doctor/dashboard"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Dashboard
           </Link>
-          <Button size="sm" onClick={() => void loadCaseWorkspace()}>
+          <Button size="sm" onClick={() => void loadCaseWorkspace()} className="min-h-[44px]">
             Retry
           </Button>
         </div>
@@ -706,11 +727,12 @@ export default function DoctorCaseWorkspacePage({
       <Card className="p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-surface-200">
           <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+            <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
               {caseData.patient.user.fullName}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-0.5">
-              {caseData.patient.nationality} • Passport: <span className="font-mono">{caseData.patient.passportNo || '—'}</span> • Case{' '}
+              {caseData.patient.nationality} • Passport:{' '}
+              <span className="font-mono tabular-nums">{maskPassportDisplay(caseData.patient.passportNo)}</span> • Case{' '}
               <span className="font-mono text-surface-700">{caseData.id}</span>
             </p>
             {caseData.patient.medicalCondition && (
@@ -799,153 +821,190 @@ export default function DoctorCaseWorkspacePage({
                 No clinical pathway stages have been configured for this case yet.
               </div>
             ) : (
-              <div className="space-y-6">
-                {stageGroups.map((stage) => (
-                  <div key={stage.stageOrder} className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded text-xs font-medium bg-surface-100 text-surface-700 border border-surface-200 tabular-nums">
-                        Stage {stage.stageOrder}
-                      </span>
-                      <h3 className="text-sm font-semibold text-surface-900">{stage.stageName}</h3>
-                    </div>
+              <div className="space-y-4">
+                {stageGroups.map((stage) => {
+                  const completedInStage = stage.steps.filter((s) => s.status === 'COMPLETED').length;
+                  const allStageComplete = completedInStage === stage.steps.length;
+                  const firstIncompleteStageOrder =
+                    stageGroups.find((g) => g.steps.some((s) => s.status !== 'COMPLETED'))?.stageOrder ??
+                    stageGroups[0]?.stageOrder;
+                  const isStageOpen =
+                    expandedStages[stage.stageOrder] ??
+                    (stage.stageOrder === firstIncompleteStageOrder || !allStageComplete);
 
-                    <div className="space-y-3 pl-3 border-l border-surface-200">
-                      {stage.steps.map((step) => {
-                        const canDoctorModify =
-                          !isClosed && (!step.requiredRole || step.requiredRole === 'DOCTOR');
-                        const draft = stepDrafts[step.id] ?? {
-                          status: step.status,
-                          decisionBranch: step.decisionBranch || '',
-                          doctorNotes: step.doctorNotes || '',
-                        };
-                        const isSavingThis = savingStepId === step.id;
+                  return (
+                    <div key={stage.stageOrder} className="rounded-lg border border-surface-200 overflow-hidden bg-white">
+                      <button
+                        type="button"
+                        aria-expanded={isStageOpen}
+                        onClick={() =>
+                          setExpandedStages((prev) => ({
+                            ...prev,
+                            [stage.stageOrder]: !isStageOpen,
+                          }))
+                        }
+                        className="w-full min-h-12 px-4 py-3 flex items-center justify-between gap-3 bg-surface-50 hover:bg-surface-100/70 transition-colors text-start"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-white text-surface-700 border border-surface-200 tabular-nums shrink-0">
+                            Stage {stage.stageOrder}
+                          </span>
+                          <h3 className="text-sm font-semibold text-surface-900 truncate">
+                            {stage.stageName}
+                          </h3>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-xs font-medium text-surface-600 tabular-nums">
+                            {completedInStage}/{stage.steps.length} done
+                          </span>
+                          {isStageOpen ? (
+                            <ChevronUp className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                          )}
+                        </div>
+                      </button>
 
-                        return (
-                          <div
-                            key={step.id}
-                            className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-3"
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-sm text-surface-900">
-                                    {step.title}
-                                  </span>
-                                  <Badge variant="default" size="sm">
-                                    {step.category}
-                                  </Badge>
-                                  {step.requiredRole && (
-                                    <Badge
-                                      variant={step.requiredRole === 'DOCTOR' ? 'primary' : 'default'}
-                                      size="sm"
-                                    >
-                                      {step.requiredRole}
-                                    </Badge>
-                                  )}
-                                </div>
-                                {step.completedAt && (
-                                  <p className="text-xs text-success-700 font-medium tabular-nums">
-                                    Completed: {new Date(step.completedAt).toLocaleString()}
-                                  </p>
-                                )}
-                              </div>
+                      {isStageOpen && (
+                        <div className="p-4 space-y-3 border-t border-surface-200">
+                          {stage.steps.map((step) => {
+                            const canDoctorModify =
+                              !isClosed && (!step.requiredRole || step.requiredRole === 'DOCTOR');
+                            const draft = stepDrafts[step.id] ?? {
+                              status: step.status,
+                              decisionBranch: step.decisionBranch || '',
+                              doctorNotes: step.doctorNotes || '',
+                            };
+                            const isSavingThis = savingStepId === step.id;
 
-                              <Badge
-                                variant={
-                                  step.status === 'COMPLETED'
-                                    ? 'success'
-                                    : step.status === 'ACTION_REQUIRED'
-                                    ? 'danger'
-                                    : step.status === 'IN_PROGRESS'
-                                    ? 'warning'
-                                    : 'default'
-                                }
-                                dot
+                            return (
+                              <div
+                                key={step.id}
+                                className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-3"
                               >
-                                {step.status}
-                              </Badge>
-                            </div>
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-semibold text-sm text-surface-900">
+                                        {step.title}
+                                      </span>
+                                      <Badge variant="default" size="sm">
+                                        {humanizeLabel(step.category)}
+                                      </Badge>
+                                      {step.requiredRole && (
+                                        <Badge
+                                          variant={step.requiredRole === 'DOCTOR' ? 'primary' : 'default'}
+                                          size="sm"
+                                        >
+                                          {humanizeRole(step.requiredRole)}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    {step.completedAt && (
+                                      <p className="text-xs text-success-700 font-medium tabular-nums">
+                                        Completed: {new Date(step.completedAt).toLocaleString()}
+                                      </p>
+                                    )}
+                                  </div>
 
-                            {canDoctorModify ? (
-                              <div className="space-y-3 pt-3 border-t border-surface-200">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                  <Select
-                                    label="Milestone status"
-                                    value={draft.status}
-                                    onChange={(val) =>
-                                      setStepDrafts((prev) => ({
-                                        ...prev,
-                                        [step.id]: { ...draft, status: val },
-                                      }))
+                                  <Badge
+                                    variant={
+                                      step.status === 'COMPLETED'
+                                        ? 'success'
+                                        : step.status === 'ACTION_REQUIRED'
+                                        ? 'danger'
+                                        : step.status === 'IN_PROGRESS'
+                                        ? 'warning'
+                                        : 'default'
                                     }
-                                    options={STEP_STATUS_OPTIONS}
-                                    disabled={isSavingThis}
-                                  />
-
-                                  <Select
-                                    label="Clinical decision branch"
-                                    value={draft.decisionBranch}
-                                    onChange={(val) =>
-                                      setStepDrafts((prev) => ({
-                                        ...prev,
-                                        [step.id]: { ...draft, decisionBranch: val },
-                                      }))
-                                    }
-                                    options={DECISION_BRANCH_OPTIONS}
-                                    disabled={isSavingThis}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label htmlFor={`step-notes-${step.id}`} className="block text-xs font-medium text-surface-700">
-                                    Doctor clinical notes
-                                  </label>
-                                  <textarea
-                                    id={`step-notes-${step.id}`}
-                                    rows={2}
-                                    value={draft.doctorNotes}
-                                    onChange={(e) =>
-                                      setStepDrafts((prev) => ({
-                                        ...prev,
-                                        [step.id]: { ...draft, doctorNotes: e.target.value },
-                                      }))
-                                    }
-                                    placeholder="Add clinical assessment, operative observations, or clearance remarks..."
-                                    className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
-                                  />
-                                </div>
-
-                                <div className="flex justify-end">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    isLoading={isSavingThis}
-                                    onClick={() => void handleSaveMilestone(step.id)}
+                                    dot
                                   >
-                                    <Save className="w-3.5 h-3.5" />
-                                    Save Milestone
-                                  </Button>
+                                    {humanizeStatus(step.status)}
+                                  </Badge>
                                 </div>
-                              </div>
-                            ) : (
-                              <div className="pt-2.5 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
-                                <span className="inline-flex items-center gap-1.5">
-                                  <Lock className="w-3.5 h-3.5" />
-                                  {isClosed
-                                    ? 'Case is closed — read-only'
-                                    : `Managed by ${step.requiredRole || 'assigned staff'}`}
-                                </span>
-                                {step.doctorNotes && (
-                                  <span className="text-surface-700">{step.doctorNotes}</span>
+
+                                {canDoctorModify ? (
+                                  <div className="space-y-3 pt-3 border-t border-surface-200">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                      <Select
+                                        label="Milestone status"
+                                        value={draft.status}
+                                        onChange={(val) =>
+                                          setStepDrafts((prev) => ({
+                                            ...prev,
+                                            [step.id]: { ...draft, status: val },
+                                          }))
+                                        }
+                                        options={STEP_STATUS_OPTIONS}
+                                        disabled={isSavingThis}
+                                      />
+
+                                      <Select
+                                        label="Clinical decision branch"
+                                        value={draft.decisionBranch}
+                                        onChange={(val) =>
+                                          setStepDrafts((prev) => ({
+                                            ...prev,
+                                            [step.id]: { ...draft, decisionBranch: val },
+                                          }))
+                                        }
+                                        options={DECISION_BRANCH_OPTIONS}
+                                        disabled={isSavingThis}
+                                      />
+                                    </div>
+
+                                    <div className="space-y-1">
+                                      <label htmlFor={`step-notes-${step.id}`} className="block text-xs font-medium text-surface-700">
+                                        Doctor clinical notes
+                                      </label>
+                                      <textarea
+                                        id={`step-notes-${step.id}`}
+                                        rows={2}
+                                        value={draft.doctorNotes}
+                                        onChange={(e) =>
+                                          setStepDrafts((prev) => ({
+                                            ...prev,
+                                            [step.id]: { ...draft, doctorNotes: e.target.value },
+                                          }))
+                                        }
+                                        placeholder="Add clinical assessment, operative observations, or clearance remarks..."
+                                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+                                      />
+                                    </div>
+
+                                    <div className="flex justify-end">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        isLoading={isSavingThis}
+                                        onClick={() => void handleSaveMilestone(step.id)}
+                                      >
+                                        <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                                        Save Milestone
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="pt-2.5 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                                      {isClosed
+                                        ? 'Case is closed — read-only'
+                                        : `Managed by ${humanizeRole(step.requiredRole) || 'assigned staff'}`}
+                                    </span>
+                                    {step.doctorNotes && (
+                                      <span className="text-surface-700">{step.doctorNotes}</span>
+                                    )}
+                                  </div>
                                 )}
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -1009,7 +1068,11 @@ export default function DoctorCaseWorkspacePage({
                     <span className="text-surface-500 block">Stay &amp; All-In Estimate</span>
                     <span className="font-semibold text-surface-900">
                       {treatmentPlan.hospitalLosDays}d inpatient + {treatmentPlan.recoveryStayDays}d recovery •{' '}
-                      {treatmentPlan.currency || 'USD'} {Number(treatmentPlan.estimatedCostUsd || 0).toLocaleString()}
+                      <PriceTag
+                        amountInINR={Number(treatmentPlan.estimatedCostUsd || 0)}
+                        sourceCurrency={treatmentPlan.currency || 'USD'}
+                        showCode
+                      />
                     </span>
                   </div>
                 </div>
@@ -1023,7 +1086,7 @@ export default function DoctorCaseWorkspacePage({
             )}
 
             {showPlanEditor && !isClosed && (
-              <form onSubmit={handlePublishTreatmentPlan} className="space-y-3 text-xs pt-2 border-t border-surface-200">
+              <form onSubmit={handleRequestPublishPlan} className="space-y-3 text-xs pt-2 border-t border-surface-200">
                 {treatmentPlan?.consentAcceptedAt && (
                   <div
                     role="alert"
@@ -1047,7 +1110,7 @@ export default function DoctorCaseWorkspacePage({
                       value={planDiagnosis}
                       onChange={(e) => setPlanDiagnosis(e.target.value)}
                       placeholder="e.g., Double-vessel coronary artery disease"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1061,7 +1124,7 @@ export default function DoctorCaseWorkspacePage({
                       value={planProcedure}
                       onChange={(e) => setPlanProcedure(e.target.value)}
                       placeholder="e.g., Percutaneous Coronary Intervention (PCI)"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1078,7 +1141,7 @@ export default function DoctorCaseWorkspacePage({
                       max={365}
                       value={planHospitalLos}
                       onChange={(e) => setPlanHospitalLos(e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1092,7 +1155,7 @@ export default function DoctorCaseWorkspacePage({
                       max={365}
                       value={planRecoveryLos}
                       onChange={(e) => setPlanRecoveryLos(e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1108,7 +1171,7 @@ export default function DoctorCaseWorkspacePage({
                       value={planEstimatedCost}
                       onChange={(e) => setPlanEstimatedCost(e.target.value)}
                       placeholder="4850"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
@@ -1123,7 +1186,7 @@ export default function DoctorCaseWorkspacePage({
                       value={planDepositCost}
                       onChange={(e) => setPlanDepositCost(e.target.value)}
                       placeholder="2000"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1138,7 +1201,7 @@ export default function DoctorCaseWorkspacePage({
                     value={planOpinionNotes}
                     onChange={(e) => setPlanOpinionNotes(e.target.value)}
                     placeholder="Summarize angiography/imaging interpretation, surgical candidacy, and pre-travel medication instructions..."
-                    className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
                   />
                 </div>
 
@@ -1202,14 +1265,14 @@ export default function DoctorCaseWorkspacePage({
                           }
                           size="sm"
                         >
-                          {item.status}
+                          {humanizeStatus(item.status)}
                         </Badge>
                       </div>
 
                       {item.painScore !== undefined && (
                         <p className="text-surface-700 tabular-nums">
                           <span className="font-medium text-surface-900">Pain:</span> {item.painScore}/10
-                          {item.woundStatus ? ` • Wound: ${item.woundStatus}` : ''}
+                          {item.woundStatus ? ` • Wound: ${humanizeLabel(item.woundStatus)}` : ''}
                         </p>
                       )}
 
@@ -1242,7 +1305,7 @@ export default function DoctorCaseWorkspacePage({
                             }))
                           }
                           placeholder="Record tele-rehab guidance or medication taper..."
-                          className="w-full p-2 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
+                          className="w-full p-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
                         />
                         <Button
                           type="button"
@@ -1383,7 +1446,7 @@ export default function DoctorCaseWorkspacePage({
                             [item.key]: e.target.checked,
                           }))
                         }
-                        className="mt-0.5 h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600 shrink-0"
+                        className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
                       />
                       <span>{item.label}</span>
                     </label>
@@ -1410,7 +1473,7 @@ export default function DoctorCaseWorkspacePage({
                   disabled={isClosed || savingFitToFly}
                   checked={requiresMedif}
                   onChange={(e) => setRequiresMedif(e.target.checked)}
-                  className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600 shrink-0"
+                  className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
                 />
                 <span className="font-medium text-surface-800">
                   IATA MEDIF Required — 48–72h airline desk clearance
@@ -1429,7 +1492,7 @@ export default function DoctorCaseWorkspacePage({
                     value={flightNumber}
                     onChange={(e) => setFlightNumber(e.target.value)}
                     placeholder="e.g., EK511"
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1442,7 +1505,7 @@ export default function DoctorCaseWorkspacePage({
                     disabled={isClosed || savingFitToFly}
                     value={departureDate}
                     onChange={(e) => setDepartureDate(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
               </div>
@@ -1458,7 +1521,7 @@ export default function DoctorCaseWorkspacePage({
                   value={restrictions}
                   onChange={(e) => setRestrictions(e.target.value)}
                   placeholder="e.g., Wheelchair assistance at airport, DVT compression stockings, continue dual antiplatelet therapy..."
-                  className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
@@ -1472,7 +1535,7 @@ export default function DoctorCaseWorkspacePage({
                   disabled={isClosed || savingFitToFly}
                   value={reEvalDate}
                   onChange={(e) => setReEvalDate(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
@@ -1488,7 +1551,7 @@ export default function DoctorCaseWorkspacePage({
                     accept=".pdf,.jpg,.jpeg,.png"
                     disabled={isClosed || savingFitToFly}
                     onChange={(e) => setFitToFlyFile(e.target.files?.[0] || null)}
-                    className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-300 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                    className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
                   />
                   {fitToFlyFile && (
                     <button
@@ -1497,7 +1560,7 @@ export default function DoctorCaseWorkspacePage({
                         setFitToFlyFile(null);
                         if (fitToFlyFileInputRef.current) fitToFlyFileInputRef.current.value = '';
                       }}
-                      className="min-h-8 inline-flex items-center gap-1 text-xs font-medium text-surface-500 hover:text-danger-600"
+                      className="min-h-11 inline-flex items-center gap-1 text-xs font-medium text-surface-600 hover:text-danger-700"
                     >
                       <X className="w-3.5 h-3.5" /> Clear file
                     </button>
@@ -1514,7 +1577,7 @@ export default function DoctorCaseWorkspacePage({
                 fullWidth
                 size="sm"
                 isLoading={savingFitToFly}
-                disabled={isClosed}
+                disabled={isClosed || (isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok)}
               >
                 {isCleared ? 'Certify Fit-to-Fly & Issue PDF' : 'Save Fit-to-Fly Hold'}
               </Button>
@@ -1531,6 +1594,21 @@ export default function DoctorCaseWorkspacePage({
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmPublishOpen}
+        onCancel={() => setConfirmPublishOpen(false)}
+        onConfirm={() => void handleConfirmPublishTreatmentPlan()}
+        title={treatmentPlan?.publishedAt ? 'Publish Revised Treatment Plan?' : 'Publish Treatment Plan to Patient?'}
+        message={
+          treatmentPlan?.consentAcceptedAt
+            ? 'Publishing a revised treatment plan will reset the patient’s confirmed e-consent and notify them to review and re-sign before travel clearance proceeds.'
+            : 'Once published, this clinical diagnosis, procedure, and all-in estimate become immediately visible in the patient portal for review and consent.'
+        }
+        confirmLabel={treatmentPlan?.publishedAt ? 'Confirm & Publish Revision' : 'Confirm & Publish Plan'}
+        variant={treatmentPlan?.consentAcceptedAt ? 'warning' : 'primary'}
+        loading={savingPlan}
+      />
     </div>
   );
 }

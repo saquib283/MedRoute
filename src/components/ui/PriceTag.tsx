@@ -11,8 +11,9 @@ import { CurrencyCode } from '@/lib/currency/types';
 
 interface PriceTagProps {
   amountInINR: number | string | null | undefined;
+  sourceCurrency?: CurrencyCode; // Set when amount is denominated in a non-INR currency (e.g. USD)
   currency?: CurrencyCode; // Override currency if explicitly set
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'inherit';
   showOriginalINR?: boolean;
   showCode?: boolean;
   className?: string;
@@ -27,11 +28,13 @@ const sizeClasses = {
   md: 'text-base font-bold',
   lg: 'text-lg font-extrabold',
   xl: 'text-xl font-extrabold',
-  '2xl': 'text-2xl font-black tracking-tight',
+  '2xl': 'text-2xl font-extrabold tracking-tight',
+  inherit: 'text-[inherit] font-[inherit] tracking-[inherit]',
 };
 
 export function PriceTag({
   amountInINR,
+  sourceCurrency = 'INR',
   currency,
   size = 'md',
   showOriginalINR = false,
@@ -41,36 +44,39 @@ export function PriceTag({
   suffix = '',
   approximate = false,
 }: PriceTagProps) {
-  const { format, currentCurrency } = useCurrency();
+  const { format, formatExact, currentCurrency } = useCurrency();
 
-  const activeCurrency = currency || currentCurrency;
-  const isConverted = activeCurrency !== 'INR';
+  const normalizedSource = sourceCurrency.toUpperCase();
+  const activeCurrency = (currency || currentCurrency).toUpperCase();
+  const isConverted = activeCurrency !== normalizedSource;
 
-  const formatted = format(amountInINR, activeCurrency);
+  const formatted =
+    activeCurrency === normalizedSource
+      ? formatExact(amountInINR, normalizedSource)
+      : (format as (a: number | string | null | undefined, t?: CurrencyCode, o?: Record<string, unknown>) => string)(
+          amountInINR,
+          activeCurrency,
+          { sourceCurrency: normalizedSource }
+        );
 
-  // Original INR string for tooltip / sub-label
-  const originalINRFormatted =
+  const originalSourceFormatted =
     amountInINR !== null && amountInINR !== undefined && amountInINR !== ''
-      ? new Intl.NumberFormat('en-IN', {
-          style: 'currency',
-          currency: 'INR',
-          maximumFractionDigits: 0,
-        }).format(Number(amountInINR))
+      ? formatExact(amountInINR, normalizedSource)
       : '—';
 
   return (
     <span
-      className={`inline-flex items-baseline gap-1 text-surface-900 ${sizeClasses[size]} ${className}`}
-      title={isConverted ? `Base price: ${originalINRFormatted}` : undefined}
+      className={`inline-flex items-baseline gap-1 text-surface-900 tabular-nums ${sizeClasses[size]} ${className}`}
+      title={isConverted ? `Original (${normalizedSource}): ${originalSourceFormatted}` : undefined}
     >
-      {prefix && <span className="font-normal text-surface-500">{prefix}</span>}
-      {approximate && isConverted && <span className="font-normal text-surface-400">~</span>}
+      {prefix && <span className="font-normal text-surface-600">{prefix}</span>}
+      {approximate && isConverted && <span className="font-normal text-surface-500">~</span>}
       <span>{formatted}</span>
-      {showCode && <span className="text-[0.75em] font-bold text-surface-500 uppercase ml-0.5">{activeCurrency}</span>}
-      {suffix && <span className="font-normal text-surface-500 text-[0.85em]">{suffix}</span>}
+      {showCode && <span className="text-[0.75em] font-bold text-surface-600 uppercase ms-0.5">{activeCurrency}</span>}
+      {suffix && <span className="font-normal text-surface-600 text-[0.85em]">{suffix}</span>}
       {showOriginalINR && isConverted && (
-        <span className="text-xs font-normal text-surface-400 ml-1">
-          ({originalINRFormatted})
+        <span className="text-xs font-normal text-surface-500 ms-1">
+          ({originalSourceFormatted})
         </span>
       )}
     </span>

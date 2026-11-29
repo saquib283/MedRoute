@@ -72,6 +72,20 @@ export interface DeactivatePartnerHotelParams {
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
+export interface UpdateOwnHotelProfileParams {
+  hotelId?: unknown;
+  name?: unknown;
+  address?: unknown;
+  nightlyRateUsd?: unknown;
+  amenities?: unknown;
+  images?: unknown;
+  description?: unknown;
+  contactPhone?: unknown;
+  contactEmail?: unknown;
+  isActive?: unknown;
+  actor: { userId: string; role: string; hotelId?: string | null; ipAddress?: string };
+}
+
 export interface UpdateHotelBookingParams {
   bookingId: unknown;
   status?: unknown;
@@ -81,7 +95,7 @@ export interface UpdateHotelBookingParams {
   numGuests?: unknown;
   specialRequests?: unknown;
   notes?: unknown;
-  actor: { userId: string; role: string; ipAddress?: string };
+  actor: { userId: string; role: string; hotelId?: string | null; ipAddress?: string };
 }
 
 function round2(value: number): number {
@@ -211,6 +225,19 @@ const updatePartnerHotelSchema = z.object({
   starRating: optionalNumberInRange('starRating', { min: 0, max: 5 }),
   nightlyRateUsd: optionalNumberInRange('nightlyRateUsd', { gt: 0 }),
   commissionPercent: optionalNumberInRange('commissionPercent', { min: 0, max: 100 }),
+  amenities: z.array(z.string().trim().min(1)).optional(),
+  images: z.array(safeImageUrl).optional(),
+  description: optionalNullableString(5000),
+  contactPhone: optionalNullableString(60),
+  contactEmail: optionalNullableEmail,
+  isActive: z.boolean().optional(),
+});
+
+const updateOwnHotelProfileSchema = z.object({
+  hotelId: z.string().trim().min(1, 'Hotel id is required'),
+  name: z.string().trim().min(1, 'Hotel name cannot be empty').max(200).optional(),
+  address: z.string().trim().min(1, 'Address cannot be empty').max(500).optional(),
+  nightlyRateUsd: optionalNumberInRange('nightlyRateUsd', { gt: 0 }),
   amenities: z.array(z.string().trim().min(1)).optional(),
   images: z.array(safeImageUrl).optional(),
   description: optionalNullableString(5000),
@@ -508,6 +535,129 @@ export async function updatePartnerHotel(
 }
 
 /**
+ * Update own hotel profile & nightly rates (HOTEL staff scoped to actor.hotelId, or ADMIN).
+ * Contracted commissionPercent and starRating remain immutable for hotel partner logins.
+ */
+export async function updateOwnHotelProfile(
+  params: UpdateOwnHotelProfileParams
+): Promise<ServiceResult<{ hotel: unknown }>> {
+  const { actor } = params;
+
+  if (actor.role !== 'HOTEL' && actor.role !== 'ADMIN') {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'Only authorized Hotel Partner staff or Admins can update hotel property profiles',
+      status: 403,
+    };
+  }
+
+  const targetHotelId =
+    actor.role === 'HOTEL' ? actor.hotelId : (params.hotelId ?? actor.hotelId);
+
+  if (actor.role === 'HOTEL' && !actor.hotelId) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'No partner hotel is linked to your account',
+      status: 403,
+    };
+  }
+
+  if (
+    actor.role === 'HOTEL' &&
+    typeof params.hotelId === 'string' &&
+    params.hotelId.trim().length > 0 &&
+    params.hotelId.trim() !== actor.hotelId
+  ) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'You can only update your own assigned hotel property',
+      status: 403,
+    };
+  }
+
+  const parsed = updateOwnHotelProfileSchema.safeParse({
+    hotelId: targetHotelId,
+    name: params.name,
+    address: params.address,
+    nightlyRateUsd: params.nightlyRateUsd,
+    amenities: params.amenities,
+    images: params.images,
+    description: params.description,
+    contactPhone: params.contactPhone,
+    contactEmail: params.contactEmail,
+    isActive: params.isActive,
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: parsed.error.issues[0]?.message || 'Invalid hotel profile update payload',
+      status: 400,
+    };
+  }
+
+  const data = parsed.data;
+  const existing = await prisma.hotel.findUnique({ where: { id: data.hotelId } });
+  if (!existing) {
+    return {
+      ok: false,
+      code: ERROR_CODES.NOT_FOUND,
+      message: 'Partner hotel not found',
+      status: 404,
+    };
+  }
+
+  const updateData: Prisma.HotelUncheckedUpdateInput = {};
+  if (data.name !== undefined) updateData.name = data.name;
+  if (data.address !== undefined) updateData.address = data.address;
+  if (data.nightlyRateUsd !== undefined) updateData.nightlyRateUsd = data.nightlyRateUsd;
+  if (data.amenities !== undefined) updateData.amenities = data.amenities;
+  if (data.images !== undefined) updateData.images = data.images;
+  if (data.description !== undefined) updateData.description = data.description;
+  if (data.contactPhone !== undefined) updateData.contactPhone = data.contactPhone;
+  if (data.contactEmail !== undefined) updateData.contactEmail = data.contactEmail;
+  if (data.isActive !== undefined) updateData.isActive = data.isActive;
+
+  if (Object.keys(updateData).length === 0) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: 'At least one property field update is required',
+      status: 400,
+    };
+  }
+
+  const updated = await prisma.hotel.update({
+    where: { id: existing.id },
+    data: updateData,
+    include: {
+      nearHospital: { select: { id: true, name: true, city: true } },
+    },
+  });
+
+  await createAuditLog({
+    actorId: actor.userId,
+    action: AUDIT_ACTIONS.UPDATE,
+    entityType: 'Hotel',
+    entityId: existing.id,
+    oldValue: {
+      name: existing.name,
+      address: existing.address,
+      nightlyRateUsd: existing.nightlyRateUsd,
+      isActive: existing.isActive,
+    },
+    newValue: updateData,
+    ipAddress: actor.ipAddress,
+  });
+
+  return { ok: true, data: { hotel: updated } };
+}
+
+/**
  * Soft-deactivate a partner hotel (isActive: false). Never hard-deletes Hotel rows
  * so historical HotelBooking foreign keys remain intact.
  */
@@ -582,6 +732,7 @@ export async function updateHotelBooking(
   if (
     actor.role !== 'PATIENT' &&
     actor.role !== 'MANAGER' &&
+    actor.role !== 'HOTEL' &&
     actor.role !== 'ADMIN'
   ) {
     return {
@@ -627,6 +778,7 @@ export async function updateHotelBooking(
       patient: {
         select: {
           id: true,
+          userId: true,
           assignedManagerId: true,
         },
       },
@@ -699,6 +851,15 @@ export async function updateHotelBooking(
         ok: false,
         code: ERROR_CODES.FORBIDDEN,
         message: 'Patient is not assigned to you',
+        status: 403,
+      };
+    }
+  } else if (actor.role === 'HOTEL') {
+    if (!actor.hotelId || booking.hotelId !== actor.hotelId) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'You are not authorized to manage bookings for another hotel',
         status: 403,
       };
     }
@@ -820,12 +981,50 @@ export async function updateHotelBooking(
     ipAddress: actor.ipAddress,
   });
 
+  if (
+    data.status &&
+    data.status !== booking.status &&
+    typeof prisma.notification?.createMany === 'function'
+  ) {
+    const recipientIds = new Set<string>();
+    if (booking.patient.userId && booking.patient.userId !== actor.userId) {
+      recipientIds.add(booking.patient.userId);
+    }
+    const managerUserId = booking.case?.managerId || booking.patient.assignedManagerId;
+    if (managerUserId && managerUserId !== actor.userId) {
+      recipientIds.add(managerUserId);
+    }
+
+    if (recipientIds.size > 0) {
+      const statusCopy: Record<string, string> = {
+        CONFIRMED: 'confirmed by partner hotel concierge',
+        CHECKED_IN: 'checked in at partner hotel (FRRO Form C 24h SLA active)',
+        COMPLETED: 'completed & checked out',
+        CANCELLED: 'cancelled',
+      };
+      const actionSummary = statusCopy[data.status] ?? `updated to ${data.status}`;
+      try {
+        await prisma.notification.createMany({
+          data: Array.from(recipientIds).map((userId) => ({
+            userId,
+            channel: 'IN_APP',
+            title: `Hotel Reservation ${booking.bookingNo} Updated`,
+            body: `${booking.hotel.name} reservation ${booking.bookingNo} was ${actionSummary}.`,
+            triggerEvent: 'HOTEL_BOOKING_UPDATED',
+          })),
+        });
+      } catch (notifyErr) {
+        console.warn('[Hotel Booking Notification Error]', notifyErr);
+      }
+    }
+  }
+
   return {
     ok: true,
     data: {
       booking: sanitizeBookingForViewer(
         updated as unknown as Record<string, unknown>,
-        actor.role
+        actor.role === 'HOTEL' ? 'MANAGER' : actor.role
       ),
     },
   };

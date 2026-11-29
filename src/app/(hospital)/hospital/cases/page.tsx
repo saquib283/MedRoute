@@ -1,23 +1,27 @@
 'use client';
 
 /**
- * MediRoute India — Hospital Referral Inbox & Medical Opinion / Quotation Builder
+ * Afzal Healthcare (MediRoute India) — Hospital Referral Inbox & Medical Opinion / Quotation Builder
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
+import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
+import { humanizeLabel } from '@/lib/labels';
 import {
   FileSpreadsheet,
   PlusCircle,
   FileText,
   CheckCircle2,
   Send,
+  Search,
 } from 'lucide-react';
 
 interface CaseItem {
@@ -34,6 +38,7 @@ interface CaseItem {
     medicalProfile?: {
       diagnosisSummary?: string;
       allergies?: string[];
+      medications?: string[];
       currentMedications?: string[];
     } | null;
     documents?: {
@@ -65,6 +70,19 @@ export default function HospitalCasesPage() {
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [quoteFilter, setQuoteFilter] = useState<'ALL' | 'NEEDS_QUOTE' | 'QUOTED'>('ALL');
+
+  const titleId = useId();
+  const specialistId = useId();
+  const stayDaysId = useId();
+  const icuDaysId = useId();
+  const roomCatId = useId();
+  const costId = useId();
+  const currencyId = useId();
+  const descId = useId();
+  const inclusionsId = useId();
+  const exclusionsId = useId();
 
   // Quote Modal State
   const [selectedCase, setSelectedCase] = useState<CaseItem | null>(null);
@@ -171,6 +189,22 @@ export default function HospitalCasesPage() {
     }
   };
 
+  const filteredCases = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return cases.filter((c) => {
+      const hasQuote = c.hospitalQuotes.length > 0;
+      if (quoteFilter === 'NEEDS_QUOTE' && hasQuote) return false;
+      if (quoteFilter === 'QUOTED' && !hasQuote) return false;
+      if (!q) return true;
+      return (
+        c.patient.user.fullName.toLowerCase().includes(q) ||
+        c.patient.nationality.toLowerCase().includes(q) ||
+        (c.patient.medicalCondition || '').toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q)
+      );
+    });
+  }, [cases, searchQuery, quoteFilter]);
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
@@ -182,21 +216,67 @@ export default function HospitalCasesPage() {
         ]}
       />
 
+      {!loading && cases.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="inline-flex rounded-lg bg-surface-100 p-1 text-xs font-medium border border-surface-200 self-start">
+            {(
+              [
+                { id: 'ALL', label: 'All Referrals' },
+                { id: 'NEEDS_QUOTE', label: 'Pending Quote' },
+                { id: 'QUOTED', label: 'Quote Submitted' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setQuoteFilter(tab.id)}
+                className={`min-h-10 px-3 py-1.5 rounded-md transition-colors ${
+                  quoteFilter === tab.id
+                    ? 'bg-white text-surface-900 shadow-xs font-semibold'
+                    : 'text-surface-600 hover:text-surface-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search referred cases"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search patient, condition, ref..."
+              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+            />
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="py-24 flex justify-center">
           <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : cases.length === 0 ? (
+      ) : filteredCases.length === 0 ? (
         <Card>
           <EmptyState
             icon={<FileSpreadsheet className="w-6 h-6" />}
-            title="No pending referrals"
-            description="Patient cases referred to your hospital will appear here."
+            title={cases.length === 0 ? 'No pending referrals' : 'No matching referrals'}
+            description={
+              cases.length === 0
+                ? 'Patient cases referred to your hospital will appear here.'
+                : 'Try adjusting your search query or quote status filter.'
+            }
           />
         </Card>
       ) : (
         <div className="space-y-4">
-          {cases.map((c) => {
+          {filteredCases.map((c) => {
             const hasQuote = c.hospitalQuotes.length > 0;
             return (
               <Card key={c.id} className="space-y-4">
@@ -204,11 +284,11 @@ export default function HospitalCasesPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-base text-surface-900">{c.patient.user.fullName}</span>
-                      <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-200">
+                      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-200">
                         {c.patient.nationality}
                       </span>
-                      <span className="text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full bg-surface-100 text-surface-600">
-                        Urgency: {c.patient.urgencyLevel}
+                      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-100 text-surface-700">
+                        Urgency: {humanizeLabel(c.patient.urgencyLevel)}
                       </span>
                     </div>
                     <p className="text-xs text-surface-500">
@@ -216,36 +296,42 @@ export default function HospitalCasesPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {hasQuote ? (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {hasQuote && (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-success-50 text-success-700 border border-success-200 text-xs font-semibold">
-                        <CheckCircle2 className="w-4 h-4 text-success-600" /> Quote Submitted
+                        <CheckCircle2 className="w-4 h-4 text-success-600" aria-hidden="true" /> Quote Submitted
                       </span>
-                    ) : (
-                      <Button size="sm" onClick={() => handleOpenQuoteModal(c)}>
-                        <PlusCircle className="w-4 h-4" /> Submit Opinion &amp; Quote
-                      </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant={hasQuote ? 'secondary' : 'primary'}
+                      onClick={() => handleOpenQuoteModal(c)}
+                    >
+                      <PlusCircle className="w-4 h-4" aria-hidden="true" />{' '}
+                      {hasQuote ? 'Submit Updated Quote' : 'Submit Opinion & Quote'}
+                    </Button>
                   </div>
                 </div>
 
                 {/* Patient Clinical Presentation */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                   <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
-                    <span className="font-semibold text-surface-500 text-[11px] uppercase block">Condition / Complaint</span>
+                    <span className="font-semibold text-surface-500 text-xs uppercase block">Condition / Complaint</span>
                     <p className="text-surface-800 font-medium">{c.patient.medicalCondition || 'Not specified'}</p>
                   </div>
 
                   <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
-                    <span className="font-semibold text-surface-500 text-[11px] uppercase block">Allergies &amp; Medications</span>
+                    <span className="font-semibold text-surface-500 text-xs uppercase block">Allergies &amp; Medications</span>
                     <p className="text-surface-800 font-medium">
                       Allergies: {c.patient.medicalProfile?.allergies?.length ? c.patient.medicalProfile.allergies.join(', ') : 'None reported'} · Meds:{' '}
-                      {c.patient.medicalProfile?.currentMedications?.length ? c.patient.medicalProfile.currentMedications.join(', ') : 'None reported'}
+                      {(c.patient.medicalProfile?.medications?.length ? c.patient.medicalProfile.medications : c.patient.medicalProfile?.currentMedications)?.length
+                        ? (c.patient.medicalProfile?.medications?.length ? c.patient.medicalProfile.medications : c.patient.medicalProfile?.currentMedications)!.join(', ')
+                        : 'None reported'}
                     </p>
                   </div>
 
                   <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
-                    <span className="font-semibold text-surface-500 text-[11px] uppercase block">Diagnostic Documents</span>
+                    <span className="font-semibold text-surface-500 text-xs uppercase block">Diagnostic Documents</span>
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {c.patient.documents && c.patient.documents.length > 0 ? (
                         c.patient.documents.map((d) => (
@@ -254,13 +340,13 @@ export default function HospitalCasesPage() {
                             href={d.fileUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
+                            className="inline-flex items-center gap-1 min-h-9 text-xs font-medium text-primary-700 bg-primary-50 px-2.5 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
                           >
-                            <FileText className="w-3 h-3" /> {d.fileName}
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" /> {d.fileName}
                           </a>
                         ))
                       ) : (
-                        <span className="text-surface-400">No documents attached</span>
+                        <span className="text-surface-500">No documents attached</span>
                       )}
                     </div>
                   </div>
@@ -275,12 +361,14 @@ export default function HospitalCasesPage() {
                         <div key={q.id} className="p-3 bg-white rounded-lg border border-surface-200 flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <span className="font-semibold text-surface-900 block truncate">{q.title}</span>
-                            <span className="text-[11px] text-surface-500">
-                              {q.doctor?.fullName ? `Dr. ${q.doctor.fullName} · ` : ''}{q.estimatedStayDays} days stay
+                            <span className="text-xs text-surface-500">
+                              {q.doctor?.fullName ? `${formatDoctorDisplayName(q.doctor.fullName)} · ` : ''}{q.estimatedStayDays} days stay
                             </span>
                           </div>
                           <div className="text-right shrink-0 space-y-1">
-                            <span className="font-mono font-semibold text-primary-800 text-sm block">{q.currency} {q.estimatedCost.toLocaleString()}</span>
+                            <span className="font-mono font-semibold text-primary-800 text-sm block tabular-nums">
+                              <PriceTag amountInINR={q.estimatedCost} sourceCurrency={q.currency || 'USD'} showCode />
+                            </span>
                             <StatusBadge status={q.status} />
                           </div>
                         </div>
@@ -310,26 +398,32 @@ export default function HospitalCasesPage() {
           <form onSubmit={handleSubmitQuote} className="space-y-4 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Package Title</label>
+                <label htmlFor={titleId} className="block font-semibold text-surface-700 mb-1">
+                  Package Title
+                </label>
                 <input
+                  id={titleId}
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Attending Specialist</label>
+                <label htmlFor={specialistId} className="block font-semibold text-surface-700 mb-1">
+                  Attending Specialist
+                </label>
                 <select
+                  id={specialistId}
                   value={doctorId}
                   onChange={(e) => setDoctorId(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
                 >
                   {doctors.map((d) => (
                     <option key={d.id} value={d.id}>
-                      Dr. {d.fullName} ({d.specialisation?.name || 'Specialist'})
+                      {formatDoctorDisplayName(d.fullName)} ({d.specialisation?.name || 'Specialist'})
                     </option>
                   ))}
                 </select>
@@ -338,33 +432,42 @@ export default function HospitalCasesPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Total Stay (Days)</label>
+                <label htmlFor={stayDaysId} className="block font-semibold text-surface-700 mb-1">
+                  Total Stay (Days)
+                </label>
                 <input
+                  id={stayDaysId}
                   type="number"
                   value={estimatedStayDays}
                   onChange={(e) => setEstimatedStayDays(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">ICU Days</label>
+                <label htmlFor={icuDaysId} className="block font-semibold text-surface-700 mb-1">
+                  ICU Days
+                </label>
                 <input
+                  id={icuDaysId}
                   type="number"
                   value={icuDays}
                   onChange={(e) => setIcuDays(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Room Category</label>
+                <label htmlFor={roomCatId} className="block font-semibold text-surface-700 mb-1">
+                  Room Category
+                </label>
                 <select
+                  id={roomCatId}
                   value={roomCategory}
                   onChange={(e) => setRoomCategory(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
                 >
                   <option value="DELUXE_SINGLE">Deluxe Single Room</option>
                   <option value="EXECUTIVE_SUITE">Executive Suite</option>
@@ -375,23 +478,29 @@ export default function HospitalCasesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Estimated Cost</label>
+                <label htmlFor={costId} className="block font-semibold text-surface-700 mb-1">
+                  Estimated Cost
+                </label>
                 <input
+                  id={costId}
                   type="number"
                   value={estimatedCost}
                   onChange={(e) => setEstimatedCost(e.target.value)}
                   placeholder="Enter estimated total"
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-mono font-semibold text-sm"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono font-semibold text-sm tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-surface-700 mb-1">Quotation Currency</label>
+                <label htmlFor={currencyId} className="block font-semibold text-surface-700 mb-1">
+                  Quotation Currency
+                </label>
                 <select
+                  id={currencyId}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 font-semibold"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-semibold"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="INR">INR (₹)</option>
@@ -403,35 +512,45 @@ export default function HospitalCasesPage() {
             </div>
 
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Clinical Opinion &amp; Notes</label>
+              <label htmlFor={descId} className="block font-semibold text-surface-700 mb-1">
+                Clinical Opinion &amp; Notes
+              </label>
               <textarea
+                id={descId}
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Summarize recommended procedure, pre-op workup, and expected recovery timeline..."
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
+                required
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Inclusions (comma-separated)</label>
+              <label htmlFor={inclusionsId} className="block font-semibold text-surface-700 mb-1">
+                Inclusions (comma-separated)
+              </label>
               <textarea
+                id={inclusionsId}
                 rows={2}
                 value={inclusionsText}
                 onChange={(e) => setInclusionsText(e.target.value)}
                 placeholder="Surgeon fees, theatre charges, ward stay, routine investigations..."
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
               />
             </div>
 
             <div>
-              <label className="block font-semibold text-surface-700 mb-1">Exclusions (comma-separated)</label>
+              <label htmlFor={exclusionsId} className="block font-semibold text-surface-700 mb-1">
+                Exclusions (comma-separated)
+              </label>
               <textarea
+                id={exclusionsId}
                 rows={2}
                 value={exclusionsText}
                 onChange={(e) => setExclusionsText(e.target.value)}
                 placeholder="Specialized implants, blood products, extended ICU stay..."
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
               />
             </div>
 
@@ -440,7 +559,7 @@ export default function HospitalCasesPage() {
                 Cancel
               </Button>
               <Button type="submit" isLoading={submittingQuote} disabled={submittingQuote} size="sm">
-                <Send className="w-3.5 h-3.5" /> Submit Quote
+                <Send className="w-3.5 h-3.5" aria-hidden="true" /> Submit Quote
               </Button>
             </div>
           </form>

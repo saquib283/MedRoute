@@ -11,6 +11,7 @@ import {
   Plane,
 } from 'lucide-react';
 import { PortalShell } from '@/components/PortalShell';
+import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/hospital/dashboard': 'IPS Overview',
@@ -26,19 +27,36 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
   const [hospitalName, setHospitalName] = useState('Partner Hospital IPS');
   const [accreditation, setAccreditation] = useState('');
   const [userEmail, setUserEmail] = useState('');
+  const [alertBannerText, setAlertBannerText] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchProfile = async () => {
       try {
         const res = await fetch('/api/v1/auth/me');
+        if (res.status === 503) {
+          if (!cancelled) router.push('/login?reason=maintenance');
+          return;
+        }
+        if (!res.ok) {
+          if (!cancelled) router.push('/login');
+          return;
+        }
         const data = await res.json();
-        if (data.success && data.data?.user) {
-          setUserEmail(data.data.user.email || '');
+        const user = data.data?.user;
+        if (!user || (user.role !== 'HOSPITAL' && user.role !== 'ADMIN')) {
+          if (!cancelled) router.push('/login');
+          return;
+        }
+        if (!cancelled) {
+          setUserEmail(user.email || '');
+          setAlertBannerText(data.data?.alertBannerText || '');
         }
 
         const dashRes = await fetch('/api/v1/hospital/dashboard');
         const dashData = await dashRes.json();
-        if (dashData.success && dashData.data?.hospital) {
+        if (!cancelled && dashData.success && dashData.data?.hospital) {
           setHospitalName(dashData.data.hospital.name);
           if (dashData.data.hospital.accreditation) {
             setAccreditation(dashData.data.hospital.accreditation);
@@ -46,10 +64,16 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
         }
       } catch (err) {
         console.error('Failed to load hospital profile in layout', err);
+        if (!cancelled) router.push('/login');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchProfile();
-  }, []);
+    void fetchProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const handleLogout = async () => {
     try {
@@ -60,6 +84,17 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
       router.push('/login');
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface-100">
+        <div className="flex items-center gap-2.5 text-xs text-surface-600">
+          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+          <span>Verifying hospital IPS session…</span>
+        </div>
+      </div>
+    );
+  }
 
   const sections = [
     {
@@ -101,20 +136,22 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
   return (
     <PortalShell
       portalName="Hospital IPS"
+      portalHomeLabel={hospitalName}
       homeHref="/hospital/dashboard"
       sections={sections}
       user={{
         fullName: hospitalName,
         email: userEmail,
-        roleLabel: userEmail || 'IPS Coordinator',
+        roleLabel: 'IPS Desk Coordinator',
       }}
-      pageTitle={`${hospitalName} · ${routeTitle}`}
-      pageSubtitle={accreditation || 'International Patient Services'}
+      activeBreadcrumbLabel={routeTitle}
       showCurrencySelector
+      showNotifications
+      alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         accreditation ? (
-          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 border border-success-200 text-xs font-medium">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-800 border border-success-200 text-xs font-medium">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{accreditation}</span>
           </div>
         ) : undefined

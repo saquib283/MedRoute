@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — /api/v1/admin/users
  * Full CRUD for user management with audit logging and Admin guards.
  */
@@ -18,7 +18,9 @@ const createUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
   fullName: z.string().min(1),
-  role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR']),
+  role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']),
+  hospitalId: z.string().nullable().optional(),
+  hotelId: z.string().nullable().optional(),
   phone: z.string().optional(),
   nationality: z.string().optional(),
   passportNo: z.string().optional(),
@@ -34,7 +36,9 @@ const updateUserSchema = z.object({
   fullName: z.string().min(1).optional(),
   email: z.string().email().optional(),
   phone: z.string().optional(),
-  role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR']).optional(),
+  role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']).optional(),
+  hospitalId: z.string().nullable().optional(),
+  hotelId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -75,6 +79,10 @@ export async function GET(request: NextRequest) {
           email: true,
           fullName: true,
           role: true,
+          hospitalId: true,
+          hotelId: true,
+          hospital: { select: { id: true, name: true } },
+          hotel: { select: { id: true, name: true } },
           phone: true,
           isActive: true,
           createdAt: true,
@@ -155,6 +163,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (result.data.role === 'HOSPITAL') {
+      if (!result.data.hospitalId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'hospitalId is required for HOSPITAL portal accounts', 400);
+      }
+      const hospital = await prisma.hospital.findUnique({ where: { id: result.data.hospitalId }, select: { id: true } });
+      if (!hospital) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Hospital not found', 404);
+      }
+    }
+
+    if (result.data.role === 'HOTEL') {
+      if (!result.data.hotelId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId is required for HOTEL portal accounts', 400);
+      }
+      const hotel = await prisma.hotel.findUnique({ where: { id: result.data.hotelId }, select: { id: true } });
+      if (!hotel) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+      }
+    }
+
     const normalizedEmail = result.data.email.trim().toLowerCase();
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
@@ -168,9 +196,11 @@ export async function POST(request: NextRequest) {
         passwordHash,
         fullName: result.data.fullName.trim(),
         role: result.data.role,
+        hospitalId: result.data.role === 'HOSPITAL' ? result.data.hospitalId || null : null,
+        hotelId: result.data.role === 'HOTEL' ? result.data.hotelId || null : null,
         phone: result.data.phone?.trim() || null,
       },
-      select: { id: true, email: true, fullName: true, role: true, isActive: true },
+      select: { id: true, email: true, fullName: true, role: true, hospitalId: true, hotelId: true, isActive: true },
     });
 
     await createAuditLog({
@@ -222,7 +252,6 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404);
     }
 
-    // If deactivating, revoke all refresh tokens
     if (updateData.isActive === false) {
       await prisma.refreshToken.updateMany({
         where: { userId: id, revokedAt: null },
@@ -230,10 +259,43 @@ export async function PUT(request: NextRequest) {
       });
     }
 
+    const nextRole = updateData.role ?? existingUser.role;
+    const nextUpdateData: typeof updateData = { ...updateData };
+
+    if (nextRole === 'HOSPITAL') {
+      const targetHospitalId =
+        updateData.hospitalId !== undefined ? updateData.hospitalId : existingUser.hospitalId;
+      if (!targetHospitalId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'hospitalId is required for HOSPITAL portal accounts', 400);
+      }
+      const hospital = await prisma.hospital.findUnique({ where: { id: targetHospitalId }, select: { id: true } });
+      if (!hospital) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Hospital not found', 404);
+      }
+      nextUpdateData.hospitalId = targetHospitalId;
+    } else if (updateData.role !== undefined || updateData.hospitalId !== undefined) {
+      nextUpdateData.hospitalId = null;
+    }
+
+    if (nextRole === 'HOTEL') {
+      const targetHotelId =
+        updateData.hotelId !== undefined ? updateData.hotelId : existingUser.hotelId;
+      if (!targetHotelId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId is required for HOTEL portal accounts', 400);
+      }
+      const hotel = await prisma.hotel.findUnique({ where: { id: targetHotelId }, select: { id: true } });
+      if (!hotel) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+      }
+      nextUpdateData.hotelId = targetHotelId;
+    } else if (updateData.role !== undefined || updateData.hotelId !== undefined) {
+      nextUpdateData.hotelId = null;
+    }
+
     const user = await prisma.user.update({
       where: { id },
-      data: updateData,
-      select: { id: true, email: true, fullName: true, role: true, isActive: true },
+      data: nextUpdateData,
+      select: { id: true, email: true, fullName: true, role: true, hospitalId: true, hotelId: true, isActive: true },
     });
 
     await createAuditLog({

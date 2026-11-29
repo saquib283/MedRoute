@@ -12,6 +12,10 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (!['ADMIN', 'MANAGER', 'PATIENT'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to legal consents', 403);
+    }
+
     const { searchParams } = new URL(request.url);
     const caseId = searchParams.get('caseId');
 
@@ -21,6 +25,13 @@ export async function GET(request: NextRequest) {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
       where.patientId = patient.id;
+      if (caseId) where.caseId = caseId;
+    } else if (authUser!.role === 'MANAGER') {
+      if (caseId) where.caseId = caseId;
+      where.OR = [
+        { patient: { assignedManagerId: authUser!.userId } },
+        { case: { managerId: authUser!.userId } },
+      ];
     } else if (caseId) {
       where.caseId = caseId;
     }
@@ -46,6 +57,10 @@ export async function POST(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (!['PATIENT', 'MANAGER', 'ADMIN'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to record legal consent', 403);
+    }
+
     const body = await request.json();
     const {
       consentType,
@@ -61,7 +76,7 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'consentType, statement, and signerFullName are required', 400);
     }
 
-    // Get patient record
+    // Get patient record and enforce ownership
     let patientId = body.patientId;
     if (authUser!.role === 'PATIENT') {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
@@ -73,6 +88,27 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'patientId is required', 400);
     }
 
+    const targetPatient = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { id: true, assignedManagerId: true },
+    });
+    if (!targetPatient) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
+    }
+    if (authUser!.role === 'MANAGER' && targetPatient.assignedManagerId !== authUser!.userId) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only record consents for your assigned patients', 403);
+    }
+
+    if (caseId) {
+      const targetCase = await prisma.case.findUnique({
+        where: { id: caseId },
+        select: { id: true, patientId: true },
+      });
+      if (!targetCase || targetCase.patientId !== patientId) {
+        return apiError(ERROR_CODES.FORBIDDEN, 'caseId does not belong to the target patient', 403);
+      }
+    }
+
     // Extract request network metadata for legal attribution
     const ipAddress =
       request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
@@ -81,14 +117,16 @@ export async function POST(request: NextRequest) {
     const userAgent = request.headers.get('user-agent') || 'Unknown';
     const geoCountry = request.headers.get('cf-ipcountry') || request.headers.get('x-vercel-ip-country') || null;
 
-    // Compute cryptographic SHA-256 hash of the exact terms/metadata agreed upon
+    const signedAt = new Date();
+
+    // Compute cryptographic SHA-256 hash using exact stored signedAt timestamp
     const documentHash = computeSha256({
       statement,
       metadata: metadata || {},
       entityType,
       entityId,
       signerFullName,
-      signedAt: new Date().toISOString(),
+      signedAt: signedAt.toISOString(),
     });
 
     const verificationCode = generateVerificationCode('MR-PROOF');
@@ -110,7 +148,7 @@ export async function POST(request: NextRequest) {
         ipAddress,
         userAgent,
         geoCountry,
-        signedAt: new Date(),
+        signedAt,
       },
     });
 

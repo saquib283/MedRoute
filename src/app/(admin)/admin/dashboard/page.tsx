@@ -52,19 +52,19 @@ const STATUS_LABELS: Record<string, string> = {
   CLOSED: 'Closed',
 };
 
-const STATUS_COLORS: Record<string, { bg: string; text: string; hex: string }> = {
-  INQUIRY_RECEIVED: { bg: 'bg-blue-50', text: 'text-blue-700', hex: '#3b82f6' },
-  UNDER_REVIEW: { bg: 'bg-warning-50', text: 'text-warning-700', hex: '#f59e0b' },
-  PRE_OP_CLEARANCE: { bg: 'bg-sky-50', text: 'text-sky-700', hex: '#0ea5e9' },
-  PLAN_CONFIRMED: { bg: 'bg-primary-50', text: 'text-primary-700', hex: '#0d9488' },
-  IN_TREATMENT: { bg: 'bg-violet-50', text: 'text-violet-700', hex: '#8b5cf6' },
-  ICU_RECOVERY: { bg: 'bg-red-50', text: 'text-red-700', hex: '#ef4444' },
-  WARD_RECOVERY: { bg: 'bg-amber-50', text: 'text-amber-700', hex: '#d97706' },
-  POST_TREATMENT: { bg: 'bg-success-50', text: 'text-success-700', hex: '#22c55e' },
-  OUTPATIENT_RECUPERATION: { bg: 'bg-cyan-50', text: 'text-cyan-700', hex: '#06b6d4' },
-  FIT_TO_FLY_CLEARED: { bg: 'bg-emerald-50', text: 'text-emerald-700', hex: '#10b981' },
-  REMOTE_REHAB: { bg: 'bg-indigo-50', text: 'text-indigo-700', hex: '#6366f1' },
-  CLOSED: { bg: 'bg-surface-200', text: 'text-surface-600', hex: '#94a3b8' },
+const STATUS_COLORS: Record<string, { bg: string; text: string; colorVar: string }> = {
+  INQUIRY_RECEIVED: { bg: 'bg-info-50', text: 'text-info-700', colorVar: 'var(--color-info-500)' },
+  UNDER_REVIEW: { bg: 'bg-warning-50', text: 'text-warning-700', colorVar: 'var(--color-warning-500)' },
+  PRE_OP_CLEARANCE: { bg: 'bg-info-100', text: 'text-info-800', colorVar: 'var(--color-info-600)' },
+  PLAN_CONFIRMED: { bg: 'bg-primary-50', text: 'text-primary-700', colorVar: 'var(--color-primary-600)' },
+  IN_TREATMENT: { bg: 'bg-primary-100', text: 'text-primary-800', colorVar: 'var(--color-primary-700)' },
+  ICU_RECOVERY: { bg: 'bg-danger-50', text: 'text-danger-700', colorVar: 'var(--color-danger-600)' },
+  WARD_RECOVERY: { bg: 'bg-warning-100', text: 'text-warning-800', colorVar: 'var(--color-warning-600)' },
+  POST_TREATMENT: { bg: 'bg-success-50', text: 'text-success-700', colorVar: 'var(--color-success-500)' },
+  OUTPATIENT_RECUPERATION: { bg: 'bg-primary-50', text: 'text-primary-700', colorVar: 'var(--color-primary-500)' },
+  FIT_TO_FLY_CLEARED: { bg: 'bg-success-100', text: 'text-success-800', colorVar: 'var(--color-success-600)' },
+  REMOTE_REHAB: { bg: 'bg-primary-100', text: 'text-primary-900', colorVar: 'var(--color-primary-800)' },
+  CLOSED: { bg: 'bg-surface-200', text: 'text-surface-700', colorVar: 'var(--color-surface-400)' },
 };
 
 const PERIODS = [
@@ -127,7 +127,7 @@ export default function AdminDashboardPage() {
   const kpis = [
     { label: 'Total users', value: m?.totalUsers || 0, icon: UsersIcon },
     { label: 'Active patients', value: m?.totalPatients || 0, icon: PatientIcon },
-    { label: 'Active managers', value: m?.totalManagers || 0, icon: ChecklistIcon },
+    { label: 'Active coordinators', value: m?.totalManagers || 0, icon: ChecklistIcon },
     { label: 'Active doctors', value: m?.totalDoctors || 0, icon: DoctorIcon },
     { label: 'Active cases', value: m?.activeCases || 0, icon: CasesIcon, trend: data?.trends.cases },
     { label: 'Appointments', value: m?.appointmentsThisPeriod || 0, icon: CalendarIcon, trend: data?.trends.appointments },
@@ -157,7 +157,7 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Operations Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Operations Dashboard</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Real-time metrics, case flow, hospital assignments, and system audit feed.</p>
         </div>
 
@@ -170,7 +170,7 @@ export default function AdminDashboardPage() {
                 key={p.value}
                 type="button"
                 onClick={() => setPeriod(p.value)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`min-h-11 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
                   isActive
                     ? 'bg-white text-surface-900 shadow-2xs border border-surface-200'
                     : 'text-surface-600 hover:text-surface-900'
@@ -250,7 +250,7 @@ export default function AdminDashboardPage() {
               <div className="h-2.5 bg-surface-100 rounded-full flex overflow-hidden border border-surface-200">
                 {data?.statusDistribution.map((d) => {
                   const pct = (d.count / statusTotal) * 100;
-                  const color = STATUS_COLORS[d.status]?.hex || '#cbd5e1';
+                  const color = STATUS_COLORS[d.status]?.colorVar || 'var(--color-surface-300)';
                   return (
                     <div
                       key={d.status}
@@ -265,16 +265,16 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-2 gap-3">
                 {data?.statusDistribution.map((d) => {
                   const pct = Math.round((d.count / statusTotal) * 100);
-                  const style = STATUS_COLORS[d.status] || { bg: 'bg-surface-200', text: 'text-surface-700', hex: '#94a3b8' };
+                  const style = STATUS_COLORS[d.status] || { bg: 'bg-surface-200', text: 'text-surface-700', colorVar: 'var(--color-surface-400)' };
                   return (
                     <div key={d.status} className="flex items-center justify-between p-2.5 rounded-md border border-surface-200 bg-surface-100/60">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: style.hex }} />
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: style.colorVar }} />
                         <span className="text-xs font-medium text-surface-700 truncate">{STATUS_LABELS[d.status] || d.status}</span>
                       </div>
                       <div className="text-right shrink-0 ml-2">
                         <span className="text-xs font-semibold tabular-nums text-surface-900">{d.count}</span>
-                        <span className="text-[11px] text-surface-500 tabular-nums ml-1">({pct}%)</span>
+                        <span className="text-xs text-surface-500 tabular-nums ml-1">({pct}%)</span>
                       </div>
                     </div>
                   );
@@ -286,11 +286,11 @@ export default function AdminDashboardPage() {
           )}
         </Card>
 
-        {/* Manager Workload */}
+        {/* Coordinator Workload */}
         <Card padding="lg">
           <div className="mb-5">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">Manager workload</h2>
-            <p className="text-xs text-surface-500 mt-0.5">Active case distribution across operations managers</p>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900">Coordinator workload</h2>
+            <p className="text-xs text-surface-500 mt-0.5">Active case distribution across operations coordinators</p>
           </div>
           {data?.managerWorkload && data.managerWorkload.length > 0 ? (
             <div className="space-y-4">
@@ -299,7 +299,7 @@ export default function AdminDashboardPage() {
                 const pct = Math.round((mw.activeCases / maxCases) * 100);
                 return (
                   <div key={mw.managerId} className="flex items-center gap-3">
-                    <span className="text-xs font-medium tabular-nums text-surface-400 w-4 text-center">{i + 1}</span>
+                    <span className="text-xs font-medium tabular-nums text-surface-500 w-4 text-center">{i + 1}</span>
 
                     <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center text-surface-700 font-semibold text-xs shrink-0 border border-surface-200">
                       {mw.managerName.charAt(0)}
@@ -322,13 +322,13 @@ export default function AdminDashboardPage() {
               })}
             </div>
           ) : (
-            <p className="text-sm text-surface-500 text-center py-10">No active manager assignments.</p>
+            <p className="text-sm text-surface-500 text-center py-10">No active coordinator assignments.</p>
           )}
         </Card>
       </div>
 
       {/* Row 3: Top Hospitals Table */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between">
           <div>
             <h2 className="text-sm sm:text-base font-semibold text-surface-900">Top hospital partners</h2>
@@ -340,10 +340,10 @@ export default function AdminDashboardPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-surface-200 bg-surface-100">
-                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Hospital Name</th>
-                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">City Location</th>
-                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Total Appointments</th>
-                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Active Staff Doctors</th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Hospital Name</th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">City Location</th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Total Appointments</th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Active Staff Doctors</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-200">
@@ -353,7 +353,7 @@ export default function AdminDashboardPage() {
                     <td className="px-5 py-3.5 font-medium text-surface-900">{h.name}</td>
                     <td className="px-5 py-3.5 text-surface-600">
                       <span className="inline-flex items-center gap-1.5">
-                        <MapPinIcon className="w-3.5 h-3.5 text-surface-400" /> {h.city}
+                        <MapPinIcon className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" /> {h.city}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-surface-900 font-semibold tabular-nums">{h.appointments}</td>
@@ -369,7 +369,7 @@ export default function AdminDashboardPage() {
       </Card>
 
       {/* Row 4: Recent Activities Timeline */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
           <h2 className="text-sm sm:text-base font-semibold text-surface-900">Operational audit activity</h2>
           <p className="text-xs text-surface-500 mt-0.5">Recent administrative modifications and platform actions</p>

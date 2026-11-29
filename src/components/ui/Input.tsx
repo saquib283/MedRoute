@@ -3,7 +3,7 @@
  * Clean institutional form input with 6px radius, medium label weight, and 44px height.
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -15,7 +15,8 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, icon, helperText, className = '', id, ...props }, ref) => {
-    const inputId = id || label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const generatedId = useId();
+    const inputId = id || generatedId;
 
     return (
       <div className="space-y-1.5">
@@ -25,13 +26,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         >
           {label}
           {props.required && (
-            <span className="text-danger-500 ml-0.5">*</span>
+            <span className="text-danger-600 ms-0.5">*</span>
           )}
         </label>
 
         <div className="relative">
           {icon && (
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-surface-400">
+            <div className="absolute inset-y-0 start-0 ps-3 flex items-center pointer-events-none text-surface-500" aria-hidden="true">
               {icon}
             </div>
           )}
@@ -41,16 +42,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             className={`
               w-full min-h-[44px] px-3 py-2 text-sm
-              ${icon ? 'pl-9' : ''}
+              ${icon ? 'ps-9' : ''}
               bg-white border rounded-md
-              text-surface-900 placeholder:text-surface-400
+              text-surface-900 placeholder:text-surface-500
               disabled:bg-surface-100 disabled:text-surface-500
               transition-colors duration-150
               focus:outline-none focus:border-primary-600
               ${
                 error
                   ? 'border-danger-500 focus:border-danger-600'
-                  : 'border-surface-300 hover:border-surface-400 focus:border-primary-600'
+                  : 'border-surface-400 hover:border-surface-600 focus:border-primary-600'
               }
               ${className}
             `}

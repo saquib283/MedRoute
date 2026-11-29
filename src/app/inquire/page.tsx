@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import logoImg from '../../../public/assets/logo.png';
@@ -50,7 +50,7 @@ const SOURCE_OPTIONS = [
 
 const COORDINATION_PILLARS = [
   { icon: Building2, value: 'JCI & NABH', label: 'Accredited Partner Hospitals' },
-  { icon: Clock, value: '24 Hours', label: 'Coordinator Response Target' },
+  { icon: Clock, value: '15 mins – 4 hrs', label: 'Coordinator Response Target' },
   { icon: Shield, value: 'HIPAA & DPDP', label: 'Encrypted Record Handling' },
   { icon: Globe, value: 'Multi-Currency', label: 'Itemized Treatment Estimates' },
 ];
@@ -63,8 +63,8 @@ const FEATURES = [
   },
   {
     icon: Clock,
-    title: '24-Hour Coordinator Review',
-    desc: 'Assigned medical coordinators contact you within 24 hours of receiving your inquiry.',
+    title: 'Rapid Triage Review (15 mins – 4 hrs)',
+    desc: 'Urgent medical inquiries are triaged within 15–60 minutes, and standard inquiries within 4 hours.',
   },
   {
     icon: Building2,
@@ -80,6 +80,9 @@ const FEATURES = [
 
 export default function InquirePage() {
   const { format, currentCurrency, setCountry } = useCurrency();
+  const conditionId = useId();
+  const messageId = useId();
+  const [suggestedCountry, setSuggestedCountry] = useState<{ code: string; name: string; currency: string } | null>(null);
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -115,11 +118,12 @@ export default function InquirePage() {
     setFormData((prev) => ({ ...prev, [name]: value }));
     setError('');
 
-    // If nationality changed, auto-suggest country and currency
-    if (name === 'nationality' && value.length >= 3) {
-      const matched = getCountryForNationality(value);
-      if (matched) {
-        setCountry(matched.code);
+    if (name === 'nationality') {
+      const matched = value.trim().length >= 3 ? getCountryForNationality(value) : null;
+      if (matched && matched.defaultCurrency !== currentCurrency) {
+        setSuggestedCountry({ code: matched.code, name: matched.name, currency: matched.defaultCurrency });
+      } else {
+        setSuggestedCountry(null);
       }
     }
   };
@@ -167,21 +171,21 @@ export default function InquirePage() {
       {/* ── Sticky Navigation Bar ─────────────────────────────────────── */}
       <nav className="sticky top-0 z-50 bg-white border-b border-surface-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src={logoImg} alt="MediRoute India" height={32} className="h-8 w-auto object-contain" priority />
+          <Link href="/" className="flex items-center gap-2 min-h-11">
+            <Image src={logoImg} alt="Afzal Healthcare — MediRoute India" className="h-8 w-auto object-contain" priority />
           </Link>
           <div className="flex items-center gap-3">
             <CurrencySelector variant="header" />
             <a
-              href="tel:+911234567890"
-              className="hidden sm:flex items-center gap-1.5 text-sm font-semibold text-surface-700 hover:text-primary-700 transition-colors"
+              href="tel:+911140501122"
+              className="hidden sm:flex items-center gap-1.5 min-h-11 px-2 text-sm font-semibold text-surface-700 hover:text-primary-700 transition-colors"
             >
-              <Phone className="w-4 h-4" />
-              +91 123 456 7890
+              <Phone className="w-4 h-4" aria-hidden="true" />
+              <span className="tabular-nums">+91 11 4050 1122</span>
             </a>
             <Link
               href="/login"
-              className="px-4 py-2 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg border border-primary-200 transition-colors"
+              className="min-h-11 inline-flex items-center px-4 py-2 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg border border-primary-200 transition-colors"
             >
               Sign In
             </Link>
@@ -189,12 +193,13 @@ export default function InquirePage() {
         </div>
       </nav>
 
+      <main id="main-content">
       {/* ── Hero Section ──────────────────────────────────────────────── */}
       <section className="bg-primary-950 text-white border-b border-primary-900">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-18">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/10 border border-white/15 text-xs font-semibold text-primary-100 mb-5">
-              <Shield className="w-3.5 h-3.5 text-primary-300" />
+              <Shield className="w-3.5 h-3.5 text-primary-300" aria-hidden="true" />
               International Patient Facilitation Desk
             </div>
 
@@ -202,24 +207,24 @@ export default function InquirePage() {
               Medical Treatment Coordination in India
             </h1>
 
-            <p className="mt-4 text-base sm:text-lg text-primary-100/85 max-w-2xl leading-relaxed">
+            <p className="mt-4 text-base sm:text-lg text-primary-100/90 max-w-2xl leading-relaxed">
               Request a clinical review and itemized treatment estimate from participating JCI and NABH accredited Indian hospitals.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
                 href="#inquiry-form"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-white text-primary-950 font-semibold rounded-lg hover:bg-primary-50 transition-colors text-sm sm:text-base"
+                className="inline-flex items-center gap-2 min-h-12 px-5 py-3 bg-white text-primary-950 font-semibold rounded-lg hover:bg-primary-50 transition-colors text-sm sm:text-base"
               >
                 Request Treatment Estimate
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </a>
               <a
-                href="tel:+911234567890"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-primary-900 border border-white/20 text-white font-semibold rounded-lg hover:bg-primary-800 transition-colors text-sm sm:text-base"
+                href="tel:+911140501122"
+                className="inline-flex items-center gap-2 min-h-12 px-5 py-3 bg-primary-900 border border-white/20 text-white font-semibold rounded-lg hover:bg-primary-800 transition-colors text-sm sm:text-base"
               >
-                <Phone className="w-4 h-4" />
-                Call Desk
+                <Phone className="w-4 h-4" aria-hidden="true" />
+                Call Coordination Desk
               </a>
             </div>
           </div>
@@ -234,11 +239,11 @@ export default function InquirePage() {
                 return (
                   <div key={item.label} className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                      <Icon className="w-4 h-4 text-primary-200" />
+                      <Icon className="w-4 h-4 text-primary-200" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-sm font-bold text-white">{item.value}</div>
-                      <div className="text-xs text-primary-100/75">{item.label}</div>
+                      <div className="text-sm font-bold text-white tabular-nums">{item.value}</div>
+                      <div className="text-xs text-primary-100/85">{item.label}</div>
                     </div>
                   </div>
                 );
@@ -253,7 +258,7 @@ export default function InquirePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-10">
             <h2 className="text-2xl font-bold text-surface-900 tracking-tight">
-              What MediRoute Coordinates
+              What Afzal Healthcare Coordinates
             </h2>
             <p className="mt-1.5 text-sm text-surface-600 max-w-xl">
               Structured support from remote medical evaluation through hospital discharge and follow-up.
@@ -269,7 +274,7 @@ export default function InquirePage() {
                   className="bg-surface-50 border border-surface-200 rounded-xl p-5"
                 >
                   <div className="w-10 h-10 rounded-lg bg-primary-50 border border-primary-100 flex items-center justify-center mb-3.5">
-                    <Icon className="w-5 h-5 text-primary-700" />
+                    <Icon className="w-5 h-5 text-primary-700" aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-surface-900 text-sm">{feat.title}</h3>
                   <p className="mt-1.5 text-xs text-surface-600 leading-relaxed">{feat.desc}</p>
@@ -288,14 +293,14 @@ export default function InquirePage() {
             <div className="lg:col-span-2 space-y-6">
               <div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary-50 text-primary-700 text-xs font-semibold border border-primary-200 mb-3">
-                  <MessageSquare className="w-3.5 h-3.5" />
+                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                   Initial Inquiry
                 </span>
                 <h2 className="text-2xl font-bold text-surface-900 tracking-tight">
                   Share Your Treatment Requirements
                 </h2>
                 <p className="mt-2.5 text-sm text-surface-600 leading-relaxed">
-                  Complete this form and an assigned coordinator will contact you within 24 hours with hospital options, clinical review steps, and an itemized cost estimate.
+                  Complete this form and an assigned medical coordinator will respond within 15 minutes to 4 hours with hospital options, clinical review steps, and an itemized cost estimate.
                 </p>
               </div>
 
@@ -321,22 +326,22 @@ export default function InquirePage() {
 
               {/* Contact card */}
               <div className="bg-white border border-surface-200 rounded-2xl p-5 space-y-3 mt-6">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-surface-500">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-surface-500">
                   Prefer to talk directly?
                 </h4>
                 <a
-                  href="tel:+911234567890"
-                  className="flex items-center gap-2.5 text-sm font-semibold text-surface-800 hover:text-primary-700 transition-colors"
+                  href="tel:+911140501122"
+                  className="flex items-center gap-2.5 min-h-11 text-sm font-semibold text-surface-800 hover:text-primary-700 transition-colors"
                 >
-                  <Phone className="w-4 h-4 text-primary-600" />
-                  +91 123 456 7890
+                  <Phone className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                  <span className="tabular-nums">+91 11 4050 1122</span>
                 </a>
                 <a
-                  href="mailto:care@mediroute.in"
-                  className="flex items-center gap-2.5 text-sm font-semibold text-surface-800 hover:text-primary-700 transition-colors"
+                  href="mailto:care@afzalhealthcare.in"
+                  className="flex items-center gap-2.5 min-h-11 text-sm font-semibold text-surface-800 hover:text-primary-700 transition-colors"
                 >
-                  <Mail className="w-4 h-4 text-primary-600" />
-                  care@mediroute.in
+                  <Mail className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                  care@afzalhealthcare.in
                 </a>
               </div>
             </div>
@@ -347,32 +352,41 @@ export default function InquirePage() {
                 /* ── Success State ──────────────────────────────────────── */
                 <div className="bg-white border border-surface-200 rounded-2xl p-8 sm:p-10 text-center space-y-5 animate-fade-in shadow-sm">
                   <div className="w-16 h-16 bg-success-50 border border-success-100 rounded-full flex items-center justify-center mx-auto">
-                    <CheckCircle className="w-8 h-8 text-success-600" />
+                    <CheckCircle className="w-8 h-8 text-success-600" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-extrabold text-surface-900">
+                    <h3 className="text-xl font-bold text-surface-900">
                       Inquiry Submitted Successfully!
                     </h3>
                     <p className="mt-2 text-sm text-surface-600 leading-relaxed max-w-md mx-auto">
                       Thank you for reaching out. Our medical coordinator will review your case
-                      and contact you within <strong>24 hours</strong>.
+                      and contact you within <strong>15 minutes to 4 hours</strong>.
                     </p>
                   </div>
                   <div className="bg-surface-50 border border-surface-200 rounded-xl p-4 inline-block">
-                    <span className="text-xs font-bold text-surface-500 block">Reference ID</span>
-                    <span className="text-sm font-mono font-extrabold text-surface-900 mt-0.5 block">
+                    <span className="text-xs font-semibold text-surface-500 block">Reference ID</span>
+                    <span className="text-sm font-mono font-bold text-surface-900 mt-0.5 block tabular-nums select-all">
                       {referenceId}
                     </span>
                   </div>
                   <p className="text-xs text-surface-500">
                     Save this reference ID for future correspondence.
                   </p>
-                  <Link
-                    href="/"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-600 text-white font-bold rounded-xl hover:bg-primary-700 transition-colors text-sm"
-                  >
-                    Return to Home
-                  </Link>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <Link
+                      href={`/register?ref=${encodeURIComponent(referenceId)}&name=${encodeURIComponent(formData.fullName.trim())}&email=${encodeURIComponent(formData.email.trim())}`}
+                      className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-700 transition-colors text-sm"
+                    >
+                      Create Patient Portal Account
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href="/"
+                      className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 bg-white border border-surface-400 text-surface-800 font-semibold rounded-xl hover:bg-surface-50 transition-colors text-sm"
+                    >
+                      Return to Home
+                    </Link>
+                  </div>
                 </div>
               ) : (
                 /* ── Inquiry Form ──────────────────────────────────────── */
@@ -438,21 +452,40 @@ export default function InquirePage() {
                     />
                   </div>
 
+                  {suggestedCountry && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-info-50 border border-info-200 text-xs text-info-900">
+                      <span>
+                        Detected region: <strong>{suggestedCountry.name}</strong> ({suggestedCountry.currency})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCountry(suggestedCountry.code);
+                          setSuggestedCountry(null);
+                        }}
+                        className="font-semibold text-primary-700 hover:text-primary-800 underline min-h-9 px-2"
+                      >
+                        Display estimates in {suggestedCountry.currency}
+                      </button>
+                    </div>
+                  )}
+
                   {/* Medical Details */}
                   <div>
-                    <label className="block text-xs font-bold text-surface-700 mb-1.5">
+                    <label htmlFor={conditionId} className="block text-xs font-semibold text-surface-700 mb-1.5">
                       Medical Condition / Treatment Sought <span className="text-danger-500">*</span>
                     </label>
                     <div className="relative">
-                      <Stethoscope className="absolute left-3 top-3 w-4 h-4 text-surface-400" />
+                      <Stethoscope className="absolute left-3 top-3 w-4 h-4 text-surface-500 pointer-events-none" aria-hidden="true" />
                       <textarea
+                        id={conditionId}
                         name="medicalCondition"
                         value={formData.medicalCondition}
                         onChange={handleChange}
                         required
                         rows={3}
                         placeholder="Describe your condition, diagnosis, or the treatment you're seeking..."
-                        className="w-full pl-10 pr-4 py-2.5 bg-surface-50 border border-surface-300 rounded-xl text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 focus:bg-white transition-all resize-none"
+                        className="w-full pl-10 pr-4 py-2.5 bg-surface-50 border border-surface-400 rounded-xl text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:bg-white transition-all resize-none"
                       />
                     </div>
                   </div>
@@ -465,41 +498,42 @@ export default function InquirePage() {
                       onChange={handleChange}
                       icon={<MapPin className="w-4 h-4" />}
                       options={INDIAN_CITIES.map((c) => ({ value: c, label: c }))}
-                      placeholder="Select city"
+                      placeholder="Any accredited city"
                     />
                     <FormSelect
-                      label="Estimated Budget"
+                      label="Estimated Budget (Optional)"
                       name="estimatedBudget"
                       value={formData.estimatedBudget}
                       onChange={handleChange}
                       icon={<IndianRupee className="w-4 h-4" />}
                       options={dynamicBudgetRanges.map((b) => ({ value: b, label: b }))}
-                      placeholder={`Select range (${currentCurrency})`}
+                      placeholder={`Prefer not to say / need estimate (${currentCurrency})`}
                     />
                   </div>
 
                   <FormSelect
-                    label="How did you hear about us?"
+                    label="How did you hear about us? (Optional)"
                     name="source"
                     value={formData.source}
                     onChange={handleChange}
                     icon={<Globe className="w-4 h-4" />}
                     options={SOURCE_OPTIONS}
-                    placeholder="Select source"
+                    placeholder="Optional"
                   />
 
                   {/* Additional message */}
                   <div>
-                    <label className="block text-xs font-semibold text-surface-700 mb-1.5">
-                      Additional Message <span className="text-surface-400">(optional)</span>
+                    <label htmlFor={messageId} className="block text-xs font-semibold text-surface-700 mb-1.5">
+                      Additional Message <span className="text-surface-500">(optional)</span>
                     </label>
                     <textarea
+                      id={messageId}
                       name="message"
                       value={formData.message}
                       onChange={handleChange}
                       rows={2}
                       placeholder="Any additional details, questions, or preferred dates..."
-                      className="w-full px-4 py-2.5 bg-surface-50 border border-surface-300 rounded-lg text-sm text-surface-900 placeholder:text-surface-400 focus:border-primary-600 focus:bg-white transition-colors resize-none"
+                      className="w-full px-4 py-2.5 bg-surface-50 border border-surface-400 rounded-lg text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:bg-white transition-colors resize-none"
                     />
                   </div>
 
@@ -507,7 +541,7 @@ export default function InquirePage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm shadow-xs"
+                    className="w-full min-h-12 flex items-center justify-center gap-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm shadow-xs"
                   >
                     {submitting ? (
                       <>
@@ -516,22 +550,22 @@ export default function InquirePage() {
                       </>
                     ) : (
                       <>
-                        <Send className="w-4 h-4" />
+                        <Send className="w-4 h-4" aria-hidden="true" />
                         Submit Medical Inquiry
                       </>
                     )}
                   </button>
 
-                  <p className="text-[11px] text-surface-500 text-center leading-relaxed">
+                  <p className="text-xs text-surface-500 text-center leading-relaxed">
                     By submitting this form, you agree to our{' '}
-                    <Link href="/terms" className="text-primary-600 font-semibold underline hover:text-primary-700">
+                    <Link href="/terms" className="text-primary-700 font-semibold underline hover:text-primary-800">
                       Terms of Service
                     </Link>{' '}
                     and{' '}
-                    <Link href="/privacy" className="text-primary-600 font-semibold underline hover:text-primary-700">
+                    <Link href="/privacy" className="text-primary-700 font-semibold underline hover:text-primary-800">
                       Privacy Policy
                     </Link>
-                    . Your medical data is encrypted (AES-256) and used strictly to coordinate hospital care.
+                    . Your medical data is protected with clinical-grade encryption and used strictly to coordinate hospital care.
                   </p>
                 </form>
               )}
@@ -539,28 +573,29 @@ export default function InquirePage() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* ── Footer ────────────────────────────────────────────────────── */}
       <footer className="bg-surface-900 text-white py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <Image src={logoImg} alt="MediRoute" height={24} className="h-6 w-auto brightness-0 invert" />
-              <span className="text-xs text-surface-400">
-                © 2026 MediRoute India Pvt. Ltd. All rights reserved.
+              <Image src={logoImg} alt="Afzal Healthcare" className="h-6 w-auto object-contain brightness-0 invert" />
+              <span className="text-xs text-surface-300">
+                © 2026 Afzal Healthcare (MediRoute India). All rights reserved.
               </span>
             </div>
-            <div className="flex items-center gap-4 text-xs text-surface-400">
-              <Link href="/terms" className="hover:text-white transition-colors underline">
+            <div className="flex items-center gap-4 text-xs text-surface-300">
+              <Link href="/terms" className="min-h-11 inline-flex items-center hover:text-white transition-colors underline">
                 Terms of Service
               </Link>
-              <span>•</span>
-              <Link href="/privacy" className="hover:text-white transition-colors underline">
+              <span aria-hidden="true">•</span>
+              <Link href="/privacy" className="min-h-11 inline-flex items-center hover:text-white transition-colors underline">
                 Privacy Policy
               </Link>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>JCI Accredited Networks</span>
-              <span>•</span>
+              <span aria-hidden="true">•</span>
               <span>HIPAA Compliant</span>
             </div>
           </div>
@@ -591,25 +626,27 @@ function FormField({
   icon?: React.ReactNode;
   required?: boolean;
 }) {
+  const inputId = useId();
   return (
     <div>
-      <label className="block text-xs font-semibold text-surface-700 mb-1.5">
+      <label htmlFor={inputId} className="block text-xs font-semibold text-surface-700 mb-1.5">
         {label} {required && <span className="text-danger-500">*</span>}
       </label>
       <div className="relative">
         {icon && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true">
             {icon}
           </span>
         )}
         <input
+          id={inputId}
           type={type}
           name={name}
           value={value}
           onChange={onChange}
           required={required}
           placeholder={placeholder}
-          className={`w-full ${icon ? 'pl-10' : 'pl-4'} pr-4 py-2.5 bg-surface-50 border border-surface-300 rounded-lg text-sm text-surface-900 placeholder:text-surface-400 focus:border-primary-600 focus:bg-white transition-colors`}
+          className={`w-full min-h-11 ${icon ? 'pl-10' : 'pl-4'} pr-4 py-2.5 bg-surface-50 border border-surface-400 rounded-lg text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:bg-white transition-colors`}
         />
       </div>
     </div>
@@ -633,20 +670,24 @@ function FormSelect({
   options: { value: string; label: string }[];
   placeholder: string;
 }) {
+  const selectId = useId();
   return (
     <div>
-      <label className="block text-xs font-semibold text-surface-700 mb-1.5">{label}</label>
+      <label htmlFor={selectId} className="block text-xs font-semibold text-surface-700 mb-1.5">
+        {label}
+      </label>
       <div className="relative">
         {icon && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true">
             {icon}
           </span>
         )}
         <select
+          id={selectId}
           name={name}
           value={value}
           onChange={onChange}
-          className={`w-full ${icon ? 'pl-10' : 'pl-4'} pr-10 py-2.5 bg-surface-50 border border-surface-300 rounded-lg text-sm text-surface-900 focus:border-primary-600 focus:bg-white transition-colors appearance-none`}
+          className={`w-full min-h-11 ${icon ? 'pl-10' : 'pl-4'} pr-10 py-2.5 bg-surface-50 border border-surface-400 rounded-lg text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:bg-white transition-colors appearance-none`}
         >
           <option value="">{placeholder}</option>
           {options.map((opt) => (
@@ -655,7 +696,7 @@ function FormSelect({
             </option>
           ))}
         </select>
-        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400 pointer-events-none" />
+        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 pointer-events-none" aria-hidden="true" />
       </div>
     </div>
   );

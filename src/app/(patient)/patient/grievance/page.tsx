@@ -5,13 +5,14 @@
  * Implements NABH Medical Value Travel Facilitator (MVTF) Statutory Grievance Redressal.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel } from '@/lib/labels';
 import {
   Scale,
   Send,
@@ -19,6 +20,8 @@ import {
   CheckCircle2,
   FileText,
   ShieldCheck,
+  AlertTriangle,
+  PhoneCall,
 } from 'lucide-react';
 
 interface GrievanceItem {
@@ -47,6 +50,10 @@ export default function PatientGrievancePage() {
   const [severity, setSeverity] = useState('MEDIUM');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
+  const categoryId = useId();
+  const severityId = useId();
+  const subjectId = useId();
+  const descId = useId();
 
   const fetchGrievances = useCallback(async () => {
     try {
@@ -57,7 +64,7 @@ export default function PatientGrievancePage() {
         setGrievances(d.data.grievances);
       }
     } catch {
-      toast.error('Failed to load your grievances');
+      toast.error('Failed to load your support tickets');
     } finally {
       setLoading(false);
     }
@@ -70,7 +77,7 @@ export default function PatientGrievancePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !description.trim()) {
-      toast.error('Please enter subject and description');
+      toast.error('Please enter both a summary and description before submitting.');
       return;
     }
 
@@ -89,127 +96,185 @@ export default function PatientGrievancePage() {
 
       const d = await res.json();
       if (d.success) {
-        toast.success(`Grievance registered. Ticket: ${d.data.grievance.ticketNumber}`);
+        toast.success(`Support ticket registered: ${d.data.grievance.ticketNumber}`);
         setSubject('');
         setDescription('');
         fetchGrievances();
       } else {
-        toast.error(d.error || 'Failed to submit grievance');
+        toast.apiError(d, 'Failed to submit concern');
       }
     } catch {
-      toast.error('Network error registering grievance');
+      toast.error('Network error while submitting ticket. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const isEmergencySelected = severity === 'CRITICAL';
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Grievance Redressal"
-        subtitle="Submit clinical, coordination, or billing concerns under the NABH 2nd Edition Patient Rights Framework"
-        breadcrumbs={[
-          { label: 'Patient Portal', href: '/patient/dashboard' },
-          { label: 'Grievance Desk' },
-        ]}
+        title="Help, Concerns & Grievance Redressal"
+        subtitle="Report clinical coordination, billing, or stay concerns tracked under NABH Patient Rights response commitments."
       />
 
-      {/* Statutory SLA Notice */}
-      <div className="p-4 bg-primary-50 border border-primary-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Permanent Emergency Guidance Banner */}
+      <div
+        role={isEmergencySelected ? 'alert' : 'note'}
+        className={`p-4 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          isEmergencySelected
+            ? 'bg-danger-50 border-2 border-danger-500 text-danger-900'
+            : 'bg-primary-50 border-primary-200 text-primary-950'
+        }`}
+      >
         <div className="flex items-start gap-3">
-          <Scale className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" />
-          <div>
-            <h2 className="text-sm font-semibold text-primary-950">Response &amp; Resolution SLA</h2>
-            <p className="text-xs text-primary-800 mt-0.5">
-              48-hour acknowledgement target and 7-day dispute resolution under NABH MVTF guidelines.
+          {isEmergencySelected ? (
+            <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <Scale className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
+          )}
+          <div className="space-y-1 max-w-prose">
+            <h2 className="text-sm font-bold">
+              {isEmergencySelected
+                ? 'Medical Emergency — Do Not Wait for Ticket Review'
+                : 'Non-Emergency Service SLA (48h Response · 7-Day Resolution)'}
+            </h2>
+            <p className={`text-xs leading-relaxed ${isEmergencySelected ? 'text-danger-800' : 'text-primary-800'}`}>
+              {isEmergencySelected
+                ? 'Tickets submitted here are reviewed within 48 hours and cannot triage live emergencies. If the patient has severe pain, heavy bleeding, breathing trouble, chest pain, or high fever, call emergency services or go to the nearest Emergency Room right now.'
+                : 'This desk handles coordination, hotel, visa, or billing complaints within 48 hours. For urgent medical symptoms or emergencies, use the 24/7 clinical hotline instead.'}
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
+              <a
+                href="tel:112"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border ${
+                  isEmergencySelected
+                    ? 'bg-danger-600 text-white border-danger-700 hover:bg-danger-700'
+                    : 'bg-white text-danger-700 border-danger-300 hover:bg-danger-50'
+                }`}
+              >
+                <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>India Emergency: 112</span>
+              </a>
+              <a
+                href="tel:+911140501122"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-surface-300 text-surface-900 hover:bg-surface-50"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" />
+                <span>24/7 Clinical Desk: +91 11 4050 1122</span>
+              </a>
+            </div>
           </div>
         </div>
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md bg-white border border-primary-200 text-primary-800 shrink-0">
-          <ShieldCheck className="w-3.5 h-3.5 text-primary-700" />
-          <span>Tracked Ticket SLA</span>
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md bg-white border border-surface-200 text-surface-700 shrink-0 self-start sm:self-center">
+          <ShieldCheck className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" />
+          <span>Tracked SLA</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Grievance Submission Form */}
         <Card className="space-y-4 lg:col-span-1">
-          <h3 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-primary-700" /> Submit New Concern
-          </h3>
+          <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-primary-700" aria-hidden="true" /> Submit New Concern
+          </h2>
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-            <div>
-              <label className="block font-semibold text-surface-700 mb-1">Category</label>
+            <div className="space-y-1.5">
+              <label htmlFor={categoryId} className="block font-semibold text-surface-700">
+                Category
+              </label>
               <select
+                id={categoryId}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-surface-900 focus:border-primary-600 transition-colors"
+                className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
               >
                 <option value="CLINICAL_COORDINATION">Clinical &amp; Doctor Coordination</option>
                 <option value="BILLING_TRANSPARENCY">Billing &amp; Financial Transparency</option>
                 <option value="ACCOMMODATION_TRANSPORT">Accommodation &amp; Transfers</option>
-                <option value="VISA_DELAYS">Visa &amp; FRRO Support</option>
+                <option value="VISA_DELAYS">Visa &amp; India Stay (FRRO) Support</option>
                 <option value="STAFF_CONDUCT">Staff Conduct &amp; Facilitation</option>
                 <option value="PRIVACY_DATA">Data Privacy &amp; Medical Records</option>
               </select>
             </div>
 
-            <div>
-              <label className="block font-semibold text-surface-700 mb-1">Severity</label>
+            <div className="space-y-1.5">
+              <label htmlFor={severityId} className="block font-semibold text-surface-700">
+                Urgency Level
+              </label>
               <select
+                id={severityId}
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-surface-900 focus:border-primary-600 transition-colors"
+                className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
               >
-                <option value="LOW">Low (General Query / Clarification)</option>
-                <option value="MEDIUM">Medium (Service Delay)</option>
-                <option value="HIGH">High (Urgent Escalation)</option>
-                <option value="CRITICAL">Critical (Clinical Emergency)</option>
+                <option value="LOW">Low — General Question</option>
+                <option value="MEDIUM">Medium — Service Delay</option>
+                <option value="HIGH">High — Urgent Coordination Issue</option>
+                <option value="CRITICAL">Critical — Clinical Alert (Use Hotline First)</option>
               </select>
             </div>
 
-            <div>
-              <label className="block font-semibold text-surface-700 mb-1">Subject</label>
+            <div className="space-y-1.5">
+              <label htmlFor={subjectId} className="block font-semibold text-surface-700">
+                Subject
+              </label>
               <input
+                id={subjectId}
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Brief summary of your concern..."
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-surface-900 focus:border-primary-600 transition-colors"
+                className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
                 required
               />
             </div>
 
-            <div>
-              <label className="block font-semibold text-surface-700 mb-1">Description</label>
+            <div className="space-y-1.5">
+              <label htmlFor={descId} className="block font-semibold text-surface-700">
+                Description
+              </label>
               <textarea
+                id={descId}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
-                placeholder="Describe what happened, relevant dates, hospital name, and requested resolution..."
-                className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-surface-900 focus:border-primary-600 transition-colors resize-none"
+                placeholder="Describe what happened, relevant dates, hospital name, and how we can help..."
+                className="w-full px-3 py-2.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
                 required
               />
             </div>
 
-            <Button type="submit" fullWidth isLoading={submitting} disabled={submitting} size="sm">
-              <Send className="w-3.5 h-3.5" /> Submit Ticket
+            <Button
+              type="submit"
+              fullWidth
+              isLoading={submitting}
+              disabled={submitting}
+              variant={isEmergencySelected ? 'danger' : 'primary'}
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {isEmergencySelected
+                  ? 'Submit Urgent Escalation (Non-ER Queue)'
+                  : 'Submit Support Ticket'}
+              </span>
             </Button>
           </form>
         </Card>
 
         {/* Right Column: Active Grievances Table */}
         <Card className="space-y-4 lg:col-span-2">
-          <h3 className="text-base font-semibold text-surface-900">Your Registered Tickets</h3>
+          <h2 className="text-base font-semibold text-surface-900">Your Registered Tickets</h2>
 
           {loading ? (
             <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
           ) : grievances.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="w-6 h-6 text-success-600" />}
-              title="No active grievances"
-              description="Submitted tickets and compliance team responses will appear here."
+              title="No active support tickets"
+              description="Submitted concerns and compliance team responses will appear here."
               className="py-10"
             />
           ) : (
@@ -217,38 +282,48 @@ export default function PatientGrievancePage() {
               {grievances.map((g) => (
                 <div key={g.id} className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-semibold text-primary-700">{g.ticketNumber}</span>
-                      <span className="font-semibold text-[11px] uppercase px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
-                        {g.category.replace(/_/g, ' ')}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-semibold text-primary-700 tabular-nums">{g.ticketNumber}</span>
+                      <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
+                        {humanizeLabel(g.category)}
                       </span>
                     </div>
                     <StatusBadge status={g.status} />
                   </div>
 
                   <p className="font-semibold text-surface-900 text-sm">{g.subject}</p>
-                  <p className="text-surface-600 leading-relaxed">{g.description}</p>
+                  <p className="text-surface-600 leading-relaxed max-w-prose">{g.description}</p>
 
                   {g.resolutionNotes && (
                     <div className="p-3 bg-success-50 rounded-lg border border-success-200 text-success-900 mt-2">
-                      <span className="font-semibold block text-[11px]">Resolution Summary:</span>
-                      <p className="mt-0.5">{g.resolutionNotes}</p>
+                      <span className="font-semibold block text-xs">Resolution Summary:</span>
+                      <p className="mt-0.5 leading-relaxed">{g.resolutionNotes}</p>
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-surface-200 flex items-center justify-between text-[11px] text-surface-500">
-                    <span>Filed: {new Date(g.createdAt).toLocaleDateString()}</span>
-                    <span>
-                      {g.acknowledgedAt ? (
-                        <span className="text-success-700 font-semibold inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Acknowledged
-                        </span>
-                      ) : (
-                        <span className="text-warning-700 font-semibold inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> Awaiting 48h Acknowledgement
+                  <div className="pt-2 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-600">
+                    <span className="tabular-nums">Filed: {new Date(g.createdAt).toLocaleDateString()}</span>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      {g.status !== 'RESOLVED' && typeof g.resRemainingHours === 'number' && (
+                        <span className="text-surface-600 tabular-nums">
+                          {g.resRemainingHours > 0
+                            ? `${Math.ceil(g.resRemainingHours)}h left in 7-day target`
+                            : 'Resolution SLA overdue — priority review'}
                         </span>
                       )}
-                    </span>
+                      {g.acknowledgedAt ? (
+                        <span className="text-success-700 font-semibold inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Acknowledged
+                        </span>
+                      ) : (
+                        <span className="text-warning-700 font-semibold inline-flex items-center gap-1 tabular-nums">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          {g.ackRemainingHours > 0
+                            ? `Ack within ${Math.ceil(g.ackRemainingHours)}h`
+                            : '48h Ack Target Exceeded'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

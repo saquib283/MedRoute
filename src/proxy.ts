@@ -25,9 +25,16 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow public routes
+  // Allow public routes (strip any client-spoofed internal auth headers first)
   if (PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(route + '/'))) {
-    return NextResponse.next();
+    const cleanHeaders = new Headers(request.headers);
+    cleanHeaders.delete('x-user-id');
+    cleanHeaders.delete('x-user-role');
+    cleanHeaders.delete('x-user-email');
+    cleanHeaders.delete('x-user-hospital-id');
+    cleanHeaders.delete('x-user-hotel-id');
+    cleanHeaders.delete('x-user-full-name');
+    return NextResponse.next({ request: { headers: cleanHeaders } });
   }
 
   // Root path — redirect to login
@@ -121,11 +128,17 @@ export default async function proxy(request: NextRequest) {
     // ─── Inject user info into request headers ──────────────────
 
     const requestHeaders = new Headers(request.headers);
+    requestHeaders.delete('x-user-hospital-id');
+    requestHeaders.delete('x-user-hotel-id');
+    requestHeaders.delete('x-user-full-name');
     requestHeaders.set('x-user-id', payload.userId);
     requestHeaders.set('x-user-role', payload.role);
     requestHeaders.set('x-user-email', payload.email);
     if (payload.hospitalId) {
       requestHeaders.set('x-user-hospital-id', payload.hospitalId as string);
+    }
+    if (payload.hotelId) {
+      requestHeaders.set('x-user-hotel-id', payload.hotelId as string);
     }
     if (payload.fullName) {
       requestHeaders.set('x-user-full-name', payload.fullName as string);

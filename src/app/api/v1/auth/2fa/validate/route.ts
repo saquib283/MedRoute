@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — POST /api/v1/auth/2fa/validate
  * Validates TOTP code during login flow and issues tokens.
  */
@@ -14,7 +14,12 @@ import { setAuthCookies } from '@/lib/api/auth-helper';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    let body: { tempSessionId?: string; code?: string };
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
 
     const { tempSessionId, code } = body;
 
@@ -39,6 +44,19 @@ export async function POST(request: NextRequest) {
 
     if (!tempSession) {
       return apiError(ERROR_CODES.TOKEN_EXPIRED, '2FA session expired. Please login again.', 401);
+    }
+
+    if (!tempSession.user.isActive) {
+      return apiError(ERROR_CODES.ACCOUNT_DISABLED, 'Account is disabled. Contact support.', 403);
+    }
+
+    const { checkMaintenanceActive } = await import('@/lib/services/system-settings.service');
+    if (await checkMaintenanceActive(tempSession.user.role)) {
+      return apiError(
+        ERROR_CODES.MAINTENANCE_MODE,
+        'System is currently undergoing scheduled maintenance. Please try again later.',
+        503
+      );
     }
 
     // Verify TOTP code
@@ -88,6 +106,9 @@ export async function POST(request: NextRequest) {
         userId: tempSession.user.id,
         role: tempSession.user.role,
         email: tempSession.user.email,
+        hospitalId: tempSession.user.hospitalId ?? null,
+        hotelId: tempSession.user.hotelId ?? null,
+        fullName: tempSession.user.fullName,
       }),
       signRefreshToken({
         userId: tempSession.userId,
@@ -103,6 +124,8 @@ export async function POST(request: NextRequest) {
         email: tempSession.user.email,
         fullName: tempSession.user.fullName,
         role: tempSession.user.role,
+        hospitalId: tempSession.user.hospitalId ?? null,
+        hotelId: tempSession.user.hotelId ?? null,
       },
       accessToken,
       refreshToken,

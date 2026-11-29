@@ -285,7 +285,7 @@ export default function PublicInquiryPage() {
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
             <span className="text-xs font-medium text-surface-500">Inquiry reference</span>
             <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${tempMeta.className}`}
+              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${tempMeta.className}`}
             >
               {tempMeta.label}
             </span>
@@ -293,7 +293,7 @@ export default function PublicInquiryPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="bg-white border border-surface-200 rounded-md p-3">
-              <span className="block text-[11px] font-medium text-surface-500">
+              <span className="block text-xs font-medium text-surface-500">
                 Reference number
               </span>
               <span className="mt-1 block text-base font-semibold font-mono text-surface-900 tabular-nums select-all">
@@ -302,7 +302,7 @@ export default function PublicInquiryPage() {
             </div>
 
             <div className="bg-white border border-surface-200 rounded-md p-3">
-              <span className="block text-[11px] font-medium text-surface-500">
+              <span className="block text-xs font-medium text-surface-500">
                 Guaranteed response SLA
               </span>
               <span className="mt-1 inline-flex items-center gap-1.5 text-base font-semibold text-primary-700 tabular-nums">
@@ -327,10 +327,13 @@ export default function PublicInquiryPage() {
               Ready to upload diagnostic scans &amp; passport?
             </h3>
             <p className="text-xs font-normal text-surface-600 leading-relaxed">
-              Create your encrypted patient portal account anytime to upload DICOM/PDF reports, track your visa invitation letter, and message your care team.
+              Create your encrypted patient portal account anytime to upload PDF/JPG/PNG scan reports, track your visa invitation letter, and message your care team.
             </p>
           </div>
-          <Link href="/register" className="block">
+          <Link
+            href={`/register?ref=${encodeURIComponent(receipt.referenceNo)}&name=${encodeURIComponent(formData.fullName.trim())}&email=${encodeURIComponent(formData.email.trim())}`}
+            className="block"
+          >
             <Button fullWidth size="lg">
               <span>Create Full Patient Portal Account</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -371,7 +374,7 @@ export default function PublicInquiryPage() {
           <h2 className="text-xl font-semibold text-surface-900 tracking-tight">
             60-second medical opinion
           </h2>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 border border-primary-200 text-primary-700 text-[11px] font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 border border-primary-200 text-primary-700 text-xs font-medium">
             <Clock className="w-3 h-3" aria-hidden="true" />
             Free Estimate
           </span>
@@ -421,7 +424,7 @@ export default function PublicInquiryPage() {
           error={fieldErrors.fullName}
           required
           autoComplete="name"
-          icon={<User className="w-4 h-4 text-surface-400" />}
+          icon={<User className="w-4 h-4" />}
         />
 
         <PhoneInput
@@ -451,7 +454,7 @@ export default function PublicInquiryPage() {
           }}
           error={fieldErrors.email}
           autoComplete="email"
-          icon={<Mail className="w-4 h-4 text-surface-400" />}
+          icon={<Mail className="w-4 h-4" />}
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -466,7 +469,7 @@ export default function PublicInquiryPage() {
             }}
             error={fieldErrors.nationality}
             required
-            icon={<Globe className="w-4 h-4 text-surface-400" />}
+            icon={<Globe className="w-4 h-4" />}
           />
 
           <Select
@@ -480,7 +483,7 @@ export default function PublicInquiryPage() {
             placeholder="Select language..."
             searchable
             error={fieldErrors.preferredLanguage}
-            icon={<Languages className="w-4 h-4 text-surface-400" />}
+            icon={<Languages className="w-4 h-4" />}
           />
         </div>
 
@@ -495,7 +498,7 @@ export default function PublicInquiryPage() {
             }}
             placeholder="Select specialty..."
             error={fieldErrors.specialtyInterest}
-            icon={<Stethoscope className="w-4 h-4 text-surface-400" />}
+            icon={<Stethoscope className="w-4 h-4" />}
           />
 
           <Select
@@ -508,7 +511,7 @@ export default function PublicInquiryPage() {
             }}
             placeholder="Select timeframe..."
             error={fieldErrors.preferredTravelWindow}
-            icon={<Calendar className="w-4 h-4 text-surface-400" />}
+            icon={<Calendar className="w-4 h-4" />}
           />
         </div>
 
@@ -529,7 +532,7 @@ export default function PublicInquiryPage() {
                   className={`min-h-11 px-2.5 py-2 rounded-md border text-xs font-medium transition-colors ${
                     isSelected
                       ? 'bg-primary-600 text-white border-primary-600'
-                      : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-50 hover:border-surface-400'
+                      : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-500'
                   }`}
                 >
                   {URGENCY_LEVEL_LABELS[level] ?? level}
@@ -557,10 +560,10 @@ export default function PublicInquiryPage() {
             }}
             required
             aria-invalid={fieldErrors.medicalCondition ? 'true' : 'false'}
-            className={`w-full px-3.5 py-2.5 bg-white border rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-400 focus:outline-none transition-colors ${
+            className={`w-full px-3.5 py-2.5 bg-white border rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-colors ${
               fieldErrors.medicalCondition
                 ? 'border-danger-500 focus:border-danger-600'
-                : 'border-surface-300 hover:border-surface-400 focus:border-primary-600'
+                : 'border-surface-400 hover:border-surface-500 focus:border-primary-600'
             }`}
           />
           {fieldErrors.medicalCondition && (
@@ -578,7 +581,7 @@ export default function PublicInquiryPage() {
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, hasDiagnosticReports: e.target.checked }))
               }
-              className="w-4 h-4 rounded border-surface-300 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
+              className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
             />
             <span>Diagnostic reports / recent scans ready</span>
           </label>
@@ -590,7 +593,7 @@ export default function PublicInquiryPage() {
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, passportReady: e.target.checked }))
               }
-              className="w-4 h-4 rounded border-surface-300 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
+              className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
             />
             <span>Valid passport ready for travel</span>
           </label>
@@ -601,7 +604,7 @@ export default function PublicInquiryPage() {
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Button>
 
-        <div className="flex items-center justify-center gap-1.5 text-[11px] font-normal text-surface-500">
+        <div className="flex items-center justify-center gap-1.5 text-xs font-normal text-surface-500">
           <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
           <span>Confidential clinical intake · Encrypted &amp; HIPAA-aligned</span>
         </div>

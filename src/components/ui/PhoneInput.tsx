@@ -5,7 +5,7 @@
  * Features a complete global database of 240+ country calling codes, search filtering, flag emojis, and custom styling.
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { Phone, ChevronDown, Search, Check } from 'lucide-react';
 
 export interface CountryCode {
@@ -477,6 +477,9 @@ export function PhoneInput({
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const phoneInputId = useId();
+  const descId = useId();
+  const listboxId = useId();
 
   const selectedCountry =
     COUNTRY_CODES.find((c) => c.code === countryCode) || COUNTRY_CODES[0];
@@ -494,8 +497,18 @@ export function PhoneInput({
         setSearchTerm('');
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        setSearchTerm('');
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleSelectCountry = (code: string) => {
@@ -507,8 +520,8 @@ export function PhoneInput({
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label className="block text-xs font-medium text-surface-700">
-          {label} {required && <span className="text-danger-500">*</span>}
+        <label htmlFor={phoneInputId} className="block text-xs font-medium text-surface-700">
+          {label} {required && <span className="text-danger-600">*</span>}
         </label>
       )}
 
@@ -519,16 +532,21 @@ export function PhoneInput({
             type="button"
             onClick={() => !disabled && setIsOpen(!isOpen)}
             disabled={disabled}
+            aria-label={`Country code ${selectedCountry.country} ${selectedCountry.code}`}
+            aria-expanded={isOpen}
+            aria-haspopup="listbox"
+            aria-controls={listboxId}
             className={`
-              min-h-[44px] px-3 bg-surface-50 border border-r-0 border-surface-300 rounded-l-md text-xs font-medium text-surface-800
+              min-h-[44px] px-3 bg-surface-50 border border-r-0 border-surface-400 rounded-s-md text-xs font-medium text-surface-800
               flex items-center gap-1.5 transition-colors hover:bg-surface-100 disabled:bg-surface-100 disabled:cursor-not-allowed
               ${isOpen ? 'bg-white border-primary-600 z-10' : ''}
             `}
           >
-            <span className="text-sm leading-none">{selectedCountry.flag}</span>
+            <span className="text-sm leading-none" aria-hidden="true">{selectedCountry.flag}</span>
             <span className="tabular-nums">{selectedCountry.code}</span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-surface-400 transition-transform duration-150 ${
+              aria-hidden="true"
+              className={`w-3.5 h-3.5 text-surface-500 transition-transform duration-150 ${
                 isOpen ? 'rotate-180 text-surface-700' : ''
               }`}
             />
@@ -536,22 +554,23 @@ export function PhoneInput({
 
           {/* Custom Popover Panel */}
           {isOpen && (
-            <div className="absolute left-0 top-full mt-1 z-50 w-76 max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col">
+            <div className="absolute start-0 top-full mt-1 z-50 w-76 max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col">
               {/* Search Filter Box */}
               <div className="relative p-1 mb-1">
-                <Search className="w-3.5 h-3.5 text-surface-400 absolute left-3 top-3.5" />
+                <Search className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-3.5" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Search country or calling code"
                   placeholder="Search country or code..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-surface-50 border border-surface-300 rounded-md text-xs text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+                  className="w-full ps-8 pe-3 py-1.5 min-h-[36px] bg-surface-50 border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   autoFocus
                 />
               </div>
 
               {/* Country List */}
-              <div className="overflow-y-auto flex-1 divide-y divide-surface-100 pr-1">
+              <div id={listboxId} role="listbox" className="overflow-y-auto flex-1 divide-y divide-surface-100 pe-1">
                 {filteredCountries.length > 0 ? (
                   filteredCountries.map((item, idx) => {
                     const isSelected = item.code === countryCode;
@@ -559,9 +578,11 @@ export function PhoneInput({
                       <button
                         key={`${item.code}-${item.country}-${idx}`}
                         type="button"
+                        role="option"
+                        aria-selected={isSelected}
                         onClick={() => handleSelectCountry(item.code)}
                         className={`
-                          w-full px-3 py-2 rounded-md text-xs text-left flex items-center justify-between gap-2 transition-colors
+                          w-full min-h-[40px] px-3 py-2 rounded-md text-xs text-start flex items-center justify-between gap-2 transition-colors
                           ${
                             isSelected
                               ? 'bg-primary-50 text-primary-800 font-medium'
@@ -570,15 +591,15 @@ export function PhoneInput({
                         `}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="text-base leading-none shrink-0">{item.flag}</span>
+                          <span className="text-base leading-none shrink-0" aria-hidden="true">{item.flag}</span>
                           <span className="truncate">{item.country}</span>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-100 text-surface-600">
+                          <span className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded bg-surface-100 text-surface-700">
                             {item.code}
                           </span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-primary-600 shrink-0" />}
+                          {isSelected && <Check className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />}
                         </div>
                       </button>
                     );
@@ -595,28 +616,35 @@ export function PhoneInput({
 
         {/* National Phone Input Field */}
         <div className="relative flex-1">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Phone className="w-4 h-4 text-surface-400" />
+          <div className="absolute inset-y-0 start-0 ps-3 flex items-center pointer-events-none" aria-hidden="true">
+            <Phone className="w-4 h-4 text-surface-500" />
           </div>
 
           <input
+            id={phoneInputId}
             type="tel"
             value={phoneNumber}
             onChange={(e) => onPhoneNumberChange(e.target.value.replace(/[^\d\s-]/g, ''))}
             placeholder={placeholder}
             disabled={disabled}
             required={required}
+            aria-invalid={error ? 'true' : 'false'}
+            aria-describedby={error ? descId : undefined}
             className={`
-              w-full min-h-[44px] pl-9 pr-3 bg-white border border-surface-300 rounded-r-md text-sm text-surface-900
+              w-full min-h-[44px] ps-9 pe-3 bg-white border border-surface-400 rounded-e-md text-sm text-surface-900 placeholder:text-surface-500
               focus:outline-none focus:border-primary-600 transition-colors
-              ${disabled ? 'bg-surface-100 cursor-not-allowed text-surface-400' : ''}
-              ${error ? 'border-danger-400 focus:border-danger-500' : ''}
+              ${disabled ? 'bg-surface-100 cursor-not-allowed text-surface-500' : ''}
+              ${error ? 'border-danger-500 focus:border-danger-600' : ''}
             `}
           />
         </div>
       </div>
 
-      {error && <p className="text-[11px] text-danger-600 font-semibold mt-1">{error}</p>}
+      {error && (
+        <p id={descId} role="alert" className="text-xs text-danger-600 font-medium mt-1">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

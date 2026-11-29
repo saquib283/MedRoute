@@ -11,6 +11,7 @@ export const USER_ROLES = {
   ADMIN: 'ADMIN',
   DOCTOR: 'DOCTOR',
   HOSPITAL: 'HOSPITAL',
+  HOTEL: 'HOTEL',
 } as const;
 
 export type UserRoleType = (typeof USER_ROLES)[keyof typeof USER_ROLES];
@@ -441,16 +442,10 @@ export const DISCHARGE_CONDITION_LABELS: Record<string, string> = {
 
 export const PARTNER_TYPES = {
   HOTEL: 'HOTEL',
-  HOSTEL: 'HOSTEL',
-  GUEST_HOUSE: 'GUEST_HOUSE',
-  SERVICED_APARTMENT: 'SERVICED_APARTMENT',
 } as const;
 
 export const PARTNER_TYPE_LABELS: Record<string, string> = {
-  HOTEL: 'Hotel',
-  HOSTEL: 'Hostel',
-  GUEST_HOUSE: 'Guest House',
-  SERVICED_APARTMENT: 'Serviced Apartment',
+  HOTEL: 'Partner Hotel',
 };
 
 // ─── Currency Formatting ────────────────────────────────────────────

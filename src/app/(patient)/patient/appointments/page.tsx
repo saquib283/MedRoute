@@ -6,12 +6,12 @@
  */
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Select, SelectOption } from '@/components/ui/Select';
-import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -19,6 +19,7 @@ import {
   APPOINTMENT_MODE_LABELS,
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_TYPE_LABELS,
+  COMMON_LANGUAGES,
 } from '@/lib/constants';
 import {
   formatConsultationScheduleDualTz,
@@ -268,13 +269,33 @@ export default function AppointmentsPage() {
     description: h.city,
   }));
 
-  const filteredDoctorOptions: SelectOption[] = doctors
-    .filter((doc) => doc.hospitalId === selectedHospital)
-    .map((d) => ({
-      value: d.id,
-      label: formatDoctorDisplayName(d.fullName),
-      description: 'Attending Specialist',
-    }));
+  const hospitalMap = useMemo(() => {
+    const map = new Map<string, Hospital>();
+    hospitals.forEach((h) => map.set(h.id, h));
+    return map;
+  }, [hospitals]);
+
+  const filteredDoctorOptions: SelectOption[] = useMemo(() => {
+    const matching = selectedHospital
+      ? doctors.filter((doc) => doc.hospitalId === selectedHospital)
+      : doctors;
+    return matching.map((d) => {
+      const hosp = hospitalMap.get(d.hospitalId);
+      return {
+        value: d.id,
+        label: formatDoctorDisplayName(d.fullName),
+        description: hosp ? `${hosp.name} (${hosp.city})` : 'Attending Specialist',
+      };
+    });
+  }, [doctors, selectedHospital, hospitalMap]);
+
+  const interpreterOptions: SelectOption[] = useMemo(
+    () => [
+      { value: '', label: 'No interpreter needed' },
+      ...COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
+    ],
+    []
+  );
 
   const upcomingAppointments = useMemo(() => {
     return appointments.filter(
@@ -333,7 +354,7 @@ export default function AppointmentsPage() {
       {/* Flat Aligned Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             Consultations &amp; Care Schedule
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -485,7 +506,7 @@ export default function AppointmentsPage() {
                       Dr
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[11px] text-surface-600 font-medium">
+                      <span className="text-xs text-surface-600 font-medium">
                         {APPOINTMENT_TYPE_LABELS[app.appointmentType] || app.appointmentType}
                       </span>
                       <h2 className="text-sm sm:text-base font-semibold text-surface-900 truncate">
@@ -533,7 +554,7 @@ export default function AppointmentsPage() {
                     <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0 mt-0.5" aria-hidden="true" />
                     <div className="space-y-0.5">
                       <span className="block font-medium text-surface-900">{dualTz.istLabel}</span>
-                      <span className="block text-[11px] text-surface-500">
+                      <span className="block text-xs text-surface-500">
                         Your time: {dualTz.localLabel}
                       </span>
                     </div>
@@ -541,7 +562,7 @@ export default function AppointmentsPage() {
                 </div>
 
                 {isTeleconsult && !app.meetingUrl && app.status !== 'CANCELLED' && (
-                  <p className="text-[11px] text-surface-500">
+                  <p className="text-xs text-surface-500">
                     Secure video consultation link will appear here once assigned by your care coordinator.
                   </p>
                 )}
@@ -580,7 +601,7 @@ export default function AppointmentsPage() {
                           setCancelError('');
                         }}
                       >
-                        Cancel or Reschedule
+                        Reschedule or Cancel
                       </Button>
                     )}
                   </div>
@@ -593,7 +614,7 @@ export default function AppointmentsPage() {
 
       {/* View 2: Table */}
       {viewMode === 'table' && filteredAppointmentsList.length > 0 && (
-        <Card className="p-0 overflow-hidden">
+        <Card padding="none" className="overflow-hidden">
           <div
             tabIndex={0}
             role="region"
@@ -602,7 +623,7 @@ export default function AppointmentsPage() {
           >
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-surface-50 border-b border-surface-200 text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
                   <th scope="col" className="px-4 py-3">
                     Date &amp; Time (IST / Local)
                   </th>
@@ -637,7 +658,7 @@ export default function AppointmentsPage() {
                     <tr key={app.id} className="hover:bg-surface-50/70 transition-colors">
                       <td className="px-4 py-3.5 whitespace-nowrap tabular-nums">
                         <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
-                        <div className="text-[11px] text-surface-500">
+                        <div className="text-xs text-surface-500">
                           Your time: {dualTz.localLabel}
                         </div>
                       </td>
@@ -645,7 +666,7 @@ export default function AppointmentsPage() {
                         <div className="font-medium text-surface-900">
                           {formatDoctorDisplayName(app.doctor.fullName)}
                         </div>
-                        <div className="text-[11px] text-surface-500">
+                        <div className="text-xs text-surface-500">
                           {app.hospital.name} ({app.hospital.city})
                         </div>
                       </td>
@@ -736,6 +757,37 @@ export default function AppointmentsPage() {
         icon={<Stethoscope className="w-4 h-4" />}
       >
         <form onSubmit={handleBook} className="space-y-4 text-xs">
+          {!activeCaseId && (
+            <div
+              role="status"
+              className="bg-warning-50 border border-warning-200 text-warning-900 p-3.5 rounded-md space-y-2"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-warning-950">Active care case required</p>
+                  <p className="text-warning-800 leading-relaxed">
+                    Start a care inquiry or message your coordination team so we can link this specialist consultation to your medical record.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 ps-6">
+                <Link
+                  href="/inquire"
+                  className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
+                >
+                  Start Care Inquiry
+                </Link>
+                <Link
+                  href="/patient/messages"
+                  className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
+                >
+                  Message Coordinator
+                </Link>
+              </div>
+            </div>
+          )}
+
           {errorMsg && (
             <div
               role="alert"
@@ -752,7 +804,10 @@ export default function AppointmentsPage() {
             value={selectedHospital}
             onChange={(val) => {
               setSelectedHospital(val);
-              setSelectedDoctor('');
+              const currentDoc = doctors.find((d) => d.id === selectedDoctor);
+              if (currentDoc && currentDoc.hospitalId !== val) {
+                setSelectedDoctor('');
+              }
             }}
             placeholder="Choose accredited hospital..."
             searchable
@@ -764,9 +819,18 @@ export default function AppointmentsPage() {
             label="Attending Specialist"
             options={filteredDoctorOptions}
             value={selectedDoctor}
-            onChange={setSelectedDoctor}
-            placeholder={selectedHospital ? 'Select specialist...' : 'Select a hospital first'}
-            disabled={!selectedHospital}
+            onChange={(val) => {
+              setSelectedDoctor(val);
+              const chosenDoc = doctors.find((d) => d.id === val);
+              if (chosenDoc && chosenDoc.hospitalId && chosenDoc.hospitalId !== selectedHospital) {
+                setSelectedHospital(chosenDoc.hospitalId);
+              }
+            }}
+            placeholder={
+              selectedHospital
+                ? 'Select specialist at this hospital...'
+                : 'Select specialist (hospital auto-fills)...'
+            }
             searchable
             icon={<UserCheck className="w-4 h-4" />}
             required
@@ -789,12 +853,14 @@ export default function AppointmentsPage() {
             required
           />
 
-          <Input
+          <Select
             label="Preferred Medical Interpreter Language (Optional)"
-            type="text"
-            placeholder="e.g. Arabic, French, Swahili, Russian"
+            options={interpreterOptions}
             value={interpreterLanguage}
-            onChange={(e) => setInterpreterLanguage(e.target.value)}
+            onChange={setInterpreterLanguage}
+            placeholder="No interpreter needed"
+            searchable
+            icon={<Languages className="w-4 h-4" />}
           />
 
           <DatePicker
@@ -802,6 +868,8 @@ export default function AppointmentsPage() {
             value={scheduledAt}
             onChange={setScheduledAt}
             placeholder="Select preferred date & time..."
+            timezoneLabel="IST (Asia/Kolkata)"
+            helperText="Hospital slots are scheduled in India Standard Time (IST); confirmed slots also display in your local time."
             includeTime
             required
           />
@@ -816,7 +884,7 @@ export default function AppointmentsPage() {
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" isLoading={isSubmitLoading}>
+            <Button type="submit" size="sm" isLoading={isSubmitLoading} disabled={!activeCaseId}>
               Submit Request
             </Button>
           </div>
@@ -858,7 +926,7 @@ export default function AppointmentsPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="patient-cancel-reason" className="block font-medium text-surface-700">
-                Note for Your Coordinator
+                Reason for Cancelling
               </label>
               <textarea
                 id="patient-cancel-reason"
@@ -867,8 +935,18 @@ export default function AppointmentsPage() {
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 placeholder="e.g. Flight schedule changed — requesting afternoon slot next Tuesday..."
-                className="w-full p-3 border border-surface-300 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
+                className="w-full p-3 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
+            </div>
+
+            <div className="p-3 rounded-md bg-info-50/70 border border-info-200 text-xs text-info-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>Want to keep your slot and adjust the time?</span>
+              <Link
+                href="/patient/messages"
+                className="font-semibold text-primary-700 hover:text-primary-800 underline underline-offset-2 shrink-0 min-h-9 inline-flex items-center"
+              >
+                Message Coordinator to Reschedule →
+              </Link>
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-100">

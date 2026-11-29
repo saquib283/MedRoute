@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const {
       caseId,
       hospitalId,
-      hostelId,
+      hotelId,
       totalPackageCost,
       currency = 'USD',
       procedureTitle = 'Comprehensive Surgical Package',
@@ -29,20 +29,38 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'caseId and totalPackageCost are required', 400);
     }
 
+    const costNum = Number(totalPackageCost);
+    if (!Number.isFinite(costNum) || costNum <= 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'totalPackageCost must be greater than zero', 400);
+    }
+
     const patientCase = await prisma.case.findUnique({
       where: { id: caseId },
-      select: { id: true, patientId: true },
+      select: {
+        id: true,
+        patientId: true,
+        managerId: true,
+        patient: { select: { assignedManagerId: true } },
+      },
     });
 
     if (!patientCase) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
     }
 
+    if (
+      authUser!.role === 'MANAGER' &&
+      patientCase.managerId !== authUser!.userId &&
+      patientCase.patient?.assignedManagerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only generate milestone invoices for your assigned cases', 403);
+    }
+
     const invoices = await generate3StageMilestoneInvoices({
       caseId,
       hospitalId: hospitalId || null,
-      hostelId: hostelId || null,
-      totalPackageCost: parseFloat(totalPackageCost),
+      hotelId: hotelId || null,
+      totalPackageCost: costNum,
       currency,
       procedureTitle,
       createdById: authUser!.userId,

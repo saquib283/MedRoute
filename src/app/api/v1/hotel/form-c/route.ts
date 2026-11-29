@@ -1,0 +1,346 @@
+import { NextRequest } from 'next/server';
+import type { FormCStatus } from '@prisma/client';
+import prisma from '@/lib/prisma';
+import { ERROR_CODES } from '@/lib/api/errors';
+import { apiSuccess, apiError } from '@/lib/api/response';
+import { getClientIP } from '@/lib/api/auth-helper';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import { encrypt } from '@/lib/auth/crypto';
+import { maskPassportNumber } from '@/lib/services/phi.service';
+import { computeHoursRemaining, resolveScopedHotelContext } from '@/lib/hotel/hotel-scope';
+
+const ALLOWED_FORM_C_STATUSES: ReadonlySet<FormCStatus> = new Set([
+  'PENDING_SUBMISSION',
+  'SUBMITTED_TO_BOI',
+  'ACKNOWLEDGED',
+  'OVERDUE',
+]);
+
+export async function GET(request: NextRequest) {
+  try {
+    const { context, error } = await resolveScopedHotelContext(request);
+    if (error || !context) return error!;
+
+    const { hotelId } = context;
+
+    const [hotel, rawRecords, eligibleBookings] = await Promise.all([
+      prisma.hotel.findUnique({
+        where: { id: hotelId },
+        select: { id: true, name: true, city: true },
+      }),
+      prisma.formCRegistration.findMany({
+        where: {
+          OR: [{ hotelId }, { booking: { hotelId } }],
+        },
+        include: {
+          booking: {
+            select: {
+              id: true,
+              bookingNo: true,
+              roomType: true,
+              status: true,
+            },
+          },
+          patient: {
+            select: {
+              id: true,
+              user: { select: { fullName: true } },
+            },
+          },
+        },
+        orderBy: [{ status: 'asc' }, { deadline: 'asc' }],
+      }),
+      prisma.hotelBooking.findMany({
+        where: {
+          hotelId,
+          status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+          caseId: { not: null },
+        },
+        select: {
+          id: true,
+          bookingNo: true,
+          caseId: true,
+          patientId: true,
+          status: true,
+          checkInDate: true,
+          checkOutDate: true,
+          roomType: true,
+          numGuests: true,
+          patient: {
+            select: {
+              nationality: true,
+              user: { select: { fullName: true } },
+            },
+          },
+          _count: {
+            select: { formCRegistrations: true },
+          },
+        },
+        orderBy: { checkInDate: 'desc' },
+      }),
+    ]);
+
+    if (!hotel) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+    }
+
+    const now = new Date();
+    const records = rawRecords.map((r) => ({
+      ...r,
+      passportNumber: maskPassportNumber(r.passportNumber),
+      hoursRemaining: computeHoursRemaining(r.deadline, now),
+    }));
+
+    return apiSuccess({
+      hotel,
+      records,
+      eligibleBookings,
+    });
+  } catch (err) {
+    console.error('[Hotel Form C GET Error]', err);
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch hotel Form C filings', 500);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const { context, error } = await resolveScopedHotelContext(request);
+    if (error || !context) return error!;
+
+    const { hotelId, authUser } = context;
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON body', 400);
+    }
+
+    const bookingId = typeof body.bookingId === 'string' ? body.bookingId.trim() : '';
+    const guestFullName = typeof body.guestFullName === 'string' ? body.guestFullName.trim() : '';
+    const nationality = typeof body.nationality === 'string' ? body.nationality.trim() : '';
+    const passportNumber = typeof body.passportNumber === 'string' ? body.passportNumber.trim() : '';
+    const visaNumber = typeof body.visaNumber === 'string' ? body.visaNumber.trim() : '';
+    const visaType = typeof body.visaType === 'string' && body.visaType.trim() ? body.visaType.trim() : 'MEDICAL';
+    const arrivalDateRaw = typeof body.arrivalDate === 'string' ? body.arrivalDate : '';
+    const departureDateRaw = typeof body.departureDate === 'string' ? body.departureDate : '';
+    const formCApplicationNumber =
+      typeof body.formCApplicationNumber === 'string' ? body.formCApplicationNumber.trim() : '';
+    const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+
+    if (!bookingId || !guestFullName || !nationality || !passportNumber || !visaNumber || !arrivalDateRaw) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'bookingId, guestFullName, nationality, passportNumber, visaNumber, and arrivalDate are required',
+        400
+      );
+    }
+
+    const booking = await prisma.hotelBooking.findUnique({
+      where: { id: bookingId },
+      select: {
+        id: true,
+        hotelId: true,
+        caseId: true,
+        patientId: true,
+        hotel: { select: { name: true, city: true } },
+      },
+    });
+
+    if (!booking) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Reservation not found', 404);
+    }
+
+    if (booking.hotelId !== hotelId) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'You can only register Form C filings for your own hotel reservations',
+        403
+      );
+    }
+
+    if (!booking.caseId) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'This reservation is not linked to a medical travel case yet',
+        400
+      );
+    }
+
+    const arrival = new Date(arrivalDateRaw);
+    if (Number.isNaN(arrival.getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid arrivalDate', 400);
+    }
+
+    let departure: Date | null = null;
+    if (departureDateRaw) {
+      const parsedDep = new Date(departureDateRaw);
+      if (Number.isNaN(parsedDep.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid departureDate', 400);
+      }
+      departure = parsedDep;
+    }
+
+    const deadline = new Date(arrival.getTime() + 24 * 60 * 60 * 1000);
+    const initialStatus: FormCStatus = formCApplicationNumber
+      ? 'SUBMITTED_TO_BOI'
+      : 'PENDING_SUBMISSION';
+
+    const record = await prisma.formCRegistration.create({
+      data: {
+        caseId: booking.caseId,
+        patientId: booking.patientId,
+        hotelId,
+        bookingId: booking.id,
+        hotelName: `${booking.hotel.name}, ${booking.hotel.city}`,
+        guestFullName,
+        nationality,
+        passportNumber: encrypt(passportNumber),
+        visaNumber,
+        visaType,
+        arrivalDate: arrival,
+        departureDate: departure,
+        deadline,
+        status: initialStatus,
+        formCApplicationNumber: formCApplicationNumber || null,
+        submittedAt: formCApplicationNumber ? new Date() : null,
+        submittedBy: formCApplicationNumber ? authUser.email : null,
+        notes: notes || null,
+      },
+    });
+
+    await createAuditLog({
+      actorId: authUser.userId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'FormCRegistration',
+      entityId: record.id,
+      newValue: {
+        hotelId,
+        bookingId: booking.id,
+        guestFullName,
+        nationality,
+        status: initialStatus,
+      },
+      ipAddress: getClientIP(request),
+    });
+
+    return apiSuccess(
+      {
+        formCRecord: {
+          ...record,
+          passportNumber: maskPassportNumber(record.passportNumber),
+          hoursRemaining: computeHoursRemaining(record.deadline),
+        },
+      },
+      undefined,
+      201
+    );
+  } catch (err) {
+    console.error('[Hotel Form C POST Error]', err);
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to register Form C filing', 500);
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const { context, error } = await resolveScopedHotelContext(request);
+    if (error || !context) return error!;
+
+    const { hotelId, authUser } = context;
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON body', 400);
+    }
+
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    const status = typeof body.status === 'string' ? body.status.trim() : '';
+    const formCApplicationNumber =
+      typeof body.formCApplicationNumber === 'string' ? body.formCApplicationNumber.trim() : '';
+    const notes = typeof body.notes === 'string' ? body.notes.trim() : undefined;
+
+    if (!id) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Form C record id is required', 400);
+    }
+
+    const existing = await prisma.formCRegistration.findUnique({
+      where: { id },
+      include: {
+        booking: { select: { hotelId: true } },
+      },
+    });
+
+    if (!existing) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Form C filing not found', 404);
+    }
+
+    if (existing.hotelId !== hotelId && existing.booking?.hotelId !== hotelId) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'You can only update Form C filings belonging to your hotel',
+        403
+      );
+    }
+
+    const nextStatus = (status || 'SUBMITTED_TO_BOI') as FormCStatus;
+    if (!ALLOWED_FORM_C_STATUSES.has(nextStatus)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status value', 400);
+    }
+
+    if (
+      (nextStatus === 'SUBMITTED_TO_BOI' || nextStatus === 'ACKNOWLEDGED') &&
+      !formCApplicationNumber &&
+      !existing.formCApplicationNumber
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'BoI Form C application number is required before marking as submitted',
+        400
+      );
+    }
+
+    const updated = await prisma.formCRegistration.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        ...(formCApplicationNumber ? { formCApplicationNumber } : {}),
+        ...(notes !== undefined ? { notes: notes || null } : {}),
+        ...(nextStatus === 'SUBMITTED_TO_BOI' || nextStatus === 'ACKNOWLEDGED'
+          ? {
+              submittedAt: existing.submittedAt ?? new Date(),
+              submittedBy: authUser.email,
+            }
+          : {}),
+      },
+    });
+
+    await createAuditLog({
+      actorId: authUser.userId,
+      action: AUDIT_ACTIONS.UPDATE,
+      entityType: 'FormCRegistration',
+      entityId: id,
+      oldValue: {
+        status: existing.status,
+        formCApplicationNumber: existing.formCApplicationNumber,
+      },
+      newValue: {
+        status: updated.status,
+        formCApplicationNumber: updated.formCApplicationNumber,
+      },
+      ipAddress: getClientIP(request),
+    });
+
+    return apiSuccess({
+      formCRecord: {
+        ...updated,
+        passportNumber: maskPassportNumber(updated.passportNumber),
+        hoursRemaining: computeHoursRemaining(updated.deadline),
+      },
+    });
+  } catch (err) {
+    console.error('[Hotel Form C PUT Error]', err);
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update Form C filing', 500);
+  }
+}

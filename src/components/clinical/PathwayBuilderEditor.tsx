@@ -90,7 +90,7 @@ const ACTION_TYPES = [
   { value: 'ISSUE_VIL', label: 'Issue / Download Visa Invitation (VIL)' },
   { value: 'SIGN_FIT_TO_FLY', label: 'Issue / View Fit-to-Fly Certificate' },
   { value: 'ISSUE_PROFORMA', label: 'Pro-Forma Invoice & Billing Settlement' },
-  { value: 'UPLOAD_DOCS', label: 'Upload Medical Scans & DICOM Files' },
+  { value: 'UPLOAD_DOCS', label: 'Upload Medical Scans & Reports (PDF/JPG/PNG)' },
   { value: 'RECORD_FORM_C', label: 'Statutory 24h FRRO Form C Filing' },
   { value: 'SIGN_PAC', label: 'Sign Pre-Anesthesia Fitness (PAC)' },
   { value: 'OPERATIVE_SUMMARY', label: 'Record Surgical Operative Summary' },
@@ -420,9 +420,9 @@ export function PathwayBuilderEditor({
         >
           <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
         </Link>
-        <Card className="p-6 border-rose-200 bg-rose-50 text-center space-y-1.5">
-          <h2 className="text-sm sm:text-base font-semibold text-rose-900">Unable to Open Pathway Builder</h2>
-          <p className="text-xs text-rose-700">{loadError}</p>
+        <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-1.5">
+          <h2 className="text-sm sm:text-base font-semibold text-danger-900">Unable to Open Pathway Builder</h2>
+          <p className="text-xs text-danger-700">{loadError}</p>
         </Card>
       </div>
     );
@@ -503,7 +503,7 @@ export function PathwayBuilderEditor({
       )}
 
       {isClosed && (
-        <Card className="p-4 border-amber-200 bg-amber-50 text-xs font-medium text-amber-900">
+        <Card className="p-4 border-warning-200 bg-warning-50 text-xs font-medium text-warning-900">
           This case is closed. Pathway stages and milestones are read-only.
         </Card>
       )}
@@ -528,7 +528,7 @@ export function PathwayBuilderEditor({
               className="p-3.5 rounded-lg bg-white border border-surface-200 hover:border-primary-400 text-left transition-colors shadow-2xs space-y-1 disabled:opacity-50"
             >
               <h3 className="text-xs font-semibold text-surface-900">{tpl.specialtyName}</h3>
-              <p className="text-[11px] text-surface-500 line-clamp-2 leading-relaxed">
+              <p className="text-xs text-surface-500 line-clamp-2 leading-relaxed">
                 {tpl.description}
               </p>
             </button>
@@ -549,7 +549,7 @@ export function PathwayBuilderEditor({
                 'Added for unexpected complication triage.'
               )
             }
-            className="px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
             Emergency Complication Stage
           </button>
@@ -563,7 +563,7 @@ export function PathwayBuilderEditor({
                 'Added for additional chemotherapy cycle.'
               )
             }
-            className="px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
             Secondary Chemotherapy Stage
           </button>
@@ -577,7 +577,7 @@ export function PathwayBuilderEditor({
                 'Added for secondary revision procedure.'
               )
             }
-            className="px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
             Revision Surgery Stage
           </button>
@@ -591,7 +591,7 @@ export function PathwayBuilderEditor({
                 'Added for extended CCU/ICU telemetry monitoring.'
               )
             }
-            className="px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
             Extended ICU Telemetry Stage
           </button>
@@ -612,10 +612,11 @@ export function PathwayBuilderEditor({
                   </label>
                   <input
                     type="text"
+                    aria-label={`Stage ${stageIdx + 1} name`}
                     value={stage.stageName}
                     onChange={(e) => updateStageName(stageIdx, e.target.value)}
                     disabled={isClosed}
-                    className="w-full text-sm font-semibold text-surface-900 bg-white border border-surface-300 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 disabled:opacity-60"
+                    className="w-full min-h-11 text-sm font-semibold text-surface-900 bg-white border border-surface-400 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                     placeholder="Enter stage title (e.g. Stage 1: Pre-Procedure Triage)"
                   />
                 </div>
@@ -626,19 +627,21 @@ export function PathwayBuilderEditor({
                   type="button"
                   onClick={() => moveStageUp(stageIdx)}
                   disabled={stageIdx === 0 || isClosed}
-                  className="p-1.5 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  aria-label={`Move stage ${stageIdx + 1} up`}
                   title="Move Stage Up"
                 >
-                  <MoveUp className="w-4 h-4" />
+                  <MoveUp className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => moveStageDown(stageIdx)}
                   disabled={stageIdx === stages.length - 1 || isClosed}
-                  className="p-1.5 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  aria-label={`Move stage ${stageIdx + 1} down`}
                   title="Move Stage Down"
                 >
-                  <MoveDown className="w-4 h-4" />
+                  <MoveDown className="w-4 h-4" aria-hidden="true" />
                 </button>
 
                 <Button
@@ -648,22 +651,23 @@ export function PathwayBuilderEditor({
                   variant="secondary"
                   disabled={isClosed}
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add Milestone
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add Milestone
                 </Button>
                 {stages.length > 1 && !isClosed && (
                   <button
                     type="button"
                     onClick={() => removeStage(stageIdx)}
-                    className="p-2 text-surface-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                    className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                    aria-label={`Delete stage ${stageIdx + 1}`}
                     title="Delete Stage"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="space-y-3 relative border-l-2 border-surface-200 ml-4 pl-4">
+            <div className="space-y-3 relative border-s border-surface-200 ms-4 ps-4">
               {stage.steps.map((step, stepIdx) => (
                 <div
                   key={step.id || stepIdx}
@@ -676,10 +680,11 @@ export function PathwayBuilderEditor({
                       </label>
                       <input
                         type="text"
+                        aria-label={`Milestone ${stepIdx + 1} title`}
                         value={step.title}
                         onChange={(e) => updateSubStep(stageIdx, stepIdx, 'title', e.target.value)}
                         disabled={isClosed}
-                        className="w-full px-3 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 disabled:opacity-60"
+                        className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                         placeholder="e.g. MDT Board Clearance"
                         required
                       />
@@ -690,12 +695,13 @@ export function PathwayBuilderEditor({
                         Category
                       </label>
                       <select
+                        aria-label={`Milestone ${stepIdx + 1} category`}
                         value={step.category}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'category', e.target.value)
                         }
                         disabled={isClosed}
-                        className="w-full px-2.5 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-surface-900 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
                         {CATEGORY_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -710,15 +716,16 @@ export function PathwayBuilderEditor({
                         Milestone Status
                       </label>
                       <select
+                        aria-label={`Milestone ${stepIdx + 1} status`}
                         value={step.status}
                         onChange={(e) => updateSubStep(stageIdx, stepIdx, 'status', e.target.value)}
                         disabled={isClosed}
-                        className="w-full px-2.5 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-surface-900 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        <option value="PENDING">PENDING</option>
-                        <option value="IN_PROGRESS">IN PROGRESS (Active)</option>
-                        <option value="COMPLETED">COMPLETED</option>
-                        <option value="ACTION_REQUIRED">ACTION REQUIRED</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="IN_PROGRESS">In Progress (Active)</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="ACTION_REQUIRED">Action Required</option>
                       </select>
                     </div>
 
@@ -727,9 +734,11 @@ export function PathwayBuilderEditor({
                         <button
                           type="button"
                           onClick={() => removeSubStep(stageIdx, stepIdx)}
-                          className="p-1.5 text-surface-400 hover:text-rose-600 hover:bg-rose-50 rounded-md"
+                          aria-label={`Delete milestone ${step.title || stepIdx + 1}`}
+                          title="Delete Milestone"
+                          className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -741,12 +750,13 @@ export function PathwayBuilderEditor({
                         Decision Clearance Tag
                       </label>
                       <select
+                        aria-label={`Milestone ${stepIdx + 1} decision clearance tag`}
                         value={step.decisionBranch || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'decisionBranch', e.target.value)
                         }
                         disabled={isClosed}
-                        className="w-full px-2.5 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-surface-900 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
                         {DECISION_BRANCHES.map((b) => (
                           <option key={b.value} value={b.value}>
@@ -761,12 +771,13 @@ export function PathwayBuilderEditor({
                         Interactive Action Button
                       </label>
                       <select
+                        aria-label={`Milestone ${stepIdx + 1} interactive action`}
                         value={step.actionType || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'actionType', e.target.value)
                         }
                         disabled={isClosed}
-                        className="w-full px-2.5 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-primary-700 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-primary-700 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
                         {ACTION_TYPES.map((a) => (
                           <option key={a.value} value={a.value}>
@@ -781,12 +792,13 @@ export function PathwayBuilderEditor({
                         Responsible Role
                       </label>
                       <select
+                        aria-label={`Milestone ${stepIdx + 1} responsible role`}
                         value={step.requiredRole || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'requiredRole', e.target.value)
                         }
                         disabled={isClosed}
-                        className="w-full px-2.5 py-1.5 bg-white border border-surface-300 rounded-md text-xs font-medium text-surface-900 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
                         {ROLE_OPTIONS.map((r) => (
                           <option key={r.value} value={r.value}>
@@ -802,12 +814,13 @@ export function PathwayBuilderEditor({
                       </label>
                       <input
                         type="text"
+                        aria-label={`Milestone ${stepIdx + 1} clinical notes`}
                         value={step.doctorNotes || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'doctorNotes', e.target.value)
                         }
                         disabled={isClosed}
-                        className="w-full px-3 py-1.5 bg-white border border-surface-300 rounded-md text-xs text-surface-900 focus:outline-none disabled:opacity-60"
+                        className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                         placeholder="Log clinical notes for patient view..."
                       />
                     </div>

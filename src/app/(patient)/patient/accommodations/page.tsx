@@ -6,12 +6,14 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import {
   getDefaultStayDates,
@@ -131,7 +133,7 @@ export default function PatientAccommodationsPage() {
       ]);
 
       if (!hotelsRes.ok && !bookingsRes.ok) {
-        throw new Error('Unable to load accommodations right now.');
+        throw new Error('Unable to load partner hotels right now.');
       }
 
       const [hotelsData, bookingsData] = await Promise.all([
@@ -244,7 +246,7 @@ export default function PatientAccommodationsPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="h-14 w-80 rounded-lg bg-surface-200/70 animate-pulse" />
+        <div className="h-14 w-64 max-w-full rounded-lg bg-surface-200/70 animate-pulse" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {[0, 1, 2].map((idx) => (
             <div
@@ -262,11 +264,11 @@ export default function PatientAccommodationsPage() {
       {/* Flat Aligned Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             Recovery Stays &amp; Partner Hotels
           </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1 max-w-2xl">
-            Step-free recovery suites and serviced apartments inspected for post-procedure comfort near your treating hospital.
+          <p className="text-sm text-surface-600 mt-1 max-w-prose leading-relaxed">
+            Accredited partner hotels and step-free recovery suites inspected for post-procedure comfort near your treating hospital.
           </p>
         </div>
 
@@ -356,9 +358,15 @@ export default function PatientAccommodationsPage() {
                       <span className="text-surface-500 block">
                         Total ({b.numNights} {b.numNights === 1 ? 'night' : 'nights'})
                       </span>
-                      <span className="font-semibold text-surface-900 tabular-nums mt-0.5 block">
-                        ${Number(b.totalAmountUsd).toFixed(2)} USD
-                      </span>
+                      <div className="mt-0.5">
+                        <PriceTag
+                          amountInINR={Number(b.totalAmountUsd)}
+                          sourceCurrency="USD"
+                          size="sm"
+                          showCode
+                          showOriginalINR
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -406,8 +414,8 @@ export default function PatientAccommodationsPage() {
           {hotels.length === 0 ? (
             <Card className="p-10 text-center space-y-2">
               <h3 className="text-sm font-semibold text-surface-900">No partner hotels listed yet</h3>
-              <p className="text-xs text-surface-500 max-w-sm mx-auto">
-                Message your care coordinator for curated hospital guest-house recommendations.
+              <p className="text-xs text-surface-600 max-w-sm mx-auto">
+                Message your care coordinator for curated partner hotel recommendations near your hospital.
               </p>
             </Card>
           ) : (
@@ -420,9 +428,9 @@ export default function PatientAccommodationsPage() {
                 return (
                   <Card
                     key={hotel.id}
-                    padding="sm"
+                    padding="none"
                     hover
-                    className="p-0 overflow-hidden flex flex-col justify-between"
+                    className="overflow-hidden flex flex-col justify-between"
                   >
                     <div>
                       <div
@@ -431,11 +439,11 @@ export default function PatientAccommodationsPage() {
                         className="relative h-44 w-full bg-surface-100 bg-cover bg-center overflow-hidden border-b border-surface-200"
                         style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
                       >
-                        <div className="absolute top-2.5 right-2.5 bg-surface-900/85 text-white px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1">
+                        <div className="absolute top-2.5 end-2.5 bg-surface-900/85 text-white px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1">
                           <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
                           <span>{hotel.starRating}.0</span>
                         </div>
-                        <div className="absolute bottom-2.5 left-2.5 bg-white/95 text-surface-800 px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1 border border-surface-200">
+                        <div className="absolute bottom-2.5 start-2.5 bg-white/95 text-surface-800 px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1 border border-surface-200">
                           <MapPin className="w-3 h-3 text-primary-600" aria-hidden="true" />
                           <span>{hotel.distanceKm} km from hospital</span>
                         </div>
@@ -467,7 +475,7 @@ export default function PatientAccommodationsPage() {
                           {amenityList.map((amenity, idx) => (
                             <span
                               key={idx}
-                              className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-[11px] font-normal border border-surface-200"
+                              className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-xs font-normal border border-surface-200"
                             >
                               {amenity}
                             </span>
@@ -476,19 +484,31 @@ export default function PatientAccommodationsPage() {
                       </div>
                     </div>
 
-                    <div className="px-4 py-3.5 border-t border-surface-100 flex items-center justify-between gap-3 bg-surface-50/40">
+                    <div className="px-4 py-3.5 border-t border-surface-100 flex items-center justify-between gap-3 bg-surface-50">
                       <div>
-                        <span className="text-[11px] text-surface-500 block">Nightly rate</span>
-                        <span className="text-base font-semibold text-surface-900 tabular-nums">
-                          ${Number(hotel.nightlyRateUsd)}{' '}
+                        <span className="text-xs text-surface-500 block">Nightly rate</span>
+                        <div className="flex items-baseline gap-1 mt-0.5">
+                          <PriceTag
+                            amountInINR={Number(hotel.nightlyRateUsd)}
+                            sourceCurrency="USD"
+                            size="md"
+                          />
                           <span className="text-xs text-surface-500 font-normal">/ night</span>
-                        </span>
+                        </div>
                       </div>
 
-                      <Button type="button" size="sm" onClick={() => handleOpenBookingModal(hotel)}>
-                        <span>Reserve Stay</span>
-                        <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Link
+                          href={`/patient/accommodations/${hotel.id}`}
+                          className="inline-flex items-center justify-center min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
+                        >
+                          Details
+                        </Link>
+                        <Button type="button" size="sm" onClick={() => handleOpenBookingModal(hotel)} className="min-h-11">
+                          <span>Reserve</span>
+                          <ChevronRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
                   </Card>
                 );
@@ -524,7 +544,7 @@ export default function PatientAccommodationsPage() {
                   type="date"
                   value={checkInDate}
                   onChange={(e) => setCheckInDate(e.target.value)}
-                  className="w-full min-h-11 px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
@@ -538,7 +558,7 @@ export default function PatientAccommodationsPage() {
                   type="date"
                   value={checkOutDate}
                   onChange={(e) => setCheckOutDate(e.target.value)}
-                  className="w-full min-h-11 px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
@@ -573,7 +593,7 @@ export default function PatientAccommodationsPage() {
                   max="10"
                   value={numGuests}
                   onChange={(e) => setNumGuests(e.target.value)}
-                  className="w-full min-h-[44px] px-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-[44px] px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
@@ -592,7 +612,7 @@ export default function PatientAccommodationsPage() {
                 value={specialRequests}
                 onChange={(e) => setSpecialRequests(e.target.value)}
                 placeholder="Optional: e.g. ground-floor room, wheelchair ramp, low-sodium or halal meals..."
-                className="w-full p-3 bg-white border border-surface-300 rounded-md text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600"
+                className="w-full p-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
@@ -602,9 +622,15 @@ export default function PatientAccommodationsPage() {
                   Estimated stay ({stayPreview.numNights}{' '}
                   {stayPreview.numNights === 1 ? 'night' : 'nights'})
                 </span>
-                <span className="text-lg font-semibold text-surface-900 tabular-nums">
-                  ${stayPreview.totalUsd.toFixed(2)} USD
-                </span>
+                <div className="mt-0.5">
+                  <PriceTag
+                    amountInINR={stayPreview.totalUsd}
+                    sourceCurrency="USD"
+                    size="lg"
+                    showCode
+                    showOriginalINR
+                  />
+                </div>
               </div>
 
               <span className="text-xs font-medium text-surface-700 bg-white px-2.5 py-1 rounded border border-surface-200">

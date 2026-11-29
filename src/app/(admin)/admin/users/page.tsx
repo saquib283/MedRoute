@@ -5,31 +5,38 @@
  * Full CRUD with Admin guards, password reset, deactivate, toast feedback.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { humanizeRole, humanizeStatus } from '@/lib/labels';
 
 interface User {
   id: string;
   email: string;
   fullName: string;
   role: string;
+  hospitalId?: string | null;
+  hotelId?: string | null;
+  hospital?: { id: string; name: string } | null;
+  hotel?: { id: string; name: string } | null;
   phone: string | null;
   isActive: boolean;
   createdAt: string;
 }
 
-const ROLE_OPTIONS = ['PATIENT', 'MANAGER', 'DOCTOR', 'ADMIN'];
-const ROLE_COLORS: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'default'> = {
+const ROLE_OPTIONS = ['PATIENT', 'MANAGER', 'DOCTOR', 'HOSPITAL', 'HOTEL', 'ADMIN'];
+const ROLE_COLORS: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'default'> = {
   PATIENT: 'primary',
   MANAGER: 'warning',
   DOCTOR: 'success',
+  HOSPITAL: 'info',
+  HOTEL: 'info',
   ADMIN: 'danger',
-  Admin: 'danger',
 };
 
 interface SourceCase {
@@ -61,12 +68,16 @@ export default function AdminUsersPage() {
     fullName: '',
     password: '',
     role: 'MANAGER',
+    hospitalId: '',
+    hotelId: '',
     phone: '',
     isActive: true,
     nationality: '',
     passportNo: '',
     dob: '',
   });
+  const [hospitals, setHospitals] = useState<Array<{ id: string; name: string; city?: string }>>([]);
+  const [hotels, setHotels] = useState<Array<{ id: string; name: string; city?: string }>>([]);
   const [saving, setSaving] = useState(false);
 
   // Confirm dialog
@@ -85,6 +96,13 @@ export default function AdminUsersPage() {
   const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
   const [loadingCases, setLoadingCases] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const userNameId = useId();
+  const userEmailId = useId();
+  const userPassId = useId();
+  const userPhoneId = useId();
+  const userNatId = useId();
+  const userPassportId = useId();
+  const userDobId = useId();
 
   // Fetch managers list
   const fetchManagers = useCallback(async () => {
@@ -164,10 +182,20 @@ export default function AdminUsersPage() {
     }
   };
 
-  // Fetch current user role
+  // Fetch current user role plus partner hospitals & hotels for portal linkage
   useEffect(() => {
     fetch('/api/v1/auth/me').then(r => r.json()).then(d => {
       if (d.success) setCurrentUserRole(d.data?.user?.role || '');
+    }).catch(() => {});
+    fetch('/api/v1/admin/hospitals').then(r => r.json()).then(d => {
+      if (d.success && Array.isArray(d.data?.hospitals)) {
+        setHospitals(d.data.hospitals);
+      }
+    }).catch(() => {});
+    fetch('/api/v1/accommodations?includeInactive=true').then(r => r.json()).then(d => {
+      if (d.success && Array.isArray(d.data?.hotels)) {
+        setHotels(d.data.hotels);
+      }
     }).catch(() => {});
   }, []);
 
@@ -210,6 +238,8 @@ export default function AdminUsersPage() {
       fullName: '',
       password: '',
       role: 'MANAGER',
+      hospitalId: '',
+      hotelId: '',
       phone: '',
       isActive: true,
       nationality: '',
@@ -220,8 +250,8 @@ export default function AdminUsersPage() {
   };
 
   const openEdit = (user: User) => {
-    // Non-super-admins can't edit admin-level users
-    if ((user.role === 'ADMIN' || user.role === 'ADMIN') && !isSuperAdmin) {
+    // Non-admins cannot edit admin-level users
+    if (user.role === 'ADMIN' && !isSuperAdmin) {
       toast.error('Only Admin can edit admin-level users.');
       return;
     }
@@ -231,6 +261,8 @@ export default function AdminUsersPage() {
       fullName: user.fullName,
       password: '',
       role: user.role,
+      hospitalId: user.hospitalId || '',
+      hotelId: user.hotelId || '',
       phone: user.phone || '',
       isActive: user.isActive,
       nationality: '',
@@ -242,13 +274,30 @@ export default function AdminUsersPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.role === 'HOSPITAL' && !formData.hospitalId) {
+      toast.error('Please select the Partner Hospital for this portal account.');
+      return;
+    }
+    if (formData.role === 'HOTEL' && !formData.hotelId) {
+      toast.error('Please select the Partner Hotel for this portal account.');
+      return;
+    }
     setSaving(true);
     try {
       if (editingUser) {
         const res = await fetch('/api/v1/admin/users', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: editingUser.id, fullName: formData.fullName, email: formData.email, phone: formData.phone, role: formData.role, isActive: formData.isActive }),
+          body: JSON.stringify({
+            id: editingUser.id,
+            fullName: formData.fullName,
+            email: formData.email,
+            phone: formData.phone,
+            role: formData.role,
+            hospitalId: formData.role === 'HOSPITAL' ? formData.hospitalId || null : null,
+            hotelId: formData.role === 'HOTEL' ? formData.hotelId || null : null,
+            isActive: formData.isActive,
+          }),
         });
         const data = await res.json();
         if (!data.success) { toast.error(data.error?.message || 'Failed to update user'); return; }
@@ -261,6 +310,12 @@ export default function AdminUsersPage() {
           role: formData.role,
           phone: formData.phone || undefined,
         };
+        if (formData.role === 'HOSPITAL') {
+          payload.hospitalId = formData.hospitalId;
+        }
+        if (formData.role === 'HOTEL') {
+          payload.hotelId = formData.hotelId;
+        }
         if (formData.role === 'PATIENT') {
           payload.nationality = formData.nationality;
           payload.passportNo = formData.passportNo;
@@ -306,7 +361,7 @@ export default function AdminUsersPage() {
   };
 
   const handleResetPassword = async (user: User) => {
-    if ((user.role === 'ADMIN' || user.role === 'ADMIN') && !isSuperAdmin) {
+    if (user.role === 'ADMIN' && !isSuperAdmin) {
       toast.error('Only Admin can reset admin passwords.');
       return;
     }
@@ -325,18 +380,18 @@ export default function AdminUsersPage() {
   };
 
   const canEditUser = (user: User) => {
-    if (user.role === 'ADMIN' || user.role === 'ADMIN') return isSuperAdmin;
+    if (user.role === 'ADMIN') return isSuperAdmin;
     return true;
   };
 
   // Filter role options for non-super-admins
-  const availableRoles = isSuperAdmin ? ROLE_OPTIONS : ROLE_OPTIONS.filter(r => r !== 'ADMIN' && r !== 'ADMIN');
+  const availableRoles = isSuperAdmin ? ROLE_OPTIONS : ROLE_OPTIONS.filter((r) => r !== 'ADMIN');
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">User Management</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">User Management</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Create, edit, and manage all platform user accounts.</p>
         </div>
         <div className="flex gap-2">
@@ -344,7 +399,9 @@ export default function AdminUsersPage() {
             <Button
               variant="secondary"
               onClick={() => {
-                window.open(`/api/v1/admin/export/users?role=${roleFilter}`, '_blank');
+                const params = new URLSearchParams();
+                if (roleFilter) params.set('role', roleFilter);
+                window.open(`/api/v1/admin/export/users?${params.toString()}`, '_blank');
                 toast.success('Export started — check your downloads.');
               }}
             >
@@ -361,7 +418,7 @@ export default function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setActiveTab('users')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            className={`min-h-11 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'users'
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-surface-500 hover:text-surface-900'
@@ -372,7 +429,7 @@ export default function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setActiveTab('reassign')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            className={`min-h-11 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
               activeTab === 'reassign'
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-surface-500 hover:text-surface-900'
@@ -389,17 +446,18 @@ export default function AdminUsersPage() {
           <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
+              aria-label="Search users by name or email"
               placeholder="Search by name or email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
             <Select
               value={roleFilter}
               onChange={setRoleFilter}
               options={[
                 { value: '', label: 'All Roles' },
-                ...ROLE_OPTIONS.map((r) => ({ value: r, label: r }))
+                ...ROLE_OPTIONS.map((r) => ({ value: r, label: humanizeRole(r) }))
               ]}
               placeholder="All Roles"
               className="w-full sm:w-48"
@@ -419,7 +477,7 @@ export default function AdminUsersPage() {
           </Card>
 
           {/* Table */}
-          <Card className="p-0! overflow-hidden">
+          <Card padding="none" className="overflow-hidden">
             {loading ? (
               <div className="flex items-center justify-center py-16">
                 <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -429,12 +487,12 @@ export default function AdminUsersPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-surface-200 bg-surface-100">
-                      <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Name</th>
-                      <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Email</th>
-                      <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Role</th>
-                      <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Status</th>
-                      <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Joined</th>
-                      <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Name</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Email</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Role</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Joined</th>
+                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-200">
@@ -445,7 +503,17 @@ export default function AdminUsersPage() {
                         <tr key={u.id} className="hover:bg-surface-100/60 transition-colors">
                           <td className="px-5 py-3.5 font-medium text-surface-900">{u.fullName}</td>
                           <td className="px-5 py-3.5 text-surface-600">{u.email}</td>
-                          <td className="px-5 py-3.5"><Badge variant={ROLE_COLORS[u.role] || 'default'}>{u.role}</Badge></td>
+                          <td className="px-5 py-3.5">
+                            <div className="space-y-0.5">
+                              <Badge variant={ROLE_COLORS[u.role] || 'default'}>{humanizeRole(u.role)}</Badge>
+                              {u.hospital?.name && (
+                                <p className="text-xs text-surface-500 truncate max-w-44">{u.hospital.name}</p>
+                              )}
+                              {u.hotel?.name && (
+                                <p className="text-xs text-surface-500 truncate max-w-44">{u.hotel.name}</p>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-5 py-3.5">
                             <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? 'Active' : 'Inactive'}</Badge>
                           </td>
@@ -525,18 +593,18 @@ export default function AdminUsersPage() {
             <Card padding="lg" className="space-y-4">
               <div className="flex items-center justify-between border-b border-surface-200 pb-3">
                 <h3 className="text-sm sm:text-base font-semibold text-surface-900">Active cases assigned to source manager</h3>
-                <div className="flex items-center gap-4 text-xs">
+                <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setSelectedCaseIds(sourceCases.map((c) => c.id))}
-                    className="text-primary-600 hover:text-primary-700 font-medium"
+                    className="min-h-11 px-2 text-primary-700 hover:text-primary-800 font-medium"
                   >
                     Select All
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedCaseIds([])}
-                    className="text-surface-500 hover:text-surface-700 font-medium"
+                    className="min-h-11 px-2 text-surface-600 hover:text-surface-800 font-medium"
                   >
                     Deselect All
                   </button>
@@ -575,7 +643,9 @@ export default function AdminUsersPage() {
                         <div className="text-xs">
                           <p className="font-semibold text-surface-900 tabular-nums">Case #{c.id.substring(0, 8)}</p>
                           <p className="text-surface-600 font-medium mt-0.5">Patient: {c.patient?.user?.fullName || 'Unknown'}</p>
-                          <p className="text-xs text-surface-500 mt-0.5">Status: {c.status} • Urgency: {c.isUrgent ? 'URGENT' : 'ROUTINE'}</p>
+                          <p className="text-xs text-surface-500 mt-0.5">
+                            Status: {humanizeStatus(c.status)} • Urgency: {c.isUrgent ? 'Urgent' : 'Routine'}
+                          </p>
                         </div>
                       </label>
                     );
@@ -596,102 +666,123 @@ export default function AdminUsersPage() {
       )}
 
       {/* Create/Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-md animate-scale-in max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">{editingUser ? 'Edit user' : 'Create new user'}</h3>
-              <button
-                onClick={() => setShowModal(false)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Full Name</label>
-                <input type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Email</label>
-                <input type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
-              </div>
-              {!editingUser && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Password</label>
-                  <input type="password" required value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="Min 8 characters" />
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-4">
-                <Select
-                  label="Role"
-                  value={formData.role}
-                  onChange={(val) => setFormData({ ...formData, role: val })}
-                  options={availableRoles.map((r) => ({ value: r, label: r }))}
-                  required
-                  className="col-span-1"
-                />
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Phone</label>
-                  <input type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
-                </div>
-              </div>
-              {!editingUser && formData.role === 'PATIENT' && (
-                <div className="space-y-3 pt-3 border-t border-surface-200">
-                  <p className="text-xs font-semibold text-surface-700">Patient onboarding details</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-medium text-surface-700">Nationality *</label>
-                      <input
-                        type="text"
-                        required
-                        value={formData.nationality}
-                        onChange={(e) => setFormData({ ...formData, nationality: e.target.value })}
-                        className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-medium text-surface-700">Passport No *</label>
-                      <input
-                        type="text"
-                        required
-                        minLength={5}
-                        value={formData.passportNo}
-                        onChange={(e) => setFormData({ ...formData, passportNo: e.target.value })}
-                        className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-surface-700">Date of Birth *</label>
-                    <input
-                      type="date"
-                      required
-                      value={formData.dob}
-                      onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                      className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                    />
-                  </div>
-                </div>
-              )}
-              {editingUser && (
-                <div className="flex items-center gap-2">
-                  <input type="checkbox" id="isActive" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="rounded accent-primary-600" />
-                  <label htmlFor="isActive" className="text-sm font-medium text-surface-700">Account Active</label>
-                </div>
-              )}
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-                <Button type="submit" className="flex-1" isLoading={saving}>{editingUser ? 'Save Changes' : 'Create User'}</Button>
-              </div>
-            </form>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editingUser ? 'Edit User' : 'Create New User'}
+        maxWidth="md"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor={userNameId} className="block text-xs font-medium text-surface-700">Full Name</label>
+            <input id={userNameId} type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
           </div>
-        </div>
-      )}
+          <div className="space-y-1.5">
+            <label htmlFor={userEmailId} className="block text-xs font-medium text-surface-700">Email</label>
+            <input id={userEmailId} type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
+          </div>
+          {!editingUser && (
+            <div className="space-y-1.5">
+              <label htmlFor={userPassId} className="block text-xs font-medium text-surface-700">Password</label>
+              <input id={userPassId} type="password" required value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="Min 8 characters" />
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+            <Select
+              label="Role"
+              value={formData.role}
+              onChange={(val) => setFormData({
+                ...formData,
+                role: val,
+                hospitalId: val === 'HOSPITAL' ? formData.hospitalId : '',
+                hotelId: val === 'HOTEL' ? formData.hotelId : '',
+              })}
+              options={availableRoles.map((r) => ({ value: r, label: humanizeRole(r) }))}
+              required
+              className="col-span-1"
+            />
+            <div className="space-y-1.5">
+              <label htmlFor={userPhoneId} className="block text-xs font-medium text-surface-700">Phone</label>
+              <input id={userPhoneId} type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
+            </div>
+          </div>
+          {formData.role === 'HOSPITAL' && (
+            <Select
+              label="Linked Partner Hospital *"
+              value={formData.hospitalId}
+              onChange={(val) => setFormData({ ...formData, hospitalId: val })}
+              options={[
+                { value: '', label: 'Select accredited hospital...' },
+                ...hospitals.map((h) => ({ value: h.id, label: h.city ? `${h.name} (${h.city})` : h.name })),
+              ]}
+              required
+            />
+          )}
+          {formData.role === 'HOTEL' && (
+            <Select
+              label="Linked Partner Hotel *"
+              value={formData.hotelId}
+              onChange={(val) => setFormData({ ...formData, hotelId: val })}
+              options={[
+                { value: '', label: 'Select partner hotel...' },
+                ...hotels.map((ht) => ({ value: ht.id, label: ht.city ? `${ht.name} (${ht.city})` : ht.name })),
+              ]}
+              required
+            />
+          )}
+          {!editingUser && formData.role === 'PATIENT' && (
+            <div className="space-y-3 pt-3 border-t border-surface-200">
+              <p className="text-xs font-semibold text-surface-700">Patient onboarding details</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label htmlFor={userNatId} className="block text-xs font-medium text-surface-700">Nationality *</label>
+                  <input
+                    id={userNatId}
+                    type="text"
+                    required
+                    value={formData.nationality}
+                    onChange={(e) => setFormData({ ...formData, nationality: e.target.value })}
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor={userPassportId} className="block text-xs font-medium text-surface-700">Passport No *</label>
+                  <input
+                    id={userPassportId}
+                    type="text"
+                    required
+                    minLength={5}
+                    value={formData.passportNo}
+                    onChange={(e) => setFormData({ ...formData, passportNo: e.target.value })}
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor={userDobId} className="block text-xs font-medium text-surface-700">Date of Birth *</label>
+                <input
+                  id={userDobId}
+                  type="date"
+                  required
+                  value={formData.dob}
+                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                />
+              </div>
+            </div>
+          )}
+          {editingUser && (
+            <label htmlFor="isActive" className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+              <input type="checkbox" id="isActive" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
+              <span className="text-sm font-medium text-surface-700">Account Active</span>
+            </label>
+          )}
+          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>{editingUser ? 'Save Changes' : 'Create User'}</Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Deactivate Confirm */}
       <ConfirmDialog
@@ -706,26 +797,28 @@ export default function AdminUsersPage() {
       />
 
       {/* Password Reset Result */}
-      {resetResult.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-surface-900/40">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-sm animate-scale-in p-6 space-y-4">
-            <div className="w-10 h-10 rounded-md bg-success-50 border border-success-200 text-success-600 flex items-center justify-center mx-auto">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <div className="text-center">
-              <h3 className="text-base font-semibold text-surface-900">Password reset</h3>
-              <p className="text-sm text-surface-600 mt-1">Temporary password for <span className="font-semibold text-surface-900">{resetResult.userName}</span>:</p>
-              <div className="mt-3 p-3 bg-surface-100 rounded-md border border-surface-200">
-                <code className="text-base font-mono font-semibold text-primary-700 select-all">{resetResult.password}</code>
-              </div>
-              <p className="text-xs text-surface-500 mt-2">This password is shown only once. Share it securely with the user.</p>
-            </div>
-            <Button className="w-full" onClick={() => setResetResult({ open: false, password: '', userName: '' })}>Done</Button>
+      <Modal
+        open={resetResult.open}
+        onClose={() => setResetResult({ open: false, password: '', userName: '' })}
+        title="Password Reset"
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="w-10 h-10 rounded-md bg-success-50 border border-success-200 text-success-600 flex items-center justify-center mx-auto">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
           </div>
+          <div className="text-center">
+            <p className="text-sm text-surface-600">Temporary password for <span className="font-semibold text-surface-900">{resetResult.userName}</span>:</p>
+            <div className="mt-3 p-3 bg-surface-100 rounded-md border border-surface-200">
+              <code className="text-base font-mono font-semibold text-primary-700 select-all">{resetResult.password}</code>
+            </div>
+            <p className="text-xs text-surface-500 mt-2">This password is shown only once. Share it securely with the user.</p>
+          </div>
+          <Button className="w-full" onClick={() => setResetResult({ open: false, password: '', userName: '' })}>Done</Button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

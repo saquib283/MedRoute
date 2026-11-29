@@ -238,8 +238,8 @@ function ToastCard({ t }: { t: ToastItemData }) {
       </div>
 
       {/* Message Content */}
-      <div className="flex-1 pr-2 min-w-0">
-        <h4 className={`text-xs ${config.titleColor}`}>
+      <div className="flex-1 pe-2 min-w-0">
+        <h4 className={`text-sm font-semibold ${config.titleColor}`}>
           {t.title || config.defaultTitle}
         </h4>
         <p className={`text-xs leading-relaxed mt-0.5 break-words ${config.text}`}>
@@ -251,10 +251,10 @@ function ToastCard({ t }: { t: ToastItemData }) {
       <button
         type="button"
         onClick={() => removeToast(t.id)}
-        className="shrink-0 p-1 text-surface-400 hover:text-surface-700 hover:bg-surface-100 rounded-md transition-colors"
+        className="relative shrink-0 inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700 hover:bg-surface-100 rounded-md transition-colors"
         aria-label="Dismiss toast notification"
       >
-        <X className="w-4 h-4" />
+        <X className="w-4 h-4" aria-hidden="true" />
       </button>
 
       {/* Auto-dismiss Animated Progress Bar */}

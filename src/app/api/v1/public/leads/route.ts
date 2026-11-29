@@ -8,6 +8,22 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
 };
 
+const PUBLIC_LEADS_WINDOW_MS = 15 * 60 * 1000;
+const PUBLIC_LEADS_MAX_PER_IP = 5;
+const publicLeadRateBuckets = new Map<string, number[]>();
+
+function isPublicLeadRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (publicLeadRateBuckets.get(ip) || []).filter((ts) => now - ts < PUBLIC_LEADS_WINDOW_MS);
+  if (recent.length >= PUBLIC_LEADS_MAX_PER_IP) {
+    publicLeadRateBuckets.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  publicLeadRateBuckets.set(ip, recent);
+  return false;
+}
+
 /**
  * OPTIONS /api/v1/public/leads
  * Pre-flight handler for cross-origin form submissions.
@@ -26,6 +42,17 @@ export async function OPTIONS() {
  */
 export async function POST(req: NextRequest) {
   try {
+    const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('x-real-ip') ||
+      'unknown';
+    if (isPublicLeadRateLimited(ip)) {
+      return NextResponse.json(
+        { success: false, error: { message: 'Too many inquiries received. Please try again later.' } },
+        { status: 429, headers: CORS_HEADERS }
+      );
+    }
+
     let body: Record<string, unknown> = {};
 
     const contentType = req.headers.get('content-type') || '';
@@ -96,6 +123,14 @@ export async function POST(req: NextRequest) {
 
     const message = (body.message as string) || (body.comments as string) || (body.notes as string) || null;
 
+    const honeypot = ((body.websiteUrl as string) || (body.website as string) || '').trim();
+    if (honeypot) {
+      return NextResponse.json(
+        { success: true, message: 'Inquiry received successfully. Our team will reach out shortly.' },
+        { status: 201, headers: CORS_HEADERS }
+      );
+    }
+
     // ── Validate required fields ──────────────────────────────────────
     if (!fullName || !email || !phone || !medicalCondition) {
       return NextResponse.json(
@@ -109,6 +144,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (fullName.trim().length > 150 || email.trim().length > 150 || phone.trim().length > 30 || medicalCondition.trim().length > 3000) {
+      return NextResponse.json(
+        { success: false, error: { message: 'One or more submitted fields exceed maximum allowed length.' } },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+
     // Basic email format check
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
@@ -118,7 +160,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── Spam protection: block duplicate email within 24h ─────────────
+    // ── Spam protection: block duplicate email within 24h without exposing internal IDs ──
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = prisma as any;
@@ -127,6 +169,7 @@ export async function POST(req: NextRequest) {
         email: email.toLowerCase().trim(),
         createdAt: { gte: twentyFourHoursAgo },
       },
+      select: { id: true },
     });
 
     if (recentDuplicate) {
@@ -137,7 +180,6 @@ export async function POST(req: NextRequest) {
             message:
               'We have already received your inquiry. Our team will contact you within 24–48 hours.',
           },
-          data: { referenceId: recentDuplicate.id },
         },
         { status: 429, headers: CORS_HEADERS }
       );

@@ -38,12 +38,17 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     lastActivityRef.current = Date.now();
   }, []);
 
-  // Skip inactivity timeout on public auth routes
+  // Skip inactivity timeout on public & verification routes
   const isPublicRoute =
+    pathname === '/' ||
     pathname === '/login' ||
     pathname === '/register' ||
     pathname === '/forgot-password' ||
-    pathname === '/';
+    pathname === '/inquire' ||
+    pathname === '/inquiry' ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname.startsWith('/verify');
 
   const inactivityLimitMs = timeoutMinutes * 60 * 1000;
   const warningThresholdMs = Math.max(60 * 1000, inactivityLimitMs - 2 * 60 * 1000);

@@ -5,10 +5,11 @@
  * Global system configurations, restricted to Admin only.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 
 interface SystemSettings {
@@ -26,6 +27,13 @@ export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [userRole, setUserRole] = useState('');
+  const [maintenanceConfirmOpen, setMaintenanceConfirmOpen] = useState(false);
+
+  const maxPatientsId = useId();
+  const defaultCommId = useId();
+  const sessionTimeoutId = useId();
+  const maintenanceId = useId();
+  const alertBannerId = useId();
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -109,7 +117,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">System Settings</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">System Settings</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Configure global application variables, business limits, and deployment states.</p>
         </div>
       </div>
@@ -120,26 +128,28 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Operational thresholds</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Max Patients Per Manager</label>
+                <label htmlFor={maxPatientsId} className="block text-xs font-medium text-surface-700">Max Patients Per Coordinator</label>
                 <input
+                  id={maxPatientsId}
                   type="number"
                   required
                   value={settings.maxPatientsPerManager}
                   onChange={(e) => setSettings({ ...settings, maxPatientsPerManager: parseInt(e.target.value, 10) })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
-                <p className="text-xs text-surface-500">Hard limit on total patients assignable to an operations manager.</p>
+                <p className="text-xs text-surface-500">Hard limit on total patients assignable to an operations coordinator.</p>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Default Commission Rate (%)</label>
+                <label htmlFor={defaultCommId} className="block text-xs font-medium text-surface-700">Default Commission Rate (%)</label>
                 <input
+                  id={defaultCommId}
                   type="number"
                   step="0.01"
                   required
                   value={settings.defaultCommissionRate}
                   onChange={(e) => setSettings({ ...settings, defaultCommissionRate: parseFloat(e.target.value) })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">Default rate applied to new hospital bookings if no custom commission is set.</p>
               </div>
@@ -150,29 +160,48 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Security &amp; operations</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Session Idle Timeout (Minutes)</label>
+                <label htmlFor={sessionTimeoutId} className="block text-xs font-medium text-surface-700">Session Idle Timeout (Minutes)</label>
                 <input
+                  id={sessionTimeoutId}
                   type="number"
                   required
                   value={settings.sessionTimeoutMinutes}
                   onChange={(e) => setSettings({ ...settings, sessionTimeoutMinutes: parseInt(e.target.value, 10) })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">Idle duration before active JSON Web Tokens are invalidated.</p>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-surface-100 border border-surface-200 rounded-md">
-                <div className="space-y-0.5">
+              <label
+                htmlFor={maintenanceId}
+                className={`flex items-center justify-between p-4 border rounded-md cursor-pointer transition-colors ${
+                  settings.maintenanceMode
+                    ? 'bg-warning-50 border-warning-300'
+                    : 'bg-surface-100 border-surface-200'
+                }`}
+              >
+                <div className="space-y-0.5 pr-4">
                   <p className="text-sm font-medium text-surface-900">System Maintenance Mode</p>
-                  <p className="text-xs text-surface-500">Locks login and APIs for regular users.</p>
+                  <p className="text-xs text-surface-600">
+                    {settings.maintenanceMode
+                      ? 'Active — regular patient, doctor, and coordinator logins/APIs are locked.'
+                      : 'Locks login and APIs for regular users when enabled.'}
+                  </p>
                 </div>
                 <input
+                  id={maintenanceId}
                   type="checkbox"
                   checked={settings.maintenanceMode}
-                  onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
-                  className="w-4 h-4 accent-primary-600 rounded cursor-pointer"
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setMaintenanceConfirmOpen(true);
+                    } else {
+                      setSettings({ ...settings, maintenanceMode: false });
+                    }
+                  }}
+                  className="w-4 h-4 accent-primary-600 rounded shrink-0"
                 />
-              </div>
+              </label>
             </div>
           </Card>
 
@@ -180,12 +209,13 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Scheduled maintenance &amp; alert banner</h2>
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Global Alert Banner Text</label>
+                <label htmlFor={alertBannerId} className="block text-xs font-medium text-surface-700">Global Alert Banner Text</label>
                 <input
+                  id={alertBannerId}
                   type="text"
                   value={settings.alertBannerText}
                   onChange={(e) => setSettings({ ...settings, alertBannerText: e.target.value })}
-                  className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                   placeholder="e.g., Scheduled maintenance this Sunday from 2 AM to 4 AM IST."
                 />
                 <p className="text-xs text-surface-500">If set, this warning message will be rendered as a global header alert across all admin dashboards.</p>
@@ -220,6 +250,19 @@ export default function AdminSettingsPage() {
           </div>
         </form>
       )}
+
+      <ConfirmDialog
+        open={maintenanceConfirmOpen}
+        title="Enable System Maintenance Mode?"
+        message="Enabling Maintenance Mode will immediately lock out non-admin patients, doctors, coordinators, and hospital partners after you save configuration. Continue?"
+        confirmLabel="Enable Maintenance Mode"
+        variant="danger"
+        onConfirm={() => {
+          setSettings((prev) => (prev ? { ...prev, maintenanceMode: true } : prev));
+          setMaintenanceConfirmOpen(false);
+        }}
+        onCancel={() => setMaintenanceConfirmOpen(false)}
+      />
     </div>
   );
 }

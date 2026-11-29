@@ -5,12 +5,13 @@
  * Draft and send broadcast notifications (email/SMS/in-app) to platform roles, view history logs.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel, humanizeRole } from '@/lib/labels';
 
 interface NotificationLog {
   id: string;
@@ -48,6 +49,8 @@ export default function AdminNotificationsPage() {
   const [targetRole, setTargetRole] = useState('ALL');
   const [channel, setChannel] = useState('IN_APP');
   const [sending, setSending] = useState(false);
+  const titleInputId = useId();
+  const messageInputId = useId();
 
   const fetchLogs = useCallback(async (page = 1) => {
     setLoadingLogs(true);
@@ -110,7 +113,7 @@ export default function AdminNotificationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Notification Center</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Notification Center</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Send platform-wide broadcast alerts or inspect delivery logs.</p>
         </div>
       </div>
@@ -137,26 +140,28 @@ export default function AdminNotificationsPage() {
             />
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-surface-700">Alert Title</label>
+              <label htmlFor={titleInputId} className="block text-xs font-medium text-surface-700">Alert Title</label>
               <input
+                id={titleInputId}
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Important announcement..."
-                className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-surface-700">Message Content</label>
+              <label htmlFor={messageInputId} className="block text-xs font-medium text-surface-700">Message Content</label>
               <textarea
+                id={messageInputId}
                 required
                 rows={4}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Type your message here..."
-                className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
               />
             </div>
 
@@ -167,7 +172,7 @@ export default function AdminNotificationsPage() {
         </Card>
 
         {/* Broadcast History Logs */}
-        <Card className="p-0! overflow-hidden lg:col-span-2">
+        <Card padding="none" className="overflow-hidden lg:col-span-2">
           <div className="px-5 py-4 border-b border-surface-200">
             <h2 className="text-sm sm:text-base font-semibold text-surface-900">Notification history logs</h2>
             <p className="text-xs text-surface-500 mt-0.5">Chronological delivery history of system-generated and broadcast notifications</p>
@@ -192,11 +197,11 @@ export default function AdminNotificationsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-semibold text-surface-900">{log.title}</p>
                       <Badge variant="default" size="sm">
-                        {log.channel}
+                        {humanizeLabel(log.channel)}
                       </Badge>
                       {log.triggerEvent && (
                         <Badge variant="primary" size="sm">
-                          {log.triggerEvent}
+                          {humanizeLabel(log.triggerEvent)}
                         </Badge>
                       )}
                     </div>
@@ -204,7 +209,7 @@ export default function AdminNotificationsPage() {
                       {log.body}
                     </p>
                     <p className="text-xs text-surface-500 tabular-nums mt-2">
-                      To: <span className="font-medium text-surface-700">{log.user.fullName}</span> ({log.user.role}) •{' '}
+                      To: <span className="font-medium text-surface-700">{log.user.fullName}</span> ({humanizeRole(log.user.role)}) •{' '}
                       {new Date(log.sentAt).toLocaleString()}
                     </p>
                   </div>

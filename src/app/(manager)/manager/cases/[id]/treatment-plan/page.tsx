@@ -1,19 +1,21 @@
 'use client';
 
 /**
- * MediRoute India — Treatment Plan Builder
+ * Afzal Healthcare (MediRoute India) — Treatment Plan Builder
  * Full-page form for creating treatment plans with dynamic line items.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
-import { formatCurrency, TREATMENT_PLAN_ITEM_TYPE_LABELS } from '@/lib/constants';
+import { TREATMENT_PLAN_ITEM_TYPE_LABELS } from '@/lib/constants';
+import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import { Plus, Trash2, Save, Send, ArrowLeft } from 'lucide-react';
 
 interface LineItem {
@@ -31,6 +33,7 @@ interface DoctorOption { id: string; fullName: string }
 
 export default function TreatmentPlanPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const descriptionId = useId();
   const [caseId, setCaseId] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -72,9 +75,15 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
   };
 
   const updateItem = (idx: number, field: keyof LineItem, value: string | number) => {
-    const updated = [...items];
-    (updated[idx] as unknown as Record<string, string | number>)[field] = value;
-    setItems(updated);
+    setItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        if (field === 'quantity' || field === 'unitCost') {
+          return { ...item, [field]: Number(value) };
+        }
+        return { ...item, [field]: String(value) };
+      })
+    );
   };
 
   const totalEstimated = items.reduce((sum, item) => sum + (item.unitCost * item.quantity), 0);
@@ -166,12 +175,15 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
           <Input label="Recovery Period" value={estimatedRecovery} onChange={e => setEstimatedRecovery(e.target.value)} placeholder="e.g. 4-6 weeks" />
         </div>
         <div>
-          <label className="text-xs font-bold text-surface-600 uppercase tracking-wider block mb-1">Description</label>
+          <label htmlFor={descriptionId} className="text-xs font-semibold text-surface-600 uppercase tracking-wider block mb-1">
+            Description
+          </label>
           <textarea
+            id={descriptionId}
             value={description}
             onChange={e => setDescription(e.target.value)}
             rows={3}
-            className="w-full rounded-lg border border-surface-200 px-3 py-2 text-sm focus:ring-2 focus:ring-primary-300 focus:border-primary-500 outline-none transition-all resize-none"
+            className="w-full rounded-lg border border-surface-400 px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 outline-none transition-all resize-none"
             placeholder="Detailed description of the treatment plan..."
           />
         </div>
@@ -180,9 +192,9 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
       {/* Line Items */}
       <Card className="p-6 bg-white border border-surface-200 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-surface-900 uppercase tracking-wider">Treatment Items</h3>
-          <Button size="sm" variant="secondary" onClick={addItem}>
-            <Plus className="w-3.5 h-3.5 mr-1" /> Add Item
+          <h3 className="text-sm font-semibold text-surface-900 uppercase tracking-wider">Treatment Items</h3>
+          <Button type="button" size="sm" variant="secondary" onClick={addItem}>
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add Item
           </Button>
         </div>
 
@@ -190,10 +202,15 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
           {items.map((item, idx) => (
             <div key={idx} className="p-4 bg-surface-50 rounded-xl border border-surface-200 space-y-3">
               <div className="flex items-start justify-between">
-                <span className="text-xs font-bold text-surface-500 uppercase">Item {idx + 1}</span>
+                <span className="text-xs font-semibold text-surface-500 uppercase">Item {idx + 1}</span>
                 {items.length > 1 && (
-                  <button onClick={() => removeItem(idx)} className="text-danger-500 hover:text-danger-700 transition-colors p-1 rounded hover:bg-danger-50">
-                    <Trash2 className="w-4 h-4" />
+                  <button
+                    type="button"
+                    aria-label={`Remove treatment item ${idx + 1}`}
+                    onClick={() => removeItem(idx)}
+                    className="inline-flex items-center justify-center w-10 h-10 text-danger-600 hover:text-danger-800 transition-colors rounded-md hover:bg-danger-50"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -209,7 +226,7 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <Input label="Qty" type="number" value={String(item.quantity)} onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value) || 1)} />
-                  <Input label="Unit Cost (₹)" type="number" value={String(item.unitCost)} onChange={e => updateItem(idx, 'unitCost', parseFloat(e.target.value) || 0)} />
+                  <Input label="Unit Cost (INR)" type="number" value={String(item.unitCost)} onChange={e => updateItem(idx, 'unitCost', parseFloat(e.target.value) || 0)} />
                 </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -223,11 +240,13 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
                   label="Doctor"
                   value={item.doctorId}
                   onChange={v => updateItem(idx, 'doctorId', v)}
-                  options={[{ value: '', label: '— Select —' }, ...doctors.map(d => ({ value: d.id, label: `Dr. ${d.fullName}` }))]}
+                  options={[{ value: '', label: '— Select —' }, ...doctors.map(d => ({ value: d.id, label: formatDoctorDisplayName(d.fullName) }))]}
                 />
-                <div className="text-right self-end pb-1">
+                <div className="text-end self-end pb-1 tabular-nums">
                   <p className="text-xs text-surface-500">Line Total</p>
-                  <p className="text-lg font-extrabold text-primary-700">{formatCurrency(item.unitCost * item.quantity)}</p>
+                  <p className="text-lg font-bold text-primary-700">
+                    <PriceTag amountInINR={item.unitCost * item.quantity} sourceCurrency="INR" showCode />
+                  </p>
                 </div>
               </div>
             </div>
@@ -235,21 +254,23 @@ export default function TreatmentPlanPage({ params }: { params: Promise<{ id: st
         </div>
 
         {/* Total */}
-        <div className="flex items-center justify-between p-4 bg-primary-50 rounded-xl border border-primary-200">
-          <span className="text-sm font-bold text-primary-900 uppercase tracking-wider">Total Estimated Cost</span>
-          <span className="text-2xl font-extrabold text-primary-700">{formatCurrency(totalEstimated)}</span>
+        <div className="flex items-center justify-between p-4 bg-primary-50 rounded-xl border border-primary-200 tabular-nums">
+          <span className="text-sm font-semibold text-primary-900 uppercase tracking-wider">Total Estimated Cost</span>
+          <span className="text-2xl font-bold text-primary-700">
+            <PriceTag size="2xl" amountInINR={totalEstimated} sourceCurrency="INR" showCode />
+          </span>
         </div>
       </Card>
 
       {/* Actions */}
       <div className="flex items-center justify-between pt-2 pb-8">
-        <Button variant="ghost" onClick={() => router.back()}>Cancel</Button>
+        <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
         <div className="flex items-center gap-3">
-          <Button variant="secondary" onClick={() => handleSave(false)} isLoading={saving} disabled={saving}>
-            <Save className="w-4 h-4 mr-1" /> Save Draft
+          <Button type="button" variant="secondary" onClick={() => handleSave(false)} isLoading={saving} disabled={saving}>
+            <Save className="w-4 h-4" aria-hidden="true" /> Save Draft
           </Button>
-          <Button onClick={() => handleSave(true)} isLoading={saving} disabled={saving}>
-            <Send className="w-4 h-4 mr-1" /> Save & Send to Patient
+          <Button type="button" onClick={() => handleSave(true)} isLoading={saving} disabled={saving}>
+            <Send className="w-4 h-4" aria-hidden="true" /> Save &amp; Send to Patient
           </Button>
         </div>
       </div>

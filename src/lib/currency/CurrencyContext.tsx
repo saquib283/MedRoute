@@ -140,39 +140,50 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
-   * Converts an amount in INR to target currency
+   * Converts an amount in INR (or an explicit sourceCurrency) to target currency
    */
   const convert = useCallback(
-    (amountInINR: number | string | null | undefined, targetCurrency?: CurrencyCode): number => {
+    (
+      amountInINR: number | string | null | undefined,
+      targetCurrency?: CurrencyCode,
+      sourceCurrency: CurrencyCode = BASE_CURRENCY
+    ): number => {
       if (amountInINR === null || amountInINR === undefined || amountInINR === '') return 0;
       const num = typeof amountInINR === 'string' ? parseFloat(amountInINR) : amountInINR;
       if (isNaN(num)) return 0;
 
+      const source = (sourceCurrency || BASE_CURRENCY).toUpperCase();
       const target = (targetCurrency || currentCurrency).toUpperCase();
-      if (target === BASE_CURRENCY) return num;
+      if (target === source) return num;
 
-      const rate = rates[target] || DEFAULT_EXCHANGE_RATES[target] || 1;
-      return num * rate;
+      const sourceRate =
+        source === BASE_CURRENCY ? 1 : rates[source] || DEFAULT_EXCHANGE_RATES[source] || 1;
+      const normalizedInr = sourceRate > 0 ? num / sourceRate : num;
+      if (target === BASE_CURRENCY) return normalizedInr;
+
+      const targetRate = rates[target] || DEFAULT_EXCHANGE_RATES[target] || 1;
+      return normalizedInr * targetRate;
     },
     [currentCurrency, rates]
   );
 
   /**
-   * Formats an amount in INR into the target currency string
+   * Formats an amount in INR (or options.sourceCurrency if specified) into the target currency string
    */
   const format = useCallback(
     (
       amountInINR: number | string | null | undefined,
       targetCurrency?: CurrencyCode,
-      options?: FormatCurrencyOptions
+      options?: FormatCurrencyOptions & { sourceCurrency?: CurrencyCode }
     ): string => {
       if (amountInINR === null || amountInINR === undefined || amountInINR === '') return '—';
       const num = typeof amountInINR === 'string' ? parseFloat(amountInINR) : amountInINR;
       if (isNaN(num)) return '—';
 
+      const source = (options?.sourceCurrency || BASE_CURRENCY).toUpperCase();
       const target = (targetCurrency || currentCurrency).toUpperCase();
       const meta = getCurrencyMeta(target);
-      const converted = convert(num, target);
+      const converted = convert(num, target, source);
 
       // Format number according to currency convention
       const fractionDigits = options?.minimumFractionDigits !== undefined

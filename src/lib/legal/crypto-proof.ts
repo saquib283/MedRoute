@@ -5,6 +5,24 @@
 
 import crypto from 'crypto';
 
+function canonicalize(value: unknown): unknown {
+  if (value === null || value === undefined) return value;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(obj).sort()) {
+      const entry = obj[key];
+      if (entry !== undefined) {
+        sorted[key] = canonicalize(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
 /**
  * Computes a standardized SHA-256 hash of a string, object, or buffer.
  */
@@ -17,8 +35,7 @@ export function computeSha256(data: unknown): string {
   } else if (typeof data === 'string') {
     normalized = data;
   } else {
-    // Sort keys for deterministic JSON hashing
-    normalized = JSON.stringify(data, Object.keys(data as object).sort());
+    normalized = JSON.stringify(canonicalize(data));
   }
 
   return crypto.createHash('sha256').update(normalized).digest('hex');

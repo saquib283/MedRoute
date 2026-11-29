@@ -29,7 +29,10 @@ export async function GET(request: NextRequest) {
     });
 
     const invoices = await prisma.invoice.findMany({
-      where: { hospitalId },
+      where: {
+        hospitalId,
+        status: { not: 'DRAFT' },
+      },
       include: {
         case: {
           include: {
@@ -42,11 +45,15 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    const commissionRate = Number(hospital?.commissionRate || 10);
+    const defaultCommissionRate = Number(hospital?.commissionRate || 10);
 
     const ledger = invoices.map((inv) => {
       const grossAmount = Number(inv.totalAmount);
-      const commissionAmount = grossAmount * (commissionRate / 100);
+      const effectiveRate = Number(inv.commissionRate ?? defaultCommissionRate);
+      const commissionAmount =
+        inv.commissionAmount !== null && inv.commissionAmount !== undefined
+          ? Number(inv.commissionAmount)
+          : grossAmount * (effectiveRate / 100);
       const netPayableToHospital = grossAmount - commissionAmount;
       const isPaid = inv.status === 'PAID';
 
@@ -57,7 +64,7 @@ export async function GET(request: NextRequest) {
         patientNationality: inv.case?.patient?.nationality || 'International',
         grossAmount,
         currency: inv.currency,
-        commissionRate,
+        commissionRate: effectiveRate,
         commissionAmount,
         netPayableToHospital,
         status: inv.status,
@@ -67,18 +74,19 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const totalGross = ledger.reduce((sum, item) => sum + item.grossAmount, 0);
-    const totalCommission = ledger.reduce((sum, item) => sum + item.commissionAmount, 0);
-    const totalNetHospital = ledger.reduce((sum, item) => sum + item.netPayableToHospital, 0);
+    const activeLedger = ledger.filter((item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED');
+    const totalGross = activeLedger.reduce((sum, item) => sum + item.grossAmount, 0);
+    const totalCommission = activeLedger.reduce((sum, item) => sum + item.commissionAmount, 0);
+    const totalNetHospital = activeLedger.reduce((sum, item) => sum + item.netPayableToHospital, 0);
 
     return apiSuccess({
       hospital,
       summary: {
-        totalInvoices: ledger.length,
+        totalInvoices: activeLedger.length,
         totalGross,
         totalCommission,
         totalNetHospital,
-        commissionRate,
+        commissionRate: defaultCommissionRate,
       },
       ledger,
     });

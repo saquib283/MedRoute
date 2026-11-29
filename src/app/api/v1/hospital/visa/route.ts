@@ -1,10 +1,12 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { generateVerificationCode } from '@/lib/legal/crypto-proof';
+import { encrypt } from '@/lib/auth/crypto';
+import { maskPassportNumber } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,17 +27,34 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
     }
 
-    const visaLetters = await prisma.visaAssistance.findMany({
+    const rawLetters = await prisma.visaAssistance.findMany({
       where: { hospitalId },
       include: {
         case: {
           include: {
-            patient: { select: { nationality: true, user: { select: { fullName: true, email: true, phone: true } } } },
+            patient: { select: { nationality: true, user: { select: { fullName: true } } } },
           },
         },
         hospital: { select: { name: true, city: true, accreditation: true, contactEmail: true, contactPhone: true } },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    const visaLetters = rawLetters.map((v) => {
+      const attendants = Array.isArray(v.attendantDetails)
+        ? (v.attendantDetails as Array<{ name?: string; passport?: string }>)
+        : [];
+      const firstAtt = attendants[0];
+      return {
+        ...v,
+        passportNumber: maskPassportNumber(v.passportNumber),
+        embassyLocation: v.notes || 'Embassy of India',
+        attendantName: firstAtt?.name || null,
+        attendantPassportNo: firstAtt?.passport ? maskPassportNumber(firstAtt.passport) : null,
+        letterStatus: v.status,
+        expiryDate: v.estimatedDeparture ? v.estimatedDeparture.toISOString() : null,
+        letterDocumentUrl: v.invitationLetterUrl,
+      };
     });
 
     return apiSuccess({ visaLetters });
@@ -78,14 +97,32 @@ export async function POST(request: NextRequest) {
     if (!hospitalId) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned', 400);
     }
+
     const caseRecord = await prisma.case.findUnique({
       where: { id: caseId },
-      include: { patient: { include: { user: true } } },
+      include: {
+        patient: { include: { user: true } },
+        hospitalQuotes: { where: { hospitalId }, select: { id: true } },
+        appointments: { where: { hospitalId }, select: { id: true } },
+        treatmentPlans: { where: { items: { some: { hospitalId } } }, select: { id: true } },
+      },
     });
     if (!caseRecord || !caseRecord.patient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Case or patient record not found', 404);
     }
 
+    const isLinkedToHospital =
+      caseRecord.hospitalId === hospitalId ||
+      caseRecord.hospitalQuotes.length > 0 ||
+      caseRecord.appointments.length > 0 ||
+      caseRecord.treatmentPlans.length > 0;
+    if (authUser!.role !== 'ADMIN' && !isLinkedToHospital) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned or referred to your hospital', 403);
+    }
+
+    const durationDays = Math.max(1, parseInt(String(estimatedDurationDays), 10) || 21);
+    const now = new Date();
+    const estimatedDeparture = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
     const verificationCode = generateVerificationCode('MR-VIL');
 
     const visaRecord = await prisma.visaAssistance.create({
@@ -95,12 +132,22 @@ export async function POST(request: NextRequest) {
         status: 'GENERATED',
         patientFullName: caseRecord.patient.user.fullName,
         nationality: caseRecord.patient.nationality,
-        passportNumber: patientPassportNo,
+        passportNumber: encrypt(String(patientPassportNo).trim()),
         treatmentDescription: procedureName,
         invitationLetterUrl: `/visa-letters/VIL-${verificationCode}.pdf`,
+        notes: String(embassyLocation).trim(),
+        estimatedArrival: now,
+        estimatedDeparture,
         attendantCount: attendantName ? 1 : 0,
-        attendantDetails: attendantName ? [{ name: attendantName, passport: attendantPassportNo || '' }] : undefined,
-        generatedAt: new Date(),
+        attendantDetails: attendantName
+          ? [
+              {
+                name: String(attendantName).trim(),
+                passport: attendantPassportNo ? encrypt(String(attendantPassportNo).trim()) : '',
+              },
+            ]
+          : undefined,
+        generatedAt: now,
       },
       include: {
         case: { include: { patient: { select: { user: { select: { fullName: true } } } } } },
@@ -119,11 +166,22 @@ export async function POST(request: NextRequest) {
         caseId,
         procedureName,
         doctorName,
+        durationDays,
       },
       route: '/api/v1/hospital/visa',
     });
 
-    return apiSuccess({ visaRecord, verificationCode }, undefined, 201);
+    return apiSuccess(
+      {
+        visaRecord: {
+          ...visaRecord,
+          passportNumber: maskPassportNumber(visaRecord.passportNumber),
+        },
+        verificationCode,
+      },
+      undefined,
+      201
+    );
   } catch (err) {
     console.error('Failed to issue Hospital VIL:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to issue Visa Invitation Letter', 500);

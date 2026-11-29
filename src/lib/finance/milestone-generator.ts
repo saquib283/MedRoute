@@ -10,7 +10,7 @@ import { calculateSplitBreakdown, createPartnerSettlements } from './commission-
 export interface MilestoneConfig {
   caseId: string;
   hospitalId?: string | null;
-  hostelId?: string | null;
+  hotelId?: string | null;
   totalPackageCost: number;
   currency?: string;
   procedureTitle: string;
@@ -20,7 +20,7 @@ export interface MilestoneConfig {
 export async function generate3StageMilestoneInvoices({
   caseId,
   hospitalId,
-  hostelId,
+  hotelId,
   totalPackageCost,
   currency = 'USD',
   procedureTitle,
@@ -57,7 +57,7 @@ export async function generate3StageMilestoneInvoices({
       name: 'Milestone 3: Post-Operative Review & Discharge Clearance (30%)',
       amount: m3Amount,
       dueDate: m3DueDate,
-      description: `Discharge installment (30%) for ${procedureTitle} covering post-op rehabilitation, recovery hostel stay, and medical handoff reports.`,
+      description: `Discharge installment (30%) for ${procedureTitle} covering post-op rehabilitation, recovery hotel stay, and medical handoff reports.`,
       category: 'ROOM',
     },
   ];
@@ -78,7 +78,7 @@ export async function generate3StageMilestoneInvoices({
       },
     ];
 
-    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hostelId, currency);
+    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hotelId, currency);
 
     const invoice = await prisma.invoice.create({
       data: {

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — API Route Helper
  * Extracts authenticated user info from middleware-injected headers.
  */
@@ -13,6 +13,7 @@ export interface AuthUser {
   role: UserRole;
   email: string;
   hospitalId?: string | null;
+  hotelId?: string | null;
   fullName?: string | null;
 }
 
@@ -24,11 +25,12 @@ export function getAuthUser(request: NextRequest): AuthUser | null {
   const role = request.headers.get('x-user-role') as UserRole | null;
   const email = request.headers.get('x-user-email');
   const hospitalId = request.headers.get('x-user-hospital-id') || null;
+  const hotelId = request.headers.get('x-user-hotel-id') || null;
   const fullName = request.headers.get('x-user-full-name') || null;
 
   if (!userId || !role || !email) return null;
 
-  return { userId, role, email, hospitalId, fullName };
+  return { userId, role, email, hospitalId, hotelId, fullName };
 }
 
 /**

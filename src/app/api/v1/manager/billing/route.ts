@@ -216,9 +216,12 @@ export async function POST(request: NextRequest) {
       fileName = uploadFile.name;
     }
 
-    // Auto-generate bill number if not specified
-    const billNumber = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    // Auto-generate high-entropy bill number & validate due date
+    const billNumber = `INV-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     const dueDate = dueDateStr ? new Date(dueDateStr) : null;
+    if (dueDate && Number.isNaN(dueDate.getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid due date', 400);
+    }
 
     let finalBill;
     try {

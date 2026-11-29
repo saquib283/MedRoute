@@ -1,18 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 
 const sendMessageSchema = z.object({
   patientUserId: z.string(),
   body: z.string().min(1),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const userId = authUser!.userId;
+    const userRole = authUser!.role;
+
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -21,12 +25,17 @@ export async function GET(request: Request) {
 
     // Scenario A: Get conversation history with a specific patient
     if (patientUserId) {
-      // First, verify the patient is assigned to this manager
       const patient = await prisma.patient.findFirst({
-        where: {
-          userId: patientUserId,
-          assignedManagerId: userId,
-        },
+        where:
+          userRole === 'ADMIN'
+            ? { userId: patientUserId }
+            : {
+                userId: patientUserId,
+                OR: [
+                  { assignedManagerId: userId },
+                  { cases: { some: { managerId: userId } } },
+                ],
+              },
       });
 
       if (!patient) {
@@ -37,7 +46,7 @@ export async function GET(request: Request) {
       await prisma.message.updateMany({
         where: {
           senderId: patientUserId,
-          receiverId: userId,
+          ...(userRole === 'ADMIN' ? {} : { receiverId: userId }),
           isRead: false,
         },
         data: {
@@ -45,12 +54,12 @@ export async function GET(request: Request) {
         },
       });
 
-      // Fetch messages
+      // Fetch complete conversation history for this patient across any coordinator reassignments
       const messages = await prisma.message.findMany({
         where: {
           OR: [
-            { senderId: userId, receiverId: patientUserId },
-            { senderId: patientUserId, receiverId: userId },
+            { senderId: patientUserId },
+            { receiverId: patientUserId },
           ],
         },
         orderBy: {
@@ -61,11 +70,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ messages });
     }
 
-    // Scenario B: Get list of active chat threads for all assigned patients
+    // Scenario B: Get list of active chat threads
     const patients = await prisma.patient.findMany({
-      where: {
-        assignedManagerId: userId,
-      },
+      where:
+        userRole === 'ADMIN'
+          ? {}
+          : {
+              OR: [
+                { assignedManagerId: userId },
+                { cases: { some: { managerId: userId } } },
+              ],
+            },
       include: {
         user: {
           select: {
@@ -79,12 +94,11 @@ export async function GET(request: Request) {
 
     const threads = await Promise.all(
       patients.map(async (patient) => {
-        // Get last message in thread
         const lastMessage = await prisma.message.findFirst({
           where: {
             OR: [
-              { senderId: userId, receiverId: patient.userId },
-              { senderId: patient.userId, receiverId: userId },
+              { senderId: patient.userId },
+              { receiverId: patient.userId },
             ],
           },
           orderBy: {
@@ -92,11 +106,10 @@ export async function GET(request: Request) {
           },
         });
 
-        // Count unread messages
         const unreadCount = await prisma.message.count({
           where: {
             senderId: patient.userId,
-            receiverId: userId,
+            ...(userRole === 'ADMIN' ? {} : { receiverId: userId }),
             isRead: false,
           },
         });
@@ -112,7 +125,6 @@ export async function GET(request: Request) {
       })
     );
 
-    // Sort threads by last message time desc
     threads.sort((a, b) => {
       if (!a.lastMessageTime) return 1;
       if (!b.lastMessageTime) return -1;
@@ -126,12 +138,15 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const userId = authUser!.userId;
+    const userRole = authUser!.role;
+
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -143,12 +158,17 @@ export async function POST(request: Request) {
 
     const { patientUserId, body: messageText } = parsed.data;
 
-    // Verify patient is assigned to this manager
     const patient = await prisma.patient.findFirst({
-      where: {
-        userId: patientUserId,
-        assignedManagerId: userId,
-      },
+      where:
+        userRole === 'ADMIN'
+          ? { userId: patientUserId }
+          : {
+              userId: patientUserId,
+              OR: [
+                { assignedManagerId: userId },
+                { cases: { some: { managerId: userId } } },
+              ],
+            },
     });
 
     if (!patient) {

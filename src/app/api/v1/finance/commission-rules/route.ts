@@ -19,16 +19,19 @@ export async function GET(request: NextRequest) {
       orderBy: [{ category: 'asc' }, { partnerId: 'asc' }],
     });
 
-    const [hospitals, hostels] = await Promise.all([
+    const [hospitals, hotels] = await Promise.all([
       prisma.hospital.findMany({ select: { id: true, name: true, city: true, commissionRate: true } }),
-      prisma.hostel.findMany({ select: { id: true, name: true, city: true } }),
+      prisma.hotel.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, city: true, commissionPercent: true },
+      }),
     ]);
 
     return apiSuccess({
       rules,
       partners: {
         hospitals,
-        hostels,
+        hotels,
       },
     });
   } catch (err) {

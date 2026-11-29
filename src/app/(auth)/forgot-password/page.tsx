@@ -9,13 +9,14 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState<'email' | 'otp' | 'success'>('email');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -94,7 +95,7 @@ export default function ForgotPasswordPage() {
             />
 
             {error && (
-              <div className="bg-danger-50 border border-danger-200 rounded-md px-3.5 py-3 text-xs text-danger-800 animate-slide-down">
+              <div role="alert" className="bg-danger-50 border border-danger-200 rounded-md px-3.5 py-3 text-xs text-danger-800 animate-slide-down">
                 {error}
               </div>
             )}
@@ -127,19 +128,30 @@ export default function ForgotPasswordPage() {
               className="text-center text-lg tracking-[0.4em] font-mono tabular-nums"
             />
 
-            <Input
-              label="New password"
-              type="password"
-              placeholder="At least 8 characters"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              helperText="Must include uppercase, lowercase, number, and special character"
-            />
+            <div className="relative">
+              <Input
+                label="New password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="At least 8 characters"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                autoComplete="new-password"
+                helperText="Must include uppercase, lowercase, number, and special character"
+                className="pe-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+              </button>
+            </div>
 
             {error && (
-              <div className="bg-danger-50 border border-danger-200 rounded-md px-3.5 py-3 text-xs text-danger-800 animate-slide-down">
+              <div role="alert" className="bg-danger-50 border border-danger-200 rounded-md px-3.5 py-3 text-xs text-danger-800 animate-slide-down">
                 {error}
               </div>
             )}
@@ -162,11 +174,14 @@ export default function ForgotPasswordPage() {
               Your account password has been reset. You may now sign in with your new credentials.
             </p>
           </div>
-          <Link href="/login" className="block pt-1">
-            <Button fullWidth size="lg">
+          <div className="pt-1">
+            <Link
+              href="/login"
+              className="w-full min-h-[44px] px-6 py-3 text-base font-medium rounded-md inline-flex items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
+            >
               Sign In
-            </Button>
-          </Link>
+            </Link>
+          </div>
         </div>
       )}
 

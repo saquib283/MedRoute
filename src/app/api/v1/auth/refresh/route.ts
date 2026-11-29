@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — POST /api/v1/auth/refresh
  * JWT refresh token rotation per PRD FR-AUTH-01.
  * Old refresh token is revoked, new pair (access + refresh) is issued.
@@ -64,11 +64,28 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.ACCOUNT_DISABLED, 'Account is disabled', 403);
     }
 
-    // Revoke the old token
-    await prisma.refreshToken.update({
-      where: { id: storedToken.id },
+    // Atomically revoke old token to avoid false-positive reuse on concurrent refreshes
+    const revokeResult = await prisma.refreshToken.updateMany({
+      where: { id: storedToken.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (revokeResult.count === 0) {
+      return apiError(
+        ERROR_CODES.REFRESH_TOKEN_EXPIRED,
+        'Refresh token already rotated. Please retry with the latest session.',
+        401
+      );
+    }
+
+    // Check System Maintenance Mode
+    const { checkMaintenanceActive } = await import('@/lib/services/system-settings.service');
+    if (await checkMaintenanceActive(storedToken.user.role)) {
+      return apiError(
+        ERROR_CODES.MAINTENANCE_MODE,
+        'System is currently undergoing scheduled maintenance. Please try again later.',
+        503
+      );
+    }
 
     // Issue new token pair
     const newRefreshRecord = await prisma.refreshToken.create({
@@ -84,6 +101,9 @@ export async function POST(request: NextRequest) {
         userId: storedToken.user.id,
         role: storedToken.user.role,
         email: storedToken.user.email,
+        hospitalId: storedToken.user.hospitalId ?? null,
+        hotelId: storedToken.user.hotelId ?? null,
+        fullName: storedToken.user.fullName,
       }),
       signRefreshToken({
         userId: storedToken.userId,

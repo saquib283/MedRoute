@@ -21,6 +21,7 @@ import {
   LEAD_STATUS_LABELS,
   MVT_SPECIALTY_OPTIONS,
 } from '@/lib/constants';
+import { humanizeLabel, humanizeStatus } from '@/lib/labels';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   LEAD_LOST_REASONS,
@@ -646,7 +647,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               />
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 mt-2">
+            <h1 className="text-2xl font-bold tracking-tight text-surface-900 mt-2">
               {lead.fullName}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-0.5">
@@ -712,7 +713,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       Existing Patient
                     </Badge>
                     <span className="font-semibold text-surface-900">{pat.fullName}</span>
-                    <span className="text-surface-500">({pat.status})</span>
+                    <span className="text-surface-500">({humanizeStatus(pat.status)})</span>
                   </div>
                   <p className="text-surface-600 mt-1">
                     {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} · Matched by{' '}
@@ -748,7 +749,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     </Badge>
                     <span className="font-mono text-surface-600">{dupLead.referenceNo}</span>
                     <span className="font-semibold text-surface-900">{dupLead.fullName}</span>
-                    <span className="text-surface-500">({dupLead.status})</span>
+                    <span className="text-surface-500">({humanizeStatus(dupLead.status)})</span>
                   </div>
                   <p className="text-surface-600 mt-1">
                     {[dupLead.maskedEmail, dupLead.maskedPhone].filter(Boolean).join(' · ')} · Matched
@@ -846,7 +847,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             </div>
 
             {(lead.utmSource || lead.utmMedium || lead.utmCampaign) && (
-              <p className="text-[11px] text-surface-500">
+              <p className="text-xs text-surface-500">
                 Attribution UTM:{' '}
                 {[lead.utmSource, lead.utmMedium, lead.utmCampaign].filter(Boolean).join(' / ')}
               </p>
@@ -894,7 +895,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       key={tpl}
                       type="button"
                       onClick={() => setActivitySummary(tpl)}
-                      className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-[11px] font-medium text-surface-700 transition-colors"
+                      className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
                     >
                       + {tpl}
                     </button>
@@ -997,7 +998,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                             {act.actor?.fullName || 'System'}
                           </span>
                         </div>
-                        <span className="text-[11px] text-surface-500 tabular-nums">
+                        <span className="text-xs text-surface-500 tabular-nums">
                           {formatDateTimeShort(act.createdAt)}
                         </span>
                       </div>
@@ -1102,7 +1103,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         setLostNotes(e.target.value);
                       }}
                       disabled={isLockedConverted}
-                      className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:outline-none focus:border-primary-600"
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                     />
                   </div>
                 </div>
@@ -1170,7 +1171,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   }}
                   disabled={isLockedConverted}
                   placeholder="e.g. 7d ICU/ward stay, pre-op workup, airport transfer..."
-                  className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                 />
               </div>
 
@@ -1196,7 +1197,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     markFieldDirty('urgencyLevel');
                     setUrgencyLevel(val);
                   }}
-                  options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: u }))}
+                  options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: humanizeLabel(u) }))}
                   disabled={isLockedConverted}
                 />
 

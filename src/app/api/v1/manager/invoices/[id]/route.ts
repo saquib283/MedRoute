@@ -31,10 +31,12 @@ export async function GET(
           select: {
             id: true,
             status: true,
+            managerId: true,
             patient: {
               select: {
                 id: true,
                 nationality: true,
+                assignedManagerId: true,
                 user: { select: { fullName: true, email: true, phone: true } },
               },
             },
@@ -45,6 +47,14 @@ export async function GET(
 
     if (!invoice) {
       return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
+    }
+
+    if (
+      userRole === 'MANAGER' &&
+      invoice.case.managerId !== userId &&
+      invoice.case.patient?.assignedManagerId !== userId
+    ) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     return NextResponse.json({ success: true, data: { invoice } });
@@ -66,6 +76,28 @@ export async function PUT(
     }
 
     const { id } = await params;
+    const existing = await prisma.invoice.findUnique({
+      where: { id },
+      include: {
+        case: {
+          select: {
+            managerId: true,
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
+    }
+    if (
+      userRole === 'MANAGER' &&
+      existing.case.managerId !== userId &&
+      existing.case.patient?.assignedManagerId !== userId
+    ) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    }
+
     const body = await request.json();
     const parsed = updateInvoiceSchema.safeParse(body);
     if (!parsed.success) {

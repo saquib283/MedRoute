@@ -29,8 +29,8 @@ export async function GET(request: Request) {
         hospital: { select: { id: true, name: true } },
         case: {
           select: {
-            accommodationBookings: {
-              select: { hostel: { select: { id: true, name: true } } },
+            hotelBookings: {
+              select: { hotel: { select: { id: true, name: true } } },
             },
           },
         },
@@ -53,24 +53,37 @@ export async function GET(request: Request) {
       totalBilled += Number(inv.totalAmount);
       totalPaid += Number(inv.paidAmount);
       totalOutstanding += Number(inv.balanceDue);
-      const commission = Number(inv.commissionAmount) || 0;
-      totalRevenue += commission;
+
+      const hospComm = Number(inv.commissionAmount) || 0;
+      const htlComm = Number(inv.hotelCommissionAmount) || 0;
+      const facFee = Number(inv.facilitationFeeAmount) || 0;
 
       if (inv.invoiceType === 'TREATMENT') {
-        hospitalCommission += commission;
+        hospitalCommission += hospComm;
+        hotelCommission += htlComm;
+        facilitationRevenue += facFee;
+        totalRevenue += hospComm + htlComm + facFee;
         const hName = inv.hospital?.name || 'Unknown';
         const hId = inv.hospitalId || 'unknown';
         if (!revenueByHospital[hId]) {
           revenueByHospital[hId] = { name: hName, commission: 0, billed: 0 };
         }
-        revenueByHospital[hId].commission += commission;
+        revenueByHospital[hId].commission += hospComm;
         revenueByHospital[hId].billed += Number(inv.totalAmount);
       } else if (inv.invoiceType === 'ACCOMMODATION') {
-        hotelCommission += commission;
+        const amt = htlComm || hospComm;
+        hotelCommission += amt;
+        totalRevenue += amt;
       } else if (inv.invoiceType === 'FACILITATION_FEE') {
-        facilitationRevenue += Number(inv.totalAmount);
+        const amt = facFee || Number(inv.totalAmount);
+        facilitationRevenue += amt;
+        totalRevenue += amt;
       } else if (inv.invoiceType === 'LOGISTICS') {
-        logisticsRevenue += Number(inv.totalAmount);
+        const amt = Number(inv.totalAmount);
+        logisticsRevenue += amt;
+        totalRevenue += amt;
+      } else {
+        totalRevenue += hospComm + htlComm + facFee;
       }
     }
 

@@ -9,7 +9,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -74,6 +73,14 @@ function normalizeList(items: unknown[] | undefined | null): string[] {
   return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
 }
 
+function maskPassportDisplay(passportNo?: string | null): string {
+  const trimmed = (passportNo || '').trim();
+  if (!trimmed) return '—';
+  if (trimmed.startsWith('*')) return trimmed;
+  if (trimmed.length <= 4) return '****';
+  return `${'*'.repeat(trimmed.length - 4)}${trimmed.slice(-4)}`;
+}
+
 export default function DoctorPatientsPage() {
   const [patients, setPatients] = useState<DoctorPatient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,29 +142,30 @@ export default function DoctorPatientsPage() {
       {/* Header & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">My patients</h1>
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">My patients</h1>
           <p className="text-sm text-surface-500 mt-0.5">
             Clinical safety profiles, decrypted allergies &amp; medications, and active treatment cases.
           </p>
         </div>
 
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-surface-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-surface-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Search assigned patients"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search patient, country, allergy..."
-            className="w-full min-h-11 pl-10 pr-10 py-2 rounded-md border border-surface-300 bg-white text-sm text-surface-900 placeholder:text-surface-400 focus:border-primary-600 focus:outline-none transition-colors"
+            className="w-full min-h-11 ps-10 pe-10 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="absolute right-0 top-0 w-11 h-11 flex items-center justify-center text-surface-400 hover:text-surface-700"
+              className="absolute end-0 top-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -195,7 +203,7 @@ export default function DoctorPatientsPage() {
                         {patient.user.fullName}
                       </h2>
                       <p className="text-xs text-surface-500 mt-0.5">
-                        {patient.nationality} • Passport: <span className="font-mono">{patient.passportNo || '—'}</span>
+                        {patient.nationality} • Passport: <span className="font-mono tabular-nums">{maskPassportDisplay(patient.passportNo)}</span>
                       </p>
                       {patient.medicalCondition && (
                         <p className="text-xs font-medium text-surface-700 mt-1">
@@ -287,7 +295,7 @@ export default function DoctorPatientsPage() {
                     Active clinical cases ({activeCases.length})
                   </p>
                   {activeCases.length === 0 ? (
-                    <p className="text-xs text-surface-400">No open cases linked to this patient.</p>
+                    <p className="text-xs text-surface-500">No open cases linked to this patient.</p>
                   ) : (
                     <div className="space-y-2">
                       {activeCases.map((c) => (
@@ -304,14 +312,16 @@ export default function DoctorPatientsPage() {
                             )}
                             {c.fitToFlyClearance?.isCleared && (
                               <Badge variant="success" size="sm">
-                                <Plane className="w-3 h-3" /> Cleared
+                                <Plane className="w-3 h-3" aria-hidden="true" /> Cleared
                               </Badge>
                             )}
                           </div>
-                          <Link href={`/doctor/cases/${c.id}`}>
-                            <Button size="sm" variant="secondary">
-                              Open Case <ArrowRight className="w-3.5 h-3.5" />
-                            </Button>
+                          <Link
+                            href={`/doctor/cases/${c.id}`}
+                            className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 text-xs font-medium transition-colors"
+                          >
+                            <span>Open Case</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                           </Link>
                         </div>
                       ))}

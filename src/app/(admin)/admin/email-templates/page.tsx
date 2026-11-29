@@ -6,13 +6,15 @@
  * placeholder hints, category filtering, and search.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel } from '@/lib/labels';
 import { sanitizeEmailHtml } from '@/lib/validation/email-sanitizer';
 
 interface EmailTemplate {
@@ -47,6 +49,29 @@ export default function EmailTemplatesPage() {
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<{ open: boolean; id: string; name: string }>({ open: false, id: '', name: '' });
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const nameId = useId();
+  const subjectId = useId();
+  const bodyId = useId();
+  const placeholdersId = useId();
+
+  const insertPlaceholderAtCursor = (ph: string) => {
+    const el = bodyTextareaRef.current;
+    if (!el || showPreview) {
+      setForm((prev) => ({ ...prev, body: prev.body + ph }));
+      return;
+    }
+    const start = el.selectionStart ?? form.body.length;
+    const end = el.selectionEnd ?? form.body.length;
+    const updated = form.body.slice(0, start) + ph + form.body.slice(end);
+    setForm((prev) => ({ ...prev, body: updated }));
+    requestAnimationFrame(() => {
+      el.focus();
+      const nextPos = start + ph.length;
+      el.setSelectionRange(nextPos, nextPos);
+    });
+  };
 
   const fetchTemplates = useCallback(async (page = 1) => {
     setLoading(true);
@@ -149,20 +174,21 @@ export default function EmailTemplatesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Email Templates</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Email Templates</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Create and manage reusable email templates for automated and broadcast campaigns.</p>
         </div>
         <Button onClick={openCreate}>+ New Template</Button>
       </div>
 
       {/* Filters */}
-      <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
+      <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center gap-3">
         <input
           type="text"
+          aria-label="Search email templates"
           placeholder="Search templates..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Select
           value={categoryFilter}
@@ -178,7 +204,7 @@ export default function EmailTemplatesPage() {
       </Card>
 
       {/* Table */}
-      <Card className="p-0! overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
@@ -188,11 +214,11 @@ export default function EmailTemplatesPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Name</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Subject</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Category</th>
-                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-wide text-surface-500">Updated</th>
-                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-wide text-surface-500">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Name</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Subject</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Category</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Updated</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -203,7 +229,7 @@ export default function EmailTemplatesPage() {
                     <tr key={t.id} className="hover:bg-surface-100/60 transition-colors">
                       <td className="px-5 py-3.5 font-medium text-surface-900">{t.name}</td>
                       <td className="px-5 py-3.5 text-surface-600 max-w-[240px] truncate">{t.subject}</td>
-                      <td className="px-5 py-3.5"><Badge variant="primary">{t.category}</Badge></td>
+                      <td className="px-5 py-3.5"><Badge variant="primary">{humanizeLabel(t.category)}</Badge></td>
                       <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">{new Date(t.updatedAt).toLocaleDateString()}</td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -237,92 +263,123 @@ export default function EmailTemplatesPage() {
       </Card>
 
       {/* Create/Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[5vh] bg-surface-900/40 overflow-y-auto">
-          <div className="bg-white rounded-lg shadow-md border border-surface-200 w-full max-w-3xl animate-scale-in my-8">
-            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900">{editing ? 'Edit template' : 'Create new template'}</h3>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? 'Edit Email Template' : 'Create New Email Template'}
+        subtitle="Use placeholders like {{fullName}} cleanly at cursor position and preview sanitized HTML."
+        maxWidthClass="max-w-3xl"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+            <div className="space-y-1.5">
+              <label htmlFor={nameId} className="block text-xs font-medium text-surface-700">
+                Template Name *
+              </label>
+              <input
+                id={nameId}
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                placeholder="e.g., Welcome Email"
+              />
+            </div>
+            <Select
+              label="Category"
+              value={form.category}
+              onChange={(val) => setForm({ ...form, category: val })}
+              options={CATEGORIES.map((c) => ({ value: c, label: c.charAt(0).toUpperCase() + c.slice(1) }))}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor={subjectId} className="block text-xs font-medium text-surface-700">
+              Subject Line *
+            </label>
+            <input
+              id={subjectId}
+              type="text"
+              required
+              value={form.subject}
+              onChange={(e) => setForm({ ...form, subject: e.target.value })}
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              placeholder="e.g., Welcome to Afzal Healthcare (MediRoute India), {{fullName}}"
+            />
+          </div>
+
+          {/* Placeholder Hints */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-surface-500 mr-1">Insert placeholder:</span>
+            {PLACEHOLDER_HINTS.map((ph) => (
               <button
-                onClick={() => setShowModal(false)}
-                aria-label="Close"
-                className="text-surface-400 hover:text-surface-600 p-1 rounded-md hover:bg-surface-100 transition-colors"
+                key={ph}
+                type="button"
+                onClick={() => insertPlaceholderAtCursor(ph)}
+                className="min-h-11 px-2.5 py-1.5 bg-surface-100 text-surface-700 border border-surface-300 rounded-md text-xs font-mono font-medium hover:bg-surface-200 transition-colors"
               >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                {ph}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={bodyId} className="block text-xs font-medium text-surface-700">
+                Email Body (HTML) *
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowPreview(!showPreview)}
+                className="min-h-11 px-2 text-xs font-medium text-primary-700 hover:text-primary-800"
+              >
+                {showPreview ? '← Back to Editor' : 'Preview →'}
               </button>
             </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Template Name *</label>
-                  <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="e.g., Welcome Email" />
-                </div>
-                <Select
-                  label="Category"
-                  value={form.category}
-                  onChange={(val) => setForm({ ...form, category: val })}
-                  options={CATEGORIES.map((c) => ({ value: c, label: c.charAt(0).toUpperCase() + c.slice(1) }))}
-                  required
-                />
+            {showPreview ? (
+              <div className="w-full min-h-[160px] max-h-[320px] overflow-auto p-4 border border-surface-400 rounded-md bg-white text-sm">
+                <div dangerouslySetInnerHTML={{ __html: sanitizeEmailHtml(form.body) }} />
               </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Subject Line *</label>
-                <input type="text" required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="e.g., Welcome to MediRoute India, {{fullName}}" />
-              </div>
-
-              {/* Placeholder Hints */}
-              <div className="flex flex-wrap gap-1.5">
-                <span className="text-xs font-medium text-surface-500 self-center mr-1">Placeholders:</span>
-                {PLACEHOLDER_HINTS.map((ph) => (
-                  <button
-                    key={ph}
-                    type="button"
-                    onClick={() => setForm({ ...form, body: form.body + ph })}
-                    className="px-2 py-1 bg-surface-100 text-surface-700 border border-surface-200 rounded-md text-xs font-mono font-medium hover:bg-surface-200 transition-colors"
-                  >
-                    {ph}
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-medium text-surface-700">Email Body (HTML) *</label>
-                  <button type="button" onClick={() => setShowPreview(!showPreview)} className="text-xs font-medium text-primary-600 hover:text-primary-700">
-                    {showPreview ? '← Back to Editor' : 'Preview →'}
-                  </button>
-                </div>
-                {showPreview ? (
-                  <div className="w-full min-h-[200px] max-h-[400px] overflow-auto p-4 border border-surface-300 rounded-md bg-white text-sm">
-                    <div dangerouslySetInnerHTML={{ __html: sanitizeEmailHtml(form.body) }} />
-                  </div>
-                ) : (
-                  <textarea
-                    required
-                    value={form.body}
-                    onChange={(e) => setForm({ ...form, body: e.target.value })}
-                    rows={10}
-                    className="w-full p-3 border border-surface-300 rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 resize-y"
-                    placeholder="<h1>Hello {{fullName}},</h1><p>Welcome to MediRoute India...</p>"
-                  />
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-surface-700">Tracked Placeholders (comma-separated)</label>
-                <input type="text" value={form.placeholders} onChange={(e) => setForm({ ...form, placeholders: e.target.value })} className="w-full p-2.5 border border-surface-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="fullName, email, caseStatus, portalUrl" />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-                <Button type="submit" className="flex-1" isLoading={saving}>{editing ? 'Save Changes' : 'Create Template'}</Button>
-              </div>
-            </form>
+            ) : (
+              <textarea
+                id={bodyId}
+                ref={bodyTextareaRef}
+                required
+                value={form.body}
+                onChange={(e) => setForm({ ...form, body: e.target.value })}
+                rows={7}
+                className="w-full min-h-[150px] p-3 border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 resize-y"
+                placeholder="<h1>Hello {{fullName}},</h1><p>Welcome to Afzal Healthcare...</p>"
+              />
+            )}
           </div>
-        </div>
-      )}
+
+          <div className="space-y-1.5">
+            <label htmlFor={placeholdersId} className="block text-xs font-medium text-surface-700">
+              Tracked Placeholders (comma-separated)
+            </label>
+            <input
+              id={placeholdersId}
+              type="text"
+              value={form.placeholders}
+              onChange={(e) => setForm({ ...form, placeholders: e.target.value })}
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              placeholder="fullName, email, caseStatus, portalUrl"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>
+              {editing ? 'Save Changes' : 'Create Template'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Delete Confirm */}
       <ConfirmDialog

@@ -34,13 +34,12 @@ export async function GET(request: NextRequest) {
     });
     const globalMarkup = markupConfig?.value ? parseFloat(markupConfig.value) : 0;
 
-    // 3. Build rates map: 1 INR = (rate * (1 - markup)) target currency
+    // 3. Build rates map: 1 INR = (rate * (1 + markup)) target currency so FX buffer adds an upward spread
     const ratesMap: Record<string, number> = {};
     for (const record of ratesFromDb) {
       const rateNum = Number(record.rate);
       const markup = Number(record.markupPercent) || globalMarkup || 0;
-      // If markup is applied, reduce the target rate slightly (forex buffer)
-      const adjustedRate = markup > 0 ? rateNum * (1 - markup / 100) : rateNum;
+      const adjustedRate = markup > 0 ? rateNum * (1 + markup / 100) : rateNum;
       ratesMap[record.toCurrency] = adjustedRate;
     }
 

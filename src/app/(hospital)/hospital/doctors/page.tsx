@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * MediRoute India — Hospital Specialist Doctors Roster
+ * Afzal Healthcare (MediRoute India) — Hospital Specialist Doctors Roster
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
+import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   Stethoscope,
   GraduationCap,
@@ -86,7 +87,9 @@ export default function HospitalDoctorsPage() {
                     <Stethoscope className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-surface-900 truncate">Dr. {doc.fullName}</h3>
+                    <h2 className="text-sm font-semibold text-surface-900 truncate">
+                      {formatDoctorDisplayName(doc.fullName)}
+                    </h2>
                     <span className="text-xs font-medium text-primary-700 block truncate">
                       {doc.specialisation?.name || 'Specialist'}
                     </span>
@@ -100,12 +103,12 @@ export default function HospitalDoctorsPage() {
               <div className="space-y-1.5 text-xs text-surface-600 pt-2.5 border-t border-surface-200">
                 {doc.qualification && (
                   <div className="flex items-center gap-2">
-                    <GraduationCap className="w-3.5 h-3.5 text-surface-400 shrink-0" />
+                    <GraduationCap className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                     <span>{doc.qualification}</span>
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <IndianRupee className="w-3.5 h-3.5 text-surface-400 shrink-0" />
+                  <IndianRupee className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>
                     Consult Fee:{' '}
                     {doc.consultationFee != null ? (
@@ -116,7 +119,7 @@ export default function HospitalDoctorsPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Languages className="w-3.5 h-3.5 text-surface-400 shrink-0" />
+                  <Languages className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>
                     Languages:{' '}
                     {doc.languages && doc.languages.length > 0

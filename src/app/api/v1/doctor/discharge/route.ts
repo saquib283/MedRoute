@@ -96,6 +96,26 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: d.caseId },
+      include: {
+        appointments: {
+          where: { doctorId, status: { not: 'CANCELLED' } },
+          select: { id: true },
+        },
+      },
+    });
+    if (!caseRecord) {
+      return NextResponse.json({ error: 'Case not found' }, { status: 404 });
+    }
+    if (
+      userRole === 'DOCTOR' &&
+      caseRecord.primaryDoctorId !== doctorId &&
+      caseRecord.appointments.length === 0
+    ) {
+      return NextResponse.json({ error: 'Not authorized to issue discharge for this case' }, { status: 403 });
+    }
+
     const summary = await prisma.dischargeSummary.create({
       data: {
         caseId: d.caseId,
@@ -119,8 +139,7 @@ export async function POST(request: Request) {
     });
 
     // Update case to POST_TREATMENT if currently IN_TREATMENT
-    const caseRecord = await prisma.case.findUnique({ where: { id: d.caseId } });
-    if (caseRecord && caseRecord.status === 'IN_TREATMENT') {
+    if (caseRecord.status === 'IN_TREATMENT') {
       await prisma.case.update({
         where: { id: d.caseId },
         data: { status: 'POST_TREATMENT' },

@@ -38,6 +38,11 @@ export async function GET(request: NextRequest) {
         { patient: { assignedManagerId: authUser.userId } },
         { case: { managerId: authUser.userId } },
       ];
+    } else if (authUser.role === 'HOTEL') {
+      if (!authUser.hotelId) {
+        return apiError(ERROR_CODES.FORBIDDEN, 'No partner hotel is linked to your account', 403);
+      }
+      where.hotelId = authUser.hotelId;
     }
 
     const bookings = await prisma.hotelBooking.findMany({
@@ -55,7 +60,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (authUser.role === 'PATIENT') {
+    if (authUser.role === 'PATIENT' || authUser.role === 'HOSPITAL') {
       const sanitized = bookings.map((b) =>
         sanitizeBookingForViewer(b as unknown as Record<string, unknown>, authUser.role)
       );
@@ -260,6 +265,7 @@ export async function PATCH(request: NextRequest) {
       actor: {
         userId: authUser.userId,
         role: authUser.role,
+        hotelId: authUser.hotelId,
         ipAddress: getClientIP(request),
       },
     });

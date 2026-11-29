@@ -21,7 +21,7 @@ export interface OnboardPatientInput {
   fullName: string;
   phone?: string;
   nationality: string;
-  passportNo: string;
+  passportNo?: string;
   passportExpiry?: string | null;
   dob: string;
   primaryLanguage?: string;
@@ -124,7 +124,8 @@ export async function onboardPatient(
   }
 
   const passwordHash = await hashPassword(input.password);
-  const encryptedPassport = encrypt(input.passportNo.trim());
+  const trimmedPassport = input.passportNo?.trim() || '';
+  const encryptedPassport = trimmedPassport.length > 0 ? encrypt(trimmedPassport) : '';
   const urgencyLevel: UrgencyLevel = input.urgencyLevel || 'ROUTINE';
   const dobDate = new Date(input.dob);
 

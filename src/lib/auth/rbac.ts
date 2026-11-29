@@ -9,8 +9,8 @@ import type { UserRole } from '@prisma/client';
 
 export const PERMISSIONS = {
   // Profile
-  'view:own-profile': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR'],
-  'edit:own-profile': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR'],
+  'view:own-profile': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL'],
+  'edit:own-profile': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL'],
 
   // Patient Management
   'view:all-patients': ['ADMIN'],
@@ -20,7 +20,7 @@ export const PERMISSIONS = {
   // Case Management
   'create:case': ['MANAGER', 'ADMIN'],
   'edit:case': ['MANAGER', 'ADMIN'],
-  'view:case': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR'],
+  'view:case': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL'],
   'sign:clinical-pathway': ['DOCTOR', 'MANAGER', 'ADMIN'],
   'sign:fit-to-fly': ['DOCTOR', 'ADMIN'],
 
@@ -28,13 +28,16 @@ export const PERMISSIONS = {
   'book:appointment': ['MANAGER', 'ADMIN'],
   'request:appointment': ['PATIENT'],
   'cancel:appointment': ['MANAGER', 'ADMIN'],
-  'view:appointments': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR'],
+  'view:appointments': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL'],
   'update:clinical-appointments': ['DOCTOR', 'MANAGER', 'ADMIN'],
 
-  // Partners
+  // Partners & Accommodations
   'manage:hospitals': ['ADMIN'],
   'manage:doctors': ['ADMIN'],
   'view:partners': ['MANAGER', 'ADMIN'],
+  'view:accommodations': ['PATIENT', 'MANAGER', 'ADMIN', 'HOTEL'],
+  'manage:hotel-bookings': ['MANAGER', 'ADMIN', 'HOTEL'],
+  'manage:form-c': ['MANAGER', 'ADMIN', 'HOTEL'],
 
   // Analytics & Reports
   'view:analytics': ['ADMIN'],
@@ -53,7 +56,7 @@ export const PERMISSIONS = {
 
   // Documents
   'upload:documents': ['PATIENT', 'MANAGER', 'ADMIN'],
-  'view:documents': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR'],
+  'view:documents': ['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL'],
   'verify:documents': ['MANAGER', 'ADMIN'],
   'issue:documents': ['MANAGER', 'DOCTOR', 'ADMIN'],
 
@@ -66,7 +69,7 @@ export const PERMISSIONS = {
   'view:escalations': ['ADMIN'],
 
   // Notifications
-  'manage:notification-preferences': ['PATIENT', 'MANAGER', 'ADMIN'],
+  'manage:notification-preferences': ['PATIENT', 'MANAGER', 'ADMIN', 'HOTEL'],
 
   // Email Campaigns & Advanced Analytics (Admin-level)
   'manage:email-campaigns': ['ADMIN'],
@@ -139,8 +142,6 @@ export const PUBLIC_ROUTES = [
   '/api/v1/currency',
   '/api/v1/legal/verify',
   '/api/v1/auth/login',
-  '/api/v1/auth/login/otp/request',
-  '/api/v1/auth/login/otp/verify',
   '/api/v1/auth/register',
   '/api/v1/auth/2fa/setup',
   '/api/v1/auth/2fa/validate',
@@ -156,11 +157,19 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/patient': ['PATIENT'],
   '/doctor': ['DOCTOR'],
   '/hospital': ['HOSPITAL', 'ADMIN'],
+  '/hotel': ['HOTEL', 'ADMIN'],
   '/manager': ['MANAGER', 'ADMIN'],
   '/admin': ['ADMIN'],
   '/leads': ['MANAGER', 'ADMIN'],
   '/referral-partners': ['MANAGER', 'ADMIN'],
-  '/notifications': ['PATIENT', 'MANAGER', 'DOCTOR', 'ADMIN'],
+  '/notifications': ['PATIENT', 'MANAGER', 'DOCTOR', 'HOSPITAL', 'HOTEL', 'ADMIN'],
+  '/compliance': ['PATIENT', 'MANAGER', 'DOCTOR', 'HOSPITAL', 'HOTEL', 'ADMIN'],
+  '/finance': ['PATIENT', 'MANAGER', 'HOSPITAL', 'HOTEL', 'ADMIN'],
+  '/accommodations': ['PATIENT', 'MANAGER', 'HOTEL', 'ADMIN'],
+  '/pathway-templates': ['MANAGER', 'DOCTOR', 'ADMIN'],
+  '/cases': ['PATIENT', 'MANAGER', 'DOCTOR', 'HOSPITAL', 'ADMIN'],
+  '/documents': ['PATIENT', 'MANAGER', 'DOCTOR', 'HOSPITAL', 'ADMIN'],
+  '/legal/consents': ['PATIENT', 'MANAGER', 'ADMIN'],
 };
 
 /**
@@ -185,6 +194,8 @@ export function getDefaultRoute(role: UserRole): string {
       return '/patient/dashboard';
     case 'HOSPITAL':
       return '/hospital/dashboard';
+    case 'HOTEL':
+      return '/hotel/dashboard';
     case 'DOCTOR':
       return '/doctor/dashboard';
     case 'MANAGER':

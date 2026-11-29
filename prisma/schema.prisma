@@ -18,6 +18,7 @@ enum UserRole {
   ADMIN
   DOCTOR
   HOSPITAL
+  HOTEL
 }
 
 enum UrgencyLevel {
@@ -110,21 +111,6 @@ enum LeadSource {
   WALK_IN
 }
 
-enum AccommodationStatus {
-  PENDING
-  CONFIRMED
-  CHECKED_IN
-  CHECKED_OUT
-  CANCELLED
-}
-
-enum RoomType {
-  SINGLE
-  DOUBLE
-  SUITE
-  DORMITORY
-}
-
 enum TreatmentPlanStatus {
   DRAFT
   SENT_TO_PATIENT
@@ -192,13 +178,6 @@ enum FollowUpStatus {
   CANCELLED
 }
 
-enum PartnerType {
-  HOTEL
-  HOSTEL
-  GUEST_HOUSE
-  SERVICED_APARTMENT
-}
-
 enum LeadTemperature {
   HOT
   WARM
@@ -229,6 +208,7 @@ model User {
   totpSecret   String?  @map("totp_secret") // encrypted, for Manager/Admin 2FA
   totpEnabled  Boolean  @default(false) @map("totp_enabled")
   hospitalId   String?  @map("hospital_id")
+  hotelId      String?  @map("hotel_id")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -246,10 +226,12 @@ model User {
   receivedMessages    Message[]        @relation("ReceivedMessages")
   doctorProfile       Doctor?          @relation("DoctorProfile")
   hospital            Hospital?        @relation("HospitalStaff", fields: [hospitalId], references: [id])
+  hotel               Hotel?           @relation("HotelStaff", fields: [hotelId], references: [id])
   createdBills        MedicalBill[]    @relation("CreatedBills")
   managedLeads        Lead[]           @relation("ManagerLeads")
   leadActivities      LeadActivity[]   @relation("LeadActivityActor")
 
+  @@index([hotelId])
   @@map("users")
 }
 
@@ -335,7 +317,6 @@ model Case {
   primaryDoctor         Doctor?                @relation("PrimaryDoctorCases", fields: [primaryDoctorId], references: [id])
   referralPartner       ReferralPartner?       @relation(fields: [referralPartnerId], references: [id], onDelete: SetNull)
   appointments          Appointment[]
-  accommodationBookings AccommodationBooking[]
   treatmentPlans        TreatmentPlan[]
   invoices              Invoice[]
   visaAssistances       VisaAssistance[]
@@ -442,40 +423,6 @@ model Doctor {
   @@map("doctors")
 }
 
-model Hostel {
-  id                 String      @id @default(cuid())
-  name               String
-  city               String
-  address            String      @db.Text
-  description        String?     @db.Text
-  partnerType        PartnerType @default(HOSTEL) @map("partner_type")
-  capacity           Int
-  pricingPerNight    Decimal     @map("pricing_per_night") @db.Decimal(10, 2)
-  commissionRate     Decimal?    @map("commission_rate") @db.Decimal(5, 2) // MediRoute's cut from this partner
-  roomTypes          Json?       @default("[]") @map("room_types")
-  amenities          Json?       @default("[]")
-  images             Json?       @default("[]")
-  distanceToHospital String?     @map("distance_to_hospital")
-  nearestHospital    String?     @map("nearest_hospital") // name of nearest partner hospital
-  rating             Decimal?    @default(4.8) @db.Decimal(3, 1)
-  contactPhone       String?     @map("contact_phone")
-  contactEmail       String?     @map("contact_email")
-  contactPerson      String?     @map("contact_person")
-  bankDetails        Json?       @map("bank_details") // { bankName, accountNo, ifsc, beneficiary }
-  contractActive     Boolean     @default(true) @map("contract_active")
-  rules              String?     @db.Text
-  isActive           Boolean     @default(true) @map("is_active")
-  createdAt          DateTime    @default(now()) @map("created_at")
-  updatedAt          DateTime    @updatedAt @map("updated_at")
-
-  // Relations
-  accommodationBookings AccommodationBooking[]
-
-  @@index([city])
-  @@index([partnerType])
-  @@map("hostels")
-}
-
 model Appointment {
   id                 String            @id @default(cuid())
   caseId             String            @map("case_id")
@@ -507,33 +454,6 @@ model Appointment {
   @@index([scheduledAt])
   @@index([status])
   @@map("appointments")
-}
-
-model AccommodationBooking {
-  id               String              @id @default(cuid())
-  caseId           String              @map("case_id")
-  hostelId         String              @map("hostel_id")
-  checkIn          DateTime            @map("check_in")
-  checkOut         DateTime            @map("check_out")
-  roomType         RoomType            @map("room_type")
-  status           AccommodationStatus @default(PENDING)
-  nightlyRate      Decimal?            @map("nightly_rate") @db.Decimal(10, 2)
-  totalNights      Int?                @map("total_nights")
-  totalAmount      Decimal?            @map("total_amount") @db.Decimal(12, 2)
-  commissionRate   Decimal?            @map("commission_rate") @db.Decimal(5, 2)
-  commissionAmount Decimal?            @map("commission_amount") @db.Decimal(12, 2)
-  guestNotes       String?             @map("guest_notes") @db.Text
-  createdAt        DateTime            @default(now()) @map("created_at")
-  updatedAt        DateTime            @updatedAt @map("updated_at")
-
-  // Relations
-  case               Case                @relation(fields: [caseId], references: [id])
-  hostel             Hostel              @relation(fields: [hostelId], references: [id])
-  formCRegistrations FormCRegistration[]
-
-  @@index([caseId])
-  @@index([hostelId])
-  @@map("accommodation_bookings")
 }
 
 model Document {
@@ -1094,35 +1014,39 @@ enum FormCStatus {
 }
 
 model FormCRegistration {
-  id                     String                @id @default(cuid())
-  caseId                 String                @map("case_id")
-  patientId              String                @map("patient_id")
-  bookingId              String?               @map("booking_id")
-  hostelName             String                @map("hostel_name")
-  guestFullName          String                @map("guest_full_name")
+  id                     String       @id @default(cuid())
+  caseId                 String       @map("case_id")
+  patientId              String       @map("patient_id")
+  hotelId                String?      @map("hotel_id")
+  bookingId              String?      @map("booking_id")
+  hotelName              String       @map("hotel_name")
+  guestFullName          String       @map("guest_full_name")
   nationality            String
-  passportNumber         String                @map("passport_number")
-  visaNumber             String                @map("visa_number")
-  visaType               String                @default("MEDICAL") @map("visa_type")
-  arrivalDate            DateTime              @map("arrival_date")
-  departureDate          DateTime?             @map("departure_date")
-  deadline               DateTime              // arrivalDate + 24 hours (Statutory BoI Requirement)
-  status                 FormCStatus           @default(PENDING_SUBMISSION)
-  formCApplicationNumber String?               @map("form_c_app_number")
-  acknowledgementDocUrl  String?               @map("acknowledgement_doc_url")
-  submittedAt            DateTime?             @map("submitted_at")
-  submittedBy            String?               @map("submitted_by")
-  notes                  String?               @db.Text
-  createdAt              DateTime              @default(now()) @map("created_at")
-  updatedAt              DateTime              @updatedAt @map("updated_at")
+  passportNumber         String       @map("passport_number")
+  visaNumber             String       @map("visa_number")
+  visaType               String       @default("MEDICAL") @map("visa_type")
+  arrivalDate            DateTime     @map("arrival_date")
+  departureDate          DateTime?    @map("departure_date")
+  deadline               DateTime     // arrivalDate + 24 hours (Statutory BoI Requirement)
+  status                 FormCStatus  @default(PENDING_SUBMISSION)
+  formCApplicationNumber String?      @map("form_c_app_number")
+  acknowledgementDocUrl  String?      @map("acknowledgement_doc_url")
+  submittedAt            DateTime?    @map("submitted_at")
+  submittedBy            String?      @map("submitted_by")
+  notes                  String?      @db.Text
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
 
   // Relations
-  case                   Case                  @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  patient                Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  booking                AccommodationBooking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  case    Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  patient Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hotel   Hotel?        @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+  booking HotelBooking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
   @@index([caseId])
   @@index([patientId])
+  @@index([hotelId])
+  @@index([bookingId])
   @@index([status])
   @@index([deadline])
   @@map("form_c_registrations")
@@ -1374,8 +1298,10 @@ model Hotel {
   updatedAt         DateTime       @updatedAt @map("updated_at")
 
   // Relations
-  nearHospital Hospital?      @relation(fields: [nearHospitalId], references: [id])
-  bookings     HotelBooking[]
+  nearHospital       Hospital?           @relation(fields: [nearHospitalId], references: [id])
+  bookings           HotelBooking[]
+  staffUsers         User[]              @relation("HotelStaff")
+  formCRegistrations FormCRegistration[]
 
   @@index([nearHospitalId])
   @@index([city])
@@ -1401,9 +1327,10 @@ model HotelBooking {
   updatedAt           DateTime @updatedAt @map("updated_at")
 
   // Relations
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  hotel   Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
-  case    Case?   @relation(fields: [caseId], references: [id])
+  patient            Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hotel              Hotel               @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  case               Case?               @relation(fields: [caseId], references: [id])
+  formCRegistrations FormCRegistration[]
 
   @@index([patientId])
   @@index([hotelId])
@@ -1473,7 +1400,7 @@ model CommissionRule {
   id          String             @id @default(cuid())
   ruleName    String             @map("rule_name")
   category    CommissionCategory
-  partnerId   String?            @map("partner_id") // null = global default, or specific hospitalId / hostelId
+  partnerId   String?            @map("partner_id") // null = global default, or specific hospitalId / hotelId
   partnerName String?            @map("partner_name")
   ratePercent Decimal            @map("rate_percent") @db.Decimal(5, 2)
   flatFee     Decimal?           @map("flat_fee") @db.Decimal(10, 2)

@@ -48,10 +48,12 @@ export async function GET(
           select: {
             id: true,
             status: true,
+            managerId: true,
             patient: {
               select: {
                 id: true,
                 nationality: true,
+                assignedManagerId: true,
                 user: { select: { fullName: true, email: true, phone: true } },
               },
             },
@@ -65,7 +67,11 @@ export async function GET(
       return NextResponse.json({ error: 'Treatment plan not found' }, { status: 404 });
     }
 
-    if (userRole === 'MANAGER' && plan.case.manager?.email !== request.headers.get('x-user-email')) {
+    if (
+      userRole === 'MANAGER' &&
+      plan.case.managerId !== userId &&
+      plan.case.patient?.assignedManagerId !== userId
+    ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
 

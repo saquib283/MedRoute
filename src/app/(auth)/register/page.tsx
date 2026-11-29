@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select, type SelectOption } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
+import { COMMON_LANGUAGES } from '@/lib/constants';
+import { COUNTRIES } from '@/lib/currency/currencies';
 import {
   validatePassportSixMonthValidity,
   validateRegistrationStepOne,
@@ -24,11 +27,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export default function RegisterPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
+  const [showPassword, setShowPassword] = useState(false);
+  const [deferPassport, setDeferPassport] = useState(false);
+  const [inquiryRef, setInquiryRef] = useState('');
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -41,6 +49,41 @@ export default function RegisterPage() {
     primaryLanguage: '',
     medicalCondition: '',
   });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref')?.trim() || '';
+    const name = params.get('name')?.trim() || '';
+    const email = params.get('email')?.trim() || '';
+    if (ref || name || email) {
+      queueMicrotask(() => {
+        if (ref) setInquiryRef(ref);
+        setFormData((prev) => ({
+          ...prev,
+          fullName: prev.fullName || name,
+          email: prev.email || email,
+        }));
+      });
+    }
+  }, []);
+
+  const countryOptions: SelectOption[] = useMemo(() => {
+    const base = Object.values(COUNTRIES)
+      .filter((c) => c.code !== 'IN')
+      .map((c) => ({
+        value: c.name,
+        label: `${c.flag} ${c.name}`,
+      }));
+    if (formData.nationality && !base.some((o) => o.value === formData.nationality)) {
+      return [{ value: formData.nationality, label: formData.nationality }, ...base];
+    }
+    return base;
+  }, [formData.nationality]);
+
+  const languageOptions: SelectOption[] = useMemo(
+    () => COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
+    []
+  );
   const [stepOneErrors, setStepOneErrors] = useState<
     Partial<Record<RegistrationStepOneField, string>>
   >({});
@@ -84,15 +127,19 @@ export default function RegisterPage() {
     if (formData.nationality.trim().length < 2) {
       nextStepTwoErrors.nationality = 'Nationality is required';
     }
-    if (formData.passportNo.trim().length < 5) {
-      nextStepTwoErrors.passportNo = 'Passport number must be at least 5 characters';
+    if (!deferPassport) {
+      if (formData.passportNo.trim().length < 5) {
+        nextStepTwoErrors.passportNo = 'Passport number must be at least 5 characters';
+      }
+      if (formData.passportExpiry.trim()) {
+        const expiryCheck = validatePassportSixMonthValidity(formData.passportExpiry);
+        if (!expiryCheck.ok) {
+          nextStepTwoErrors.passportExpiry = expiryCheck.message;
+        }
+      }
     }
     if (!formData.dob || Number.isNaN(Date.parse(formData.dob))) {
       nextStepTwoErrors.dob = 'Enter a valid date of birth';
-    }
-    const expiryCheck = validatePassportSixMonthValidity(formData.passportExpiry);
-    if (!expiryCheck.ok) {
-      nextStepTwoErrors.passportExpiry = expiryCheck.message;
     }
 
     if (Object.keys(nextStepTwoErrors).length > 0) {
@@ -113,8 +160,8 @@ export default function RegisterPage() {
         password: formData.password,
         phone: formData.phone.trim() || undefined,
         nationality: formData.nationality.trim(),
-        passportNo: formData.passportNo.trim(),
-        passportExpiry: formData.passportExpiry.trim() || undefined,
+        passportNo: deferPassport ? undefined : formData.passportNo.trim() || undefined,
+        passportExpiry: deferPassport ? undefined : formData.passportExpiry.trim() || undefined,
         dob: formData.dob,
         primaryLanguage: formData.primaryLanguage.trim() || undefined,
         medicalCondition: formData.medicalCondition.trim() || undefined,
@@ -166,9 +213,15 @@ export default function RegisterPage() {
           </span>
         </div>
         <p className="text-sm font-normal text-surface-500">
-          Create your MediRoute India account to begin your medical care inquiry.
+          Create your Afzal Healthcare (MediRoute India) account to begin your medical care inquiry.
         </p>
       </div>
+
+      {inquiryRef && (
+        <div className="p-3 rounded-lg bg-info-50 border border-info-200 text-xs text-info-900">
+          Linking inquiry reference <strong className="font-mono">{inquiryRef}</strong> — complete registration below to access your portal.
+        </div>
+      )}
 
       {/* ─── Clean 2-Step Institutional Progress Indicator ──────────────── */}
       <nav aria-label="Registration steps" className="grid grid-cols-2 gap-2">
@@ -243,7 +296,7 @@ export default function RegisterPage() {
               error={stepOneErrors.fullName}
               required
               autoComplete="name"
-              icon={<User className="w-4 h-4 text-surface-400" />}
+              icon={<User className="w-4 h-4" />}
             />
 
             <Input
@@ -260,7 +313,7 @@ export default function RegisterPage() {
               error={stepOneErrors.email}
               required
               autoComplete="email"
-              icon={<Mail className="w-4 h-4 text-surface-400" />}
+              icon={<Mail className="w-4 h-4" />}
             />
 
             <Input
@@ -277,25 +330,36 @@ export default function RegisterPage() {
               error={stepOneErrors.phone}
               helperText="Include country code for coordinator WhatsApp & arrival support"
               autoComplete="tel"
-              icon={<Phone className="w-4 h-4 text-surface-400" />}
+              icon={<Phone className="w-4 h-4" />}
             />
 
-            <Input
-              label="Password"
-              type="password"
-              placeholder="Min 8 chars (upper, lower, number, symbol)"
-              value={formData.password}
-              onChange={(e) => {
-                setFormData({ ...formData, password: e.target.value });
-                if (stepOneErrors.password) {
-                  setStepOneErrors((prev) => ({ ...prev, password: undefined }));
-                }
-              }}
-              error={stepOneErrors.password}
-              required
-              autoComplete="new-password"
-              icon={<Lock className="w-4 h-4 text-surface-400" />}
-            />
+            <div className="relative">
+              <Input
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Min 8 chars (upper, lower, number, symbol)"
+                value={formData.password}
+                onChange={(e) => {
+                  setFormData({ ...formData, password: e.target.value });
+                  if (stepOneErrors.password) {
+                    setStepOneErrors((prev) => ({ ...prev, password: undefined }));
+                  }
+                }}
+                error={stepOneErrors.password}
+                required
+                autoComplete="new-password"
+                icon={<Lock className="w-4 h-4" />}
+                className="pe-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+              </button>
+            </div>
 
             <Button
               type="button"
@@ -309,55 +373,44 @@ export default function RegisterPage() {
           </div>
         ) : (
           <div className="space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label="Nationality"
-                type="text"
-                placeholder="Oman"
-                value={formData.nationality}
+            <label className="min-h-11 flex items-start gap-2.5 p-3 rounded-lg bg-surface-50 border border-surface-200 cursor-pointer text-xs font-medium text-surface-800">
+              <input
+                type="checkbox"
+                checked={deferPassport}
                 onChange={(e) => {
-                  setFormData({ ...formData, nationality: e.target.value });
+                  const next = e.target.checked;
+                  setDeferPassport(next);
+                  if (next) {
+                    setStepTwoErrors((prev) => ({
+                      ...prev,
+                      passportNo: undefined,
+                      passportExpiry: undefined,
+                    }));
+                  }
+                }}
+                className="mt-0.5 w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 shrink-0"
+              />
+              <span>
+                I don&apos;t have my passport handy right now — add later in Document Vault
+              </span>
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Select
+                label="Nationality"
+                options={countryOptions}
+                value={formData.nationality}
+                onChange={(val) => {
+                  setFormData({ ...formData, nationality: val });
                   if (stepTwoErrors.nationality) {
                     setStepTwoErrors((prev) => ({ ...prev, nationality: undefined }));
                   }
                 }}
+                placeholder="Select country..."
+                searchable
                 error={stepTwoErrors.nationality}
                 required
-                icon={<Globe className="w-4 h-4 text-surface-400" />}
-              />
-
-              <Input
-                label="Passport number"
-                type="text"
-                placeholder="OM998877"
-                value={formData.passportNo}
-                onChange={(e) => {
-                  setFormData({ ...formData, passportNo: e.target.value });
-                  if (stepTwoErrors.passportNo) {
-                    setStepTwoErrors((prev) => ({ ...prev, passportNo: undefined }));
-                  }
-                }}
-                error={stepTwoErrors.passportNo}
-                required
-                icon={<FileText className="w-4 h-4 text-surface-400" />}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <Input
-                label="Passport expiry date"
-                type="date"
-                value={formData.passportExpiry}
-                onChange={(e) => {
-                  setFormData({ ...formData, passportExpiry: e.target.value });
-                  if (stepTwoErrors.passportExpiry) {
-                    setStepTwoErrors((prev) => ({ ...prev, passportExpiry: undefined }));
-                  }
-                }}
-                error={stepTwoErrors.passportExpiry}
-                helperText="Recommended >= 6 months validity for Medical Visa"
-                className="tabular-nums"
-                icon={<Calendar className="w-4 h-4 text-surface-400" />}
+                icon={<Globe className="w-4 h-4" />}
               />
 
               <Input
@@ -373,17 +426,54 @@ export default function RegisterPage() {
                 error={stepTwoErrors.dob}
                 required
                 className="tabular-nums"
-                icon={<Calendar className="w-4 h-4 text-surface-400" />}
+                icon={<Calendar className="w-4 h-4" />}
               />
             </div>
 
-            <Input
+            {!deferPassport && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <Input
+                  label="Passport number"
+                  type="text"
+                  placeholder="OM998877"
+                  value={formData.passportNo}
+                  onChange={(e) => {
+                    setFormData({ ...formData, passportNo: e.target.value });
+                    if (stepTwoErrors.passportNo) {
+                      setStepTwoErrors((prev) => ({ ...prev, passportNo: undefined }));
+                    }
+                  }}
+                  error={stepTwoErrors.passportNo}
+                  required
+                  icon={<FileText className="w-4 h-4" />}
+                />
+
+                <Input
+                  label="Passport expiry date"
+                  type="date"
+                  value={formData.passportExpiry}
+                  onChange={(e) => {
+                    setFormData({ ...formData, passportExpiry: e.target.value });
+                    if (stepTwoErrors.passportExpiry) {
+                      setStepTwoErrors((prev) => ({ ...prev, passportExpiry: undefined }));
+                    }
+                  }}
+                  error={stepTwoErrors.passportExpiry}
+                  helperText="Recommended ≥ 6 months validity for Medical Visa"
+                  className="tabular-nums"
+                  icon={<Calendar className="w-4 h-4" />}
+                />
+              </div>
+            )}
+
+            <Select
               label="Primary language"
-              type="text"
-              placeholder="Arabic / English"
+              options={languageOptions}
               value={formData.primaryLanguage}
-              onChange={(e) => setFormData({ ...formData, primaryLanguage: e.target.value })}
-              icon={<Languages className="w-4 h-4 text-surface-400" />}
+              onChange={(val) => setFormData({ ...formData, primaryLanguage: val })}
+              placeholder="Select preferred language..."
+              searchable
+              icon={<Languages className="w-4 h-4" />}
             />
 
             <div className="space-y-1.5">
@@ -399,7 +489,7 @@ export default function RegisterPage() {
                 placeholder="Briefly describe your symptoms, diagnosis, or desired treatment..."
                 value={formData.medicalCondition}
                 onChange={(e) => setFormData({ ...formData, medicalCondition: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-surface-300 hover:border-surface-400 rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 transition-colors"
+                className="w-full px-3.5 py-2.5 bg-white border border-surface-400 hover:border-surface-500 rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 transition-colors"
               />
             </div>
 

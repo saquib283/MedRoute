@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — /api/v1/admin/cases
  * Platform-wide case listing with enhanced filters, status transitions, and manager reassignment.
  */
@@ -90,9 +90,9 @@ export async function GET(request: NextRequest) {
             },
             orderBy: { scheduledAt: 'asc' },
           },
-          accommodationBookings: {
-            include: { hostel: { select: { name: true, city: true, address: true } } },
-            orderBy: { checkIn: 'asc' },
+          hotelBookings: {
+            include: { hotel: { select: { name: true, city: true, address: true } } },
+            orderBy: { checkInDate: 'asc' },
           },
           treatmentPlans: {
             include: {
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
       });
 
       if (!caseDetail) return apiError('NOT_FOUND', 'Case not found', 404);
-      return apiSuccess({ case: caseDetail });
+      return apiSuccess({ case: maskCaseForViewer(caseDetail) });
     }
 
     // ─── List all cases ────────────────────────────────────────

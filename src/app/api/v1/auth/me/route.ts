@@ -36,9 +36,19 @@ export async function GET(request: NextRequest) {
         fullName: true,
         role: true,
         phone: true,
+        hospitalId: true,
+        hotelId: true,
         isActive: true,
         totpEnabled: true,
         createdAt: true,
+        hotel: {
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            isActive: true,
+          },
+        },
         patient: {
           select: {
             id: true,
@@ -64,6 +74,10 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404);
+    }
+
+    if (!user.isActive) {
+      return apiError(ERROR_CODES.ACCOUNT_DISABLED, 'Account is disabled. Contact support.', 403);
     }
 
     // Load global settings for alert banner text and session timeout

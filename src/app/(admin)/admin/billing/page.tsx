@@ -1,19 +1,21 @@
 'use client';
 
 /**
- * MediRoute India — Master Billing & Commission Engine Command Center
+ * Afzal Healthcare (MediRoute India) — Master Billing & Commission Engine Command Center
  * Comprehensive financial management with dynamic commission rules and partner settlements.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
+import { humanizeLabel } from '@/lib/labels';
 import {
   Receipt,
   PlusCircle,
@@ -76,7 +78,7 @@ export default function AdminBillingMasterPage() {
 
   // Commission Rules State
   const [rules, setRules] = useState<CommissionRuleItem[]>([]);
-  const [partners, setPartners] = useState<{ hospitals: { id: string; name: string }[]; hostels: { id: string; name: string }[] }>({ hospitals: [], hostels: [] });
+  const [partners, setPartners] = useState<{ hospitals: { id: string; name: string }[]; hotels: { id: string; name: string }[] }>({ hospitals: [], hotels: [] });
   const [, setLoadingRules] = useState(false);
 
   // New Rule Form State
@@ -145,6 +147,12 @@ export default function AdminBillingMasterPage() {
   const [utrReference, setUtrReference] = useState('');
   const [processingSettlement, setProcessingSettlement] = useState(false);
 
+  const ruleNameId = useId();
+  const ruleCatId = useId();
+  const rulePartnerIdInput = useId();
+  const ruleRateId = useId();
+  const utrRefId = useId();
+
   useEffect(() => {
     queueMicrotask(() => {
       fetchInvoices();
@@ -165,8 +173,8 @@ export default function AdminBillingMasterPage() {
       let selectedPartnerName: string | undefined;
       if (rulePartnerId) {
         const h = partners.hospitals.find((p) => p.id === rulePartnerId);
-        const hst = partners.hostels.find((p) => p.id === rulePartnerId);
-        selectedPartnerName = h?.name || hst?.name;
+        const htl = partners.hotels.find((p) => p.id === rulePartnerId);
+        selectedPartnerName = h?.name || htl?.name;
       }
 
       const res = await fetch('/api/v1/finance/commission-rules', {
@@ -247,34 +255,49 @@ export default function AdminBillingMasterPage() {
       {invoiceSummary && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="p-4 space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-surface-500 block">Total Patient Billings</span>
-            <span className="text-2xl font-bold text-surface-900 font-mono block">
-              ₹{invoiceSummary.totalBilled.toLocaleString()}
-            </span>
-            <span className="text-xs text-surface-500 block">All international packages</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-surface-600 block">Total Patient Billings</span>
+            <PriceTag
+              amountInINR={invoiceSummary.totalBilled}
+              sourceCurrency={invoices[0]?.currency || 'USD'}
+              size="2xl"
+              showCode
+            />
+            <span className="text-xs text-surface-500 block">Primary ledger totals ({invoices[0]?.currency || 'USD'})</span>
           </Card>
 
           <Card className="p-4 space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-surface-500 block">Platform Commission</span>
-            <span className="text-2xl font-bold text-primary-800 font-mono block">
-              ₹{invoiceSummary.totalCommission.toLocaleString()}
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-surface-600 block">Platform Commission</span>
+            <PriceTag
+              amountInINR={invoiceSummary.totalCommission}
+              sourceCurrency={invoices[0]?.currency || 'USD'}
+              size="2xl"
+              showCode
+              className="text-primary-800"
+            />
             <span className="text-xs text-surface-500 block">Net retained platform margin</span>
           </Card>
 
           <Card className="p-4 space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-surface-500 block">Collections Realized</span>
-            <span className="text-2xl font-bold text-success-700 font-mono block">
-              ₹{invoiceSummary.totalPaid.toLocaleString()}
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-surface-600 block">Collections Realized</span>
+            <PriceTag
+              amountInINR={invoiceSummary.totalPaid}
+              sourceCurrency={invoices[0]?.currency || 'USD'}
+              size="2xl"
+              showCode
+              className="text-success-700"
+            />
             <span className="text-xs text-surface-500 block">Settled via wire transfers</span>
           </Card>
 
           <Card className="p-4 space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-surface-500 block">Outstanding Balance</span>
-            <span className="text-2xl font-bold text-warning-700 font-mono block">
-              ₹{invoiceSummary.totalOutstanding.toLocaleString()}
-            </span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-surface-600 block">Outstanding Balance</span>
+            <PriceTag
+              amountInINR={invoiceSummary.totalOutstanding}
+              sourceCurrency={invoices[0]?.currency || 'USD'}
+              size="2xl"
+              showCode
+              className="text-warning-700"
+            />
             <span className="text-xs text-surface-500 block">Awaiting milestone settlement</span>
           </Card>
         </div>
@@ -284,18 +307,20 @@ export default function AdminBillingMasterPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Tabs
           tabs={[
-            { id: 'overview', label: 'All Invoices & Milestones', icon: <Receipt className="w-4 h-4" /> },
-            { id: 'rules', label: 'Commission Rules Configurator', icon: <Settings className="w-4 h-4" /> },
-            { id: 'settlements', label: 'Partner Payout Settlements', icon: <Scale className="w-4 h-4" /> },
+            { id: 'overview', label: 'All Invoices & Milestones', icon: <Receipt className="w-4 h-4" aria-hidden="true" /> },
+            { id: 'rules', label: 'Commission Rules Configurator', icon: <Settings className="w-4 h-4" aria-hidden="true" /> },
+            { id: 'settlements', label: 'Partner Payout Settlements', icon: <Scale className="w-4 h-4" aria-hidden="true" /> },
           ]}
           activeTab={activeTab}
           onChange={setActiveTab}
         />
 
-        <Link href="/admin/billing/create">
-          <Button size="sm" className="!text-xs shrink-0 shadow-sm">
-            <PlusCircle className="w-4 h-4 mr-1.5" /> Create Master Split Invoice
-          </Button>
+        <Link
+          href="/admin/billing/create"
+          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors shrink-0"
+        >
+          <PlusCircle className="w-4 h-4" aria-hidden="true" />
+          <span>Create Master Split Invoice</span>
         </Link>
       </div>
 
@@ -305,7 +330,7 @@ export default function AdminBillingMasterPage() {
           <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
             <div className="pb-3 border-b border-surface-100 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-surface-900">Master Patient Invoices & Milestone Installments</h3>
+                <h2 className="text-base font-bold text-surface-900">Master Patient Invoices &amp; Milestone Installments</h2>
                 <p className="text-xs text-surface-500">Multi-currency invoices with automatic partner split calculations.</p>
               </div>
             </div>
@@ -313,17 +338,17 @@ export default function AdminBillingMasterPage() {
             {loadingInvoices ? (
               <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : invoices.length === 0 ? (
-              <div className="py-16 text-center text-xs text-surface-400">No invoices generated yet.</div>
+              <div className="py-16 text-center text-xs text-surface-500">No invoices generated yet.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="uppercase text-surface-400 font-bold border-b border-surface-200 pb-2">
+                    <tr className="uppercase text-surface-600 font-semibold border-b border-surface-200">
                       <th className="pb-2.5 px-3">Invoice No</th>
-                      <th className="pb-2.5 px-3">Patient & Country</th>
+                      <th className="pb-2.5 px-3">Patient &amp; Country</th>
                       <th className="pb-2.5 px-3">Milestone / Type</th>
                       <th className="pb-2.5 px-3">Total Amount</th>
-                      <th className="pb-2.5 px-3">MedRoute Cut</th>
+                      <th className="pb-2.5 px-3">Platform Fee</th>
                       <th className="pb-2.5 px-3">Status</th>
                       <th className="pb-2.5 px-3 text-right">Issued Date</th>
                     </tr>
@@ -334,24 +359,35 @@ export default function AdminBillingMasterPage() {
                         <td className="py-3 px-3 font-mono font-bold text-primary-700">{inv.invoiceNumber}</td>
                         <td className="py-3 px-3">
                           <span className="font-bold text-surface-900 block">{inv.case?.patient?.user?.fullName || 'Patient'}</span>
-                          <span className="text-[10px] text-surface-500">{inv.case?.patient?.nationality}</span>
+                          <span className="text-xs text-surface-500">{inv.case?.patient?.nationality}</span>
                         </td>
                         <td className="py-3 px-3">
                           {inv.milestoneName ? (
-                            <span className="font-semibold text-primary-800 text-[11px] block">{inv.milestoneName}</span>
+                            <span className="font-semibold text-primary-800 text-xs block">{inv.milestoneName}</span>
                           ) : (
-                            <span className="uppercase text-[10px] font-bold text-surface-600">{inv.invoiceType}</span>
+                            <span className="text-xs font-semibold text-surface-700">{humanizeLabel(inv.invoiceType)}</span>
                           )}
-                          <span className="text-[10px] text-surface-400 font-mono">Hospital: {inv.hospital?.name || 'MedRoute Network'}</span>
+                          <span className="text-xs text-surface-500 font-mono">Hospital: {inv.hospital?.name || 'Afzal Healthcare Network'}</span>
                         </td>
-                        <td className="py-3 px-3 font-mono font-bold text-surface-900">
-                          {inv.currency} {Number(inv.totalAmount).toLocaleString()}
+                        <td className="py-3 px-3">
+                          <PriceTag
+                            amountInINR={Number(inv.totalAmount)}
+                            sourceCurrency={inv.currency || 'USD'}
+                            size="xs"
+                            showCode
+                          />
                         </td>
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700">
-                          {inv.currency} {Number(inv.commissionAmount || 0).toLocaleString()}
+                        <td className="py-3 px-3">
+                          <PriceTag
+                            amountInINR={Number(inv.commissionAmount || 0)}
+                            sourceCurrency={inv.currency || 'USD'}
+                            size="xs"
+                            showCode
+                            className="text-primary-700"
+                          />
                         </td>
                         <td className="py-3 px-3"><StatusBadge status={inv.status} /></td>
-                        <td className="py-3 px-3 text-right text-surface-600">
+                        <td className="py-3 px-3 text-right text-surface-600 tabular-nums">
                           {inv.issuedAt ? new Date(inv.issuedAt).toLocaleDateString() : '—'}
                         </td>
                       </tr>
@@ -371,54 +407,57 @@ export default function AdminBillingMasterPage() {
             <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-surface-100">
                 <div>
-                  <h3 className="text-base font-bold text-surface-900">Configurable Commission Rules Matrix</h3>
+                  <h2 className="text-base font-bold text-surface-900">Configurable Commission Rules Matrix</h2>
                   <p className="text-xs text-surface-500">
                     Define global category percentages or partner-specific override rates for Hospitals and Hotels.
                   </p>
                 </div>
 
-                <Button size="sm" onClick={() => setShowAddRule(!showAddRule)} className="!text-xs">
-                  <PlusCircle className="w-3.5 h-3.5 mr-1" /> {showAddRule ? 'Close Form' : 'Add Custom Rule'}
+                <Button size="sm" onClick={() => setShowAddRule(!showAddRule)}>
+                  <PlusCircle className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {showAddRule ? 'Close Form' : 'Add Custom Rule'}
                 </Button>
               </div>
 
               {/* Add Rule Inline Form */}
               {showAddRule && (
-                <form onSubmit={handleCreateRule} className="p-4 bg-surface-50 rounded-2xl border border-surface-200 space-y-3 text-xs animate-scale-in">
+                <form onSubmit={handleCreateRule} className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-3 text-xs animate-scale-in">
                   <span className="font-bold text-surface-900 text-sm block">Create New Commission Rule</span>
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block font-bold text-surface-700 mb-1">Rule Name</label>
+                      <label htmlFor={ruleNameId} className="block font-medium text-surface-700 mb-1">Rule Name</label>
                       <input
+                        id={ruleNameId}
                         type="text"
                         value={ruleName}
                         onChange={(e) => setRuleName(e.target.value)}
                         placeholder="e.g. Fortis Cardiac Commission"
-                        className="w-full px-3 py-2 bg-white border border-surface-200 rounded-xl outline-none focus:border-primary-500"
+                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="block font-bold text-surface-700 mb-1">Category</label>
+                      <label htmlFor={ruleCatId} className="block font-medium text-surface-700 mb-1">Category</label>
                       <select
+                        id={ruleCatId}
                         value={ruleCategory}
                         onChange={(e) => setRuleCategory(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-surface-200 rounded-xl outline-none focus:border-primary-500"
+                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                       >
                         <option value="HOSPITAL_SURGICAL">Hospital Surgical Packages</option>
-                        <option value="HOTEL_ACCOMMODATION">Hotel / Guest House Stays</option>
-                        <option value="LOGISTICS_TRANSFER">Airport Transfers & Logistics</option>
+                        <option value="HOTEL_ACCOMMODATION">Partner Hotel Recovery Stays</option>
+                        <option value="LOGISTICS_TRANSFER">Airport Transfers &amp; Logistics</option>
                         <option value="FACILITATION_FEE">Platform Facilitation Margin</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="block font-bold text-surface-700 mb-1">Specific Partner (Optional)</label>
+                      <label htmlFor={rulePartnerIdInput} className="block font-medium text-surface-700 mb-1">Specific Partner (Optional)</label>
                       <select
+                        id={rulePartnerIdInput}
                         value={rulePartnerId}
                         onChange={(e) => setRulePartnerId(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-surface-200 rounded-xl outline-none focus:border-primary-500"
+                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                       >
                         <option value="">Global Category Default (All Partners)</option>
                         <optgroup label="Hospitals">
@@ -426,8 +465,8 @@ export default function AdminBillingMasterPage() {
                             <option key={h.id} value={h.id}>{h.name}</option>
                           ))}
                         </optgroup>
-                        <optgroup label="Hotels & Hostels">
-                          {partners.hostels.map((h) => (
+                        <optgroup label="Partner Hotels">
+                          {partners.hotels.map((h) => (
                             <option key={h.id} value={h.id}>{h.name}</option>
                           ))}
                         </optgroup>
@@ -435,13 +474,14 @@ export default function AdminBillingMasterPage() {
                     </div>
 
                     <div>
-                      <label className="block font-bold text-surface-700 mb-1">Commission Rate (%)</label>
+                      <label htmlFor={ruleRateId} className="block font-medium text-surface-700 mb-1">Commission Rate (%)</label>
                       <input
+                        id={ruleRateId}
                         type="number"
                         step="0.1"
                         value={ruleRate}
                         onChange={(e) => setRuleRate(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-surface-200 rounded-xl outline-none focus:border-primary-500 font-mono font-bold"
+                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-mono font-semibold text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                         required
                       />
                     </div>
@@ -458,11 +498,11 @@ export default function AdminBillingMasterPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="uppercase text-surface-400 font-bold border-b border-surface-200 pb-2">
+                    <tr className="uppercase text-surface-600 font-semibold border-b border-surface-200">
                       <th className="pb-2.5 px-3">Rule Name</th>
                       <th className="pb-2.5 px-3">Category</th>
                       <th className="pb-2.5 px-3">Scope / Partner</th>
-                      <th className="pb-2.5 px-3">Commission Cut (%)</th>
+                      <th className="pb-2.5 px-3">Platform Fee (%)</th>
                       <th className="pb-2.5 px-3">Status</th>
                     </tr>
                   </thead>
@@ -470,17 +510,17 @@ export default function AdminBillingMasterPage() {
                     {rules.map((r) => (
                       <tr key={r.id} className="hover:bg-surface-50">
                         <td className="py-3 px-3 font-bold text-surface-900">{r.ruleName}</td>
-                        <td className="py-3 px-3 uppercase text-[10px] font-bold text-primary-800">{r.category.replace(/_/g, ' ')}</td>
+                        <td className="py-3 px-3 text-xs font-semibold text-primary-800">{humanizeLabel(r.category)}</td>
                         <td className="py-3 px-3 font-medium text-surface-700">
                           {r.partnerName ? (
                             <span className="font-bold text-surface-900">{r.partnerName}</span>
                           ) : (
-                            <span className="text-surface-400 italic">Global Default</span>
+                            <span className="text-surface-500 italic">Global Default</span>
                           )}
                         </td>
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700 text-sm">{r.ratePercent}%</td>
+                        <td className="py-3 px-3 font-mono font-bold text-primary-700 text-sm tabular-nums">{r.ratePercent}%</td>
                         <td className="py-3 px-3">
-                          <span className="inline-flex items-center gap-1 text-success-700 font-bold text-[10px] px-2 py-0.5 rounded bg-success-50 border border-success-200">
+                          <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
                             Active
                           </span>
                         </td>
@@ -499,60 +539,83 @@ export default function AdminBillingMasterPage() {
         <TabPanel>
           <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
             <div className="pb-3 border-b border-surface-100">
-              <h3 className="text-base font-bold text-surface-900">B2B Partner Settlement & Payout Vouchers</h3>
+              <h2 className="text-base font-bold text-surface-900">B2B Partner Settlement &amp; Payout Vouchers</h2>
               <p className="text-xs text-surface-500">
-                Disbursements owed to Hospitals and Guest Houses after deducting MedRoute facilitation cuts.
+                Disbursements owed to Hospitals and Partner Hotels after deducting Afzal Healthcare facilitation fees.
               </p>
             </div>
 
             {loadingSettlements ? (
               <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : settlements.length === 0 ? (
-              <div className="py-16 text-center text-xs text-surface-400">No partner settlements pending.</div>
+              <div className="py-16 text-center text-xs text-surface-500">No partner settlements pending.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="uppercase text-surface-400 font-bold border-b border-surface-200 pb-2">
+                    <tr className="uppercase text-surface-600 font-semibold border-b border-surface-200">
                       <th className="pb-2.5 px-3">Voucher No</th>
-                      <th className="pb-2.5 px-3">Partner & Type</th>
+                      <th className="pb-2.5 px-3">Partner &amp; Type</th>
                       <th className="pb-2.5 px-3">Gross Billed</th>
-                      <th className="pb-2.5 px-3">MedRoute Cut</th>
+                      <th className="pb-2.5 px-3">Platform Fee</th>
                       <th className="pb-2.5 px-3">Net Payout to Partner</th>
                       <th className="pb-2.5 px-3">Status</th>
                       <th className="pb-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-100">
-                    {settlements.map((s) => (
-                      <tr key={s.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700">{s.settlementNumber}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-surface-900 block">{s.partnerName}</span>
-                          <span className="text-[10px] text-surface-400 uppercase font-mono">{s.partnerType}</span>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-surface-800">₹{Number(s.grossAmount).toLocaleString()}</td>
-                        <td className="py-3 px-3 font-mono font-semibold text-primary-800">
-                          ₹{Number(s.commissionAmount).toLocaleString()} ({s.commissionRate}%)
-                        </td>
-                        <td className="py-3 px-3 font-mono font-bold text-success-700 text-sm">
-                          ₹{Number(s.netPayable).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3">
-                          <StatusBadge status={s.status} />
-                          {s.paymentReference && (
-                            <span className="block text-[10px] font-mono text-surface-400 mt-0.5">Ref: {s.paymentReference}</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          {s.status !== 'PROCESSED' && (
-                            <Button size="sm" onClick={() => handleProcessSettlement(s.id)} className="!text-xs">
-                              Record Payout UTR
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {settlements.map((s) => {
+                      const rowCurrency = s.currency || 'INR';
+                      return (
+                        <tr key={s.id} className="hover:bg-surface-50">
+                          <td className="py-3 px-3 font-mono font-bold text-primary-700">{s.settlementNumber}</td>
+                          <td className="py-3 px-3">
+                            <span className="font-bold text-surface-900 block">{s.partnerName}</span>
+                            <span className="text-xs text-surface-500">{humanizeLabel(s.partnerType)}</span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <PriceTag
+                              amountInINR={Number(s.grossAmount)}
+                              sourceCurrency={rowCurrency}
+                              size="xs"
+                              showCode
+                            />
+                          </td>
+                          <td className="py-3 px-3 font-mono font-semibold text-primary-800">
+                            <span className="inline-flex items-center gap-1 flex-wrap">
+                              <PriceTag
+                                amountInINR={Number(s.commissionAmount)}
+                                sourceCurrency={rowCurrency}
+                                size="xs"
+                              />
+                              <span className="text-xs text-surface-600">({s.commissionRate}%)</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <PriceTag
+                              amountInINR={Number(s.netPayable)}
+                              sourceCurrency={rowCurrency}
+                              size="sm"
+                              showCode
+                              className="text-success-700"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <StatusBadge status={s.status} />
+                            {s.paymentReference && (
+                              <span className="block text-xs font-mono text-surface-500 mt-0.5">Ref: {s.paymentReference}</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            {s.status !== 'PROCESSED' && (
+                              <Button size="sm" onClick={() => handleProcessSettlement(s.id)}>
+                                Record Payout UTR
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -573,16 +636,17 @@ export default function AdminBillingMasterPage() {
       >
         <form onSubmit={submitSettlement} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-surface-700">
+            <label htmlFor={utrRefId} className="block text-xs font-semibold text-surface-700">
               Bank UTR / Remittance Reference Number *
             </label>
             <input
+              id={utrRefId}
               type="text"
               required
               value={utrReference}
               onChange={(e) => setUtrReference(e.target.value)}
               placeholder="e.g. HDFC524891003421"
-              className="w-full px-3 py-2 bg-white border border-surface-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

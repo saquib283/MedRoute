@@ -206,7 +206,7 @@ export function ClinicalRoadmapTree({
       return (
         <Link
           href={actionState.href}
-          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 rounded-md text-xs font-medium transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-400 rounded-md text-xs font-medium transition-colors shrink-0"
         >
           {step.actionType === 'SIGN_FIT_TO_FLY' ? (
             <ShieldCheck className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
@@ -240,7 +240,7 @@ export function ClinicalRoadmapTree({
       return (
         <Link
           href={fallbackHref}
-          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 rounded-md text-xs font-medium transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-400 rounded-md text-xs font-medium transition-colors shrink-0"
         >
           <span>{actionState.label}</span>
         </Link>
@@ -262,7 +262,7 @@ export function ClinicalRoadmapTree({
     return (
       <Link
         href={actionState.href}
-        className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 rounded-md text-xs font-medium transition-colors shrink-0"
+        className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-400 rounded-md text-xs font-medium transition-colors shrink-0"
       >
         {step.actionType === 'ARRANGE_LOGISTICS' ? (
           <Plane className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
@@ -317,7 +317,7 @@ export function ClinicalRoadmapTree({
             <button
               type="button"
               onClick={toggleAllStages}
-              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
             >
               {allExpanded ? (
                 <>
@@ -450,7 +450,7 @@ export function ClinicalRoadmapTree({
                         {cleanStageHeading(stageGroup.stageName)}
                       </h3>
                       {isStageActive && (
-                        <span className="bg-primary-50 text-primary-800 border border-primary-200 text-[11px] font-medium px-2 py-0.5 rounded-md">
+                        <span className="bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium px-2 py-0.5 rounded-md">
                           Current stage
                         </span>
                       )}
@@ -461,7 +461,7 @@ export function ClinicalRoadmapTree({
                   </div>
                 </div>
 
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-md text-surface-400 shrink-0">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-md text-surface-500 shrink-0">
                   {isOpen ? (
                     <ChevronUp className="w-4 h-4" aria-hidden="true" />
                   ) : (
@@ -486,7 +486,7 @@ export function ClinicalRoadmapTree({
                         <div className="flex items-start justify-between gap-3 flex-wrap">
                           <div className="flex items-start gap-2.5 min-w-0">
                             <span
-                              className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center font-medium text-[11px] tabular-nums shrink-0 ${
+                              className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center font-medium text-xs tabular-nums shrink-0 ${
                                 isCompleted
                                   ? 'bg-success-50 text-success-700 border border-success-200'
                                   : isInProgress
@@ -519,13 +519,13 @@ export function ClinicalRoadmapTree({
 
                           <div className="flex items-center gap-2 flex-wrap shrink-0">
                             {outcomeLabel && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white text-surface-700 border border-surface-200 text-[11px] font-medium">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white text-surface-700 border border-surface-200 text-xs font-medium">
                                 {outcomeLabel}
                               </span>
                             )}
 
                             <span
-                              className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                              className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md border ${
                                 isCompleted
                                   ? 'bg-success-50 text-success-800 border-success-200'
                                   : isInProgress

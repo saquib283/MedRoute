@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — Patient Messages API Endpoint
  * GET /api/v1/patient/messages — Fetch message history with coordinator
  * POST /api/v1/patient/messages — Send a message to the coordinator
@@ -15,6 +15,10 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
+
     // Locate patient and retrieve manager user ID
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },
@@ -24,21 +28,19 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Patient profile not found', 404);
     }
 
-    if (!patient.assignedManagerId) {
-      return apiSuccess({ messages: [], manager: null });
-    }
+    const managerUser = patient.assignedManagerId
+      ? await prisma.user.findUnique({
+          where: { id: patient.assignedManagerId },
+          select: { id: true, fullName: true, email: true },
+        })
+      : null;
 
-    const managerUser = await prisma.user.findUnique({
-      where: { id: patient.assignedManagerId },
-      select: { id: true, fullName: true, email: true },
-    });
-
-    // Retrieve conversation history
+    // Retrieve complete conversation history across coordinator reassignments
     const messages = await prisma.message.findMany({
       where: {
         OR: [
-          { senderId: authUser!.userId, receiverId: patient.assignedManagerId },
-          { senderId: patient.assignedManagerId, receiverId: authUser!.userId },
+          { senderId: authUser!.userId },
+          { receiverId: authUser!.userId },
         ],
       },
       orderBy: { createdAt: 'asc' },
@@ -47,7 +49,6 @@ export async function GET(request: NextRequest) {
     // Mark received messages as read
     await prisma.message.updateMany({
       where: {
-        senderId: patient.assignedManagerId,
         receiverId: authUser!.userId,
         isRead: false,
       },

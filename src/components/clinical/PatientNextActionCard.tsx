@@ -13,9 +13,11 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
 import { FOLLOW_UP_MILESTONE_LABELS } from '@/lib/constants';
+import type { CurrencyCode } from '@/lib/currency/types';
 import {
   derivePatientNextActions,
   type FollowUpMilestone,
@@ -26,12 +28,14 @@ import {
 } from '@/lib/validation/lifecycle-schemas';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
   CreditCard,
   FileText,
   HeartPulse,
+  PhoneCall,
   Plane,
   ShieldCheck,
   UploadCloud,
@@ -136,6 +140,7 @@ export function PatientNextActionCard({
   const [recoveryNotes, setRecoveryNotes] = useState<string>('');
   const [isSubmittingFollowUp, setIsSubmittingFollowUp] = useState(false);
   const [followUpError, setFollowUpError] = useState('');
+  const [showAllActions, setShowAllActions] = useState(false);
 
   const activeModal = externalModal ?? internalModal;
 
@@ -152,7 +157,10 @@ export function PatientNextActionCard({
     [caseStatus, documents, treatmentPlan, travelLogistics, unpaidBillCount, postReturnFollowUps]
   );
 
-  const topActions = useMemo(() => allActions.slice(0, 3), [allActions]);
+  const topActions = useMemo(
+    () => (showAllActions ? allActions : allActions.slice(0, 3)),
+    [allActions, showAllActions]
+  );
 
   const pendingFollowUp = useMemo(
     () => (postReturnFollowUps || []).find((m) => m.status === 'PENDING') ?? null,
@@ -355,7 +363,7 @@ export function PatientNextActionCard({
                     className="self-start sm:self-auto shrink-0"
                   >
                     <span>{action.ctaLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                   </Button>
                 ) : action.href ? (
                   <Link
@@ -365,15 +373,28 @@ export function PatientNextActionCard({
                         ? 'bg-danger-600 hover:bg-danger-700 text-white border-danger-700/20'
                         : action.priority === 'HIGH'
                         ? 'bg-primary-600 hover:bg-primary-700 text-white border-primary-700/20'
-                        : 'bg-white hover:bg-surface-100 text-surface-700 border-surface-300'
+                        : 'bg-white hover:bg-surface-100 text-surface-700 border-surface-400'
                     }`}
                   >
                     <span>{action.ctaLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                   </Link>
                 ) : null}
               </div>
             ))}
+            {allActions.length > 3 && (
+              <div className="pt-2.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAllActions((v) => !v)}
+                  className="text-xs font-semibold text-primary-700 hover:text-primary-800 underline min-h-[36px] px-1"
+                >
+                  {showAllActions
+                    ? 'Show top 3 actions'
+                    : `Show all ${allActions.length} actions`}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="py-5 px-4 rounded-md bg-surface-50 border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -455,7 +476,7 @@ export function PatientNextActionCard({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-lg border border-surface-200 bg-white">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-500 block">
                   Hospital Stay
                 </span>
                 <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
@@ -463,7 +484,7 @@ export function PatientNextActionCard({
                 </span>
               </div>
               <div className="p-3 rounded-lg border border-surface-200 bg-white">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-500 block">
                   Hotel / Recovery Stay
                 </span>
                 <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
@@ -471,19 +492,29 @@ export function PatientNextActionCard({
                 </span>
               </div>
               <div className="p-3 rounded-lg border border-primary-200 bg-primary-50/60">
-                <span className="text-[11px] font-medium text-primary-800 block">
+                <span className="text-xs font-medium text-primary-800 block">
                   All-In Estimate
                 </span>
-                <span className="text-base font-semibold text-primary-900 tabular-nums mt-0.5 block">
-                  {treatmentPlan.currency || 'USD'}{' '}
-                  {Number(treatmentPlan.estimatedCostUsd || 0).toLocaleString()}
-                </span>
+                <div className="mt-0.5">
+                  <PriceTag
+                    amountInINR={Number(treatmentPlan.estimatedCostUsd || 0)}
+                    sourceCurrency={(treatmentPlan.currency as CurrencyCode) || 'USD'}
+                    size="md"
+                    showOriginalINR
+                    className="text-primary-900"
+                  />
+                </div>
                 {typeof treatmentPlan.depositRequiredUsd === 'number' &&
                   treatmentPlan.depositRequiredUsd > 0 && (
-                    <span className="text-[11px] font-normal text-primary-700 tabular-nums block mt-0.5">
-                      Booking deposit: {treatmentPlan.currency || 'USD'}{' '}
-                      {treatmentPlan.depositRequiredUsd.toLocaleString()}
-                    </span>
+                    <div className="text-xs font-normal text-primary-800 mt-0.5 flex items-center gap-1 flex-wrap">
+                      <span>Booking deposit:</span>
+                      <PriceTag
+                        amountInINR={treatmentPlan.depositRequiredUsd}
+                        sourceCurrency={(treatmentPlan.currency as CurrencyCode) || 'USD'}
+                        size="xs"
+                        className="text-primary-900 font-semibold"
+                      />
+                    </div>
                   )}
               </div>
             </div>
@@ -563,7 +594,7 @@ export function PatientNextActionCard({
                       setConsentChecked(e.target.checked);
                       if (consentError) setConsentError('');
                     }}
-                    className="mt-0.5 h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600"
+                    className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                   />
                   <span className="text-xs font-normal text-surface-700 leading-relaxed">
                     I have reviewed the clinical diagnosis, proposed procedure, expected hospital
@@ -585,7 +616,7 @@ export function PatientNextActionCard({
                     placeholder="Preferred travel dates, dietary requirements, or questions for your doctor..."
                     value={consentNotes}
                     onChange={(e) => setConsentNotes(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-surface-300 hover:border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 transition-colors"
+                    className="w-full px-3 py-2 bg-white border border-surface-400 hover:border-surface-600 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
                   />
                 </div>
               </>
@@ -669,7 +700,7 @@ export function PatientNextActionCard({
               onChange={(e) => setPainScore(Number(e.target.value))}
               className="w-full accent-primary-600 min-h-11 cursor-pointer"
             />
-            <div className="flex justify-between text-[11px] text-surface-500 tabular-nums">
+            <div className="flex justify-between text-xs text-surface-600 tabular-nums">
               <span>0 (No pain)</span>
               <span>5 (Moderate)</span>
               <span>10 (Severe)</span>
@@ -684,6 +715,41 @@ export function PatientNextActionCard({
             required
           />
 
+          {(woundStatus === 'DRAINAGE_FEVER' || painScore >= 9) && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-lg bg-danger-50 border-2 border-danger-500 text-danger-900 space-y-2"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-danger-900">
+                    Seek Immediate Medical Attention
+                  </h3>
+                  <p className="text-xs text-danger-800 leading-relaxed">
+                    Fever, wound discharge/bleeding, or severe pain (9–10/10) should be evaluated immediately by a doctor in person—not via this check-in form. Go to the nearest Emergency Room or call our 24/7 clinical desk now.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 ps-7">
+                <a
+                  href="tel:112"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-danger-600 text-white text-xs font-semibold hover:bg-danger-700"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Emergency: 112 / Local ER</span>
+                </a>
+                <a
+                  href="tel:+911140501122"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-danger-300 text-danger-800 text-xs font-semibold hover:bg-danger-100"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>24/7 Clinical Desk: +91 11 4050 1122</span>
+                </a>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label
               htmlFor="recovery-patient-notes"
@@ -697,7 +763,7 @@ export function PatientNextActionCard({
               placeholder="Describe how you are feeling, mobility progress, appetite, medications, or any questions for your specialist..."
               value={recoveryNotes}
               onChange={(e) => setRecoveryNotes(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-surface-300 hover:border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 transition-colors"
+              className="w-full px-3.5 py-2.5 bg-white border border-surface-400 hover:border-surface-600 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
             />
           </div>
 
@@ -705,8 +771,14 @@ export function PatientNextActionCard({
             <Button type="button" variant="secondary" onClick={closeModal}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" isLoading={isSubmittingFollowUp}>
-              Submit Recovery Check-In
+            <Button
+              type="submit"
+              variant={woundStatus === 'DRAINAGE_FEVER' || painScore >= 9 ? 'danger' : 'primary'}
+              isLoading={isSubmittingFollowUp}
+            >
+              {woundStatus === 'DRAINAGE_FEVER' || painScore >= 9
+                ? 'Log Check-In for Doctor Alert'
+                : 'Submit Recovery Check-In'}
             </Button>
           </div>
         </form>

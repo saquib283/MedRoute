@@ -5,7 +5,7 @@
  * Reusable across Manager, Admin, and Doctor case workspaces.
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -98,6 +98,8 @@ export function CaseDocumentsManagerPanel({
   const [isIssuing, setIsIssuing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeCaseIdRef = useRef(caseId);
+  const notesInputId = useId();
+  const attachmentInputId = useId();
 
   const resolvedIssueCategories = useMemo(
     () =>
@@ -272,26 +274,26 @@ export function CaseDocumentsManagerPanel({
     switch (status) {
       case 'ISSUED_BY_HOSPITAL':
         return (
-          <span className="inline-flex items-center gap-1 bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded text-[11px] font-medium">
-            <Building2 className="w-3 h-3 text-sky-600" /> Hospital Official
+          <span className="inline-flex items-center gap-1 bg-info-50 text-info-700 border border-info-200 px-2 py-0.5 rounded-md text-xs font-medium">
+            <Building2 className="w-3 h-3 text-info-700" aria-hidden="true" /> Hospital Official
           </span>
         );
       case 'VERIFIED':
         return (
-          <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-medium">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Verified
+          <span className="inline-flex items-center gap-1 bg-success-50 text-success-700 border border-success-200 px-2 py-0.5 rounded-md text-xs font-medium">
+            <CheckCircle2 className="w-3 h-3 text-success-700" aria-hidden="true" /> Verified
           </span>
         );
       case 'REJECTED':
         return (
-          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-[11px] font-medium">
-            <XCircle className="w-3 h-3 text-rose-600" /> Rejected
+          <span className="inline-flex items-center gap-1 bg-danger-50 text-danger-700 border border-danger-200 px-2 py-0.5 rounded-md text-xs font-medium">
+            <XCircle className="w-3 h-3 text-danger-700" aria-hidden="true" /> Rejected
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded text-[11px] font-medium">
-            <Clock className="w-3 h-3 text-amber-600" /> Pending Review
+          <span className="inline-flex items-center gap-1 bg-warning-50 text-warning-800 border border-warning-200 px-2 py-0.5 rounded-md text-xs font-medium">
+            <Clock className="w-3 h-3 text-warning-700" aria-hidden="true" /> Pending Review
           </span>
         );
     }
@@ -341,7 +343,7 @@ export function CaseDocumentsManagerPanel({
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="block font-medium text-surface-700">
+              <label htmlFor={notesInputId} className="block font-medium text-surface-700">
                 {effectiveCategory === 'DISCHARGE_SUMMARY'
                   ? 'Discharge Summary Clinical Details'
                   : 'Notes (Optional)'}
@@ -372,6 +374,7 @@ export function CaseDocumentsManagerPanel({
               </p>
             )}
             <textarea
+              id={notesInputId}
               rows={effectiveCategory === 'DISCHARGE_SUMMARY' ? 5 : 2}
               value={issueNotes}
               onChange={(e) => setIssueNotes(e.target.value)}
@@ -380,21 +383,22 @@ export function CaseDocumentsManagerPanel({
                   ? 'Procedure Performed, Hospital Course, Discharge Medications, Wound Care, Emergency Red Flags...'
                   : 'Add hospital details, visa reference, or clinical notes...'
               }
-              className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="block font-medium text-surface-700">
+            <label htmlFor={attachmentInputId} className="block font-medium text-surface-700">
               Attachment (Optional PDF/JPG/PNG)
             </label>
             <div className="flex items-center gap-2 flex-wrap">
               <input
+                id={attachmentInputId}
                 ref={fileInputRef}
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
                 onChange={(e) => setIssueFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-surface-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-surface-300 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
               />
               {issueFile && (
                 <button
@@ -403,14 +407,14 @@ export function CaseDocumentsManagerPanel({
                     setIssueFile(null);
                     if (fileInputRef.current) fileInputRef.current.value = '';
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-surface-500 hover:text-rose-600"
+                  className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-medium text-surface-600 hover:text-danger-700"
                 >
-                  <X className="w-3.5 h-3.5" /> Clear file
+                  <X className="w-3.5 h-3.5" aria-hidden="true" /> Clear file
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-surface-500 flex items-center gap-1">
-              <Upload className="w-3 h-3 shrink-0" />
+            <p className="text-xs text-surface-500 flex items-center gap-1">
+              <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
               Leave file blank to auto-generate official PDF certificate
             </p>
           </div>
@@ -438,7 +442,7 @@ export function CaseDocumentsManagerPanel({
           <span>Loading case documents...</span>
         </div>
       ) : loadError ? (
-        <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center justify-between gap-2">
+        <div className="p-3 rounded-md bg-danger-50 border border-danger-200 text-xs text-danger-800 flex items-center justify-between gap-2">
           <span>{loadError}</span>
           <Button
             type="button"
@@ -450,7 +454,7 @@ export function CaseDocumentsManagerPanel({
           </Button>
         </div>
       ) : documents.length === 0 ? (
-        <div className="p-6 text-center rounded-lg bg-surface-50 border border-dashed border-surface-300 text-xs text-surface-500">
+        <div className="p-6 text-center rounded-lg bg-surface-50 border border-dashed border-surface-400 text-xs text-surface-500">
           No documents uploaded or issued for this case yet.
         </div>
       ) : (
@@ -468,7 +472,7 @@ export function CaseDocumentsManagerPanel({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-surface-100 text-surface-700 border border-surface-200">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-surface-100 text-surface-700 border border-surface-200">
                         {DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category}
                       </span>
                       {renderStatusBadge(doc.verificationStatus)}
@@ -476,7 +480,7 @@ export function CaseDocumentsManagerPanel({
                     <p className="text-xs font-semibold text-surface-900 truncate" title={doc.fileName}>
                       {doc.fileName}
                     </p>
-                    <p className="text-[11px] text-surface-500 tabular-nums">
+                    <p className="text-xs text-surface-500 tabular-nums">
                       {formatFileSize(doc.fileSize)} • {new Date(doc.createdAt).toLocaleDateString()}
                     </p>
                   </div>
@@ -485,15 +489,15 @@ export function CaseDocumentsManagerPanel({
                     href={doc.fileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-surface-700 bg-white border border-surface-300 hover:bg-surface-50 transition-colors shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md text-xs font-medium text-surface-700 bg-white border border-surface-400 hover:bg-surface-50 transition-colors shrink-0"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Download</span>
                   </a>
                 </div>
 
                 {doc.verificationNotes && (
-                  <div className="p-2 rounded-md bg-white border border-surface-200 text-[11px] text-surface-600">
+                  <div className="p-2.5 rounded-md bg-white border border-surface-200 text-xs text-surface-600">
                     <span className="font-medium text-surface-700">Note:</span>{' '}
                     {doc.verificationNotes}
                   </div>
@@ -508,9 +512,9 @@ export function CaseDocumentsManagerPanel({
                         variant="secondary"
                         disabled={isVerifyingThis || doc.verificationStatus === 'VERIFIED'}
                         onClick={() => void handleVerify(doc.id, 'VERIFIED')}
-                        className="text-xs !min-h-[32px] !px-2.5 !py-1 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                        className="text-success-700 border-success-200 hover:bg-success-50"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Approve</span>
                       </Button>
 
@@ -528,9 +532,9 @@ export function CaseDocumentsManagerPanel({
                             setRejectReason('');
                           }
                         }}
-                        className="text-xs !min-h-[32px] !px-2.5 !py-1 text-rose-700 border-rose-200 hover:bg-rose-50"
+                        className="text-danger-700 border-danger-200 hover:bg-danger-50"
                       >
-                        <XCircle className="w-3.5 h-3.5" />
+                        <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Reject</span>
                       </Button>
                     </div>
@@ -539,10 +543,11 @@ export function CaseDocumentsManagerPanel({
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
+                          aria-label={`Rejection reason for ${doc.fileName}`}
                           value={rejectReason}
                           onChange={(e) => setRejectReason(e.target.value)}
                           placeholder="Required rejection reason (e.g. blurry scan)..."
-                          className="flex-1 px-2.5 py-1.5 text-xs rounded-md border border-rose-300 bg-white text-surface-900 focus:outline-none focus:border-rose-500"
+                          className="flex-1 min-h-11 px-3 py-1.5 text-xs rounded-md border border-danger-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-danger-600 focus:ring-2 focus:ring-danger-500/20"
                         />
                         <div className="flex items-center gap-1.5">
                           <Button
@@ -552,7 +557,6 @@ export function CaseDocumentsManagerPanel({
                             isLoading={isVerifyingThis}
                             disabled={!rejectReason.trim() || isVerifyingThis}
                             onClick={() => void handleVerify(doc.id, 'REJECTED', rejectReason)}
-                            className="text-xs !min-h-[32px] !px-2.5 !py-1"
                           >
                             Confirm Reject
                           </Button>
@@ -565,7 +569,6 @@ export function CaseDocumentsManagerPanel({
                               setRejectingDocId(null);
                               setRejectReason('');
                             }}
-                            className="text-xs !min-h-[32px] !px-2 !py-1"
                           >
                             Cancel
                           </Button>

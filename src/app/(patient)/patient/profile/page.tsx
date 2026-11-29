@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/Toast';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { COMMON_LANGUAGES } from '@/lib/constants';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
 import {
   User,
@@ -136,6 +137,38 @@ export default function PatientProfilePage() {
   const [surgNotes, setSurgNotes] = useState('');
 
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
+  const [noKnownConditionsConfirmed, setNoKnownConditionsConfirmed] = useState(false);
+  const [noKnownMedsConfirmed, setNoKnownMedsConfirmed] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+
+  const buildProfileSnapshot = (overrides?: {
+    bloodGroup?: string;
+    primaryLanguage?: string;
+    passportExpiry?: string;
+    emergencyName?: string;
+    emergencyCountryCode?: string;
+    emergencyPhone?: string;
+    emergencyRelation?: string;
+    allergies?: string[];
+    conditions?: string[];
+    medications?: Medication[];
+    surgeries?: Surgery[];
+    selectedSpecs?: string[];
+  }) =>
+    JSON.stringify({
+      bloodGroup: overrides?.bloodGroup ?? bloodGroup,
+      primaryLanguage: (overrides?.primaryLanguage ?? primaryLanguage).trim(),
+      passportExpiry: overrides?.passportExpiry ?? passportExpiry,
+      emergencyName: (overrides?.emergencyName ?? emergencyName).trim(),
+      emergencyCountryCode: overrides?.emergencyCountryCode ?? emergencyCountryCode,
+      emergencyPhone: (overrides?.emergencyPhone ?? emergencyPhone).trim(),
+      emergencyRelation: (overrides?.emergencyRelation ?? emergencyRelation).trim(),
+      allergies: overrides?.allergies ?? allergies,
+      conditions: overrides?.conditions ?? conditions,
+      medications: overrides?.medications ?? medications,
+      surgeries: overrides?.surgeries ?? surgeries,
+      selectedSpecs: overrides?.selectedSpecs ?? selectedSpecs,
+    });
 
   const loadProfile = async () => {
     setIsLoading(true);
@@ -146,35 +179,72 @@ export default function PatientProfilePage() {
 
       if (res.ok && data.success && data.data?.patient) {
         const pat = data.data.patient;
+        const loadedPassportExpiry = pat.passportExpiry
+          ? new Date(pat.passportExpiry).toISOString().split('T')[0]
+          : '';
+        const loadedBloodGroup = pat.bloodGroup || '';
+        const loadedPrimaryLang = pat.primaryLanguage || '';
+        const loadedEmergName = pat.emergencyContact?.name || '';
+        const loadedEmergCode = pat.emergencyContact?.countryCode || '+971';
+        const loadedEmergPhone = pat.emergencyContact?.phone || '';
+        const loadedEmergRel = pat.emergencyContact?.relation || '';
+        const loadedAllergies = Array.isArray(pat.medicalProfile?.allergies)
+          ? pat.medicalProfile.allergies
+          : [];
+        const loadedConditions = Array.isArray(pat.medicalProfile?.chronicConditions)
+          ? pat.medicalProfile.chronicConditions
+          : [];
+        const loadedMeds = Array.isArray(pat.medicalProfile?.medications)
+          ? pat.medicalProfile.medications
+          : [];
+        const loadedSurgeries = Array.isArray(pat.medicalProfile?.surgeries)
+          ? pat.medicalProfile.surgeries
+          : [];
+        const loadedSpecs = Array.isArray(pat.medicalProfile?.specialisationsRequired)
+          ? pat.medicalProfile.specialisationsRequired
+          : [];
+
         setFullName(pat.user.fullName || '');
         setEmail(pat.user.email || '');
         setPhone(pat.user.phone || '');
         setNationality(pat.nationality || '');
         setDob(pat.dob ? new Date(pat.dob).toISOString().split('T')[0] : '');
-        setPassportExpiry(
-          pat.passportExpiry ? new Date(pat.passportExpiry).toISOString().split('T')[0] : ''
-        );
+        setPassportExpiry(loadedPassportExpiry);
 
-        setBloodGroup(pat.bloodGroup || '');
-        setPrimaryLanguage(pat.primaryLanguage || '');
+        setBloodGroup(loadedBloodGroup);
+        setPrimaryLanguage(loadedPrimaryLang);
 
         if (pat.emergencyContact) {
-          setEmergencyName(pat.emergencyContact.name || '');
-          setEmergencyCountryCode(pat.emergencyContact.countryCode || '+971');
-          setEmergencyPhone(pat.emergencyContact.phone || '');
-          setEmergencyRelation(pat.emergencyContact.relation || '');
+          setEmergencyName(loadedEmergName);
+          setEmergencyCountryCode(loadedEmergCode);
+          setEmergencyPhone(loadedEmergPhone);
+          setEmergencyRelation(loadedEmergRel);
         }
 
         if (pat.medicalProfile) {
-          const med = pat.medicalProfile;
-          setAllergies(Array.isArray(med.allergies) ? med.allergies : []);
-          setConditions(Array.isArray(med.chronicConditions) ? med.chronicConditions : []);
-          setMedications(Array.isArray(med.medications) ? med.medications : []);
-          setSurgeries(Array.isArray(med.surgeries) ? med.surgeries : []);
-          setSelectedSpecs(
-            Array.isArray(med.specialisationsRequired) ? med.specialisationsRequired : []
-          );
+          setAllergies(loadedAllergies);
+          setConditions(loadedConditions);
+          setMedications(loadedMeds);
+          setSurgeries(loadedSurgeries);
+          setSelectedSpecs(loadedSpecs);
         }
+
+        setSavedSnapshot(
+          buildProfileSnapshot({
+            bloodGroup: loadedBloodGroup,
+            primaryLanguage: loadedPrimaryLang,
+            passportExpiry: loadedPassportExpiry,
+            emergencyName: loadedEmergName,
+            emergencyCountryCode: loadedEmergCode,
+            emergencyPhone: loadedEmergPhone,
+            emergencyRelation: loadedEmergRel,
+            allergies: loadedAllergies,
+            conditions: loadedConditions,
+            medications: loadedMeds,
+            surgeries: loadedSurgeries,
+            selectedSpecs: loadedSpecs,
+          })
+        );
       } else {
         setLoadError(data?.error?.message || 'Unable to load your medical profile.');
       }
@@ -257,8 +327,8 @@ export default function PatientProfilePage() {
     if (bloodGroup) score += 15;
     if (primaryLanguage) score += 15;
     if (emergencyName && emergencyPhone) score += 15;
-    if (allergies.length > 0 || conditions.length > 0) score += 15;
-    if (medications.length > 0 || surgeries.length > 0) score += 15;
+    if (allergies.length > 0 || conditions.length > 0 || noKnownConditionsConfirmed) score += 15;
+    if (medications.length > 0 || surgeries.length > 0 || noKnownMedsConfirmed) score += 15;
     if (selectedSpecs.length > 0) score += 10;
     return Math.min(100, score);
   }, [
@@ -272,7 +342,51 @@ export default function PatientProfilePage() {
     medications,
     surgeries,
     selectedSpecs,
+    noKnownConditionsConfirmed,
+    noKnownMedsConfirmed,
   ]);
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        bloodGroup,
+        primaryLanguage: primaryLanguage.trim(),
+        passportExpiry,
+        emergencyName: emergencyName.trim(),
+        emergencyCountryCode,
+        emergencyPhone: emergencyPhone.trim(),
+        emergencyRelation: emergencyRelation.trim(),
+        allergies,
+        conditions,
+        medications,
+        surgeries,
+        selectedSpecs,
+      }),
+    [
+      bloodGroup,
+      primaryLanguage,
+      passportExpiry,
+      emergencyName,
+      emergencyCountryCode,
+      emergencyPhone,
+      emergencyRelation,
+      allergies,
+      conditions,
+      medications,
+      surgeries,
+      selectedSpecs,
+    ]
+  );
+
+  const hasUnsavedChanges = savedSnapshot !== null && currentSnapshot !== savedSnapshot;
+
+  const languageOptions: SelectOption[] = useMemo(() => {
+    const base = COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang }));
+    if (primaryLanguage && !COMMON_LANGUAGES.includes(primaryLanguage as (typeof COMMON_LANGUAGES)[number])) {
+      return [{ value: primaryLanguage, label: primaryLanguage }, ...base];
+    }
+    return base;
+  }, [primaryLanguage]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -313,6 +427,7 @@ export default function PatientProfilePage() {
 
       const data = await res.json();
       if (data.success) {
+        setSavedSnapshot(currentSnapshot);
         setSuccessMsg('Your medical profile changes have been saved securely.');
         toast.success('Your medical profile changes have been saved securely.', 'Profile Updated');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -408,7 +523,7 @@ export default function PatientProfilePage() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl font-semibold text-surface-900 tracking-tight">
+                <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
                   {fullName || 'Medical Profile'}
                 </h1>
                 <Badge variant="default">{nationality || 'International Patient'}</Badge>
@@ -603,12 +718,13 @@ export default function PatientProfilePage() {
                 placeholder="Select blood group..."
                 icon={<Activity className="w-4 h-4" />}
               />
-              <Input
+              <Select
                 label="Preferred Language for Care"
-                type="text"
-                placeholder="e.g. Arabic, English, French"
+                options={languageOptions}
                 value={primaryLanguage}
-                onChange={(e) => setPrimaryLanguage(e.target.value)}
+                onChange={setPrimaryLanguage}
+                placeholder="Select preferred language..."
+                searchable
                 icon={<Globe className="w-4 h-4" />}
               />
             </div>
@@ -770,6 +886,20 @@ export default function PatientProfilePage() {
                   <p className="text-xs text-surface-500">No chronic conditions recorded.</p>
                 )}
               </div>
+
+              {allergies.length === 0 && conditions.length === 0 && (
+                <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+                  <input
+                    type="checkbox"
+                    checked={noKnownConditionsConfirmed}
+                    onChange={(e) => setNoKnownConditionsConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
+                  />
+                  <span>
+                    I confirm I have no known drug/food allergies or chronic medical conditions to report.
+                  </span>
+                </label>
+              )}
             </div>
           </Card>
         </div>
@@ -820,7 +950,7 @@ export default function PatientProfilePage() {
             >
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-surface-50 border-b border-surface-200 text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
                     <th scope="col" className="px-4 py-3">
                       Medication
                     </th>
@@ -903,7 +1033,7 @@ export default function PatientProfilePage() {
             >
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-surface-50 border-b border-surface-200 text-[11px] font-medium uppercase tracking-wide text-surface-500">
+                  <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
                     <th scope="col" className="px-4 py-3">
                       Procedure
                     </th>
@@ -946,6 +1076,20 @@ export default function PatientProfilePage() {
                 </tbody>
               </table>
             </div>
+
+            {medications.length === 0 && surgeries.length === 0 && (
+              <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+                <input
+                  type="checkbox"
+                  checked={noKnownMedsConfirmed}
+                  onChange={(e) => setNoKnownMedsConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
+                />
+                <span>
+                  I confirm I take no regular medications and have no previous surgeries to report.
+                </span>
+              </label>
+            )}
           </Card>
         </div>
       </div>
@@ -983,7 +1127,7 @@ export default function PatientProfilePage() {
                   >
                     <IconComponent
                       className={`w-4 h-4 shrink-0 ${
-                        isChecked ? 'text-primary-700' : 'text-surface-400'
+                        isChecked ? 'text-primary-700' : 'text-surface-500'
                       }`}
                       aria-hidden="true"
                     />
@@ -997,10 +1141,27 @@ export default function PatientProfilePage() {
       </div>
 
       {/* Restrained Sticky Save Bar */}
-      <div className="sticky bottom-3 z-30 bg-white p-3 sm:px-5 sm:py-3 rounded-lg border border-surface-200 shadow-sm flex items-center justify-between gap-3">
-        <div className="hidden sm:flex items-center gap-2 text-xs text-surface-500">
-          <Lock className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
-          <span>Protected with end-to-end clinical encryption</span>
+      <div
+        className={`sticky bottom-3 z-30 p-3 sm:px-5 sm:py-3 rounded-lg border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          hasUnsavedChanges
+            ? 'bg-warning-50/95 border-warning-300'
+            : 'bg-white border-surface-200'
+        }`}
+      >
+        <div className="flex items-center gap-2 text-xs">
+          {hasUnsavedChanges ? (
+            <>
+              <AlertCircle className="w-4 h-4 text-warning-700 shrink-0" aria-hidden="true" />
+              <span className="font-medium text-warning-900">
+                You have unsaved changes — click Save Medical Profile to persist them.
+              </span>
+            </>
+          ) : (
+            <div className="hidden sm:flex items-center gap-2 text-surface-500">
+              <Lock className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+              <span>Protected with end-to-end clinical encryption</span>
+            </div>
+          )}
         </div>
 
         <Button type="submit" isLoading={isSaving} size="md" className="w-full sm:w-auto">

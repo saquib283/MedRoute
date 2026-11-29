@@ -815,19 +815,19 @@ export function CaseCommandWorkspace({
               <span>•</span>
               <span>Passport: {c.patient.passportNo}</span>
               <span>•</span>
-              <span className="font-mono text-[11px] text-surface-500">Case: {c.id}</span>
+              <span className="font-mono text-xs text-surface-600">Case: {c.id}</span>
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
             <div className="px-3.5 py-2.5 rounded-lg bg-white border border-surface-200">
-              <p className="text-[11px] font-medium text-surface-500">Hospital</p>
+              <p className="text-xs font-medium text-surface-600">Hospital</p>
               <p className="text-xs font-semibold text-surface-900 mt-0.5 truncate max-w-[160px]">
                 {snapshot.hospital?.name || 'Unassigned'}
               </p>
             </div>
             <div className="px-3.5 py-2.5 rounded-lg bg-white border border-surface-200">
-              <p className="text-[11px] font-medium text-surface-500">Attending Specialist</p>
+              <p className="text-xs font-medium text-surface-600">Attending Specialist</p>
               <p className="text-xs font-semibold text-surface-900 mt-0.5 truncate max-w-[160px]">
                 {snapshot.primaryDoctor
                   ? formatDoctorDisplayName(snapshot.primaryDoctor.fullName)
@@ -835,7 +835,7 @@ export function CaseCommandWorkspace({
               </p>
             </div>
             <div className="px-3.5 py-2.5 rounded-lg bg-white border border-surface-200 col-span-2 sm:col-span-1">
-              <p className="text-[11px] font-medium text-surface-500">Unpaid Invoices</p>
+              <p className="text-xs font-medium text-surface-600">Unpaid Invoices</p>
               <p className="text-xs font-semibold text-surface-900 mt-0.5 tabular-nums">
                 {unpaidBillCount === 0 ? 'All Settled (0)' : `${unpaidBillCount} Pending`}
               </p>
@@ -956,7 +956,7 @@ export function CaseCommandWorkspace({
                   onChange={(e) => setAssignmentNotes(e.target.value)}
                   disabled={isClosed}
                   placeholder="Summarize chief complaint, DICOM findings, or priority clinical triage instructions…"
-                  className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
@@ -980,7 +980,7 @@ export function CaseCommandWorkspace({
                 <ShieldCheck className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 <span>Case Status, Guardrails &amp; Escalation</span>
               </h2>
-              <p className="text-xs font-normal text-surface-500 mt-1">
+              <p className="text-xs font-normal text-surface-600 mt-1">
                 Stage transitions validate verified passport status, Fit-to-Fly medical sign-off, and unpaid hospital invoices.
               </p>
             </div>
@@ -988,7 +988,7 @@ export function CaseCommandWorkspace({
             {/* Readiness Gate Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   Passport Gate
                 </span>
                 <Badge variant={hasVerifiedPassport ? 'success' : 'warning'} dot size="sm">
@@ -996,7 +996,7 @@ export function CaseCommandWorkspace({
                 </Badge>
               </div>
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   Fit-to-Fly Gate
                 </span>
                 <Badge variant={hasClearedFitToFly ? 'success' : 'default'} dot size="sm">
@@ -1004,7 +1004,7 @@ export function CaseCommandWorkspace({
                 </Badge>
               </div>
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   Billing Gate
                 </span>
                 <Badge
@@ -1061,7 +1061,7 @@ export function CaseCommandWorkspace({
                   value={caseNotes}
                   onChange={(e) => setCaseNotes(e.target.value)}
                   placeholder="Enter clinical coordination progress, partner hospital remarks, or patient follow-up notes…"
-                  className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
                 />
               </div>
 
@@ -1070,7 +1070,7 @@ export function CaseCommandWorkspace({
                   type="checkbox"
                   checked={isUrgent}
                   onChange={(e) => setIsUrgent(e.target.checked)}
-                  className="h-4 w-4 rounded border-surface-300 text-primary-600 focus:ring-primary-600"
+                  className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                 />
                 <span className="text-xs font-medium text-surface-800">
                   Flag case as clinically urgent (prioritize coordinator &amp; specialist queue)
@@ -1274,7 +1274,7 @@ export function CaseCommandWorkspace({
                       onChange={(e) => setInclusionsText(e.target.value)}
                       disabled={isClosed}
                       placeholder={'Operating theater & anesthesia\n3 days private ICU/ward stay\nAirport pickup & Arabic/French interpreter'}
-                      className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -1291,7 +1291,7 @@ export function CaseCommandWorkspace({
                       onChange={(e) => setExclusionsText(e.target.value)}
                       disabled={isClosed}
                       placeholder={'International airfare & visa fees\nExtended ICU stay beyond package window\nOutpatient hotel meals'}
-                      className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                     />
                   </div>
                 </div>
@@ -1310,7 +1310,7 @@ export function CaseCommandWorkspace({
                     onChange={(e) => setDoctorOpinionNotes(e.target.value)}
                     disabled={isClosed}
                     placeholder="Pre-travel diagnostic prerequisites, medication hold instructions (e.g. anticoagulants), or surgical approach summary…"
-                    className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
 
@@ -1387,7 +1387,7 @@ export function CaseCommandWorkspace({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   Inbound Arrival Timestamp
                 </span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
@@ -1395,7 +1395,7 @@ export function CaseCommandWorkspace({
                 </span>
               </div>
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   24-Hour Statutory Deadline
                 </span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
@@ -1403,7 +1403,7 @@ export function CaseCommandWorkspace({
                 </span>
               </div>
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                <span className="text-[11px] font-medium text-surface-500 block">
+                <span className="text-xs font-medium text-surface-600 block">
                   MED-X Attendants On File
                 </span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
@@ -1509,14 +1509,14 @@ export function CaseCommandWorkspace({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="font-mono text-[11px] text-surface-500 block">
+                        <span className="font-mono text-xs text-surface-600 block">
                           {booking.bookingNo}
                         </span>
                         <p className="text-sm font-semibold text-surface-900 mt-0.5">
                           {booking.hotel?.name || 'Partner Recovery Hotel'}
                         </p>
                         {booking.hotel?.city && (
-                          <p className="text-[11px] text-surface-500">
+                          <p className="text-xs text-surface-600">
                             {booking.hotel.city}
                             {booking.hotel.distanceKm !== undefined
                               ? ` • ${booking.hotel.distanceKm} km from hospital`
@@ -1540,25 +1540,25 @@ export function CaseCommandWorkspace({
 
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-surface-200 tabular-nums">
                       <div>
-                        <span className="text-[11px] text-surface-500 block">Check-In</span>
+                        <span className="text-xs text-surface-600 block">Check-In</span>
                         <span className="font-medium text-surface-900">
                           {formatShortDate(booking.checkInDate)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-surface-500 block">Check-Out</span>
+                        <span className="text-xs text-surface-600 block">Check-Out</span>
                         <span className="font-medium text-surface-900">
                           {formatShortDate(booking.checkOutDate)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-surface-500 block">Room &amp; Stay</span>
+                        <span className="text-xs text-surface-600 block">Room &amp; Stay</span>
                         <span className="font-medium text-surface-900">
                           {booking.roomType} ({booking.numNights}n, {booking.numGuests} guests)
                         </span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-surface-500 block">Voucher Total</span>
+                        <span className="text-xs text-surface-600 block">Voucher Total</span>
                         <span className="font-semibold text-surface-900">
                           ${Number(booking.totalAmountUsd || 0).toLocaleString('en-US', {
                             minimumFractionDigits: 2,
@@ -1568,7 +1568,7 @@ export function CaseCommandWorkspace({
                     </div>
 
                     {booking.specialRequests && (
-                      <p className="text-[11px] text-surface-600 bg-white p-2 rounded-md border border-surface-200">
+                      <p className="text-xs text-surface-600 bg-white p-2 rounded-md border border-surface-200">
                         <span className="font-medium text-surface-700">Requests:</span>{' '}
                         {booking.specialRequests}
                       </p>
@@ -1645,7 +1645,7 @@ export function CaseCommandWorkspace({
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-[11px] text-surface-500">
+                        <span className="font-mono text-xs text-surface-600">
                           {bill.billNumber}
                         </span>
                         <Badge
@@ -1664,7 +1664,7 @@ export function CaseCommandWorkspace({
                         </Badge>
                       </div>
                       <p className="font-semibold text-surface-900">{bill.title}</p>
-                      <p className="text-[11px] text-surface-500 tabular-nums">
+                      <p className="text-xs text-surface-600 tabular-nums">
                         Issued {formatShortDate(bill.createdAt)}
                         {bill.dueDate ? ` • Due ${formatShortDate(bill.dueDate)}` : ''}
                       </p>
@@ -1675,7 +1675,7 @@ export function CaseCommandWorkspace({
                         <p className="font-semibold text-surface-900">
                           {bill.currency} {Number(bill.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                         </p>
-                        <p className="text-[11px] text-surface-500">
+                        <p className="text-xs text-surface-600">
                           Paid: {bill.currency} {Number(bill.paidAmount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                         </p>
                       </div>
@@ -1774,13 +1774,13 @@ export function CaseCommandWorkspace({
               <div className="p-4 rounded-lg border border-surface-200 bg-white space-y-3 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 tabular-nums">
                   <div>
-                    <span className="text-[11px] text-surface-500 block">Cleared Date</span>
+                    <span className="text-xs text-surface-600 block">Cleared Date</span>
                     <span className="font-medium text-surface-900">
                       {formatShortDate(ftf.clearanceDate)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-surface-500 block">Airline SSR Assistance</span>
+                    <span className="text-xs text-surface-600 block">Airline SSR Assistance</span>
                     <span className="font-medium text-surface-900">
                       {ftf.ssrCode && ftf.ssrCode in SSR_ASSISTANCE_LABELS
                         ? SSR_ASSISTANCE_LABELS[ftf.ssrCode as keyof typeof SSR_ASSISTANCE_LABELS]
@@ -1788,13 +1788,13 @@ export function CaseCommandWorkspace({
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-surface-500 block">IATA MEDIF Status</span>
+                    <span className="text-xs text-surface-600 block">IATA MEDIF Status</span>
                     <Badge variant={ftf.requiresMedif ? 'warning' : 'success'} size="sm">
                       {ftf.requiresMedif ? 'MEDIF Required (48-72h)' : 'Not Required'}
                     </Badge>
                   </div>
                   <div>
-                    <span className="text-[11px] text-surface-500 block">Return Flight</span>
+                    <span className="text-xs text-surface-600 block">Return Flight</span>
                     <span className="font-medium text-surface-900">
                       {ftf.flightNumber || snapshot.travelLogistics?.departureFlightNo || 'TBD'}
                     </span>
@@ -1857,7 +1857,7 @@ export function CaseCommandWorkspace({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-semibold text-surface-900">{label}</p>
-                        <p className="text-[11px] text-surface-500 tabular-nums mt-0.5">
+                        <p className="text-xs text-surface-600 tabular-nums mt-0.5">
                           Due: {item.dueAt ? formatShortDate(item.dueAt) : 'Upon Fit-to-Fly'}
                         </p>
                       </div>
@@ -1901,7 +1901,7 @@ export function CaseCommandWorkspace({
                     )}
 
                     {!item.patientNotes && !item.doctorFeedback && (
-                      <p className="text-[11px] text-surface-500 font-normal">
+                      <p className="text-xs text-surface-600 font-normal">
                         Awaiting patient post-return check-in submission.
                       </p>
                     )}

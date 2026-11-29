@@ -14,9 +14,9 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Terms & Conditions — MediRoute India',
+  title: 'Terms & Conditions — Afzal Healthcare (MediRoute India)',
   description:
-    'Terms of service and patient facilitation agreement for MediRoute India medical coordination services.',
+    'Terms of service and patient facilitation agreement for Afzal Healthcare / MediRoute India medical coordination services.',
 };
 
 export default function TermsPage() {
@@ -25,19 +25,19 @@ export default function TermsPage() {
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-white border-b border-surface-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src={logoImg} alt="MediRoute India" height={32} className="h-8 w-auto object-contain" priority />
+          <Link href="/" className="flex items-center gap-2 min-h-[44px]">
+            <Image src={logoImg} alt="Afzal Healthcare — MediRoute India" className="h-8 w-auto object-contain" priority />
           </Link>
           <div className="flex items-center gap-3">
             <Link
-              href="/inquire"
-              className="text-xs sm:text-sm font-semibold text-primary-700 hover:text-primary-800"
+              href="/inquiry"
+              className="inline-flex items-center min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-primary-700 hover:text-primary-800"
             >
               Request Estimate
             </Link>
             <Link
               href="/login"
-              className="px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
+              className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
             >
               Sign In
             </Link>
@@ -49,29 +49,29 @@ export default function TermsPage() {
       <section className="bg-white border-b border-surface-200 py-10 sm:py-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-semibold border border-surface-200">
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Effective Date: August 28, 2026</span>
           </div>
           <h1 className="text-3xl font-bold text-surface-900 tracking-tight">
             Terms &amp; Conditions
           </h1>
-          <p className="text-sm sm:text-base text-surface-600 max-w-2xl leading-relaxed">
-            Terms governing MediRoute India&apos;s medical travel coordination, hospital liaison, and support services.
+          <p className="text-sm sm:text-base text-surface-600 max-w-prose leading-relaxed">
+            Terms governing Afzal Healthcare (MediRoute India)&apos;s medical travel coordination, hospital liaison, and support services.
           </p>
         </div>
       </section>
 
       {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+      <main id="main-content" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         {/* Healthcare Facilitation Disclaimer */}
         <div className="p-5 bg-warning-50 border border-warning-300 rounded-xl flex items-start gap-3.5">
-          <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" />
-          <div className="space-y-1.5">
+          <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1.5 max-w-prose">
             <h2 className="text-sm font-bold text-warning-900 uppercase tracking-wide">
               Medical Disclaimer &amp; Nature of Services
             </h2>
             <p className="text-sm text-warning-800 leading-relaxed">
-              <strong>MediRoute India Pvt. Ltd. is a healthcare facilitation and medical travel coordination platform.</strong> MediRoute India is <strong>not</strong> a hospital, clinic, or medical practitioner and does not provide medical advice, diagnosis, or treatment. All clinical evaluations, procedures, and medical care are provided solely by independent licensed partner hospitals and physicians in India.
+              <strong>Afzal Healthcare (MediRoute India) is a healthcare facilitation and medical travel coordination platform.</strong> We are <strong>not</strong> a hospital, clinic, or medical practitioner and do not provide medical advice, diagnosis, or treatment. All clinical evaluations, procedures, and medical care are provided solely by independent licensed partner hospitals and physicians in India.
             </p>
           </div>
         </div>
@@ -79,17 +79,17 @@ export default function TermsPage() {
         {/* Section 1 */}
         <section className="space-y-3 bg-white p-6 sm:p-7 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <Building2 className="w-5 h-5" />
+            <Building2 className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">1. Scope of Facilitation Services</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-3">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
-              MediRoute India connects foreign citizens and domestic patients with accredited Indian healthcare institutions (JCI & NABH accredited), specialized doctors, and ancillary support services. Our services encompass:
+              Afzal Healthcare (MediRoute India) connects international and domestic patients with accredited Indian healthcare institutions (JCI &amp; NABH accredited), specialist physicians, and ancillary support services. Our services encompass:
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-surface-700">
               <li>Facilitating clinical reviews and pre-travel cost estimates with partner hospitals.</li>
-              <li>Issuance of Visa Invitation Letters (VIL) for Indian Medical Visas (MED & MED-X).</li>
-              <li>Airport transfers, local transport bookings, and medical hotel/hostel arrangements.</li>
+              <li>Assisting with official Hospital Visa Invitation Letters (VIL) required for Indian Medical Visas (MED &amp; MED-X).</li>
+              <li>Airport transfers, local transport bookings, and partner medical hotel accommodations.</li>
               <li>Appointment scheduling, language interpreter support, and post-discharge follow-up coordination.</li>
             </ul>
           </div>
@@ -98,18 +98,18 @@ export default function TermsPage() {
         {/* Section 2 */}
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <CreditCard className="w-5 h-5" />
-            <h2 className="text-lg font-bold text-surface-900">2. Financial Terms, Cost Estimates & Currency Conversion</h2>
+            <CreditCard className="w-5 h-5" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-surface-900">2. Financial Terms, Cost Estimates &amp; Currency Conversion</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-3">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
-              <strong>Cost Estimates vs. Final Hospital Invoices:</strong> All pre-travel treatment plan quotes and estimates provided via MediRoute are based on initial remote evaluation of uploaded medical reports. The final bill is determined by the treating hospital after comprehensive in-person diagnostics, pre-op examinations, and clinical needs.
+              <strong>Cost Estimates vs. Final Hospital Invoices:</strong> All pre-travel treatment plan quotes and estimates provided via the platform are based on initial remote evaluation of uploaded medical reports. The final bill is determined by the treating hospital after comprehensive in-person diagnostics, pre-op examinations, and clinical needs.
             </p>
             <p>
               <strong>Currency Conversions:</strong> Non-INR amounts displayed across our portals (USD, AED, SAR, NGN, GBP, EUR, etc.) are converted using real-time or cached foreign exchange rates. Official legal invoicing and hospital settlements are calculated in base Indian Rupees (INR) or agreed contractual currencies.
             </p>
             <p>
-              <strong>Facilitation Commissions & Partner Cuts:</strong> In accordance with our commercial contracts, MediRoute may receive referral commissions or administrative facilitation fees from partner hospitals, hotels, and logistics vendors. These arrangements do not alter or inflate the hospital&apos;s standard rack-rate package costs for international patients.
+              <strong>Facilitation &amp; Partner Agreements:</strong> In accordance with our commercial contracts, Afzal Healthcare may receive administrative facilitation fees or hospital coordination commissions from partner hospitals, hotels, and logistics vendors. These arrangements do not alter or inflate the hospital&apos;s standard package costs for international patients.
             </p>
           </div>
         </section>
@@ -117,15 +117,15 @@ export default function TermsPage() {
         {/* Section 3 */}
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <Plane className="w-5 h-5" />
-            <h2 className="text-lg font-bold text-surface-900">3. Travel, Medical Visas & FRRO Compliance</h2>
+            <Plane className="w-5 h-5" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-surface-900">3. Travel, Medical Visas &amp; FRRO Compliance</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-3">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
-              <strong>Visa Approval:</strong> MediRoute assists with official hospital invitation letters; however, the granting of Medical Visas remains at the sole discretion of Indian Embassies, Consulates, and the Ministry of External Affairs.
+              <strong>Visa Approval:</strong> We assist with official hospital invitation letters; however, the granting of Medical Visas remains at the sole discretion of Indian Embassies, Consulates, and the Ministry of External Affairs.
             </p>
             <p>
-              <strong>FRRO Registration:</strong> Foreign patients whose stay in India exceeds 180 days or whose visa mandates registration must register with the Foreigners Regional Registration Office (FRRO) within 14 days of arrival. MediRoute coordinators provide documentation assistance.
+              <strong>FRRO Registration (India Stay Registration):</strong> Foreign patients whose stay exceeds 180 days or whose visa mandates registration must register with the Foreigners Regional Registration Office (FRRO) within 14 days of arrival. Our coordinators assist with documentation and filing guidance.
             </p>
           </div>
         </section>
@@ -133,10 +133,10 @@ export default function TermsPage() {
         {/* Section 4 */}
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <Shield className="w-5 h-5" />
-            <h2 className="text-lg font-bold text-surface-900">4. Patient Responsibilities & Medical Records</h2>
+            <Shield className="w-5 h-5" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-surface-900">4. Patient Responsibilities &amp; Medical Records</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-3">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>Patients and authorized caregivers agree to:</p>
             <ul className="list-disc pl-5 space-y-1.5 text-surface-700">
               <li>Provide accurate, genuine, and complete medical histories, previous surgeries, and medication records.</li>
@@ -150,12 +150,12 @@ export default function TermsPage() {
         {/* Section 5 */}
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <Lock className="w-5 h-5" />
-            <h2 className="text-lg font-bold text-surface-900">5. Limitation of Liability & Medical Malpractice</h2>
+            <Lock className="w-5 h-5" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-surface-900">5. Limitation of Liability &amp; Medical Malpractice</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-3">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
-              To the maximum extent permitted by law, MediRoute India Pvt. Ltd., its directors, officers, and employees shall not be liable for any medical negligence, malpractice, surgical complications, adverse drug reactions, hospital delays, or post-treatment outcomes resulting from services rendered by third-party partner hospitals and doctors.
+              To the maximum extent permitted by law, Afzal Healthcare (MediRoute India), its directors, officers, and employees shall not be liable for any medical negligence, malpractice, surgical complications, adverse drug reactions, hospital delays, or post-treatment outcomes resulting from services rendered by third-party partner hospitals and doctors.
             </p>
             <p>
               All claims relating to medical treatment or professional negligence must be addressed directly to the respective healthcare facility or physician providing care.
@@ -166,10 +166,10 @@ export default function TermsPage() {
         {/* Section 6 */}
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
-            <HelpCircle className="w-5 h-5" />
-            <h2 className="text-lg font-bold text-surface-900">6. Governing Law & Dispute Resolution</h2>
+            <HelpCircle className="w-5 h-5" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-surface-900">6. Governing Law &amp; Dispute Resolution</h2>
           </div>
-          <div className="text-sm text-surface-600 leading-relaxed space-y-2">
+          <div className="text-sm text-surface-600 leading-relaxed space-y-2 max-w-prose">
             <p>
               These Terms shall be governed by and construed in accordance with the laws of the Republic of India. Any disputes arising out of or in connection with these Terms shall be subject to the exclusive jurisdiction of the courts located in New Delhi / Uttar Pradesh, India.
             </p>
@@ -180,20 +180,20 @@ export default function TermsPage() {
         <div className="text-center pt-6 border-t border-surface-200 text-xs text-surface-500 space-y-2">
           <p>
             For legal inquiries regarding these Terms, contact our Compliance Department at{' '}
-            <a href="mailto:legal@mediroute.in" className="text-primary-600 font-semibold underline">
-              legal@mediroute.in
+            <a href="mailto:legal@afzalhealthcare.in" className="text-primary-600 font-semibold underline">
+              legal@afzalhealthcare.in
             </a>
           </p>
           <div className="flex justify-center gap-4 pt-2">
-            <Link href="/privacy" className="text-primary-600 hover:underline">
+            <Link href="/privacy" className="text-primary-600 hover:underline py-2 px-1">
               Privacy Policy
             </Link>
-            <span>•</span>
-            <Link href="/inquire" className="text-primary-600 hover:underline">
+            <span className="py-2">•</span>
+            <Link href="/inquiry" className="text-primary-600 hover:underline py-2 px-1">
               Inquire Treatment
             </Link>
-            <span>•</span>
-            <Link href="/login" className="text-primary-600 hover:underline">
+            <span className="py-2">•</span>
+            <Link href="/login" className="text-primary-600 hover:underline py-2 px-1">
               Portal Sign In
             </Link>
           </div>

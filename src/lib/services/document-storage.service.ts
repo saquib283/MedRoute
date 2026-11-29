@@ -38,6 +38,7 @@ export interface PatientDocumentAccessContext {
   assignedManagerId: string | null;
   caseManagerIds: string[];
   doctorUserIds: string[];
+  caseHospitalIds?: string[];
 }
 
 /**
@@ -205,6 +206,8 @@ export function canUserAccessPatientDocument(
       );
     case 'DOCTOR':
       return ctx.doctorUserIds.includes(authUser.userId);
+    case 'HOSPITAL':
+      return Boolean(authUser.hospitalId && ctx.caseHospitalIds?.includes(authUser.hospitalId));
     default:
       return false;
   }
@@ -302,6 +305,7 @@ export async function streamDocumentById(
           cases: {
             select: {
               managerId: true,
+              hospitalId: true,
               primaryDoctor: { select: { userId: true, isActive: true } },
             },
           },
@@ -321,6 +325,14 @@ export async function streamDocumentById(
   const caseManagerIds = document.patient.cases
     .map((c) => c.managerId)
     .filter((id): id is string => Boolean(id));
+  const caseHospitalIds = Array.from(
+    new Set(
+      [
+        ...document.patient.cases.map((c) => c.hospitalId),
+        ...document.patient.appointments.map((a) => a.hospitalId),
+      ].filter((id): id is string => Boolean(id))
+    )
+  );
   const doctorUserIds = Array.from(
     new Set(
       [
@@ -339,6 +351,7 @@ export async function streamDocumentById(
     assignedManagerId: document.patient.assignedManagerId,
     caseManagerIds,
     doctorUserIds,
+    caseHospitalIds,
   });
 
   if (!authorized) {

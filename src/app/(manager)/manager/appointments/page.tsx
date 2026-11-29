@@ -5,20 +5,22 @@
  * Schedule, confirm, complete, reschedule, or cancel patient hospital appointments.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
+import { humanizeLabel, humanizeStatus } from '@/lib/labels';
 import { APPOINTMENT_MODES, APPOINTMENT_MODE_LABELS } from '@/lib/constants';
 import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
-import { Video, Languages, ExternalLink } from 'lucide-react';
+import { Video, Languages, ExternalLink, Search } from 'lucide-react';
 
 enum AppointmentStatus {
   SCHEDULED = 'SCHEDULED',
@@ -102,8 +104,10 @@ export default function AppointmentsManager() {
   const [patients, setPatients] = useState<PatientShort[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Tab Filtering
+  // Tab Filtering & Search
   const [activeTab, setActiveTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hospitalFilterId, setHospitalFilterId] = useState('');
 
   // Modals state
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
@@ -154,6 +158,12 @@ export default function AppointmentsManager() {
     }
     const timer = setTimeout(() => {
       void loadData();
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('book') === '1') {
+          setIsBookModalOpen(true);
+        }
+      }
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -363,7 +373,20 @@ export default function AppointmentsManager() {
     (a) => new Date(a.scheduledAt).getTime() < new Date().getTime() || a.status === 'CANCELLED' || a.status === 'COMPLETED'
   );
 
-  const activeRoster = activeTab === 'UPCOMING' ? upcomingAppointments : pastAppointments;
+  const baseRoster = activeTab === 'UPCOMING' ? upcomingAppointments : pastAppointments;
+  const activeRoster = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return baseRoster.filter((appt) => {
+      if (hospitalFilterId && appt.hospital.name !== hospitalFilterId) return false;
+      if (!q) return true;
+      return (
+        appt.patient.user.fullName.toLowerCase().includes(q) ||
+        appt.doctor.fullName.toLowerCase().includes(q) ||
+        appt.hospital.name.toLowerCase().includes(q) ||
+        appt.caseId.toLowerCase().includes(q)
+      );
+    });
+  }, [baseRoster, searchQuery, hospitalFilterId]);
 
   if (loading) {
     return (
@@ -380,7 +403,7 @@ export default function AppointmentsManager() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Clinical Appointments</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Clinical Appointments</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
             Schedule, confirm, complete, reschedule, or cancel patient hospital consultations, assessments, and surgeries.
           </p>
@@ -396,62 +419,95 @@ export default function AppointmentsManager() {
         </Button>
       </div>
 
-      {/* Tabs navigation */}
-      <div className="border-b border-surface-200 flex items-center gap-1 overflow-x-auto">
-        <button
-          type="button"
-          className={`px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'UPCOMING'
-              ? 'border-primary-600 text-primary-700'
-              : 'border-transparent text-surface-500 hover:text-surface-800'
-          }`}
-          onClick={() => setActiveTab('UPCOMING')}
-        >
-          <span>Upcoming Appointments</span>
-          <span
-            className={`px-1.5 py-0.5 text-[11px] rounded font-medium tabular-nums ${
+      {/* Tabs navigation + Search / Hospital Filter */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-surface-200 pb-3">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <button
+            type="button"
+            className={`min-h-11 px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'UPCOMING'
-                ? 'bg-primary-50 text-primary-700 border border-primary-200'
-                : 'bg-surface-100 text-surface-600'
+                ? 'border-primary-600 text-primary-700'
+                : 'border-transparent text-surface-500 hover:text-surface-800'
             }`}
+            onClick={() => setActiveTab('UPCOMING')}
           >
-            {upcomingAppointments.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'PAST'
-              ? 'border-primary-600 text-primary-700'
-              : 'border-transparent text-surface-500 hover:text-surface-800'
-          }`}
-          onClick={() => setActiveTab('PAST')}
-        >
-          <span>Past / Completed / Cancelled</span>
-          <span
-            className={`px-1.5 py-0.5 text-[11px] rounded font-medium tabular-nums ${
+            <span>Upcoming Appointments</span>
+            <span
+              className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+                activeTab === 'UPCOMING'
+                  ? 'bg-primary-50 text-primary-700 border border-primary-200'
+                  : 'bg-surface-100 text-surface-600'
+              }`}
+            >
+              {upcomingAppointments.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`min-h-11 px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'PAST'
-                ? 'bg-primary-50 text-primary-700 border border-primary-200'
-                : 'bg-surface-100 text-surface-600'
+                ? 'border-primary-600 text-primary-700'
+                : 'border-transparent text-surface-500 hover:text-surface-800'
             }`}
+            onClick={() => setActiveTab('PAST')}
           >
-            {pastAppointments.length}
-          </span>
-        </button>
+            <span>Past / Completed / Cancelled</span>
+            <span
+              className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+                activeTab === 'PAST'
+                  ? 'bg-primary-50 text-primary-700 border border-primary-200'
+                  : 'bg-surface-100 text-surface-600'
+              }`}
+            >
+              {pastAppointments.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative w-full sm:w-56">
+            <Search
+              className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search appointments"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Patient, specialist, case..."
+              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+            />
+          </div>
+
+          <select
+            aria-label="Filter appointments by hospital"
+            value={hospitalFilterId}
+            onChange={(e) => setHospitalFilterId(e.target.value)}
+            className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
+          >
+            <option value="">All Hospitals</option>
+            {hospitals.map((h) => (
+              <option key={h.id} value={h.name}>
+                {h.name} ({h.city})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Table list */}
-      <Card className="!p-0 overflow-hidden">
+      <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-surface-50 border-b border-surface-200">
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500">Patient</th>
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500">Doctor / Hospital</th>
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500">Type &amp; Mode</th>
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500">Scheduled Date (IST / Local)</th>
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500">Status &amp; Notes</th>
-                <th className="px-5 py-3 text-[11px] font-medium uppercase tracking-wide text-surface-500 text-center">Actions</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Patient</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Doctor / Hospital</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Type &amp; Mode</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Scheduled Date (IST / Local)</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Status &amp; Notes</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-200">
@@ -469,7 +525,7 @@ export default function AppointmentsManager() {
                     <tr key={appt.id} className="hover:bg-surface-50 transition-colors">
                       <td className="px-5 py-3.5">
                         <p className="text-sm font-semibold text-surface-900">{appt.patient.user.fullName}</p>
-                        <p className="text-[11px] text-surface-500 font-mono">Case ID: {appt.caseId}</p>
+                        <p className="text-xs text-surface-500 font-mono">Case ID: {appt.caseId}</p>
                       </td>
                       <td className="px-5 py-3.5">
                         <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(appt.doctor.fullName)}</p>
@@ -479,8 +535,8 @@ export default function AppointmentsManager() {
                       </td>
                       <td className="px-5 py-3.5 space-y-1.5">
                         <div className="flex flex-wrap gap-1.5">
-                          <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-[11px] font-medium border border-surface-200">
-                            {appt.appointmentType.replace(/_/g, ' ')}
+                          <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
+                            {humanizeLabel(appt.appointmentType)}
                           </span>
                           <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
                             {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
@@ -496,11 +552,11 @@ export default function AppointmentsManager() {
                       </td>
                       <td className="px-5 py-3.5 text-surface-700 tabular-nums">
                         <p className="font-medium text-surface-900">{dualTz.istLabel}</p>
-                        <p className="text-[11px] text-surface-500">Local: {dualTz.localLabel}</p>
+                        <p className="text-xs text-surface-500">Local: {dualTz.localLabel}</p>
                       </td>
                       <td className="px-5 py-3.5">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border ${
+                          className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
                             appt.status === 'CANCELLED'
                               ? 'bg-danger-50 text-danger-700 border-danger-200'
                               : appt.status === 'COMPLETED'
@@ -508,7 +564,7 @@ export default function AppointmentsManager() {
                               : 'bg-primary-50 text-primary-700 border-primary-200'
                           }`}
                         >
-                          {appt.status}
+                          {humanizeStatus(appt.status)}
                         </span>
                         {appt.cancellationReason && (
                           <p className="text-xs text-danger-600 mt-1 max-w-[180px] truncate" title={appt.cancellationReason}>
@@ -589,296 +645,294 @@ export default function AppointmentsManager() {
       </Card>
 
       {/* Booking Modal */}
-      {isBookModalOpen && (
-        <div className="fixed inset-0 bg-surface-900/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 space-y-4 border border-surface-200 shadow-md">
-            <div className="flex justify-between items-center pb-3 border-b border-surface-200">
-              <h2 className="font-semibold text-surface-900 text-base">Schedule Clinic Appointment</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError('');
-                  setIsBookModalOpen(false);
-                }}
-                className="text-surface-500 hover:text-surface-800 font-medium text-xs"
-              >
-                Cancel
-              </button>
+      <Modal
+        open={isBookModalOpen}
+        onClose={() => {
+          setFormError('');
+          setIsBookModalOpen(false);
+        }}
+        preventClose={submitting}
+        title="Schedule Clinic Appointment"
+        subtitle="Select patient, hospital, attending specialist, and preferred IST slot."
+        maxWidth="md"
+      >
+        <form onSubmit={handleCreateAppointment} className="space-y-4 text-xs text-surface-700">
+          {formError && (
+            <div role="alert" className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-xs font-medium">
+              {formError}
             </div>
+          )}
 
-            {formError && (
-              <div className="bg-red-50 text-red-700 p-3 rounded-md border border-red-200 text-xs font-medium">
-                {formError}
-              </div>
-            )}
+          <Select
+            label="Patient Selection"
+            value={targetPatientId}
+            onChange={setTargetPatientId}
+            options={[
+              { value: '', label: '-- Choose patient --' },
+              ...patients.map((p) => ({
+                value: p.id,
+                label: `${p.user.fullName} ${p.cases.length === 0 ? '(No active cases)' : ''}`,
+              })),
+            ]}
+            searchable
+            required
+          />
 
-            <form onSubmit={handleCreateAppointment} className="space-y-4 text-xs text-surface-700">
-              <Select
-                label="Patient Selection"
-                value={targetPatientId}
-                onChange={setTargetPatientId}
-                options={[
-                  { value: '', label: '-- Choose patient --' },
-                  ...patients.map((p) => ({
-                    value: p.id,
-                    label: `${p.user.fullName} ${p.cases.length === 0 ? '(No active cases)' : ''}`,
-                  })),
-                ]}
-                required
-              />
+          <Select
+            label="Partner Hospital"
+            value={targetHospitalId}
+            onChange={(val) => {
+              setTargetHospitalId(val);
+              setTargetDoctorId('');
+            }}
+            options={[
+              { value: '', label: '-- Choose hospital --' },
+              ...hospitals.map((h) => ({
+                value: h.id,
+                label: `${h.name} (${h.city})`,
+              })),
+            ]}
+            searchable
+            required
+          />
 
-              <Select
-                label="Partner Hospital"
-                value={targetHospitalId}
-                onChange={setTargetHospitalId}
-                options={[
-                  { value: '', label: '-- Choose hospital --' },
-                  ...hospitals.map((h) => ({
-                    value: h.id,
-                    label: `${h.name} (${h.city})`,
-                  })),
-                ]}
-                required
-              />
+          <Select
+            label="Assigned Doctor"
+            value={targetDoctorId}
+            onChange={(val) => {
+              setTargetDoctorId(val);
+              const matched = doctors.find((d) => d.id === val);
+              if (matched && matched.hospitalId && matched.hospitalId !== targetHospitalId) {
+                setTargetHospitalId(matched.hospitalId);
+              }
+            }}
+            options={[
+              { value: '', label: '-- Choose doctor --' },
+              ...doctors
+                .filter((d) => !targetHospitalId || d.hospitalId === targetHospitalId)
+                .map((d) => ({
+                  value: d.id,
+                  label: `${formatDoctorDisplayName(d.fullName)} (${d.specialisation.name})`,
+                })),
+            ]}
+            searchable
+            required
+          />
 
-              <Select
-                label="Assigned Doctor"
-                value={targetDoctorId}
-                onChange={setTargetDoctorId}
-                options={[
-                  { value: '', label: '-- Choose doctor --' },
-                  ...doctors
-                    .filter((d) => !targetHospitalId || d.hospitalId === targetHospitalId)
-                    .map((d) => ({
-                      value: d.id,
-                      label: `${formatDoctorDisplayName(d.fullName)} (${d.specialisation.name})`,
-                    })),
-                ]}
-                required
-              />
+          <Select
+            label="Appointment Type"
+            value={targetApptType}
+            onChange={(val) => setTargetApptType(val as AppointmentType)}
+            options={[
+              { value: AppointmentType.CONSULTATION, label: 'Clinical Consultation' },
+              { value: AppointmentType.PRE_OP_ASSESSMENT, label: 'Pre-Op Assessment' },
+              { value: AppointmentType.SURGERY, label: 'Scheduled Surgery' },
+              { value: AppointmentType.POST_OP_REVIEW, label: 'Post-Op Review' },
+            ]}
+            required
+          />
 
-              <Select
-                label="Appointment Type"
-                value={targetApptType}
-                onChange={(val) => setTargetApptType(val as AppointmentType)}
-                options={[
-                  { value: AppointmentType.CONSULTATION, label: 'Clinical Consultation' },
-                  { value: AppointmentType.PRE_OP_ASSESSMENT, label: 'Pre-Op Assessment' },
-                  { value: AppointmentType.SURGERY, label: 'Scheduled Surgery' },
-                  { value: AppointmentType.POST_OP_REVIEW, label: 'Post-Op Review' },
-                ]}
-                required
-              />
+          <Select
+            label="Consultation Mode"
+            value={targetMode}
+            onChange={setTargetMode}
+            options={[
+              {
+                value: APPOINTMENT_MODES.IN_PERSON,
+                label: APPOINTMENT_MODE_LABELS.IN_PERSON,
+              },
+              {
+                value: APPOINTMENT_MODES.TELECONSULTATION,
+                label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
+              },
+            ]}
+            required
+          />
 
-              <Select
-                label="Consultation Mode"
-                value={targetMode}
-                onChange={setTargetMode}
-                options={[
-                  {
-                    value: APPOINTMENT_MODES.IN_PERSON,
-                    label: APPOINTMENT_MODE_LABELS.IN_PERSON,
-                  },
-                  {
-                    value: APPOINTMENT_MODES.TELECONSULTATION,
-                    label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
-                  },
-                ]}
-                required
-              />
+          {targetMode === APPOINTMENT_MODES.TELECONSULTATION && (
+            <Input
+              label="Video Consultation URL"
+              type="url"
+              placeholder="https://meet.google.com/..."
+              value={targetMeetingUrl}
+              onChange={(e) => setTargetMeetingUrl(e.target.value)}
+            />
+          )}
 
-              {targetMode === APPOINTMENT_MODES.TELECONSULTATION && (
-                <Input
-                  label="Video Consultation URL"
-                  type="url"
-                  placeholder="https://meet.google.com/..."
-                  value={targetMeetingUrl}
-                  onChange={(e) => setTargetMeetingUrl(e.target.value)}
-                />
-              )}
+          <DatePicker
+            label="Scheduled Date & Time"
+            timezoneLabel="IST (Asia/Kolkata)"
+            value={scheduledAtStr}
+            onChange={setScheduledAtStr}
+            showTimePicker={true}
+            placeholder="Pick date & time"
+          />
 
-              <Input
-                label="Medical Interpreter Language (Optional)"
-                type="text"
-                placeholder="e.g. Arabic, French, Swahili"
-                value={targetInterpreterLanguage}
-                onChange={(e) => setTargetInterpreterLanguage(e.target.value)}
-              />
+          <Input
+            label="Medical Interpreter Language (Optional)"
+            type="text"
+            placeholder="e.g. Arabic, French, Swahili"
+            value={targetInterpreterLanguage}
+            onChange={(e) => setTargetInterpreterLanguage(e.target.value)}
+          />
 
-              <DatePicker
-                label="Scheduled Date & Time (IST)"
-                value={scheduledAtStr}
-                onChange={setScheduledAtStr}
-                showTimePicker={true}
-                placeholder="Pick date & time"
-              />
-
-              <div className="pt-3 border-t border-surface-200 flex gap-2">
-                <Button className="flex-1" type="submit" size="sm" disabled={submitting}>
-                  {submitting ? 'Scheduling encounter...' : 'Book Appointment'}
-                </Button>
-                <Button
-                  className="flex-1"
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => {
-                    setFormError('');
-                    setIsBookModalOpen(false);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
+          <div className="pt-3 border-t border-surface-200 flex gap-2">
+            <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>
+              {submitting ? 'Scheduling encounter...' : 'Book Appointment'}
+            </Button>
+            <Button
+              className="flex-1"
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setIsBookModalOpen(false);
+              }}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Reschedule / Teleconsultation Modal */}
-      {reschedulingAppt && (
-        <div className="fixed inset-0 bg-surface-900/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6 space-y-4 border border-surface-200 shadow-md">
-            <div className="flex justify-between items-center pb-3 border-b border-surface-200">
-              <h2 className="font-semibold text-surface-900 text-sm sm:text-base">
-                Update Teleconsultation &amp; Schedule
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setReschedulingAppt(null);
-                  setFormError('');
-                }}
-                className="text-surface-500 hover:text-surface-800 font-medium text-xs min-h-11 px-2"
-              >
-                Cancel
-              </button>
+      <Modal
+        open={Boolean(reschedulingAppt)}
+        onClose={() => {
+          setReschedulingAppt(null);
+          setFormError('');
+        }}
+        preventClose={submitting}
+        title="Update Teleconsultation & Schedule"
+        subtitle={reschedulingAppt ? `${reschedulingAppt.patient.user.fullName} · ${formatDoctorDisplayName(reschedulingAppt.doctor.fullName)}` : undefined}
+        maxWidth="md"
+      >
+        <form onSubmit={handleReschedule} className="space-y-4 text-xs text-surface-700">
+          {formError && (
+            <div
+              role="alert"
+              className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-xs font-medium"
+            >
+              {formError}
             </div>
+          )}
 
-            {formError && (
-              <div
-                role="alert"
-                className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-xs font-medium"
-              >
-                {formError}
-              </div>
-            )}
+          <Select
+            label="Consultation Mode"
+            value={editMode}
+            onChange={setEditMode}
+            options={[
+              {
+                value: APPOINTMENT_MODES.IN_PERSON,
+                label: APPOINTMENT_MODE_LABELS.IN_PERSON,
+              },
+              {
+                value: APPOINTMENT_MODES.TELECONSULTATION,
+                label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
+              },
+            ]}
+            required
+          />
 
-            <form onSubmit={handleReschedule} className="space-y-4 text-xs text-surface-700">
-              <Select
-                label="Consultation Mode"
-                value={editMode}
-                onChange={setEditMode}
-                options={[
-                  {
-                    value: APPOINTMENT_MODES.IN_PERSON,
-                    label: APPOINTMENT_MODE_LABELS.IN_PERSON,
-                  },
-                  {
-                    value: APPOINTMENT_MODES.TELECONSULTATION,
-                    label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
-                  },
-                ]}
-                required
-              />
+          {editMode === APPOINTMENT_MODES.TELECONSULTATION && (
+            <Input
+              label="Video Meeting URL"
+              type="url"
+              placeholder="https://meet.google.com/..."
+              value={editMeetingUrl}
+              onChange={(e) => setEditMeetingUrl(e.target.value)}
+            />
+          )}
 
-              {editMode === APPOINTMENT_MODES.TELECONSULTATION && (
-                <Input
-                  label="Video Meeting URL"
-                  type="url"
-                  placeholder="https://meet.google.com/..."
-                  value={editMeetingUrl}
-                  onChange={(e) => setEditMeetingUrl(e.target.value)}
-                />
-              )}
+          <Input
+            label="Medical Interpreter Language (Optional)"
+            type="text"
+            placeholder="e.g. Arabic, French, Swahili"
+            value={editInterpreterLanguage}
+            onChange={(e) => setEditInterpreterLanguage(e.target.value)}
+          />
 
-              <Input
-                label="Medical Interpreter Language (Optional)"
-                type="text"
-                placeholder="e.g. Arabic, French, Swahili"
-                value={editInterpreterLanguage}
-                onChange={(e) => setEditInterpreterLanguage(e.target.value)}
-              />
+          <DatePicker
+            label="New Date & Time (Leave empty to keep current slot)"
+            timezoneLabel="IST (Asia/Kolkata)"
+            value={rescheduleDateStr}
+            onChange={setRescheduleDateStr}
+            showTimePicker={true}
+            placeholder="Pick new date & time"
+          />
 
-              <DatePicker
-                label="New Date & Time (Leave empty to keep current slot)"
-                value={rescheduleDateStr}
-                onChange={setRescheduleDateStr}
-                showTimePicker={true}
-                placeholder="Pick new date & time"
-              />
-
-              <div className="flex gap-2 pt-2">
-                <Button className="flex-1" type="submit" size="sm" disabled={submitting}>
-                  {submitting ? 'Saving...' : 'Save Updates'}
-                </Button>
-                <Button
-                  className="flex-1"
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => {
-                    setFormError('');
-                    setReschedulingAppt(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
+          <div className="flex gap-2 pt-3 border-t border-surface-200">
+            <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>
+              {submitting ? 'Saving...' : 'Save Updates'}
+            </Button>
+            <Button
+              className="flex-1"
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setFormError('');
+                setReschedulingAppt(null);
+              }}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Cancel Modal */}
-      {cancellingAppt && (
-        <div className="fixed inset-0 bg-surface-900/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-sm w-full p-6 space-y-4 border border-surface-200 shadow-md">
-            <div className="flex justify-between items-center pb-3 border-b border-surface-200">
-              <h2 className="font-semibold text-surface-900 text-sm sm:text-base">Cancel Appointment</h2>
-              <button
-                type="button"
-                onClick={() => setCancellingAppt(null)}
-                className="text-surface-500 hover:text-surface-800 font-medium text-xs"
-              >
-                Cancel
-              </button>
-            </div>
-
-            <form onSubmit={handleCancel} className="space-y-4 text-xs text-surface-700">
-              <div className="space-y-1">
-                <label htmlFor="reason" className="block font-medium text-surface-700">
-                  Cancellation Reason
-                </label>
-                <textarea
-                  id="reason"
-                  rows={3}
-                  className="w-full p-2.5 rounded-md border border-surface-300 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
-                  placeholder="Explain why consultation is being cancelled (e.g. visa delay, patient request)..."
-                  value={cancellationReason}
-                  onChange={(e) => setCancellationReason(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <Button className="flex-1" type="submit" size="sm" disabled={submitting}>
-                  {submitting ? 'Cancelling...' : 'Confirm'}
-                </Button>
-                <Button
-                  className="flex-1"
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => setCancellingAppt(null)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
+      <Modal
+        open={Boolean(cancellingAppt)}
+        onClose={() => setCancellingAppt(null)}
+        preventClose={submitting}
+        title="Cancel Appointment"
+        subtitle={cancellingAppt ? `${cancellingAppt.patient.user.fullName} · ${formatDoctorDisplayName(cancellingAppt.doctor.fullName)}` : undefined}
+        maxWidth="sm"
+      >
+        <form onSubmit={handleCancel} className="space-y-4 text-xs text-surface-700">
+          <div className="space-y-1">
+            <label htmlFor="reason" className="block font-medium text-surface-700">
+              Cancellation Reason
+            </label>
+            <textarea
+              id="reason"
+              rows={3}
+              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+              placeholder="Explain why consultation is being cancelled (e.g. visa delay, patient request)..."
+              value={cancellationReason}
+              onChange={(e) => setCancellationReason(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <div className="flex gap-2 pt-3 border-t border-surface-200">
+            <Button
+              className="flex-1"
+              variant="danger"
+              type="submit"
+              size="sm"
+              isLoading={submitting}
+              disabled={submitting}
+            >
+              {submitting ? 'Cancelling...' : 'Confirm Cancel'}
+            </Button>
+            <Button
+              className="flex-1"
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => setCancellingAppt(null)}
+              disabled={submitting}
+            >
+              Keep Slot
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

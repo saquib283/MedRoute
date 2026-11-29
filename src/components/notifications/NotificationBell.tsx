@@ -220,7 +220,7 @@ export function NotificationBell() {
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded bg-danger-600 text-white text-[10px] font-medium tabular-nums leading-none flex items-center justify-center">
+          <span className="absolute top-1 end-1 min-w-[18px] h-[18px] px-1 rounded bg-danger-600 text-white text-xs font-semibold tabular-nums leading-none flex items-center justify-center">
             {badgeLabel}
           </span>
         )}
@@ -230,13 +230,13 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label="Notifications drawer"
-          className="absolute right-0 mt-1.5 w-[min(23rem,calc(100vw-2rem))] bg-white rounded-lg border border-surface-200 shadow-md z-50 overflow-hidden animate-scale-in"
+          className="absolute end-0 mt-1.5 w-[min(23rem,calc(100vw-2rem))] bg-white rounded-lg border border-surface-200 shadow-md z-50 overflow-hidden animate-scale-in"
         >
           <div className="flex items-center justify-between px-4 py-2 border-b border-surface-200 bg-surface-50">
             <div className="flex items-center gap-2">
               <h3 className="text-xs font-semibold text-surface-900">Notifications</h3>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded bg-primary-50 text-primary-700 border border-primary-200 text-[11px] font-medium tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium tabular-nums">
                   {badgeLabel} unread
                 </span>
               )}
@@ -245,7 +245,7 @@ export function NotificationBell() {
               type="button"
               onClick={() => void handleMarkAllRead()}
               disabled={unreadCount === 0 || markingAll}
-              className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-500 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
             >
               <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Mark all read</span>
@@ -259,9 +259,9 @@ export function NotificationBell() {
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-10 px-4 text-center">
-                <Bell className="w-6 h-6 text-surface-300 mx-auto mb-2" aria-hidden="true" />
+                <Bell className="w-6 h-6 text-surface-400 mx-auto mb-2" aria-hidden="true" />
                 <p className="text-xs font-semibold text-surface-700">No notifications yet</p>
-                <p className="text-[11px] text-surface-400 mt-0.5">
+                <p className="text-xs text-surface-500 mt-0.5">
                   Updates on your cases and appointments will appear here.
                 </p>
               </div>
@@ -276,7 +276,7 @@ export function NotificationBell() {
                     key={item.id}
                     type="button"
                     onClick={() => void handleMarkOneRead(item)}
-                    className={`w-full text-left px-4 py-3 transition-colors flex items-start gap-3 ${
+                    className={`w-full text-start px-4 py-3 transition-colors flex items-start gap-3 ${
                       item.isRead
                         ? 'bg-white hover:bg-surface-50'
                         : 'bg-primary-50/40 hover:bg-primary-50/70'
@@ -291,12 +291,12 @@ export function NotificationBell() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase tracking-wide ${channelMeta.className}`}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-xs font-semibold uppercase tracking-wide ${channelMeta.className}`}
                         >
-                          <ChannelIcon className="w-2.5 h-2.5" aria-hidden="true" />
+                          <ChannelIcon className="w-3 h-3" aria-hidden="true" />
                           {channelMeta.label}
                         </span>
-                        <span className="text-[11px] text-surface-400 shrink-0">
+                        <span className="text-xs text-surface-500 shrink-0 tabular-nums">
                           {formatTimestamp(item.sentAt)}
                         </span>
                       </div>

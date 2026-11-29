@@ -211,10 +211,15 @@ export function LeadTemperatureBadge({
     WARM: 'warning',
     COLD: 'info',
   };
+  const labelMap: Record<string, string> = {
+    HOT: 'Priority / Hot',
+    WARM: 'Warm',
+    COLD: 'Nurture / Cold',
+  };
 
   return (
     <Badge variant={variantMap[temperature] || 'default'} className="tabular-nums">
-      {temperature} · {score}/100
+      {labelMap[temperature] || temperature} · {score}/100
     </Badge>
   );
 }

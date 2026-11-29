@@ -14,11 +14,12 @@ interface ModalProps {
   title: string;
   subtitle?: string;
   icon?: React.ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
   maxWidthClass?: string;
   footer?: React.ReactNode;
   preventClose?: boolean;
   lightDismiss?: boolean;
+  printSurface?: boolean;
   children: React.ReactNode;
 }
 
@@ -29,6 +30,7 @@ const MAX_WIDTH_MAP: Record<NonNullable<ModalProps['maxWidth']>, string> = {
   xl: 'max-w-xl',
   '2xl': 'max-w-2xl',
   '3xl': 'max-w-3xl',
+  '4xl': 'max-w-4xl',
 };
 
 export function Modal({
@@ -42,6 +44,7 @@ export function Modal({
   footer,
   preventClose = false,
   lightDismiss = true,
+  printSurface = false,
   children,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -137,11 +140,12 @@ export function Modal({
       className={`
         m-auto w-[calc(100%-2rem)] ${resolvedMaxWidth}
         rounded-lg border border-surface-200 bg-white p-0 text-surface-900 shadow-md
-        max-h-[min(90dvh,48rem)] overflow-y-auto
-        open:animate-scale-in
+        max-h-[min(90dvh,48rem)] overflow-hidden overscroll-contain
+        open:flex open:flex-col open:animate-scale-in
+        ${printSurface ? 'print-dialog-surface' : ''}
       `}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-surface-200 px-5 py-4 bg-white">
+      <div className={`flex items-start justify-between gap-4 border-b border-surface-200 px-5 py-4 bg-white shrink-0 ${printSurface ? 'no-print' : ''}`}>
         <div className="min-w-0">
           <h2
             id={titleId}
@@ -151,7 +155,7 @@ export function Modal({
             <span>{title}</span>
           </h2>
           {subtitle && (
-            <p id={descId} className="text-xs text-surface-500 mt-1">
+            <p id={descId} className="text-xs text-surface-500 mt-1 leading-relaxed">
               {subtitle}
             </p>
           )}
@@ -164,16 +168,16 @@ export function Modal({
           }}
           disabled={preventClose}
           aria-label="Close dialog"
-          className="inline-flex items-center justify-center w-11 h-11 -mr-2 -mt-1.5 rounded-md text-surface-400 hover:text-surface-700 hover:bg-surface-100 transition-colors disabled:opacity-50"
+          className="inline-flex items-center justify-center w-11 h-11 -me-2 -mt-1.5 rounded-md text-surface-500 hover:text-surface-800 hover:bg-surface-100 transition-colors disabled:opacity-50"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="p-5">{children}</div>
+      <div className="p-5 overflow-y-auto flex-1 min-h-0 overscroll-contain">{children}</div>
 
       {footer && (
-        <div className="px-5 py-4 border-t border-surface-200 bg-surface-50 flex items-center justify-end gap-3">
+        <div className={`px-5 py-4 border-t border-surface-200 bg-surface-50 flex items-center justify-end gap-3 shrink-0 ${printSurface ? 'no-print' : ''}`}>
           {footer}
         </div>
       )}

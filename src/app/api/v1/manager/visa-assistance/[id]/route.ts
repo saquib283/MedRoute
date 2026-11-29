@@ -21,6 +21,28 @@ export async function PUT(
     }
 
     const { id } = await params;
+    const existing = await prisma.visaAssistance.findUnique({
+      where: { id },
+      include: {
+        case: {
+          select: {
+            managerId: true,
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Visa assistance record not found' }, { status: 404 });
+    }
+    if (
+      userRole === 'MANAGER' &&
+      existing.case.managerId !== userId &&
+      existing.case.patient?.assignedManagerId !== userId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const body = await request.json();
     const parsed = updateVisaSchema.safeParse(body);
     if (!parsed.success) {

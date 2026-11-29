@@ -14,8 +14,8 @@ interface EmptyStateProps {
 export function EmptyState({ icon, title, description, action, className = '' }: EmptyStateProps) {
   return (
     <div className={`flex flex-col items-center justify-center text-center py-12 px-6 ${className}`}>
-      <div className="w-12 h-12 rounded-xl bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-400 mb-4">
-        {icon || <Inbox className="w-6 h-6" />}
+      <div className="w-12 h-12 rounded-lg bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-500 mb-4">
+        {icon || <Inbox className="w-6 h-6" aria-hidden="true" />}
       </div>
       <h3 className="text-base font-semibold text-surface-900 mb-1">{title}</h3>
       {description && (

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — JWT Utilities
  * Uses `jose` for Edge-compatible JWT operations.
  * Access tokens: 15 min, Refresh tokens: 7 days per PRD Section 5.3.
@@ -14,6 +14,7 @@ export interface AccessTokenPayload extends JWTPayload {
   role: UserRole;
   email: string;
   hospitalId?: string | null;
+  hotelId?: string | null;
   fullName?: string | null;
 }
 
@@ -43,6 +44,7 @@ export async function signAccessToken(payload: {
   role: UserRole;
   email: string;
   hospitalId?: string | null;
+  hotelId?: string | null;
   fullName?: string | null;
 }): Promise<string> {
   const tokenPayload: AccessTokenPayload = {
@@ -51,6 +53,7 @@ export async function signAccessToken(payload: {
     email: payload.email,
   };
   if (payload.hospitalId) tokenPayload.hospitalId = payload.hospitalId;
+  if (payload.hotelId) tokenPayload.hotelId = payload.hotelId;
   if (payload.fullName) tokenPayload.fullName = payload.fullName;
 
   return new SignJWT(tokenPayload)

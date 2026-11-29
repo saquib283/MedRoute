@@ -87,6 +87,7 @@ export interface ExchangeRatesMap {
 
 export interface FormatCurrencyOptions {
   currency?: CurrencyCode;
+  sourceCurrency?: CurrencyCode;
   showCode?: boolean;
   showOriginalINR?: boolean;
   minimumFractionDigits?: number;

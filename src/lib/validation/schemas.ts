@@ -34,7 +34,13 @@ export const registerSchema = z.object({
     .optional(),
   // Patient-specific fields for self-registration
   nationality: z.string().min(2, 'Nationality is required'),
-  passportNo: z.string().min(5, 'Passport number is required'),
+  passportNo: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || val.length >= 5, {
+      message: 'Passport number must be at least 5 characters',
+    }),
   passportExpiry: z
     .string()
     .nullable()

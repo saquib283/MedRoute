@@ -1,9 +1,10 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
+import { formatPatientForViewer } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -29,6 +30,15 @@ export async function GET(request: NextRequest) {
     }
 
     const cases = await prisma.case.findMany({
+      where: {
+        OR: [
+          { hospitalId },
+          { hospitalQuotes: { some: { hospitalId } } },
+          { appointments: { some: { hospitalId } } },
+          { treatmentPlans: { some: { items: { some: { hospitalId } } } } },
+          { visaAssistances: { some: { hospitalId } } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       include: {
         patient: {
@@ -38,7 +48,7 @@ export async function GET(request: NextRequest) {
             bloodGroup: true,
             medicalCondition: true,
             urgencyLevel: true,
-            user: { select: { fullName: true, email: true, phone: true } },
+            user: { select: { fullName: true } },
             medicalProfile: true,
             documents: {
               select: {
@@ -60,7 +70,12 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    return apiSuccess({ cases });
+    const formattedCases = cases.map((c) => ({
+      ...c,
+      patient: c.patient ? formatPatientForViewer(c.patient, { maskPassport: true }) : c.patient,
+    }));
+
+    return apiSuccess({ cases: formattedCases });
   } catch (err) {
     console.error('Failed to list hospital cases:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch hospital cases', 500);
@@ -92,8 +107,16 @@ export async function POST(request: NextRequest) {
       validDays = 30,
     } = body;
 
-    if (!caseId || !title || !description || !estimatedCost) {
+    if (!caseId || !title || !description || estimatedCost === undefined) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required quotation fields', 400);
+    }
+
+    const costNum = parseFloat(estimatedCost);
+    const stayDaysNum = parseInt(estimatedStayDays, 10);
+    const icuDaysNum = parseInt(icuDays, 10);
+    const validDaysNum = parseInt(validDays, 10);
+    if (!Number.isFinite(costNum) || costNum <= 0 || !Number.isFinite(stayDaysNum) || stayDaysNum < 1 || !Number.isFinite(icuDaysNum) || icuDaysNum < 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid numeric cost or duration fields', 400);
     }
 
     let hospitalId = authUser!.hospitalId;
@@ -105,7 +128,39 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
     }
 
-    const validUntil = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000);
+    const existingCase = await prisma.case.findUnique({
+      where: { id: caseId },
+      include: {
+        hospitalQuotes: { where: { hospitalId }, select: { id: true } },
+        appointments: { where: { hospitalId }, select: { id: true } },
+        treatmentPlans: { where: { items: { some: { hospitalId } } }, select: { id: true } },
+        visaAssistances: { where: { hospitalId }, select: { id: true } },
+      },
+    });
+    if (!existingCase) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
+    }
+    const isLinkedToHospital =
+      existingCase.hospitalId === hospitalId ||
+      existingCase.hospitalQuotes.length > 0 ||
+      existingCase.appointments.length > 0 ||
+      existingCase.treatmentPlans.length > 0 ||
+      existingCase.visaAssistances.length > 0;
+    if (authUser!.role !== 'ADMIN' && !isLinkedToHospital) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned or referred to your hospital', 403);
+    }
+
+    if (doctorId) {
+      const doctor = await prisma.doctor.findFirst({
+        where: { id: doctorId, hospitalId, isActive: true },
+        select: { id: true },
+      });
+      if (!doctor) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Selected doctor is not active at your hospital', 400);
+      }
+    }
+
+    const validUntil = new Date(Date.now() + Math.max(1, validDaysNum) * 24 * 60 * 60 * 1000);
 
     const quote = await prisma.hospitalQuote.create({
       data: {
@@ -114,10 +169,10 @@ export async function POST(request: NextRequest) {
         doctorId: doctorId || null,
         title,
         description,
-        estimatedStayDays: parseInt(estimatedStayDays, 10),
-        icuDays: parseInt(icuDays, 10),
+        estimatedStayDays: stayDaysNum,
+        icuDays: icuDaysNum,
         roomCategory,
-        estimatedCost: parseFloat(estimatedCost),
+        estimatedCost: costNum,
         currency,
         inclusions: inclusions || [],
         exclusions: exclusions || [],

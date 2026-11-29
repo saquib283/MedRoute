@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * MediRoute India — Hospital B2B Billing, Settlement & Commission Reconciliation
+ * Afzal Healthcare (MediRoute India) — Hospital B2B Billing, Settlement & Commission Reconciliation
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   Download,
   CheckCircle2,
@@ -46,6 +47,7 @@ interface LedgerItem {
 }
 
 export default function HospitalFinancePage() {
+  const { convert, format } = useCurrency();
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,18 +79,41 @@ export default function HospitalFinancePage() {
     return true;
   });
 
+  const normalizedTotals = useMemo(() => {
+    let grossINR = 0;
+    let commissionINR = 0;
+    let netINR = 0;
+    const currencies = new Set<string>();
+    for (const item of ledger) {
+      const cur = item.currency || 'USD';
+      currencies.add(cur);
+      grossINR += convert(item.grossAmount, cur);
+      commissionINR += convert(item.commissionAmount, cur);
+      netINR += convert(item.netPayableToHospital, cur);
+    }
+    return {
+      grossINR,
+      commissionINR,
+      netINR,
+      isMixedCurrency: currencies.size > 1,
+      uniformCurrency: currencies.size === 1 ? Array.from(currencies)[0] : null,
+    };
+  }, [ledger, convert]);
+
   const handleExportCsv = () => {
     toast.success('Downloading B2B commission settlement statement...');
-    const headers = ['Invoice No', 'Patient', 'Nationality', 'Gross Billed', 'Commission %', 'MedRoute Commission', 'Net Hospital Payout', 'Status'];
+    const headers = ['Invoice No', 'Patient', 'Nationality', 'Currency', 'Gross Billed', 'Commission %', 'Facilitation Fee', 'Net Hospital Payout', 'Status'];
+    const csvCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
     const rows = filteredLedger.map((l) => [
-      l.invoiceNumber,
-      l.patientName,
-      l.patientNationality,
-      l.grossAmount,
-      `${l.commissionRate}%`,
-      l.commissionAmount,
-      l.netPayableToHospital,
-      l.settlementStatus,
+      csvCell(l.invoiceNumber),
+      csvCell(l.patientName),
+      csvCell(l.patientNationality),
+      csvCell(l.currency || 'USD'),
+      csvCell(l.grossAmount),
+      csvCell(`${l.commissionRate}%`),
+      csvCell(l.commissionAmount),
+      csvCell(l.netPayableToHospital),
+      csvCell(l.settlementStatus),
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
@@ -117,21 +142,55 @@ export default function HospitalFinancePage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             title="Gross Patient Billings"
-            value={<PriceTag amountInINR={summary.totalGross} /> as unknown as string}
-            subtitle={`${summary.totalInvoices} invoices`}
+            value={
+              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+                <span className="tabular-nums">{format(normalizedTotals.grossINR, 'INR')}</span>
+              ) : (
+                <PriceTag
+                  size="2xl"
+                  amountInINR={summary.totalGross}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                />
+              )
+            }
+            subtitle={
+              normalizedTotals.isMixedCurrency
+                ? `${summary.totalInvoices} invoices (mixed currencies converted)`
+                : `${summary.totalInvoices} invoices`
+            }
             variant="default"
             icon={<Receipt className="w-5 h-5" />}
           />
           <StatCard
             title="Facilitation Fee"
-            value={<PriceTag amountInINR={summary.totalCommission} /> as unknown as string}
+            value={
+              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+                <span className="tabular-nums">{format(normalizedTotals.commissionINR, 'INR')}</span>
+              ) : (
+                <PriceTag
+                  size="2xl"
+                  amountInINR={summary.totalCommission}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                />
+              )
+            }
             subtitle={`${summary.commissionRate}% contracted rate`}
             variant="primary"
             icon={<Percent className="w-5 h-5" />}
           />
           <StatCard
             title="Net Hospital Payout"
-            value={<PriceTag amountInINR={summary.totalNetHospital} /> as unknown as string}
+            value={
+              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+                <span className="tabular-nums">{format(normalizedTotals.netINR, 'INR')}</span>
+              ) : (
+                <PriceTag
+                  size="2xl"
+                  amountInINR={summary.totalNetHospital}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                />
+              )
+            }
             subtitle="Retained hospital realization"
             variant="success"
             icon={<CheckCircle2 className="w-5 h-5" />}
@@ -159,21 +218,21 @@ export default function HospitalFinancePage() {
               <button
                 type="button"
                 onClick={() => setFilter('ALL')}
-                className={`px-3 py-1 rounded-md transition-colors ${filter === 'ALL' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
+                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'ALL' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
               >
                 All
               </button>
               <button
                 type="button"
                 onClick={() => setFilter('SETTLED')}
-                className={`px-3 py-1 rounded-md transition-colors ${filter === 'SETTLED' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
+                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'SETTLED' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
               >
                 Settled
               </button>
               <button
                 type="button"
                 onClick={() => setFilter('PENDING')}
-                className={`px-3 py-1 rounded-md transition-colors ${filter === 'PENDING' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
+                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'PENDING' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
               >
                 Pending
               </button>
@@ -213,16 +272,16 @@ export default function HospitalFinancePage() {
                     <td className="py-3 px-3 font-mono font-semibold text-primary-700">{item.invoiceNumber}</td>
                     <td className="py-3 px-3">
                       <span className="font-semibold text-surface-900 block">{item.patientName}</span>
-                      <span className="text-[11px] text-surface-500">{item.patientNationality}</span>
+                      <span className="text-xs text-surface-500">{item.patientNationality}</span>
                     </td>
                     <td className="py-3 px-3 font-mono font-semibold text-surface-900">
-                      <PriceTag amountInINR={item.grossAmount} />
+                      <PriceTag amountInINR={item.grossAmount} sourceCurrency={item.currency || 'USD'} />
                     </td>
                     <td className="py-3 px-3 font-mono font-medium text-primary-800">
-                      <PriceTag amountInINR={item.commissionAmount} />
+                      <PriceTag amountInINR={item.commissionAmount} sourceCurrency={item.currency || 'USD'} />
                     </td>
                     <td className="py-3 px-3 font-mono font-semibold text-success-700">
-                      <PriceTag amountInINR={item.netPayableToHospital} />
+                      <PriceTag amountInINR={item.netPayableToHospital} sourceCurrency={item.currency || 'USD'} />
                     </td>
                     <td className="py-3 px-3"><StatusBadge status={item.status} /></td>
                     <td className="py-3 px-3 text-right">

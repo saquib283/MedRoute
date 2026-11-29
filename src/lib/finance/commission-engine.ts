@@ -1,6 +1,6 @@
 /**
- * MediRoute India — Automated Dynamic Commission Engine
- * Configurable multi-party revenue splitting across Hospitals, Hotels/Hostels, Logistics, and Facilitation.
+ * Afzal Healthcare — Automated Dynamic Commission Engine
+ * Configurable multi-party revenue splitting across Hospitals, Partner Hotels, Logistics, and Facilitation.
  */
 
 import prisma from '@/lib/prisma';
@@ -28,8 +28,8 @@ export interface SplitBreakdownResult {
     netPayable: number;
   };
   hotelShare: {
-    hostelId: string | null;
-    hostelName: string;
+    hotelId: string | null;
+    hotelName: string;
     gross: number;
     commissionRate: number;
     commissionAmount: number;
@@ -118,11 +118,11 @@ export async function getActiveCommissionRule(
 export async function calculateSplitBreakdown(
   lineItems: { category?: string | null; totalPrice: number | string | DecimalLike }[],
   hospitalId?: string | null,
-  hostelId?: string | null,
+  hotelId?: string | null,
   currency: string = 'INR'
 ): Promise<SplitBreakdownResult> {
   const hospitalRule = await getActiveCommissionRule('HOSPITAL_SURGICAL', hospitalId);
-  const hotelRule = await getActiveCommissionRule('HOTEL_ACCOMMODATION', hostelId);
+  const hotelRule = await getActiveCommissionRule('HOTEL_ACCOMMODATION', hotelId);
   const logisticsRule = await getActiveCommissionRule('LOGISTICS_TRANSFER');
 
   let hospitalGross = 0;
@@ -136,7 +136,7 @@ export async function calculateSplitBreakdown(
 
     if (cat === 'PROCEDURE' || cat === 'SURGERY' || cat === 'CLINICAL' || cat === 'TREATMENT') {
       hospitalGross += amount;
-    } else if (cat === 'ROOM' || cat === 'ACCOMMODATION' || cat === 'HOTEL' || cat === 'HOSTEL') {
+    } else if (cat === 'ROOM' || cat === 'ACCOMMODATION' || cat === 'HOTEL') {
       hotelGross += amount;
     } else if (cat === 'TRANSPORT' || cat === 'LOGISTICS' || cat === 'AIRPORT_TRANSFER') {
       logisticsGross += amount;
@@ -168,10 +168,10 @@ export async function calculateSplitBreakdown(
     if (h) hospitalName = h.name;
   }
 
-  let hostelName = 'Partner Medical Hostel';
-  if (hostelId) {
-    const hst = await prisma.hostel.findUnique({ where: { id: hostelId }, select: { name: true } });
-    if (hst) hostelName = hst.name;
+  let hotelName = 'Partner Recovery Hotel';
+  if (hotelId) {
+    const htl = await prisma.hotel.findUnique({ where: { id: hotelId }, select: { name: true } });
+    if (htl) hotelName = htl.name;
   }
 
   return {
@@ -186,8 +186,8 @@ export async function calculateSplitBreakdown(
       netPayable: hospitalNet,
     },
     hotelShare: {
-      hostelId: hostelId || null,
-      hostelName,
+      hotelId: hotelId || null,
+      hotelName,
       gross: hotelGross,
       commissionRate: hotelRule.ratePercent,
       commissionAmount: hotelCommAmount,
@@ -235,14 +235,14 @@ export async function createPartnerSettlements(
   }
 
   // 2. Hotel Settlement Voucher
-  if (breakdown.hotelShare.gross > 0 && breakdown.hotelShare.hostelId) {
+  if (breakdown.hotelShare.gross > 0 && breakdown.hotelShare.hotelId) {
     const settNo = generateVerificationCode('MR-SET-HTL');
     const s = await prisma.partnerSettlement.create({
       data: {
         settlementNumber: settNo,
         partnerType: 'HOTEL',
-        partnerId: breakdown.hotelShare.hostelId,
-        partnerName: breakdown.hotelShare.hostelName,
+        partnerId: breakdown.hotelShare.hotelId,
+        partnerName: breakdown.hotelShare.hotelName,
         invoiceId,
         grossAmount: breakdown.hotelShare.gross,
         commissionRate: breakdown.hotelShare.commissionRate,

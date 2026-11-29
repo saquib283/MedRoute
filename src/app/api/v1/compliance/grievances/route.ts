@@ -12,6 +12,10 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (!['ADMIN', 'MANAGER', 'PATIENT'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to grievance records', 403);
+    }
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const category = searchParams.get('category');
@@ -24,6 +28,11 @@ export async function GET(request: NextRequest) {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
       where.patientId = patient.id;
+    } else if (authUser!.role === 'MANAGER') {
+      where.OR = [
+        { patient: { assignedManagerId: authUser!.userId } },
+        { case: { managerId: authUser!.userId } },
+      ];
     }
 
     const grievances = await prisma.grievanceRecord.findMany({
@@ -76,6 +85,10 @@ export async function POST(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (!['PATIENT', 'MANAGER', 'ADMIN'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to file grievances', 403);
+    }
+
     const body = await request.json();
     const { caseId, category, severity = 'MEDIUM', subject, description } = body;
 
@@ -92,6 +105,27 @@ export async function POST(request: NextRequest) {
 
     if (!patientId) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'patientId is required', 400);
+    }
+
+    const targetPatient = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { id: true, assignedManagerId: true },
+    });
+    if (!targetPatient) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
+    }
+    if (authUser!.role === 'MANAGER' && targetPatient.assignedManagerId !== authUser!.userId) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only file grievances for your assigned patients', 403);
+    }
+
+    if (caseId) {
+      const targetCase = await prisma.case.findUnique({
+        where: { id: caseId },
+        select: { id: true, patientId: true },
+      });
+      if (!targetCase || targetCase.patientId !== patientId) {
+        return apiError(ERROR_CODES.FORBIDDEN, 'caseId does not belong to the patient', 403);
+      }
     }
 
     const ticketNumber = generateVerificationCode('MR-GRV');
@@ -152,8 +186,22 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Grievance record id is required', 400);
     }
 
-    const existing = await prisma.grievanceRecord.findUnique({ where: { id } });
+    const existing = await prisma.grievanceRecord.findUnique({
+      where: { id },
+      include: {
+        patient: { select: { assignedManagerId: true } },
+        case: { select: { managerId: true } },
+      },
+    });
     if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Grievance record not found', 404);
+
+    if (
+      authUser!.role === 'MANAGER' &&
+      existing.patient?.assignedManagerId !== authUser!.userId &&
+      existing.case?.managerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only manage grievances for assigned patients', 403);
+    }
 
     const updateData: Record<string, unknown> = {};
 

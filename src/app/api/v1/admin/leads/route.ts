@@ -9,7 +9,7 @@ import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
-import bcrypt from 'bcryptjs';
+import { onboardPatient } from '@/lib/services/onboarding.service';
 
 // ── GET: Fetch leads with filters & pagination ──────────────────────
 export async function GET(request: NextRequest) {
@@ -142,64 +142,44 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'This lead has already been converted', 400);
     }
 
-    // Check if email already exists as a user
-    const existingUser = await prisma.user.findUnique({ where: { email: lead.email } });
-    if (existingUser) {
-      return apiError(
-        ERROR_CODES.USER_ALREADY_EXISTS,
-        'A user with this email already exists',
-        409
-      );
+    const onboardRes = await onboardPatient(
+      {
+        email: lead.email,
+        password,
+        fullName: lead.fullName,
+        phone: lead.phone || undefined,
+        nationality: nationality || lead.nationality,
+        passportNo,
+        dob,
+        medicalCondition: lead.medicalCondition,
+        assignedManagerId: assignedManagerId || undefined,
+      },
+      {
+        actorId: authUser!.userId,
+        ipAddress: getClientIP(request),
+      }
+    );
+
+    if (!onboardRes.ok) {
+      return apiError(onboardRes.code, onboardRes.message, onboardRes.status);
     }
 
-    // Create user + patient in a transaction
-    const passwordHash = await bcrypt.hash(password, 12);
-
-    const result = await prisma.$transaction(async (tx) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const txDb = tx as any;
-      // 1. Create User
-      const user = await tx.user.create({
-        data: {
-          email: lead.email,
-          passwordHash,
-          fullName: lead.fullName,
-          role: 'PATIENT',
-          phone: lead.phone,
-        },
-      });
-
-      // 2. Create Patient record
-      const patient = await tx.patient.create({
-        data: {
-          userId: user.id,
-          nationality: nationality || lead.nationality,
-          passportNo,
-          dob: new Date(dob),
-          medicalCondition: lead.medicalCondition,
-          assignedManagerId: assignedManagerId || null,
-        },
-      });
-
-      // 3. Mark lead as converted
-      await txDb.leadQuery.update({
-        where: { id: leadId },
-        data: { status: 'CONVERTED', convertedUserId: user.id },
-      });
-
-      return { user, patient };
+    await db.leadQuery.update({
+      where: { id: leadId },
+      data: { status: 'CONVERTED', convertedUserId: onboardRes.user.id },
     });
 
     await createAuditLog({
       actorId: authUser!.userId,
       action: AUDIT_ACTIONS.CREATE,
       entityType: 'LeadOnboard',
-      entityId: result.user.id,
+      entityId: onboardRes.user.id,
       newValue: {
         leadId,
-        email: lead.email,
-        fullName: lead.fullName,
-        patientId: result.patient.id,
+        email: onboardRes.user.email,
+        fullName: onboardRes.user.fullName,
+        patientId: onboardRes.patient.id,
+        caseId: onboardRes.initialCase.id,
       },
       ipAddress: getClientIP(request),
     });
@@ -207,12 +187,12 @@ export async function POST(request: NextRequest) {
     return apiSuccess(
       {
         user: {
-          id: result.user.id,
-          email: result.user.email,
-          fullName: result.user.fullName,
+          id: onboardRes.user.id,
+          email: onboardRes.user.email,
+          fullName: onboardRes.user.fullName,
         },
-        patient: { id: result.patient.id },
-        generatedPassword: password,
+        patient: { id: onboardRes.patient.id },
+        caseId: onboardRes.initialCase.id,
       },
       undefined,
       201
