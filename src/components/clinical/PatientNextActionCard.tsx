@@ -230,8 +230,10 @@ export function PatientNextActionCard({
       );
       return;
     }
-    if (!signerFullName.trim()) {
-      setConsentError('Please type your full legal name as your electronic signature.');
+    if (signerFullName.trim().length < 2) {
+      setConsentError(
+        'Please type your full legal name (at least 2 characters) as your electronic signature.'
+      );
       return;
     }
 
@@ -582,7 +584,11 @@ export function PatientNextActionCard({
                 <div>
                   <p className="font-medium">Informed Consent Confirmed</p>
                   <p className="font-normal text-success-800 mt-0.5 tabular-nums">
-                    Accepted on{' '}
+                    Accepted
+                    {treatmentPlan.signerFullName
+                      ? ` by ${treatmentPlan.signerFullName}`
+                      : ''}{' '}
+                    on{' '}
                     {new Date(treatmentPlan.consentAcceptedAt).toLocaleDateString('en-US', {
                       month: 'short',
                       day: 'numeric',
@@ -667,6 +673,8 @@ export function PatientNextActionCard({
                     id={signerInputId}
                     type="text"
                     required
+                    minLength={2}
+                    maxLength={160}
                     value={signerFullName}
                     onChange={(e) => {
                       setSignerFullName(e.target.value);
@@ -705,7 +713,13 @@ export function PatientNextActionCard({
                   type="submit"
                   variant="primary"
                   isLoading={isSubmittingConsent}
-                  disabled={!consent1 || !consent2 || !consent3 || !signerFullName.trim() || isSubmittingConsent}
+                  disabled={
+                    !consent1 ||
+                    !consent2 ||
+                    !consent3 ||
+                    signerFullName.trim().length < 2 ||
+                    isSubmittingConsent
+                  }
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>Sign &amp; Confirm Acceptance</span>

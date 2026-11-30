@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { attachUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
+import { acceptTreatmentPlanMutationSchema } from '@/lib/validation/lifecycle-schemas';
 
 describe('Task 1: UI Primitives, Keyboard Comboboxes & Unsaved Changes Guard', () => {
   describe('attachUnsavedChangesGuard', () => {
@@ -202,6 +203,43 @@ describe('Task 1: UI Primitives, Keyboard Comboboxes & Unsaved Changes Guard', (
         );
         // Only trigger button + popover wrapper should attach onKeyDown (not the nested search input)
         expect(source.match(/\bonKeyDown=/g)?.length).toBe(2);
+      }
+    });
+  });
+
+  describe('acceptTreatmentPlanMutationSchema signerFullName validation', () => {
+    it('preserves and trims signerFullName when valid', () => {
+      const parsed = acceptTreatmentPlanMutationSchema.safeParse({
+        action: 'ACCEPT_TREATMENT_PLAN',
+        informedConsentAccepted: true,
+        signerFullName: '  Ranya Al-Mansoor  ',
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.signerFullName).toBe('Ranya Al-Mansoor');
+      }
+    });
+
+    it('rejects a 1-character signerFullName', () => {
+      const parsed = acceptTreatmentPlanMutationSchema.safeParse({
+        action: 'ACCEPT_TREATMENT_PLAN',
+        informedConsentAccepted: true,
+        signerFullName: 'R',
+      });
+
+      expect(parsed.success).toBe(false);
+    });
+
+    it('remains backwards-compatible when signerFullName is omitted', () => {
+      const parsed = acceptTreatmentPlanMutationSchema.safeParse({
+        action: 'ACCEPT_TREATMENT_PLAN',
+        informedConsentAccepted: true,
+      });
+
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.signerFullName).toBeUndefined();
       }
     });
   });
