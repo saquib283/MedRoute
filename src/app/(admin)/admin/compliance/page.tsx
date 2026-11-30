@@ -433,6 +433,14 @@ export default function ComprehensiveComplianceHub() {
           { label: 'Admin', href: '/admin/dashboard' },
           { label: 'Compliance & Legal' },
         ]}
+        actions={
+          <Link
+            href="/admin/audit-logs"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            View Full Audit Logs
+          </Link>
+        }
       />
 
       {/* High-Level Statutory Metric Row */}

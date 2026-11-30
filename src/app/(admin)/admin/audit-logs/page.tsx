@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -178,9 +179,17 @@ export default function AdminAuditLogsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">Audit Logs</h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">Chronological record of all administrative actions on the platform.</p>
         </div>
-        {isSuperAdmin && (
-          <Button variant="secondary" onClick={handleExport} className="min-h-11">↓ Export CSV</Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/compliance"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            ← Statutory Compliance
+          </Link>
+          {isSuperAdmin && (
+            <Button variant="secondary" onClick={handleExport} className="min-h-11">↓ Export CSV</Button>
+          )}
+        </div>
       </div>
 
       <Card padding="sm" className="flex flex-col gap-3">

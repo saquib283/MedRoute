@@ -221,6 +221,25 @@ const WORKSPACE_TABS: Array<{
   { key: 'discharge_followup', label: 'Discharge, Fit-to-Fly & Follow-Up', Icon: ClipboardCheck },
 ];
 
+const TAB_ALIASES: Record<string, WorkspaceTabKey> = {
+  triage: 'triage',
+  overview: 'triage',
+  treatment_plan: 'treatment_plan',
+  'treatment-plan': 'treatment_plan',
+  visa_travel: 'visa_travel',
+  visa: 'visa_travel',
+  documents: 'visa_travel',
+  pathway_stay: 'pathway_stay',
+  pathway: 'pathway_stay',
+  discharge_followup: 'discharge_followup',
+  billing: 'discharge_followup',
+};
+
+function resolveWorkspaceTab(raw: string | null): WorkspaceTabKey | null {
+  if (!raw) return null;
+  return TAB_ALIASES[raw.trim().toLowerCase()] ?? null;
+}
+
 const FORM_C_SLA_BADGE: Record<
   FormCSlaStatus,
   { variant: 'default' | 'success' | 'warning' | 'danger' | 'info'; label: string }
@@ -283,6 +302,30 @@ export function CaseCommandWorkspace({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTabKey>('triage');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const rawTab = new URLSearchParams(window.location.search).get('tab');
+      const resolved = resolveWorkspaceTab(rawTab);
+      if (resolved) {
+        setActiveTab(resolved);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleSelectTab = useCallback((tabKey: WorkspaceTabKey) => {
+    setActiveTab(tabKey);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tabKey === 'triage') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', tabKey);
+      }
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
+  }, []);
 
   // Tab 1 — Triage & Specialist Assignment state
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
@@ -1185,7 +1228,7 @@ export function CaseCommandWorkspace({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => handleSelectTab(tab.key)}
               className={`inline-flex items-center gap-2 px-4 min-h-11 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
                 isActive
                   ? 'border-primary-600 text-primary-700'

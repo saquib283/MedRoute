@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useId, useRef } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -177,7 +178,15 @@ export default function EmailTemplatesPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">Email Templates</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Create and manage reusable email templates for automated and broadcast campaigns.</p>
         </div>
-        <Button onClick={openCreate}>+ New Template</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/email-campaigns"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            ← Email Campaigns
+          </Link>
+          <Button onClick={openCreate}>+ New Template</Button>
+        </div>
       </div>
 
       {/* Filters */}

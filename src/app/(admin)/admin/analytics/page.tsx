@@ -190,6 +190,20 @@ export default function AnalyticsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">Advanced Analytics</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform insights, trends, financial settlement, and operational intelligence.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/revenue"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            Revenue Reports
+          </Link>
+          <Link
+            href="/admin/billing"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            Billing &amp; Commissions
+          </Link>
+        </div>
       </div>
 
       {/* Platform Totals */}
