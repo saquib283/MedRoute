@@ -5,14 +5,16 @@
  * Clean institutional select control with 6px radius, restrained typography, and keyboard support.
  */
 
-import React, { useState, useRef, useEffect, useId } from 'react';
+import React, { useState, useRef, useEffect, useId, useCallback } from 'react';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
+import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
 
 export interface SelectOption {
   value: string;
   label: string;
   icon?: React.ReactNode;
   description?: string;
+  disabled?: boolean;
 }
 
 interface SelectProps {
@@ -46,7 +48,10 @@ export function Select({
 }: SelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const controlId = useId();
   const labelId = useId();
   const descId = useId();
@@ -54,57 +59,167 @@ export function Select({
 
   const selectedOption = options.find((opt) => opt.value === value);
 
-  const filteredOptions = options.filter(
-    (opt) =>
-      opt.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (opt.description && opt.description.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const filterByTerm = (term: string) => {
+    const q = term.toLowerCase();
+    return options.filter(
+      (opt) =>
+        opt.label.toLowerCase().includes(q) ||
+        (opt.description && opt.description.toLowerCase().includes(q))
+    );
+  };
+
+  const filteredOptions = filterByTerm(searchTerm);
+  const activeOptionId =
+    isOpen && activeIndex >= 0 && activeIndex < filteredOptions.length
+      ? `${listboxId}-option-${activeIndex}`
+      : undefined;
+
+  const closeDropdown = useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    setSearchTerm('');
+    setActiveIndex(-1);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }, []);
 
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-        setSearchTerm('');
+        closeDropdown(false);
       }
     };
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsOpen(false);
-        setSearchTerm('');
+        event.preventDefault();
+        closeDropdown(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleDocumentKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleDocumentKeyDown);
     };
-  }, []);
+  }, [isOpen, closeDropdown]);
 
-  const handleSelect = (optionValue: string) => {
+  useEffect(() => {
+    if (isOpen && activeIndex >= 0) {
+      optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [isOpen, activeIndex]);
+
+  const handleSelect = (optionValue: string, restoreFocus = false) => {
     onChange(optionValue);
-    setIsOpen(false);
-    setSearchTerm('');
+    closeDropdown(restoreFocus);
+  };
+
+  const openWithInitialActive = (preferLast = false) => {
+    if (disabled) return;
+    const selectedIdx = filteredOptions.findIndex(
+      (opt) => opt.value === value && !opt.disabled
+    );
+    let nextIdx = selectedIdx;
+    if (nextIdx < 0) {
+      nextIdx = resolveNextActiveOptionIndex({
+        currentIndex: -1,
+        count: filteredOptions.length,
+        key: preferLast ? 'ArrowUp' : 'ArrowDown',
+        isDisabled: (idx) => Boolean(filteredOptions[idx]?.disabled),
+      });
+    }
+    setIsOpen(true);
+    setActiveIndex(nextIdx);
+  };
+
+  const handleComboboxKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (disabled) return;
+
+    if (!isOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openWithInitialActive(event.key === 'ArrowUp');
+      }
+      return;
+    }
+
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const nextIdx = resolveNextActiveOptionIndex({
+        currentIndex: activeIndex,
+        count: filteredOptions.length,
+        key: event.key,
+        isDisabled: (idx) => Boolean(filteredOptions[idx]?.disabled),
+      });
+      setActiveIndex(nextIdx);
+      return;
+    }
+
+    if (event.key === 'Enter') {
+      if (activeIndex >= 0 && activeIndex < filteredOptions.length) {
+        const activeOption = filteredOptions[activeIndex];
+        if (activeOption && !activeOption.disabled) {
+          event.preventDefault();
+          handleSelect(activeOption.value, true);
+        }
+      }
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDropdown(true);
+    }
+  };
+
+  const handleSearchChange = (nextTerm: string) => {
+    setSearchTerm(nextTerm);
+    const nextFiltered = filterByTerm(nextTerm);
+    setActiveIndex(
+      resolveNextActiveOptionIndex({
+        currentIndex: -1,
+        count: nextFiltered.length,
+        key: 'ArrowDown',
+        isDisabled: (idx) => Boolean(nextFiltered[idx]?.disabled),
+      })
+    );
   };
 
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label id={labelId} htmlFor={controlId} className="block text-xs font-medium text-surface-700">
+        <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
           {label} {required && <span className="text-danger-600">*</span>}
         </label>
       )}
 
       <div className="relative">
         <button
+          ref={triggerRef}
           id={controlId}
           type="button"
-          onClick={() => !disabled && setIsOpen(!isOpen)}
+          onClick={() => {
+            if (disabled) return;
+            if (isOpen) {
+              closeDropdown(false);
+            } else {
+              openWithInitialActive(false);
+            }
+          }}
+          onKeyDown={handleComboboxKeyDown}
           disabled={disabled}
           role="combobox"
           aria-expanded={isOpen}
           aria-controls={listboxId}
           aria-haspopup="listbox"
+          aria-activedescendant={activeOptionId}
           aria-labelledby={label ? labelId : undefined}
           aria-invalid={error ? 'true' : 'false'}
           aria-describedby={error || helperText ? descId : undefined}
@@ -146,19 +261,24 @@ export function Select({
                   <Search className="w-3.5 h-3.5 text-surface-500 absolute start-2.5 pointer-events-none" aria-hidden="true" />
                   <input
                     type="text"
+                    role="combobox"
+                    aria-expanded={isOpen}
+                    aria-controls={listboxId}
+                    aria-activedescendant={activeOptionId}
                     aria-label="Filter options"
                     placeholder="Filter options..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full ps-8 pe-9 py-1.5 min-h-[36px] bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                    onKeyDown={handleComboboxKeyDown}
+                    className="w-full ps-8 pe-9 py-1.5 min-h-[36px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     autoFocus
                   />
                   {searchTerm && (
                     <button
                       type="button"
-                      onClick={() => setSearchTerm('')}
+                      onClick={() => handleSearchChange('')}
                       aria-label="Clear filter"
-                      className="absolute end-1.5 inline-flex items-center justify-center w-8 h-8 relative after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700"
+                      className="absolute end-1.5 inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -169,22 +289,37 @@ export function Select({
 
             <div id={listboxId} className="overflow-y-auto p-1 space-y-0.5" role="listbox">
               {filteredOptions.length > 0 ? (
-                filteredOptions.map((opt) => {
+                filteredOptions.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isActive = idx === activeIndex;
                   return (
                     <button
                       key={opt.value}
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      id={`${listboxId}-option-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
-                      onClick={() => handleSelect(opt.value)}
+                      aria-disabled={opt.disabled || undefined}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => {
+                        if (!opt.disabled) setActiveIndex(idx);
+                      }}
+                      onClick={() => !opt.disabled && handleSelect(opt.value, true)}
                       className={`
-                        w-full min-h-[40px] px-3 py-2 rounded-md text-xs flex items-center justify-between gap-2 transition-colors text-start
+                        w-full min-h-[40px] px-3 py-2 rounded-md text-sm flex items-center justify-between gap-2 transition-colors text-start
                         ${
-                          isSelected
+                          opt.disabled
+                            ? 'opacity-50 cursor-not-allowed text-surface-400'
+                            : isSelected
                             ? 'bg-primary-50 text-primary-900 font-medium'
+                            : isActive
+                            ? 'bg-surface-100 text-surface-900 font-normal'
                             : 'hover:bg-surface-100 text-surface-700 font-normal'
                         }
+                        ${isActive && !opt.disabled ? 'ring-1 ring-inset ring-primary-400' : ''}
                       `}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -204,7 +339,7 @@ export function Select({
                   );
                 })
               ) : (
-                <div className="p-4 text-center text-xs text-surface-500">No matching options</div>
+                <div className="p-4 text-center text-sm text-surface-500">No matching options</div>
               )}
             </div>
           </div>
@@ -212,12 +347,12 @@ export function Select({
       </div>
 
       {error && (
-        <p id={descId} role="alert" className="text-xs text-danger-600 mt-1">
+        <p id={descId} role="alert" className="text-[13px] text-danger-600 mt-1">
           {error}
         </p>
       )}
       {!error && helperText && (
-        <p id={descId} className="text-xs text-surface-600 mt-1">
+        <p id={descId} className="text-[13px] text-surface-600 mt-1">
           {helperText}
         </p>
       )}

@@ -155,7 +155,7 @@ export function Modal({
             <span>{title}</span>
           </h2>
           {subtitle && (
-            <p id={descId} className="text-xs text-surface-500 mt-1 leading-relaxed">
+            <p id={descId} className="text-sm text-surface-500 mt-1 leading-relaxed">
               {subtitle}
             </p>
           )}

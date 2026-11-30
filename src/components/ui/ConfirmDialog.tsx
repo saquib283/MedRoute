@@ -8,10 +8,16 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
 
+export interface ConfirmDialogDetail {
+  label: string;
+  value: string;
+}
+
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  details?: ConfirmDialogDetail[];
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'warning' | 'primary';
@@ -24,6 +30,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  details,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'danger',
@@ -110,11 +117,27 @@ export function ConfirmDialog({
             <h2 id={titleId} className="text-base font-semibold text-surface-900">
               {title}
             </h2>
-            <p id={descId} className="text-xs text-surface-600 mt-1 leading-relaxed">
+            <p id={descId} className="text-sm text-surface-700 mt-1.5 leading-relaxed">
               {message}
             </p>
           </div>
         </div>
+
+        {details && details.length > 0 && (
+          <dl className="bg-surface-50 border border-surface-200 rounded-md p-3 space-y-1.5 text-sm">
+            {details.map((item, idx) => (
+              <div
+                key={`${item.label}-${idx}`}
+                className="flex items-baseline justify-between gap-4"
+              >
+                <dt className="text-surface-500 shrink-0">{item.label}</dt>
+                <dd className="text-surface-900 font-medium tabular-nums text-end break-words">
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-100">
           <button
@@ -123,7 +146,7 @@ export function ConfirmDialog({
             autoFocus
             onClick={onCancel}
             disabled={loading}
-            className="min-h-[44px] px-4 py-2 rounded-md text-xs font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 transition-colors disabled:opacity-50"
+            className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 transition-colors disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -131,7 +154,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className={`min-h-[44px] px-4 py-2 rounded-md text-xs font-medium transition-colors disabled:opacity-50 ${confirmColor}`}
+            className={`min-h-[44px] px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 ${confirmColor}`}
           >
             {loading ? 'Processing…' : confirmLabel}
           </button>

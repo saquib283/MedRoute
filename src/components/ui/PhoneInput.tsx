@@ -5,8 +5,9 @@
  * Features a complete global database of 240+ country calling codes, search filtering, flag emojis, and custom styling.
  */
 
-import React, { useState, useEffect, useRef, useId } from 'react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { Phone, ChevronDown, Search, Check } from 'lucide-react';
+import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
 
 export interface CountryCode {
   code: string;
@@ -476,7 +477,10 @@ export function PhoneInput({
 }: PhoneInputProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const phoneInputId = useId();
   const descId = useId();
   const listboxId = useId();
@@ -484,43 +488,128 @@ export function PhoneInput({
   const selectedCountry =
     COUNTRY_CODES.find((c) => c.code === countryCode) || COUNTRY_CODES[0];
 
-  const filteredCountries = COUNTRY_CODES.filter(
-    (c) =>
-      c.country.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.code.includes(searchTerm)
-  );
+  const filterCountries = (term: string) =>
+    COUNTRY_CODES.filter(
+      (c) =>
+        c.country.toLowerCase().includes(term.toLowerCase()) ||
+        c.code.includes(term)
+    );
+
+  const filteredCountries = filterCountries(searchTerm);
+  const activeOptionId =
+    isOpen && activeIndex >= 0 && activeIndex < filteredCountries.length
+      ? `${listboxId}-option-${activeIndex}`
+      : undefined;
+
+  const closePopover = useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    setSearchTerm('');
+    setActiveIndex(-1);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }, []);
 
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        setSearchTerm('');
+        closePopover(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleDocumentKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsOpen(false);
-        setSearchTerm('');
+        e.preventDefault();
+        closePopover(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleDocumentKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleDocumentKeyDown);
     };
-  }, []);
+  }, [isOpen, closePopover]);
 
-  const handleSelectCountry = (code: string) => {
+  useEffect(() => {
+    if (isOpen && activeIndex >= 0) {
+      optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [isOpen, activeIndex]);
+
+  const handleSelectCountry = (code: string, restoreFocus = false) => {
     onCountryCodeChange(code);
-    setIsOpen(false);
-    setSearchTerm('');
+    closePopover(restoreFocus);
+  };
+
+  const openPopoverWithInitialActive = (preferLast = false) => {
+    if (disabled) return;
+    const selectedIdx = filteredCountries.findIndex((c) => c.code === countryCode);
+    const initialIdx =
+      selectedIdx >= 0
+        ? selectedIdx
+        : resolveNextActiveOptionIndex({
+            currentIndex: -1,
+            count: filteredCountries.length,
+            key: preferLast ? 'ArrowUp' : 'ArrowDown',
+          });
+    setIsOpen(true);
+    setActiveIndex(initialIdx);
+  };
+
+  const handleCountryComboboxKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (disabled) return;
+
+    if (!isOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openPopoverWithInitialActive(e.key === 'ArrowUp');
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const nextIdx = resolveNextActiveOptionIndex({
+        currentIndex: activeIndex,
+        count: filteredCountries.length,
+        key: e.key,
+      });
+      setActiveIndex(nextIdx);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (activeIndex >= 0 && activeIndex < filteredCountries.length) {
+        e.preventDefault();
+        handleSelectCountry(filteredCountries[activeIndex].code, true);
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closePopover(true);
+    }
+  };
+
+  const handleSearchChange = (nextTerm: string) => {
+    setSearchTerm(nextTerm);
+    const nextFiltered = filterCountries(nextTerm);
+    setActiveIndex(
+      resolveNextActiveOptionIndex({
+        currentIndex: -1,
+        count: nextFiltered.length,
+        key: 'ArrowDown',
+      })
+    );
   };
 
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label htmlFor={phoneInputId} className="block text-xs font-medium text-surface-700">
+        <label htmlFor={phoneInputId} className="block text-[13px] font-medium text-surface-700">
           {label} {required && <span className="text-danger-600">*</span>}
         </label>
       )}
@@ -529,15 +618,26 @@ export function PhoneInput({
         {/* Custom Country Code Dropdown Trigger */}
         <div className="relative shrink-0">
           <button
+            ref={triggerRef}
             type="button"
-            onClick={() => !disabled && setIsOpen(!isOpen)}
+            onClick={() => {
+              if (disabled) return;
+              if (isOpen) {
+                closePopover(false);
+              } else {
+                openPopoverWithInitialActive(false);
+              }
+            }}
+            onKeyDown={handleCountryComboboxKeyDown}
             disabled={disabled}
+            role="combobox"
             aria-label={`Country code ${selectedCountry.country} ${selectedCountry.code}`}
             aria-expanded={isOpen}
             aria-haspopup="listbox"
             aria-controls={listboxId}
+            aria-activedescendant={activeOptionId}
             className={`
-              min-h-[44px] px-3 bg-surface-50 border border-r-0 border-surface-400 rounded-s-md text-xs font-medium text-surface-800
+              min-h-[44px] px-3 bg-surface-50 border border-r-0 border-surface-400 rounded-s-md text-sm font-medium text-surface-800
               flex items-center gap-1.5 transition-colors hover:bg-surface-100 disabled:bg-surface-100 disabled:cursor-not-allowed
               ${isOpen ? 'bg-white border-primary-600 z-10' : ''}
             `}
@@ -560,11 +660,16 @@ export function PhoneInput({
                 <Search className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-3.5" aria-hidden="true" />
                 <input
                   type="text"
+                  role="combobox"
+                  aria-expanded={isOpen}
+                  aria-controls={listboxId}
+                  aria-activedescendant={activeOptionId}
                   aria-label="Search country or calling code"
                   placeholder="Search country or code..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full ps-8 pe-3 py-1.5 min-h-[36px] bg-surface-50 border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  onKeyDown={handleCountryComboboxKeyDown}
+                  className="w-full ps-8 pe-3 py-1.5 min-h-[36px] bg-surface-50 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   autoFocus
                 />
               </div>
@@ -574,20 +679,29 @@ export function PhoneInput({
                 {filteredCountries.length > 0 ? (
                   filteredCountries.map((item, idx) => {
                     const isSelected = item.code === countryCode;
+                    const isActive = idx === activeIndex;
                     return (
                       <button
                         key={`${item.code}-${item.country}-${idx}`}
+                        ref={(el) => {
+                          optionRefs.current[idx] = el;
+                        }}
+                        id={`${listboxId}-option-${idx}`}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
-                        onClick={() => handleSelectCountry(item.code)}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => handleSelectCountry(item.code, true)}
                         className={`
-                          w-full min-h-[40px] px-3 py-2 rounded-md text-xs text-start flex items-center justify-between gap-2 transition-colors
+                          w-full min-h-[40px] px-3 py-2 rounded-md text-sm text-start flex items-center justify-between gap-2 transition-colors
                           ${
                             isSelected
                               ? 'bg-primary-50 text-primary-800 font-medium'
+                              : isActive
+                              ? 'bg-surface-100 text-surface-900'
                               : 'text-surface-700 hover:bg-surface-100 hover:text-surface-900'
                           }
+                          ${isActive ? 'ring-1 ring-inset ring-primary-400' : ''}
                         `}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -605,7 +719,7 @@ export function PhoneInput({
                     );
                   })
                 ) : (
-                  <div className="p-4 text-center text-xs text-surface-500">
+                  <div className="p-4 text-center text-sm text-surface-500">
                     No country matches &ldquo;{searchTerm}&rdquo;
                   </div>
                 )}
@@ -641,7 +755,7 @@ export function PhoneInput({
       </div>
 
       {error && (
-        <p id={descId} role="alert" className="text-xs text-danger-600 font-medium mt-1">
+        <p id={descId} role="alert" className="text-[13px] text-danger-600 font-medium mt-1">
           {error}
         </p>
       )}
