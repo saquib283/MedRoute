@@ -217,11 +217,11 @@ export default function HospitalVisaDeskPage() {
         }
       />
 
-      <div className="p-4 bg-primary-50 border border-primary-200 rounded-xl flex items-start gap-3">
+      <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" />
         <div>
           <h2 className="text-sm font-semibold text-primary-950">FRRO / BoI Medical Visa Authorization</h2>
-          <p className="text-xs text-primary-800 mt-0.5">
+          <p className="text-sm text-primary-800 mt-0.5 leading-normal">
             Generated letters include the hospital registration details and a verifiable digital code.
           </p>
         </div>
@@ -231,7 +231,7 @@ export default function HospitalVisaDeskPage() {
       <Card className="space-y-4">
         <div className="pb-3 border-b border-surface-200">
           <h2 className="text-base font-semibold text-surface-900">Issued Visa Invitation Letters</h2>
-          <p className="text-xs text-surface-500">
+          <p className="text-sm text-surface-600 mt-0.5">
             Inspect or print consular letters issued by your International Patient Services desk
           </p>
         </div>
@@ -251,9 +251,9 @@ export default function HospitalVisaDeskPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="uppercase text-surface-500 font-semibold border-b border-surface-200">
+                <tr className="text-xs uppercase text-surface-500 font-semibold border-b border-surface-200">
                   <th className="pb-2.5 px-3">Patient &amp; Nationality</th>
                   <th className="pb-2.5 px-3">Attendant (MED-X)</th>
                   <th className="pb-2.5 px-3">Indian Embassy / Consulate</th>
@@ -281,7 +281,7 @@ export default function HospitalVisaDeskPage() {
                     </td>
                     <td className="py-3 px-3 text-surface-700 font-medium">{v.embassyLocation || 'Embassy of India'}</td>
                     <td className="py-3 px-3"><StatusBadge status={v.letterStatus} /></td>
-                    <td className="py-3 px-3 text-surface-600 font-mono">
+                    <td className="py-3 px-3 text-surface-600 font-mono tabular-nums">
                       {v.expiryDate ? new Date(v.expiryDate).toLocaleDateString() : '90 Days'}
                     </td>
                     <td className="py-3 px-3 text-right">
@@ -309,7 +309,7 @@ export default function HospitalVisaDeskPage() {
         subtitle="Consular authorization letter for Medical Visa (MED / MED-X)"
         maxWidth="xl"
       >
-        <form onSubmit={handleIssueVIL} className="space-y-4 text-xs">
+        <form onSubmit={handleIssueVIL} className="space-y-4 text-sm">
           {caseOptions.length > 0 ? (
             <Select
               label="Referred Patient Case"
@@ -322,7 +322,7 @@ export default function HospitalVisaDeskPage() {
             />
           ) : (
             <div>
-              <label htmlFor="vil-case-id-fallback" className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor="vil-case-id-fallback" className="block text-[13px] font-medium text-surface-700 mb-1">
                 Case ID
               </label>
               <input
@@ -331,7 +331,7 @@ export default function HospitalVisaDeskPage() {
                 value={caseId}
                 onChange={(e) => setCaseId(e.target.value)}
                 placeholder="Enter referred case ID"
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 font-mono"
                 required
               />
             </div>
@@ -339,7 +339,7 @@ export default function HospitalVisaDeskPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor={passportId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={passportId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Patient Passport Number
               </label>
               <input
@@ -348,13 +348,13 @@ export default function HospitalVisaDeskPage() {
                 value={patientPassportNo}
                 onChange={(e) => setPatientPassportNo(e.target.value)}
                 placeholder="Passport number"
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 font-mono"
                 required
               />
             </div>
 
             <div>
-              <label htmlFor={doctorIdField} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={doctorIdField} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Attending Specialist
               </label>
               <input
@@ -363,14 +363,14 @@ export default function HospitalVisaDeskPage() {
                 value={doctorName}
                 onChange={(e) => setDoctorName(e.target.value)}
                 placeholder="Treating doctor name"
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor={procedureId} className="block font-semibold text-surface-700 mb-1">
+            <label htmlFor={procedureId} className="block text-[13px] font-medium text-surface-700 mb-1">
               Proposed Medical / Surgical Procedure
             </label>
             <input
@@ -379,13 +379,13 @@ export default function HospitalVisaDeskPage() {
               value={procedureName}
               onChange={(e) => setProcedureName(e.target.value)}
               placeholder="Recommended procedure"
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               required
             />
           </div>
 
           <div>
-            <label htmlFor={embassyId} className="block font-semibold text-surface-700 mb-1">
+            <label htmlFor={embassyId} className="block text-[13px] font-medium text-surface-700 mb-1">
               Indian Embassy / Consulate
             </label>
             <input
@@ -394,14 +394,14 @@ export default function HospitalVisaDeskPage() {
               value={embassyLocation}
               onChange={(e) => setEmbassyLocation(e.target.value)}
               placeholder="e.g. High Commission of India, Nairobi"
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               required
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor={attendantNameId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={attendantNameId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Medical Attendant Name (Optional)
               </label>
               <input
@@ -410,12 +410,12 @@ export default function HospitalVisaDeskPage() {
                 value={attendantName}
                 onChange={(e) => setAttendantName(e.target.value)}
                 placeholder="Full legal name"
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
             <div>
-              <label htmlFor={attendantPassId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={attendantPassId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Attendant Passport Number
               </label>
               <input
@@ -424,13 +424,13 @@ export default function HospitalVisaDeskPage() {
                 value={attendantPassportNo}
                 onChange={(e) => setAttendantPassportNo(e.target.value)}
                 placeholder="Passport number"
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 font-mono"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor={durationId} className="block font-semibold text-surface-700 mb-1">
+            <label htmlFor={durationId} className="block text-[13px] font-medium text-surface-700 mb-1">
               Estimated Treatment Duration (Days)
             </label>
             <input
@@ -438,7 +438,7 @@ export default function HospitalVisaDeskPage() {
               type="number"
               value={estimatedDurationDays}
               onChange={(e) => setEstimatedDurationDays(e.target.value)}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 font-mono tabular-nums"
               required
             />
           </div>
@@ -468,25 +468,29 @@ export default function HospitalVisaDeskPage() {
         printSurface
       >
         {previewLetter && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b-2 border-primary-900">
+          <div className="space-y-6 text-sm py-1">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b-2 border-primary-900">
               <div>
-                <h3 className="text-lg font-bold text-primary-950">{previewLetter.hospital?.name || 'Partner Hospital'}</h3>
-                <p className="text-xs text-surface-500">
+                <h3 className="text-xl font-bold font-serif text-primary-950 tracking-tight">
+                  {previewLetter.hospital?.name || 'Partner Hospital'}
+                </h3>
+                <p className="text-sm text-surface-600 mt-1">
                   {previewLetter.hospital?.city}
                   {previewLetter.hospital?.accreditation ? ` · ${previewLetter.hospital.accreditation}` : ''} · International Patient Services
                 </p>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-bold uppercase px-2 py-1 rounded bg-primary-900 text-white block">
+              <div className="sm:text-right shrink-0">
+                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-primary-900 text-white inline-block">
                   VISA INVITATION LETTER
                 </span>
-                <span className="text-xs font-mono text-surface-500 block mt-1">Ref: {previewLetter.id}</span>
+                <span className="text-xs font-mono text-surface-600 block mt-1.5 tabular-nums">
+                  Ref: {previewLetter.id}
+                </span>
               </div>
             </div>
 
-            <div className="text-xs text-surface-800 space-y-4 leading-relaxed font-serif max-w-prose">
-              <p>
+            <div className="text-base text-surface-900 space-y-4 leading-relaxed font-serif max-w-prose">
+              <p className="tabular-nums">
                 <strong>Date:</strong> {new Date(previewLetter.createdAt).toLocaleDateString()}
               </p>
               <p>
@@ -503,7 +507,7 @@ export default function HospitalVisaDeskPage() {
               </p>
               {previewLetter.attendantName && (
                 <p>
-                  The patient will be accompanied by <strong>{previewLetter.attendantName}</strong> (Passport No: {previewLetter.attendantPassportNo || 'On file'}) as their designated Medical Attendant.
+                  The patient will be accompanied by <strong>{previewLetter.attendantName}</strong> (Passport No: <span className="font-mono">{previewLetter.attendantPassportNo || 'On file'}</span>) as their designated Medical Attendant.
                 </p>
               )}
               <p>
@@ -512,11 +516,11 @@ export default function HospitalVisaDeskPage() {
               <p>Thank you for your assistance.</p>
             </div>
 
-            <div className="pt-4 border-t border-surface-200 flex items-center justify-between text-xs">
-              <div>
-                <span className="font-semibold text-surface-900 block">Authorized Signatory</span>
-                <span className="text-surface-500">International Patient Services (IPS) Desk</span>
-                <span className="text-surface-500 block">{previewLetter.hospital?.name}</span>
+            <div className="pt-5 border-t border-surface-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-sm">
+              <div className="space-y-0.5">
+                <span className="font-semibold font-serif text-base text-surface-900 block">Authorized Signatory</span>
+                <span className="text-sm text-surface-600 block">International Patient Services (IPS) Desk</span>
+                <span className="text-sm font-medium text-surface-700 block">{previewLetter.hospital?.name}</span>
               </div>
               <div className="flex items-center gap-2 print:hidden no-print">
                 <Button size="sm" variant="secondary" onClick={handlePrintPreview}>

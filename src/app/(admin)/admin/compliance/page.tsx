@@ -608,7 +608,7 @@ export default function ComprehensiveComplianceHub() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-100">
                 <div>
                   <h3 className="text-base font-bold text-surface-900">Cryptographic Blockchain-Style Audit Trail</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">
+                  <p className="text-sm text-surface-600 mt-0.5">
                     Merkle hash chain where every mutation depends on SHA-256 of previous block. Any database alteration breaks verification.
                   </p>
                 </div>
@@ -629,7 +629,7 @@ export default function ComprehensiveComplianceHub() {
                       <h4 className="text-sm font-bold text-surface-900">
                         {verificationReport.isValid ? '100% Cryptographic Integrity Confirmed' : 'Tampering Detected in Database Logs'}
                       </h4>
-                      <p className="text-xs text-surface-700">
+                      <p className="text-sm text-surface-700">
                         Validated {verificationReport.totalChecked} sequential log blocks against SHA-256 roots.
                       </p>
                     </div>
@@ -638,15 +638,15 @@ export default function ComprehensiveComplianceHub() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs font-semibold">
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Total Evaluated</span>
-                      <span className="text-base font-mono font-bold text-surface-900">{verificationReport.totalChecked}</span>
+                      <span className="text-base font-mono font-bold text-surface-900 tabular-nums">{verificationReport.totalChecked}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Unbroken Blocks</span>
-                      <span className="text-base font-mono font-bold text-success-700">{verificationReport.unbrokenCount}</span>
+                      <span className="text-base font-mono font-bold text-success-700 tabular-nums">{verificationReport.unbrokenCount}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Tampered Blocks</span>
-                      <span className={`text-base font-mono font-bold ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
+                      <span className={`text-base font-mono font-bold tabular-nums ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
                         {verificationReport.tamperedCount}
                       </span>
                     </div>
@@ -655,7 +655,7 @@ export default function ComprehensiveComplianceHub() {
               ) : (
                 <div className="p-8 text-center bg-surface-50 rounded-lg border border-surface-200 text-surface-600 space-y-2">
                   <Lock className="w-8 h-8 mx-auto text-surface-500" />
-                  <p className="text-xs font-semibold">Click &ldquo;Validate Entire Audit Chain&rdquo; to execute live SHA-256 verification across all database records.</p>
+                  <p className="text-sm font-medium">Click &ldquo;Validate Entire Audit Chain&rdquo; to execute live SHA-256 verification across all database records.</p>
                 </div>
               )}
             </Card>
@@ -669,7 +669,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">Signed Consent & Legal Proof Ledger</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Immutably recorded e-signatures complying with IT Act § 10A, HIPAA, and DPDP Act 2023.
               </p>
             </div>
@@ -677,7 +677,7 @@ export default function ComprehensiveComplianceHub() {
             {loadingConsents ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredConsents.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No consent records match your search.' : 'No consents recorded.'}
               </div>
             ) : (
@@ -709,7 +709,7 @@ export default function ComprehensiveComplianceHub() {
                           <Link
                             href={`/verify/${c.verificationCode}`}
                             target="_blank"
-                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                           >
                             View Proof
                           </Link>
@@ -731,7 +731,7 @@ export default function ComprehensiveComplianceHub() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
               <div>
                 <h3 className="text-base font-bold text-surface-900">e-FRRO Form &apos;C&apos; Statutory Compliance Desk</h3>
-                <p className="text-xs text-surface-600">
+                <p className="text-sm text-surface-600 mt-0.5">
                   Mandatory submission to Bureau of Immigration (BoI) within <strong>24 hours</strong> of foreign national arrival.
                 </p>
               </div>
@@ -801,13 +801,13 @@ export default function ComprehensiveComplianceHub() {
                             {r.caseId && (
                               <Link
                                 href={`/admin/cases/${r.caseId}`}
-                                className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                                className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                               >
                                 Open Case
                               </Link>
                             )}
                             {r.status === 'PENDING_SUBMISSION' && (
-                              <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-11 text-xs">
+                              <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-11">
                                 Record BoI Ref No
                               </Button>
                             )}
@@ -829,7 +829,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">THOTA 1994 Statutory Organ Transplant Desk</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Statutory compliance gatekeeper requiring <strong>Form 21 (Embassy Relationship Certificate)</strong> & Authorisation Committee NOC for foreign nationals.
               </p>
             </div>
@@ -837,7 +837,7 @@ export default function ComprehensiveComplianceHub() {
             {loadingTransplants ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredTransplants.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No transplant records match your search.' : 'No active organ transplant cases.'}
               </div>
             ) : (
@@ -867,12 +867,12 @@ export default function ComprehensiveComplianceHub() {
                         </td>
                         <td className="py-3 px-3 text-sm">
                           {t.form21EmbassyNocUrl ? (
-                            <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Embassy Form 21 Uploaded
+                            <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-sm">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" /> Embassy Form 21 Uploaded
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-warning-700 font-semibold text-xs">
-                              <AlertCircle className="w-3.5 h-3.5" /> Form 21 Pending
+                            <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-sm">
+                              <AlertCircle className="w-4 h-4 shrink-0" /> Form 21 Pending
                             </span>
                           )}
                         </td>
@@ -886,7 +886,7 @@ export default function ComprehensiveComplianceHub() {
                           {t.caseId && (
                             <Link
                               href={`/admin/cases/${t.caseId}`}
-                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                             >
                               Open Case
                             </Link>
@@ -909,7 +909,7 @@ export default function ComprehensiveComplianceHub() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
               <div>
                 <h3 className="text-base font-bold text-surface-900">NABH Quality Grievance Redressal Desk</h3>
-                <p className="text-xs text-surface-600">
+                <p className="text-sm text-surface-600 mt-0.5">
                   Statutory SLA: <strong>48 hours</strong> acknowledgement · <strong>7 days</strong> complete resolution.
                 </p>
               </div>
@@ -951,7 +951,7 @@ export default function ComprehensiveComplianceHub() {
                         </td>
                         <td className="py-3 px-3">
                           <span className="font-semibold text-surface-900 text-sm">{g.subject}</span>
-                          <span className="block text-xs text-surface-600 truncate max-w-xs">{g.description}</span>
+                          <span className="block text-sm text-surface-600 truncate max-w-xs">{g.description}</span>
                         </td>
                         <td className="py-3 px-3">
                           {!g.acknowledgedAt ? (
@@ -963,7 +963,7 @@ export default function ComprehensiveComplianceHub() {
                               Acknowledged
                             </span>
                           )}
-                          <span className="text-xs text-surface-600 font-mono">
+                          <span className="text-xs text-surface-600 font-mono tabular-nums">
                             Resolution SLA: {g.resRemainingHours > 0 ? `${g.resRemainingHours}h left` : 'Breached'}
                           </span>
                         </td>
@@ -978,13 +978,13 @@ export default function ComprehensiveComplianceHub() {
                                 variant="secondary"
                                 isLoading={acknowledgingId === g.id}
                                 onClick={() => setPendingAckGrievance(g)}
-                                className="min-h-11 text-xs"
+                                className="min-h-11"
                               >
                                 Acknowledge
                               </Button>
                             )}
                             {g.status !== 'RESOLVED' && (
-                              <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-11 text-xs">
+                              <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-11">
                                 Resolve
                               </Button>
                             )}
@@ -1006,7 +1006,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">FEMA & Inward Foreign Remittance Vault</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Foreign Inward Remittance Certificates (FIRC) and SWIFT inward reference numbers for GST zero-rated Export of Services under LUT.
               </p>
             </div>
@@ -1014,7 +1014,7 @@ export default function ComprehensiveComplianceHub() {
             {loadingFema ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredFemaList.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No remittances match your search.' : 'No foreign inward remittances recorded.'}
               </div>
             ) : (
@@ -1067,7 +1067,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitResolveGrievance} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={resolveNotesId} className="block text-xs font-semibold text-surface-700">
+            <label htmlFor={resolveNotesId} className="block text-[13px] font-semibold text-surface-700">
               Statutory Resolution Summary *
             </label>
             <textarea
@@ -1107,7 +1107,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitFormC} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={formCAppNoId} className="block text-xs font-semibold text-surface-700">
+            <label htmlFor={formCAppNoId} className="block text-[13px] font-semibold text-surface-700">
               BoI Form C Application Reference Number *
             </label>
             <input

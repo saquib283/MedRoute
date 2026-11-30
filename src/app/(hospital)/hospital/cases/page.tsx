@@ -227,7 +227,7 @@ export default function HospitalCasesPage() {
 
       {!loading && cases.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg bg-surface-100 p-1 text-xs font-medium border border-surface-200 self-start">
+          <div className="inline-flex rounded-lg bg-surface-100 p-1 text-[13px] font-medium border border-surface-200 self-start">
             {(
               [
                 { id: 'ALL', label: 'All Referrals' },
@@ -261,7 +261,7 @@ export default function HospitalCasesPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search patient, condition, ref..."
-              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
         </div>
@@ -323,15 +323,15 @@ export default function HospitalCasesPage() {
                 </div>
 
                 {/* Patient Clinical Presentation */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                   <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
                     <span className="font-semibold text-surface-500 text-xs uppercase block">Condition / Complaint</span>
-                    <p className="text-surface-800 font-medium">{c.patient.medicalCondition || 'Not specified'}</p>
+                    <p className="text-surface-800 font-medium leading-relaxed">{c.patient.medicalCondition || 'Not specified'}</p>
                   </div>
 
                   <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
                     <span className="font-semibold text-surface-500 text-xs uppercase block">Allergies &amp; Medications</span>
-                    <p className="text-surface-800 font-medium">
+                    <p className="text-surface-800 font-medium leading-relaxed">
                       Allergies: {c.patient.medicalProfile?.allergies?.length ? c.patient.medicalProfile.allergies.join(', ') : 'None reported'} · Meds:{' '}
                       {(c.patient.medicalProfile?.medications?.length ? c.patient.medicalProfile.medications : c.patient.medicalProfile?.currentMedications)?.length
                         ? (c.patient.medicalProfile?.medications?.length ? c.patient.medicalProfile.medications : c.patient.medicalProfile?.currentMedications)!.join(', ')
@@ -349,7 +349,7 @@ export default function HospitalCasesPage() {
                             href={d.fileUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 min-h-9 text-xs font-medium text-primary-700 bg-primary-50 px-2.5 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
+                            className="inline-flex items-center gap-1 min-h-9 text-[13px] font-medium text-primary-700 bg-primary-50 px-2.5 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
                           >
                             <FileText className="w-3.5 h-3.5" aria-hidden="true" /> {d.fileName}
                           </a>
@@ -363,14 +363,14 @@ export default function HospitalCasesPage() {
 
                 {/* Submitted Quotes by this hospital for this case */}
                 {c.hospitalQuotes.length > 0 && (
-                  <div className="p-3.5 bg-surface-50 rounded-lg border border-surface-200 space-y-2 text-xs">
+                  <div className="p-3.5 bg-surface-50 rounded-lg border border-surface-200 space-y-2 text-sm">
                     <span className="font-semibold text-surface-700 block">Submitted Quotations</span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {c.hospitalQuotes.map((q) => (
                         <div key={q.id} className="p-3 bg-white rounded-lg border border-surface-200 flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <span className="font-semibold text-surface-900 block truncate">{q.title}</span>
-                            <span className="text-xs text-surface-500">
+                            <span className="text-[13px] text-surface-500 tabular-nums">
                               {q.doctor?.fullName ? `${formatDoctorDisplayName(q.doctor.fullName)} · ` : ''}{q.estimatedStayDays} days stay
                             </span>
                           </div>
@@ -405,10 +405,10 @@ export default function HospitalCasesPage() {
         maxWidth="2xl"
       >
         {selectedCase && (
-          <form onSubmit={handleSubmitQuote} className="space-y-4 text-xs">
+          <form onSubmit={handleSubmitQuote} className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor={titleId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={titleId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Package Title
                 </label>
                 <input
@@ -416,20 +416,20 @@ export default function HospitalCasesPage() {
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
 
               <div>
-                <label htmlFor={specialistId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={specialistId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Attending Specialist
                 </label>
                 <select
                   id={specialistId}
                   value={doctorId}
                   onChange={(e) => setDoctorId(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
                 >
                   {doctors.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -442,7 +442,7 @@ export default function HospitalCasesPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor={stayDaysId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={stayDaysId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Total Stay (Days)
                 </label>
                 <input
@@ -450,13 +450,13 @@ export default function HospitalCasesPage() {
                   type="number"
                   value={estimatedStayDays}
                   onChange={(e) => setEstimatedStayDays(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 font-mono tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label htmlFor={icuDaysId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={icuDaysId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   ICU Days
                 </label>
                 <input
@@ -464,20 +464,20 @@ export default function HospitalCasesPage() {
                   type="number"
                   value={icuDays}
                   onChange={(e) => setIcuDays(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono tabular-nums"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 font-mono tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label htmlFor={roomCatId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={roomCatId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Room Category
                 </label>
                 <select
                   id={roomCatId}
                   value={roomCategory}
                   onChange={(e) => setRoomCategory(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
                 >
                   <option value="DELUXE_SINGLE">Deluxe Single Room</option>
                   <option value="EXECUTIVE_SUITE">Executive Suite</option>
@@ -488,7 +488,7 @@ export default function HospitalCasesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor={costId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={costId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Estimated Cost
                 </label>
                 <input
@@ -497,20 +497,20 @@ export default function HospitalCasesPage() {
                   value={estimatedCost}
                   onChange={(e) => setEstimatedCost(e.target.value)}
                   placeholder="Enter estimated total"
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-mono font-semibold text-sm tabular-nums"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 font-mono font-semibold tabular-nums"
                   required
                 />
               </div>
 
               <div>
-                <label htmlFor={currencyId} className="block font-semibold text-surface-700 mb-1">
+                <label htmlFor={currencyId} className="block text-[13px] font-medium text-surface-700 mb-1">
                   Quotation Currency
                 </label>
                 <select
                   id={currencyId}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 font-semibold"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 font-semibold"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="INR">INR (₹)</option>
@@ -522,7 +522,7 @@ export default function HospitalCasesPage() {
             </div>
 
             <div>
-              <label htmlFor={descId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={descId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Clinical Opinion &amp; Notes
               </label>
               <textarea
@@ -531,13 +531,13 @@ export default function HospitalCasesPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Summarize recommended procedure, pre-op workup, and expected recovery timeline..."
-                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600 resize-none"
                 required
               />
             </div>
 
             <div>
-              <label htmlFor={inclusionsId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={inclusionsId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Inclusions (comma-separated)
               </label>
               <textarea
@@ -546,12 +546,12 @@ export default function HospitalCasesPage() {
                 value={inclusionsText}
                 onChange={(e) => setInclusionsText(e.target.value)}
                 placeholder="Surgeon fees, theatre charges, ward stay, routine investigations..."
-                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600 resize-none"
               />
             </div>
 
             <div>
-              <label htmlFor={exclusionsId} className="block font-semibold text-surface-700 mb-1">
+              <label htmlFor={exclusionsId} className="block text-[13px] font-medium text-surface-700 mb-1">
                 Exclusions (comma-separated)
               </label>
               <textarea
@@ -560,7 +560,7 @@ export default function HospitalCasesPage() {
                 value={exclusionsText}
                 onChange={(e) => setExclusionsText(e.target.value)}
                 placeholder="Specialized implants, blood products, extended ICU stay..."
-                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-lg focus:outline-none focus:border-primary-600 resize-none"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600 resize-none"
               />
             </div>
 

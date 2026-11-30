@@ -206,13 +206,13 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const amenities = Array.isArray(hotel.amenities) ? hotel.amenities : [];
 
   return (
-    <div className="space-y-6 animate-fade-in text-xs">
+    <div className="space-y-6 animate-fade-in">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-200 pb-4">
         <div className="space-y-1">
           <Link
             href="/patient/accommodations"
-            className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-primary-700 hover:underline"
+            className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-primary-700 hover:underline"
           >
             <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> Back to Partner Hotels
           </Link>
@@ -222,8 +222,8 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <Star className="w-3.5 h-3.5 fill-warning-400 text-warning-500" aria-hidden="true" /> {hotel.starRating} / 5.0
             </span>
           </div>
-          <p className="text-xs text-surface-600 flex items-center gap-1.5 flex-wrap">
-            <MapPin className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+          <p className="text-sm text-surface-600 flex items-center gap-1.5 flex-wrap">
+            <MapPin className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
             <span>{hotel.address}, {hotel.city}</span>
             <span>·</span>
             <span className="font-semibold text-primary-700">
@@ -236,7 +236,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           {hotel.contactPhone && (
             <a
               href={`tel:${hotel.contactPhone}`}
-              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-surface-50 text-surface-800 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 border border-surface-400 tabular-nums"
+              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-surface-50 text-surface-800 rounded-md text-sm font-medium inline-flex items-center gap-1.5 border border-surface-400 tabular-nums"
             >
               <Phone className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" /> {hotel.contactPhone}
             </a>
@@ -244,7 +244,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           {hotel.contactEmail && (
             <a
               href={`mailto:${hotel.contactEmail}`}
-              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-surface-50 text-surface-800 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 border border-surface-400"
+              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-surface-50 text-surface-800 rounded-md text-sm font-medium inline-flex items-center gap-1.5 border border-surface-400"
             >
               <Mail className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" /> {hotel.contactEmail}
             </a>
@@ -253,7 +253,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
       </div>
 
       {/* Gallery */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 rounded-xl overflow-hidden border border-surface-200 bg-surface-100">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 rounded-lg overflow-hidden border border-surface-200 bg-surface-100">
         <div className="lg:col-span-2 h-[300px] sm:h-[360px] relative flex items-center justify-center bg-surface-200">
           {images.length > 0 ? (
             <>
@@ -267,7 +267,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           ) : (
             <div className="flex flex-col items-center gap-2 text-surface-500">
               <Building2 className="w-12 h-12" />
-              <span className="text-xs">Partner recovery hotel</span>
+              <span className="text-sm">Partner recovery hotel</span>
             </div>
           )}
           <div className="absolute top-3 left-3 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
@@ -303,7 +303,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                 <Building2 className="w-4 h-4 text-primary-700" /> Partner Hotel Overview
               </h2>
             </div>
-            <p className="text-xs text-surface-700 leading-relaxed">
+            <p className="text-base text-surface-700 leading-relaxed max-w-prose">
               {hotel.description || 'Partner hotel offering step-free recovery suites, dedicated medical concierge support, and seamless hospital transfers.'}
             </p>
 
@@ -311,16 +311,16 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
                 <HeartHandshake className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-xs">Recovery-Ready Hospitality</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">Step-free suites, clinical dietary coordination, and FRRO Form &apos;C&apos; desk support.</p>
+                  <h3 className="font-semibold text-surface-900 text-sm">Recovery-Ready Hospitality</h3>
+                  <p className="text-sm text-surface-600 mt-0.5 leading-relaxed">Step-free suites, clinical dietary coordination, and FRRO Form &apos;C&apos; desk support.</p>
                 </div>
               </div>
 
               <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
                 <Car className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-xs">Hospital Shuttle Proximity</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">
+                  <h3 className="font-semibold text-surface-900 text-sm">Hospital Shuttle Proximity</h3>
+                  <p className="text-sm text-surface-600 mt-0.5 leading-relaxed">
                     {hotel.distanceKm} km from {hotel.nearHospital?.name || 'partner hospital center'}.
                   </p>
                 </div>
@@ -338,7 +338,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                 {amenities.map((amenity) => (
-                  <div key={amenity} className="p-2.5 bg-surface-50 border border-surface-200 rounded-lg flex items-center gap-2 font-medium text-surface-800 text-xs">
+                  <div key={amenity} className="p-2.5 bg-surface-50 border border-surface-200 rounded-lg flex items-center gap-2 font-medium text-surface-800 text-sm">
                     <CheckCircle2 className="w-4 h-4 text-success-600 shrink-0" />
                     <span>{amenity}</span>
                   </div>
@@ -358,7 +358,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <div className="p-4 border border-surface-200 rounded-lg bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-surface-900 text-sm">Deluxe Medical Suite with Recliner</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">Step-free bathroom, motorized recliner, and companion sofa bed.</p>
+                  <p className="text-sm text-surface-600 mt-0.5">Step-free bathroom, motorized recliner, and companion sofa bed.</p>
                 </div>
                 <div className="sm:text-end shrink-0">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="md" showCode />
@@ -369,7 +369,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <div className="p-4 border border-surface-200 rounded-lg bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-surface-900 text-sm">Executive Attendant Family Suite</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">Separate companion living room and custom therapeutic meal service.</p>
+                  <p className="text-sm text-surface-600 mt-0.5">Separate companion living room and custom therapeutic meal service.</p>
                 </div>
                 <div className="sm:text-end shrink-0">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="md" showCode />
@@ -387,13 +387,13 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                 <span className="text-xs uppercase font-semibold text-surface-600 tracking-wider">Nightly Rate</span>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="xl" showCode showOriginalINR />
-                  <span className="text-xs text-surface-500 font-medium">/ night</span>
+                  <span className="text-sm text-surface-500 font-medium">/ night</span>
                 </div>
               </div>
               <Badge variant="success" dot>Partner Hotel</Badge>
             </div>
 
-            <form onSubmit={handleBookingSubmit} className="space-y-4">
+            <form onSubmit={handleBookingSubmit} className="space-y-4 text-sm">
               {cases.length > 0 && (
                 <Select
                   label="Linked Medical Case"
@@ -416,7 +416,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label htmlFor={checkInId} className="block text-xs font-medium text-surface-700">Check-In Date</label>
+                  <label htmlFor={checkInId} className="block text-[13px] font-medium text-surface-700">Check-In Date</label>
                   <input
                     id={checkInId}
                     type="date"
@@ -427,7 +427,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor={checkOutId} className="block text-xs font-medium text-surface-700">Check-Out Date</label>
+                  <label htmlFor={checkOutId} className="block text-[13px] font-medium text-surface-700">Check-Out Date</label>
                   <input
                     id={checkOutId}
                     type="date"
@@ -440,7 +440,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={guestsId} className="block text-xs font-medium text-surface-700">Guests (Patient + Companions)</label>
+                <label htmlFor={guestsId} className="block text-[13px] font-medium text-surface-700">Guests (Patient + Companions)</label>
                 <input
                   id={guestsId}
                   type="number"
@@ -454,19 +454,19 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={notesId} className="block text-xs font-medium text-surface-700">Accessibility or Dietary Notes</label>
+                <label htmlFor={notesId} className="block text-[13px] font-medium text-surface-700">Accessibility or Dietary Notes</label>
                 <textarea
                   id={notesId}
                   rows={2}
                   value={specialRequests}
                   onChange={(e) => setSpecialRequests(e.target.value)}
                   placeholder="Optional: ground-floor suite, wheelchair ramp, Halal/low-sodium meals..."
-                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600"
                 />
               </div>
 
               {stayPreview.valid ? (
-                <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg space-y-2 text-xs">
+                <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg space-y-2 text-sm">
                   <div className="flex justify-between text-surface-700 font-medium">
                     <span>{stayPreview.numNights} {stayPreview.numNights === 1 ? 'night' : 'nights'}</span>
                     <PriceTag amountInINR={stayPreview.totalUsd} sourceCurrency="USD" size="sm" showCode />
@@ -477,7 +477,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-danger-700 bg-danger-50 border border-danger-200 rounded-md px-3 py-2">
+                <p className="text-sm text-danger-700 bg-danger-50 border border-danger-200 rounded-md px-3 py-2">
                   {stayPreview.error || 'Select valid stay dates.'}
                 </p>
               )}
@@ -487,8 +487,8 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </Button>
             </form>
 
-            <div className="pt-2 text-center text-xs text-surface-600 font-medium flex items-center justify-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" /> Free cancellation prior to check-in.
+            <div className="pt-2 text-center text-sm text-surface-600 font-medium flex items-center justify-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" /> Free cancellation prior to check-in.
             </div>
           </Card>
         </div>

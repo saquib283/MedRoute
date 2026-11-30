@@ -320,7 +320,7 @@ export default function PatientJourneyPage() {
                       <div className="flex items-center gap-3">
                         <StatusBadge status={plan.status} size="md" />
                         {plan.totalEstimatedCost && (
-                          <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700 font-extrabold" />
+                          <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700 font-bold" />
                         )}
                       </div>
                     </div>
@@ -362,7 +362,7 @@ export default function PatientJourneyPage() {
                     {/* Action buttons for plans awaiting response */}
                     {plan.status === 'SENT_TO_PATIENT' && (
                       <div className="border-t border-surface-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs sm:text-sm text-surface-600">
+                        <div className="flex items-center gap-2 text-sm text-surface-600">
                           <AlertCircle className="w-4 h-4 shrink-0 text-warning-600" />
                           <span>Formal review and legally binding acceptance required</span>
                         </div>
@@ -371,7 +371,7 @@ export default function PatientJourneyPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setDecliningPlanId(plan.id)}
-                            className="!text-danger-600 hover:!bg-danger-50 text-xs"
+                            className="!text-danger-600 hover:!bg-danger-50"
                           >
                             Decline Plan
                           </Button>
@@ -383,7 +383,7 @@ export default function PatientJourneyPage() {
                               setConsent2(false);
                               setConsent3(false);
                             }}
-                            className="text-xs font-bold shadow-xs"
+                            className="font-semibold shadow-xs"
                           >
                             <CheckCircle2 className="w-4 h-4 mr-1.5" /> Sign & Accept Plan
                           </Button>
@@ -396,17 +396,17 @@ export default function PatientJourneyPage() {
 
               {/* Verified Digital Proof Receipt Banner */}
               {proofResult && (
-                <div className="p-5 bg-success-50 border-2 border-success-500 rounded-2xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slide-up">
+                <div className="p-5 bg-success-50 border-2 border-success-500 rounded-lg shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slide-up">
                   <div className="flex items-start gap-3.5">
                     <div className="w-10 h-10 rounded-full bg-success-100 text-success-700 flex items-center justify-center shrink-0">
                       <Shield className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-success-900">Treatment Plan Legally Accepted & Recorded</h4>
-                      <p className="text-xs text-success-800 mt-0.5">
+                      <h4 className="text-base font-bold text-success-900">Treatment Plan Legally Accepted & Recorded</h4>
+                      <p className="text-sm text-success-800 mt-1 leading-relaxed max-w-prose">
                         Your electronic signature and SHA-256 document digest have been permanently logged.
                       </p>
-                      <p className="text-xs font-mono font-bold text-primary-700 mt-1">
+                      <p className="text-sm font-mono font-bold text-primary-700 mt-1.5 tabular-nums">
                         Proof Code: {proofResult.verificationCode}
                       </p>
                     </div>
@@ -415,11 +415,11 @@ export default function PatientJourneyPage() {
                     <Link
                       href={proofResult.verificationUrl}
                       target="_blank"
-                      className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-success-700 hover:bg-success-800 text-white font-bold text-xs shadow-2xs transition-colors"
+                      className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-success-700 hover:bg-success-800 text-white font-semibold text-[13px] shadow-2xs transition-colors"
                     >
                       View Official Certificate
                     </Link>
-                    <Button variant="ghost" size="sm" onClick={() => setProofResult(null)} className="min-h-[44px] text-xs">
+                    <Button variant="ghost" size="sm" onClick={() => setProofResult(null)} className="min-h-[44px]">
                       Dismiss
                     </Button>
                   </div>
@@ -436,7 +436,7 @@ export default function PatientJourneyPage() {
               >
                 {signingPlan && (
                   <div className="space-y-5">
-                    <div className="p-3.5 bg-surface-50 rounded-lg border border-surface-200 text-xs space-y-1">
+                    <div className="p-4 bg-surface-50 rounded-lg border border-surface-200 text-sm space-y-1.5">
                       <p className="font-bold text-surface-900">Plan: {signingPlan.title}</p>
                       <div className="text-surface-600 flex items-center gap-1.5 flex-wrap">
                         <span>Total Estimated Cost:</span>
@@ -444,37 +444,37 @@ export default function PatientJourneyPage() {
                       </div>
                     </div>
 
-                    <div className="space-y-3 text-xs text-surface-700">
-                      <label className="flex items-start gap-2.5 cursor-pointer">
+                    <div className="space-y-4 text-base text-surface-800 leading-relaxed max-w-prose">
+                      <label className="flex items-start gap-3 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={consent1}
                           onChange={(e) => setConsent1(e.target.checked)}
-                          className="mt-0.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4"
+                          className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
                         <span>
                           I acknowledge that <strong>Afzal Healthcare (MediRoute India)</strong> is a medical facilitator and concierge, and clinical responsibility rests solely with the treating hospital.
                         </span>
                       </label>
 
-                      <label className="flex items-start gap-2.5 cursor-pointer">
+                      <label className="flex items-start gap-3 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={consent2}
                           onChange={(e) => setConsent2(e.target.checked)}
-                          className="mt-0.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4"
+                          className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
                         <span>
                           I authorize Afzal Healthcare (MediRoute India) to transmit my medical records and diagnostic scans to the hospital medical board for clinical facilitation.
                         </span>
                       </label>
 
-                      <label className="flex items-start gap-2.5 cursor-pointer">
+                      <label className="flex items-start gap-3 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={consent3}
                           onChange={(e) => setConsent3(e.target.checked)}
-                          className="mt-0.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4"
+                          className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
                         <span>
                           I agree to the estimated cost breakdown and understand final billing is determined after in-person hospital diagnostics per the{' '}
@@ -484,7 +484,7 @@ export default function PatientJourneyPage() {
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t border-surface-100">
-                      <label htmlFor={signerInputId} className="block text-xs font-bold text-surface-700">
+                      <label htmlFor={signerInputId} className="block text-[13px] font-semibold text-surface-700">
                         Signer Full Legal Name <span className="text-danger-600">*</span>
                       </label>
                       <input
@@ -557,7 +557,7 @@ export default function PatientJourneyPage() {
                           <span>Download Invitation Letter</span>
                         </a>
                       ) : (
-                        <p className="text-xs text-surface-500">
+                        <p className="text-sm text-surface-600 leading-relaxed">
                           Official visa invitation PDF will unlock for download once issued by your treating hospital.
                         </p>
                       )}
@@ -608,7 +608,7 @@ export default function PatientJourneyPage() {
                 <h3 className="text-lg font-bold text-surface-900">Case Invoices &amp; Payments</h3>
                 <Link
                   href="/patient/billing"
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md bg-white border border-surface-400 hover:bg-surface-100 text-xs font-semibold text-primary-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md bg-white border border-surface-400 hover:bg-surface-100 text-[13px] font-semibold text-primary-700 transition-colors"
                 >
                   <span>Go to Full Invoices &amp; Pay Balance</span>
                   <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
@@ -673,12 +673,12 @@ export default function PatientJourneyPage() {
                     <div className="border-t border-surface-100 pt-4 space-y-3">
                       <div>
                         <p className="text-xs font-bold text-surface-500 uppercase mb-1">Diagnosis</p>
-                        <p className="text-sm text-surface-800">{ds.diagnosis}</p>
+                        <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.diagnosis}</p>
                       </div>
                       {ds.procedurePerformed && (
                         <div>
                           <p className="text-xs font-bold text-surface-500 uppercase mb-1">Procedure Performed</p>
-                          <p className="text-sm text-surface-800">{ds.procedurePerformed}</p>
+                          <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.procedurePerformed}</p>
                         </div>
                       )}
                     </div>
@@ -688,7 +688,7 @@ export default function PatientJourneyPage() {
                         <p className="text-xs font-bold text-surface-500 uppercase mb-2">Prescribed Medications</p>
                         <div className="space-y-2">
                           {ds.dischargeMedications.map((med: JourneyCase, i: number) => (
-                            <div key={i} className="flex items-center justify-between p-2 bg-surface-50 rounded-lg text-sm">
+                            <div key={i} className="flex items-center justify-between p-2.5 bg-surface-50 rounded-lg text-sm">
                               <span className="font-semibold text-surface-900">{med.name}</span>
                               <span className="text-surface-600">{med.dosage} · {med.frequency} · {med.duration}</span>
                             </div>
@@ -697,17 +697,17 @@ export default function PatientJourneyPage() {
                       </div>
                     )}
 
-                    <div className="border-t border-surface-100 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-3 text-sm">
+                    <div className="border-t border-surface-100 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-3 text-base">
                       {ds.dietaryInstructions && (
-                        <div className="p-3 bg-info-50 rounded-lg border border-info-200">
-                          <p className="text-xs font-semibold text-info-700 mb-1">Diet Instructions</p>
-                          <p className="text-info-800">{ds.dietaryInstructions}</p>
+                        <div className="p-3.5 bg-info-50 rounded-lg border border-info-200">
+                          <p className="text-xs font-semibold text-info-700 mb-1 uppercase">Diet Instructions</p>
+                          <p className="text-base text-info-900 leading-relaxed max-w-prose">{ds.dietaryInstructions}</p>
                         </div>
                       )}
                       {ds.activityRestrictions && (
-                        <div className="p-3 bg-warning-50 rounded-lg border border-warning-200">
-                          <p className="text-xs font-semibold text-warning-700 mb-1">Activity Restrictions</p>
-                          <p className="text-warning-800">{ds.activityRestrictions}</p>
+                        <div className="p-3.5 bg-warning-50 rounded-lg border border-warning-200">
+                          <p className="text-xs font-semibold text-warning-700 mb-1 uppercase">Activity Restrictions</p>
+                          <p className="text-base text-warning-900 leading-relaxed max-w-prose">{ds.activityRestrictions}</p>
                         </div>
                       )}
                     </div>

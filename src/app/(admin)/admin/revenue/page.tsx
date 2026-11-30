@@ -192,7 +192,7 @@ export default function RevenueDashboardPage() {
                       <div className="flex items-center gap-3">
                         <StatusBadge status={stat.status} size="md" />
                       </div>
-                      <span className="text-lg font-extrabold text-surface-900 tabular-nums">{stat.count}</span>
+                      <span className="text-lg font-bold text-surface-900 tabular-nums">{stat.count}</span>
                     </div>
                   ))}
                 </div>

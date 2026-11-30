@@ -21,6 +21,7 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -105,8 +106,6 @@ export default function HotelBookingsPage() {
   } | null>(null);
 
   const searchInputId = useId();
-  const checkInInputId = useId();
-  const checkOutInputId = useId();
   const roomInputId = useId();
   const guestsInputId = useId();
   const requestsInputId = useId();
@@ -207,6 +206,10 @@ export default function HotelBookingsPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if (!editCheckIn || !editCheckOut || estimatedEditNights <= 0) {
+      toast.error('Please select valid check-in and check-out dates (check-out after check-in).');
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch('/api/v1/hotel/bookings', {
@@ -288,7 +291,7 @@ export default function HotelBookingsPage() {
       <Card padding="sm">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1 space-y-1">
-            <label htmlFor={searchInputId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={searchInputId} className="block text-[13px] font-medium text-surface-700">
               Search Guest or Reservation
             </label>
             <div className="relative">
@@ -357,9 +360,9 @@ export default function HotelBookingsPage() {
                   return (
                     <tr key={b.id} className="hover:bg-surface-50/70 transition-colors align-top">
                       <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-mono text-xs font-bold text-surface-900">{b.bookingNo}</p>
-                        <p className="text-xs font-medium text-surface-700">{b.roomType}</p>
-                        <p className="text-xs text-surface-500">{b.numGuests} guests</p>
+                        <p className="font-mono text-sm font-bold text-surface-900 tabular-nums">{b.bookingNo}</p>
+                        <p className="text-sm font-medium text-surface-700">{b.roomType}</p>
+                        <p className="text-xs text-surface-500 tabular-nums">{b.numGuests} guests</p>
                       </td>
                       <td className="px-4 py-3.5 space-y-0.5">
                         <p className="font-semibold text-surface-900">{b.patient.user.fullName}</p>
@@ -367,22 +370,22 @@ export default function HotelBookingsPage() {
                           {b.patient.nationality} · {b.patient.primaryLanguage}
                         </p>
                         {b.case?.hospital && (
-                          <p className="text-xs text-surface-500">Hospital: {b.case.hospital.name}</p>
+                          <p className="text-sm text-surface-600">Hospital: {b.case.hospital.name}</p>
                         )}
                         {b.specialRequests && (
-                          <p className="text-xs text-surface-500 max-w-xs line-clamp-2">{b.specialRequests}</p>
+                          <p className="text-sm text-surface-600 max-w-xs line-clamp-2">{b.specialRequests}</p>
                         )}
                       </td>
                       <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
-                        <p className="text-xs font-semibold text-surface-900">
+                        <p className="text-sm font-semibold text-surface-900 tabular-nums">
                           {new Date(b.checkInDate).toLocaleDateString()} – {new Date(b.checkOutDate).toLocaleDateString()}
                         </p>
-                        <p className="text-xs text-surface-500">{b.numNights} nights</p>
+                        <p className="text-xs text-surface-500 tabular-nums">{b.numNights} nights</p>
                       </td>
                       <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
                         <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
-                        <p className="text-xs text-primary-700">
-                          Net: <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="xs" />
+                        <p className="text-sm text-primary-700 tabular-nums">
+                          Net: <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="sm" />
                         </p>
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -393,7 +396,7 @@ export default function HotelBookingsPage() {
                         ) : b.status === 'CHECKED_IN' ? (
                           <Badge variant="warning">Required (24h)</Badge>
                         ) : (
-                          <span className="text-xs text-surface-400">On arrival</span>
+                          <span className="text-sm text-surface-500">On arrival</span>
                         )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -491,39 +494,27 @@ export default function HotelBookingsPage() {
         title={editing ? `Modify Stay ${editing.bookingNo}` : 'Modify Reservation'}
         subtitle={editing ? `${editing.patient.user.fullName} · ${editing.patient.nationality}` : undefined}
       >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
+        <form onSubmit={handleSaveEdit} className="space-y-4 text-sm">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={checkInInputId} className="block text-xs font-medium text-surface-700">
-                Check-In Date *
-              </label>
-              <input
-                id={checkInInputId}
-                type="date"
-                required
-                value={editCheckIn}
-                onChange={(e) => setEditCheckIn(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={checkOutInputId} className="block text-xs font-medium text-surface-700">
-                Check-Out Date *
-              </label>
-              <input
-                id={checkOutInputId}
-                type="date"
-                required
-                value={editCheckOut}
-                onChange={(e) => setEditCheckOut(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
+            <DatePicker
+              label="Check-In Date"
+              value={editCheckIn}
+              onChange={setEditCheckIn}
+              placeholder="Select check-in date"
+              required
+            />
+            <DatePicker
+              label="Check-Out Date"
+              value={editCheckOut}
+              onChange={setEditCheckOut}
+              placeholder="Select check-out date"
+              required
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2 space-y-1.5">
-              <label htmlFor={roomInputId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={roomInputId} className="block text-[13px] font-medium text-surface-700">
                 Suite / Room Category *
               </label>
               <input
@@ -536,7 +527,7 @@ export default function HotelBookingsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={guestsInputId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={guestsInputId} className="block text-[13px] font-medium text-surface-700">
                 Guests *
               </label>
               <input
@@ -553,7 +544,7 @@ export default function HotelBookingsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={requestsInputId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={requestsInputId} className="block text-[13px] font-medium text-surface-700">
               Concierge &amp; Accessibility Notes
             </label>
             <textarea
@@ -561,12 +552,12 @@ export default function HotelBookingsPage() {
               rows={3}
               value={editRequests}
               onChange={(e) => setEditRequests(e.target.value)}
-              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm leading-relaxed text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
 
           {hotel && estimatedEditNights > 0 && (
-            <div className="rounded-lg bg-surface-50 border border-surface-200 px-4 py-3 text-xs flex items-center justify-between">
+            <div className="rounded-lg bg-surface-50 border border-surface-200 px-4 py-3 text-sm tabular-nums flex items-center justify-between">
               <span className="text-surface-600">
                 Recalculated estimate ({estimatedEditNights} nights × ${hotel.nightlyRateUsd}/night)
               </span>
