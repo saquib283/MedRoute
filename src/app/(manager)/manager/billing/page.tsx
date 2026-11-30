@@ -32,6 +32,8 @@ import {
   UploadCloud,
   FileCheck2,
   Ban,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 
 interface BillItemData {
@@ -166,6 +168,8 @@ export default function ManagerBillingPage() {
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [createStep, setCreateStep] = useState<1 | 2>(1);
+  const [step1Error, setStep1Error] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { convert, format } = useCurrency();
@@ -477,12 +481,67 @@ export default function ManagerBillingPage() {
 
   const handleCaseSelectChange = (caseIdVal: string) => {
     setSelectedCaseId(caseIdVal);
+    if (step1Error) setStep1Error(null);
+  };
+
+  const openCreateModal = () => {
+    setCreateStep(1);
+    setStep1Error(null);
+    setIsModalOpen(true);
+  };
+
+  const closeCreateModal = () => {
+    setIsModalOpen(false);
+    setCreateStep(1);
+    setStep1Error(null);
+  };
+
+  const validateStep1 = (): boolean => {
+    if (!selectedPatientId || !selectedCaseId) {
+      const msg = 'Please select a patient and clinical case before continuing.';
+      setStep1Error(msg);
+      toast.error(msg, 'Validation Error');
+      return false;
+    }
+    if (!billTitle.trim()) {
+      const msg = 'Please enter an invoice title before continuing to line items.';
+      setStep1Error(msg);
+      toast.error(msg, 'Validation Error');
+      return false;
+    }
+    setStep1Error(null);
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (validateStep1()) {
+      setCreateStep(2);
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPatientId || !selectedCaseId || !billTitle.trim()) {
-      toast.error('Please complete all required fields.', 'Validation Error');
+    if (createStep === 1) {
+      handleNextStep();
+      return;
+    }
+
+    if (!validateStep1()) {
+      setCreateStep(1);
+      return;
+    }
+
+    if (lineItems.length === 0 || lineItems.some((item) => !item.description.trim())) {
+      toast.error('Please enter a description for every line item.', 'Validation Error');
+      return;
+    }
+
+    const parsedPaid = paidAmountInput.trim() ? parseFloat(paidAmountInput) : 0;
+    if (!Number.isFinite(parsedPaid) || parsedPaid < 0 || parsedPaid > computedTotal + 0.005) {
+      toast.error(
+        'Deposit / paid amount cannot be negative or exceed the itemized total.',
+        'Validation Error'
+      );
       return;
     }
 
@@ -510,7 +569,7 @@ export default function ManagerBillingPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         toast.success(`Invoice ${data.data.bill.billNumber} created with ${lineItems.length} itemized breakdowns!`, 'Bill Created');
-        setIsModalOpen(false);
+        closeCreateModal();
         resetForm();
         void fetchBillingData();
       } else {
@@ -524,6 +583,8 @@ export default function ManagerBillingPage() {
   };
 
   const resetForm = () => {
+    setCreateStep(1);
+    setStep1Error(null);
     setSelectedHospitalId('');
     setBillTitle('');
     setBillCategory('HOSPITAL_SURGERY');
@@ -625,7 +686,7 @@ export default function ManagerBillingPage() {
 
         <Button
           size="sm"
-          onClick={() => setIsModalOpen(true)}
+          onClick={openCreateModal}
           className="shrink-0"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
@@ -737,7 +798,7 @@ export default function ManagerBillingPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="bg-surface-50 border-b border-surface-200">
                   <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Invoice # &amp; Title</th>
@@ -773,7 +834,7 @@ export default function ManagerBillingPage() {
                             {bill.patient?.user?.fullName?.charAt(0) || 'P'}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-surface-900 truncate">{bill.patient?.user?.fullName}</p>
+                            <p className="text-sm font-semibold text-surface-900 truncate">{bill.patient?.user?.fullName}</p>
                             <p className="text-xs text-surface-500 truncate">{bill.patient?.user?.email}</p>
                           </div>
                         </div>
@@ -929,7 +990,7 @@ export default function ManagerBillingPage() {
               </h3>
 
               <div className="border border-surface-200 rounded-md overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className="bg-surface-50 border-b border-surface-200">
                       <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600">Description</th>
@@ -1107,424 +1168,586 @@ export default function ManagerBillingPage() {
         )}
       </Modal>
 
-      {/* ─── Create Medical Bill Modal ──────────────────────────────────── */}
+      {/* ─── Create Medical Bill Modal (2-Step Wizard) ─────────────────── */}
       <Modal
         open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={closeCreateModal}
+        preventClose={isSubmitting}
         title="Create Patient Medical Bill & Invoice"
         subtitle="Issue an itemized hospital bill with cost breakdowns for international patients."
         maxWidthClass="max-w-3xl"
       >
         <form onSubmit={handleFormSubmit} className="space-y-5">
-          {/* ─── OCR Bill Auto-Scanner Dropzone ───────────────────────── */}
-          <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-md bg-white text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-                  <UploadCloud className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-surface-900 flex flex-wrap items-center gap-2">
-                    <span>Smart OCR Bill Auto-Scanner</span>
-                    <span className="bg-primary-50 text-primary-700 text-xs font-medium px-2 py-0.5 rounded border border-primary-200">
-                      PDF Stream Extract
-                    </span>
-                  </h3>
-                  <p className="text-xs text-surface-500 mt-0.5">
-                    Upload a hospital PDF invoice or scan to populate line-item breakdowns.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative border border-dashed border-surface-400 hover:border-primary-600 rounded-md p-3.5 bg-white transition-colors text-center cursor-pointer">
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.jpg,.jpeg,.png"
-                aria-label="Upload multi-page bill or batch files for OCR extraction"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files.length > 0) {
-                    handleOcrFileUpload(e.target.files);
-                  }
-                }}
-                disabled={isOcrScanning}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-              />
-              {isOcrScanning ? (
-                <div className="flex items-center justify-center gap-2 text-xs font-medium text-primary-700 py-1">
-                  <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-                  <span>Scanning multi-page medical bill...</span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center gap-2 text-xs font-medium text-surface-600 py-1">
-                  <UploadCloud className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                  <span>Drop multi-page bill or batch files here (PDF/JPG/PNG) for OCR extraction</span>
-                </div>
-              )}
-            </div>
-
-            {ocrSuccessData && (
-              <div
-                className={`p-3 rounded-md border text-xs space-y-2 ${
-                  ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
-                    ? 'bg-warning-50 border-warning-200 text-warning-900'
-                    : 'bg-success-50 border-success-200 text-success-900'
+          {/* Step Indicator */}
+          <nav aria-label="Create medical bill steps" className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setStep1Error(null);
+                setCreateStep(1);
+              }}
+              aria-current={createStep === 1 ? 'step' : undefined}
+              className={`min-h-11 px-3 py-2 rounded-md border text-left transition-colors flex items-center gap-2.5 ${
+                createStep === 1
+                  ? 'border-primary-600 bg-primary-50/70 text-primary-900'
+                  : 'border-surface-200 bg-surface-50 text-surface-700 hover:bg-surface-100'
+              }`}
+            >
+              <span
+                className={`w-6 h-6 rounded-md text-xs font-semibold tabular-nums flex items-center justify-center shrink-0 ${
+                  createStep === 1
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-success-100 text-success-800'
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FileCheck2
-                      className={`w-4 h-4 shrink-0 ${
-                        ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
-                          ? 'text-warning-600'
-                          : 'text-success-600'
-                      }`}
-                      aria-hidden="true"
-                    />
+                {createStep > 1 ? '✓' : '1'}
+              </span>
+              <div className="min-w-0">
+                <span className="text-xs font-semibold block truncate">
+                  Bill Metadata &amp; OCR Scan
+                </span>
+                <span className="text-xs text-surface-500 block truncate">
+                  Case, title, currency &amp; PDF scan
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNextStep}
+              aria-current={createStep === 2 ? 'step' : undefined}
+              className={`min-h-11 px-3 py-2 rounded-md border text-left transition-colors flex items-center gap-2.5 ${
+                createStep === 2
+                  ? 'border-primary-600 bg-primary-50/70 text-primary-900'
+                  : 'border-surface-200 bg-white text-surface-600 hover:bg-surface-50'
+              }`}
+            >
+              <span
+                className={`w-6 h-6 rounded-md text-xs font-semibold tabular-nums flex items-center justify-center shrink-0 ${
+                  createStep === 2
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-surface-100 text-surface-600'
+                }`}
+              >
+                2
+              </span>
+              <div className="min-w-0">
+                <span className="text-xs font-semibold block truncate">
+                  Line Items &amp; Review
+                </span>
+                <span className="text-xs text-surface-500 block truncate">
+                  Itemized charges, deposit &amp; issue
+                </span>
+              </div>
+            </button>
+          </nav>
+
+          {createStep === 1 ? (
+            <div className="space-y-5">
+              {/* ─── OCR Bill Auto-Scanner Dropzone ───────────────────────── */}
+              <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-md bg-white text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
+                      <UploadCloud className="w-4 h-4" aria-hidden="true" />
+                    </div>
                     <div>
-                      <p className="font-semibold text-surface-900">
-                        {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
-                          ? 'Raster / Scanned Document Loaded'
-                          : `Multi-Page OCR Stitched (${ocrSuccessData.confidence}% Confidence)`}
-                      </p>
-                      <p className="text-xs text-surface-600">
-                        {ocrSuccessData.itemCount} sub-items across {ocrSuccessData.pageCount} page(s)
-                        {ocrSuccessData.hospitalName ? ` (${ocrSuccessData.hospitalName})` : ''}.
+                      <h3 className="text-sm font-semibold text-surface-900 flex flex-wrap items-center gap-2">
+                        <span>Smart OCR Bill Auto-Scanner (Optional)</span>
+                        <span className="bg-primary-50 text-primary-700 text-xs font-medium px-2 py-0.5 rounded border border-primary-200">
+                          PDF Stream Extract
+                        </span>
+                      </h3>
+                      <p className="text-xs text-surface-500 mt-0.5">
+                        Upload a hospital PDF invoice or scan to pre-fill title, currency, and line items.
                       </p>
                     </div>
                   </div>
-                  {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK' ? (
-                    <span className="text-xs font-medium bg-warning-100 text-warning-800 border border-warning-200 px-2 py-0.5 rounded shrink-0">
-                      Scanned Image Fallback — Please verify line-item amounts
-                    </span>
+                </div>
+
+                <div className="relative border border-dashed border-surface-400 hover:border-primary-600 rounded-md p-3.5 bg-white transition-colors text-center cursor-pointer">
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    aria-label="Upload multi-page bill or batch files for OCR extraction"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files.length > 0) {
+                        handleOcrFileUpload(e.target.files);
+                      }
+                    }}
+                    disabled={isOcrScanning}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                  />
+                  {isOcrScanning ? (
+                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-primary-700 py-1">
+                      <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+                      <span>Scanning multi-page medical bill...</span>
+                    </div>
                   ) : (
-                    <span className="text-xs font-medium bg-success-100 text-success-800 border border-success-200 px-2 py-0.5 rounded shrink-0">
-                      Digital PDF Text Extracted
-                    </span>
+                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-surface-600 py-1">
+                      <UploadCloud className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                      <span>Drop multi-page bill or batch files here (PDF/JPG/PNG) for OCR extraction</span>
+                    </div>
                   )}
                 </div>
 
-                {/* Page-by-Page Audit Tray */}
-                {ocrSuccessData.pages && ocrSuccessData.pages.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-surface-200">
-                    {ocrSuccessData.pages.map((p) => (
-                      <span
-                        key={p.pageNumber}
-                        className="bg-white text-surface-700 text-xs font-medium px-2 py-0.5 rounded border border-surface-200 flex items-center gap-1 tabular-nums"
-                      >
-                        <span>Page {p.pageNumber}:</span>
-                        <span>{p.itemsFound} items</span>
-                        <span className="font-semibold text-surface-900">
-                          (<PriceTag amountInINR={p.pageSubtotal} sourceCurrency={currency} size="xs" />)
+                {ocrSuccessData && (
+                  <div
+                    className={`p-3 rounded-md border text-xs space-y-2 ${
+                      ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
+                        ? 'bg-warning-50 border-warning-200 text-warning-900'
+                        : 'bg-success-50 border-success-200 text-success-900'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <FileCheck2
+                          className={`w-4 h-4 shrink-0 ${
+                            ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
+                              ? 'text-warning-600'
+                              : 'text-success-600'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <p className="font-semibold text-surface-900">
+                            {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
+                              ? 'Raster / Scanned Document Loaded'
+                              : `Multi-Page OCR Stitched (${ocrSuccessData.confidence}% Confidence)`}
+                          </p>
+                          <p className="text-xs text-surface-600">
+                            {ocrSuccessData.itemCount} sub-items across {ocrSuccessData.pageCount} page(s)
+                            {ocrSuccessData.hospitalName ? ` (${ocrSuccessData.hospitalName})` : ''}.
+                          </p>
+                        </div>
+                      </div>
+                      {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK' ? (
+                        <span className="text-xs font-medium bg-warning-100 text-warning-800 border border-warning-200 px-2 py-0.5 rounded shrink-0">
+                          Scanned Image Fallback — Verify amounts in Step 2
                         </span>
-                      </span>
-                    ))}
+                      ) : (
+                        <span className="text-xs font-medium bg-success-100 text-success-800 border border-success-200 px-2 py-0.5 rounded shrink-0">
+                          Digital PDF Text Extracted
+                        </span>
+                      )}
+                    </div>
+
+                    {ocrSuccessData.pages && ocrSuccessData.pages.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-2 border-t border-surface-200">
+                        {ocrSuccessData.pages.map((p) => (
+                          <span
+                            key={p.pageNumber}
+                            className="bg-white text-surface-700 text-xs font-medium px-2 py-0.5 rounded border border-surface-200 flex items-center gap-1 tabular-nums"
+                          >
+                            <span>Page {p.pageNumber}:</span>
+                            <span>{p.itemsFound} items</span>
+                            <span className="font-semibold text-surface-900">
+                              (<PriceTag amountInINR={p.pageSubtotal} sourceCurrency={currency} size="xs" />)
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
 
-          {/* Patient Case, Hospital & General Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label htmlFor={billCaseId} className="text-xs font-medium text-surface-700 block">
-                Select Patient &amp; Case
-              </label>
-              <select
-                id={billCaseId}
-                value={selectedCaseId}
-                onChange={(e) => handleCaseSelectChange(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                required
-              >
-                {caseOptions.length === 0 ? (
-                  <option value="">No active cases available</option>
-                ) : (
-                  caseOptions.map((opt) => (
-                    <option key={opt.caseId} value={opt.caseId}>
-                      {opt.patientName} — Case #{opt.caseId.slice(-6)} ({humanizeStatus(opt.caseStatus)})
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={billHospitalId} className="text-xs font-medium text-surface-700 block">
-                Partner Hospital (Optional)
-              </label>
-              <select
-                id={billHospitalId}
-                value={selectedHospitalId}
-                onChange={(e) => setSelectedHospitalId(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              >
-                <option value="">None / Unspecified</option>
-                {hospitals.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.name} ({h.city})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={billTitleId} className="text-xs font-medium text-surface-700 block">
-                Invoice Title
-              </label>
-              <input
-                id={billTitleId}
-                type="text"
-                placeholder="e.g. Surgical & Hospital Care Bill"
-                value={billTitle}
-                onChange={(e) => setBillTitle(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                required
-              />
-            </div>
-
-            <Select
-              label="Bill Category"
-              options={CATEGORY_OPTIONS}
-              value={billCategory}
-              onChange={(val) => setBillCategory(val)}
-            />
-
-            <div className="space-y-1">
-              <label htmlFor={billCurrencyId} className="text-xs font-medium text-surface-700 block">
-                Invoice Currency
-              </label>
-              <select
-                id={billCurrencyId}
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              >
-                <option value="USD">USD — US Dollar</option>
-                <option value="INR">INR — Indian Rupee</option>
-                <option value="GBP">GBP — British Pound</option>
-                <option value="EUR">EUR — Euro</option>
-                <option value="AED">AED — UAE Dirham</option>
-                <option value="SAR">SAR — Saudi Riyal</option>
-                <option value="OMR">OMR — Omani Rial</option>
-                <option value="BDT">BDT — Bangladeshi Taka</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={billStatusId} className="text-xs font-medium text-surface-700 block">
-                Payment Status
-              </label>
-              <select
-                id={billStatusId}
-                value={billStatus}
-                onChange={(e) => setBillStatus(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              >
-                <option value="PENDING">Pending (Unpaid)</option>
-                <option value="PARTIALLY_PAID">Partially Paid (Deposit Received)</option>
-                <option value="PAID">Paid in Full</option>
-                <option value="OVERDUE">Overdue</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={billPaidId} className="text-xs font-medium text-surface-700 block">
-                Paid Deposit Amount ({currency})
-              </label>
-              <input
-                id={billPaidId}
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                value={paidAmountInput}
-                onChange={(e) => setPaidAmountInput(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={billDueId} className="text-xs font-medium text-surface-700 block">
-                Due Date
-              </label>
-              <input
-                id={billDueId}
-                type="date"
-                value={dueDateInput}
-                onChange={(e) => setDueDateInput(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              />
-            </div>
-
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor={billNotesId} className="text-xs font-medium text-surface-700 block">
-                Billing Notes (Optional)
-              </label>
-              <input
-                id={billNotesId}
-                type="text"
-                placeholder="Payment instructions or invoice remarks"
-                value={notesInput}
-                onChange={(e) => setNotesInput(e.target.value)}
-                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-              />
-            </div>
-          </div>
-
-          {/* Dynamic Line-Item Breakdown Builder */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-surface-900">
-                Itemized Sub-Charge Breakdowns
-              </h3>
-              <Button
-                type="button"
-                size="sm"
-                onClick={addLineItem}
-                variant="secondary"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add Line Item</span>
-              </Button>
-            </div>
-
-            <div className="space-y-2.5">
-              {lineItems.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
-                >
-                  <div className="sm:col-span-5">
-                    <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                      Line item description
-                    </label>
-                    <input
-                      type="text"
-                      aria-label={`Line item ${idx + 1} description`}
-                      placeholder="Sub-item description (e.g. Operating Theater)"
-                      value={item.description}
-                      onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
-                      className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-                      required
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                      Category
-                    </label>
-                    <select
-                      aria-label={`Line item ${idx + 1} category`}
-                      value={item.category}
-                      onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
-                      className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
-                    >
-                      {ITEM_CATEGORY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-1">
-                    <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                      Quantity
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      aria-label={`Line item ${idx + 1} quantity`}
-                      placeholder="Qty"
-                      value={item.quantity}
-                      onChange={(e) => updateLineItem(idx, 'quantity', e.target.value)}
-                      className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium tabular-nums text-center focus:outline-none focus:border-primary-600"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                      Unit price ({currency})
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      aria-label={`Line item ${idx + 1} unit price in ${currency}`}
-                      placeholder={`Price (${currency})`}
-                      value={item.unitPrice}
-                      onChange={(e) => updateLineItem(idx, 'unitPrice', e.target.value)}
-                      className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium tabular-nums text-right focus:outline-none focus:border-primary-600"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2 flex items-center justify-between pl-1">
-                    <PriceTag
-                      amountInINR={item.amount || 0}
-                      sourceCurrency={currency}
-                      size="xs"
-                    />
-                    {lineItems.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove line item ${idx + 1}`}
-                        onClick={() => removeLineItem(idx)}
-                        className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
+              {/* Patient Case, Hospital & Bill Metadata */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label htmlFor={billCaseId} className="text-xs font-medium text-surface-700 block">
+                    Select Patient &amp; Case <span className="text-danger-600">*</span>
+                  </label>
+                  <select
+                    id={billCaseId}
+                    value={selectedCaseId}
+                    onChange={(e) => handleCaseSelectChange(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                    required
+                  >
+                    {caseOptions.length === 0 ? (
+                      <option value="">No active cases available</option>
+                    ) : (
+                      caseOptions.map((opt) => (
+                        <option key={opt.caseId} value={opt.caseId}>
+                          {opt.patientName} — Case #{opt.caseId.slice(-6)} ({humanizeStatus(opt.caseStatus)})
+                        </option>
+                      ))
                     )}
-                  </div>
+                  </select>
                 </div>
-              ))}
+
+                <div className="space-y-1">
+                  <label htmlFor={billHospitalId} className="text-xs font-medium text-surface-700 block">
+                    Partner Hospital (Optional)
+                  </label>
+                  <select
+                    id={billHospitalId}
+                    value={selectedHospitalId}
+                    onChange={(e) => setSelectedHospitalId(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  >
+                    <option value="">None / Unspecified</option>
+                    {hospitals.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name} ({h.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor={billTitleId} className="text-xs font-medium text-surface-700 block">
+                    Invoice Title <span className="text-danger-600">*</span>
+                  </label>
+                  <input
+                    id={billTitleId}
+                    type="text"
+                    placeholder="e.g. Surgical & Hospital Care Bill"
+                    value={billTitle}
+                    onChange={(e) => {
+                      setBillTitle(e.target.value);
+                      if (step1Error) setStep1Error(null);
+                    }}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                    required
+                  />
+                </div>
+
+                <Select
+                  label="Bill Type / Category"
+                  options={CATEGORY_OPTIONS}
+                  value={billCategory}
+                  onChange={(val) => setBillCategory(val)}
+                />
+
+                <div className="space-y-1">
+                  <label htmlFor={billCurrencyId} className="text-xs font-medium text-surface-700 block">
+                    Invoice Currency
+                  </label>
+                  <select
+                    id={billCurrencyId}
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  >
+                    <option value="USD">USD — US Dollar</option>
+                    <option value="INR">INR — Indian Rupee</option>
+                    <option value="GBP">GBP — British Pound</option>
+                    <option value="EUR">EUR — Euro</option>
+                    <option value="AED">AED — UAE Dirham</option>
+                    <option value="SAR">SAR — Saudi Riyal</option>
+                    <option value="OMR">OMR — Omani Rial</option>
+                    <option value="BDT">BDT — Bangladeshi Taka</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor={billDueId} className="text-xs font-medium text-surface-700 block">
+                    Due Date (Optional)
+                  </label>
+                  <input
+                    id={billDueId}
+                    type="date"
+                    value={dueDateInput}
+                    onChange={(e) => setDueDateInput(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  />
+                </div>
+              </div>
+
+              {/* Upload PDF Attachment */}
+              <div className="space-y-1.5">
+                <label htmlFor={billFileId} className="text-xs font-medium text-surface-700 block">
+                  Attach Official Hospital PDF Invoice (Optional)
+                </label>
+                <input
+                  id={billFileId}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-surface-600 file:mr-4 file:py-2 file:px-3.5 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50 min-h-11"
+                />
+                {billFile && (
+                  <p className="text-xs text-surface-600">
+                    Attached: <span className="font-medium text-surface-900">{billFile.name}</span>
+                  </p>
+                )}
+              </div>
+
+              {step1Error && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-md bg-danger-50 border border-danger-200 text-xs font-medium text-danger-800"
+                >
+                  {step1Error}
+                </div>
+              )}
+
+              <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-surface-200">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={closeCreateModal}
+                  variant="secondary"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleNextStep}
+                >
+                  <span>Next: Line Items</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Step 1 Summary Header */}
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-surface-900 truncate">{billTitle}</p>
+                  <p className="text-surface-600 mt-0.5 truncate">
+                    {caseOptions.find((o) => o.caseId === selectedCaseId)?.patientName || 'Patient'} · Case #{selectedCaseId.slice(-6)}
+                    {selectedHospitalId
+                      ? ` · ${hospitals.find((h) => h.id === selectedHospitalId)?.name || 'Hospital'}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-surface-200 font-medium text-surface-700">
+                    {currency}
+                  </span>
+                  {dueDateInput && (
+                    <span className="text-surface-600">Due: {dueDateInput}</span>
+                  )}
+                </div>
+              </div>
 
-            <div className="p-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-surface-600">Total Calculated Invoice Amount</span>
-              <PriceTag
-                amountInINR={computedTotal}
-                sourceCurrency={currency}
-                size="md"
-                showCode
-                showOriginalINR={currency !== 'INR'}
-              />
+              {/* Dynamic Line-Item Breakdown Builder */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-surface-900">
+                    Itemized Sub-Charge Breakdowns
+                  </h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={addLineItem}
+                    variant="secondary"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add Line Item</span>
+                  </Button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {lineItems.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+                    >
+                      <div className="sm:col-span-5">
+                        <label className="text-xs text-surface-600 block sm:sr-only mb-1">
+                          Line item description
+                        </label>
+                        <input
+                          type="text"
+                          aria-label={`Line item ${idx + 1} description`}
+                          placeholder="Sub-item description (e.g. Operating Theater)"
+                          value={item.description}
+                          onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
+                          className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                          required
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="text-xs text-surface-600 block sm:sr-only mb-1">
+                          Category
+                        </label>
+                        <select
+                          aria-label={`Line item ${idx + 1} category`}
+                          value={item.category}
+                          onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
+                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+                        >
+                          {ITEM_CATEGORY_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-1">
+                        <label className="text-xs text-surface-600 block sm:sr-only mb-1">
+                          Quantity
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          aria-label={`Line item ${idx + 1} quantity`}
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => updateLineItem(idx, 'quantity', e.target.value)}
+                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-center focus:outline-none focus:border-primary-600"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="text-xs text-surface-600 block sm:sr-only mb-1">
+                          Unit price ({currency})
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          aria-label={`Line item ${idx + 1} unit price in ${currency}`}
+                          placeholder={`Price (${currency})`}
+                          value={item.unitPrice}
+                          onChange={(e) => updateLineItem(idx, 'unitPrice', e.target.value)}
+                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-right focus:outline-none focus:border-primary-600"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2 flex items-center justify-between pl-1">
+                        <PriceTag
+                          amountInINR={item.amount || 0}
+                          sourceCurrency={currency}
+                          size="sm"
+                        />
+                        {lineItems.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove line item ${idx + 1}`}
+                            onClick={() => removeLineItem(idx)}
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Payment Status, Deposit & Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-surface-200">
+                <div className="space-y-1">
+                  <label htmlFor={billStatusId} className="text-xs font-medium text-surface-700 block">
+                    Initial Payment Status
+                  </label>
+                  <select
+                    id={billStatusId}
+                    value={billStatus}
+                    onChange={(e) => setBillStatus(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  >
+                    <option value="PENDING">Pending (Unpaid)</option>
+                    <option value="PARTIALLY_PAID">Partially Paid (Deposit Received)</option>
+                    <option value="PAID">Paid in Full</option>
+                    <option value="OVERDUE">Overdue</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor={billPaidId} className="text-xs font-medium text-surface-700 block">
+                    Paid Deposit Amount ({currency})
+                  </label>
+                  <input
+                    id={billPaidId}
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={paidAmountInput}
+                    onChange={(e) => setPaidAmountInput(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  />
+                </div>
+
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor={billNotesId} className="text-xs font-medium text-surface-700 block">
+                    Billing Notes (Optional)
+                  </label>
+                  <input
+                    id={billNotesId}
+                    type="text"
+                    placeholder="Payment instructions or invoice remarks"
+                    value={notesInput}
+                    onChange={(e) => setNotesInput(e.target.value)}
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  />
+                </div>
+              </div>
+
+              {/* Live Total Review */}
+              <div className="p-3.5 bg-surface-50 rounded-md border border-surface-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-surface-600">
+                    Total Calculated Invoice Amount ({lineItems.length} item
+                    {lineItems.length === 1 ? '' : 's'})
+                  </span>
+                  <PriceTag
+                    amountInINR={computedTotal}
+                    sourceCurrency={currency}
+                    size="md"
+                    showCode
+                    showOriginalINR={currency !== 'INR'}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-surface-600 pt-1.5 border-t border-surface-200">
+                  <span>Estimated Remaining Due After Deposit</span>
+                  <PriceTag
+                    amountInINR={Math.max(
+                      0,
+                      computedTotal - (parseFloat(paidAmountInput || '0') || 0)
+                    )}
+                    sourceCurrency={currency}
+                    size="sm"
+                    showCode
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-surface-200">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setCreateStep(1)}
+                  disabled={isSubmitting}
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                  <span>Back</span>
+                </Button>
+
+                <div className="flex items-center gap-2.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={closeCreateModal}
+                    variant="secondary"
+                    disabled={isSubmitting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    isLoading={isSubmitting}
+                    disabled={isSubmitting}
+                  >
+                    {!isSubmitting && <Receipt className="w-4 h-4" aria-hidden="true" />}
+                    <span>{isSubmitting ? 'Creating Invoice...' : 'Issue Medical Bill'}</span>
+                  </Button>
+                </div>
+              </div>
             </div>
-          </div>
-
-          {/* Upload PDF Attachment */}
-          <div className="space-y-1.5">
-            <label htmlFor={billFileId} className="text-xs font-medium text-surface-700 block">
-              Attach Official Hospital PDF Invoice (Optional)
-            </label>
-            <input
-              id={billFileId}
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              onChange={(e) => setBillFile(e.target.files?.[0] || null)}
-              className="w-full text-xs text-surface-600 file:mr-4 file:py-2 file:px-3.5 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50 min-h-11"
-            />
-          </div>
-
-          <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-surface-200">
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setIsModalOpen(false)}
-              variant="secondary"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              isLoading={isSubmitting}
-              disabled={isSubmitting}
-            >
-              {!isSubmitting && <Receipt className="w-4 h-4" aria-hidden="true" />}
-              <span>{isSubmitting ? 'Creating Invoice...' : 'Issue Medical Bill'}</span>
-            </Button>
-          </div>
+          )}
         </form>
       </Modal>
 

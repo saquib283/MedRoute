@@ -6,7 +6,7 @@
  * + Log Inquiry modal, 1-click Claim, and Admin CSV Export / Bulk Import.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,9 +54,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Table2,
   Upload,
   UserCheck,
+  X,
 } from 'lucide-react';
 
 export interface LeadsPipelineWorkspaceProps {
@@ -204,6 +206,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const [partnerFilter, setPartnerFilter] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [followUpsDueOnly, setFollowUpsDueOnly] = useState(false);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const moreFiltersContainerRef = useRef<HTMLDivElement>(null);
+  const moreFiltersButtonRef = useRef<HTMLButtonElement>(null);
+  const moreFiltersPopoverId = useId();
 
   const fetchSeqRef = useRef(0);
 
@@ -362,6 +368,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     return grouped;
   }, [leads]);
 
+  const activeSecondaryFilterCount = [
+    sourceFilter,
+    specialtyFilter,
+    partnerFilter,
+    temperatureFilter,
+  ].filter(Boolean).length;
+
   const hasActiveFilters = Boolean(
     search.trim() ||
       statusFilter ||
@@ -373,6 +386,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       assignedFilter ||
       followUpsDueOnly
   );
+
+  const clearSecondaryFilters = () => {
+    setSourceFilter('');
+    setSpecialtyFilter('');
+    setPartnerFilter('');
+    setTemperatureFilter('');
+  };
 
   const clearAllFilters = () => {
     setSearch('');
@@ -386,6 +406,31 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     setAssignedFilter('');
     setFollowUpsDueOnly(false);
   };
+
+  useEffect(() => {
+    if (!moreFiltersOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        moreFiltersContainerRef.current &&
+        !moreFiltersContainerRef.current.contains(event.target as Node)
+      ) {
+        setMoreFiltersOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMoreFiltersOpen(false);
+        moreFiltersButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreFiltersOpen]);
 
   const openCreateModal = () => {
     setCreateError(null);
@@ -1015,8 +1060,8 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
       {/* ─── Filter & View Toolbar ──────────────────────────────────── */}
       <Card padding="sm" className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
             <Search
               className="w-4 h-4 text-surface-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -1026,12 +1071,140 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               aria-label="Search leads by reference number, name, phone, email, nationality, or medical condition"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reference no, patient name, phone, email, nationality, or condition..."
+              placeholder="Search reference, name, phone, email, or condition..."
               className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="w-full sm:w-44">
+            <Select
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={statusFilterOptions}
+              placeholder="All Stages"
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              value={slaFilter}
+              onChange={setSlaFilter}
+              options={slaOptions}
+              placeholder="All SLA States"
+            />
+          </div>
+          <div className="w-full sm:w-48">
+            <Select
+              value={assignedFilter}
+              onChange={setAssignedFilter}
+              options={coordinatorFilterOptions}
+              searchable={role === 'ADMIN'}
+              placeholder="Owner"
+            />
+          </div>
+
+          <div className="relative" ref={moreFiltersContainerRef}>
+            <button
+              ref={moreFiltersButtonRef}
+              type="button"
+              aria-expanded={moreFiltersOpen}
+              aria-controls={moreFiltersPopoverId}
+              onClick={() => setMoreFiltersOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-2 min-h-11 px-3.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                moreFiltersOpen || activeSecondaryFilterCount > 0
+                  ? 'bg-primary-50 border-primary-300 text-primary-900'
+                  : 'bg-white border-surface-400 text-surface-700 hover:bg-surface-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>More Filters</span>
+              {activeSecondaryFilterCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-primary-600 text-white text-xs font-semibold tabular-nums">
+                  {activeSecondaryFilterCount}
+                </span>
+              )}
+            </button>
+
+            {moreFiltersOpen && (
+              <div
+                id={moreFiltersPopoverId}
+                role="region"
+                aria-label="Secondary lead filters"
+                className="absolute right-0 top-full mt-2 w-[min(92vw,30rem)] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
+                  <div>
+                    <h3 className="text-sm font-semibold text-surface-900">More Filters</h3>
+                    <p className="text-xs text-surface-500">
+                      Filter by acquisition source, specialty, B2B partner, or priority temperature.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close secondary filters"
+                    onClick={() => {
+                      setMoreFiltersOpen(false);
+                      moreFiltersButtonRef.current?.focus();
+                    }}
+                    className="w-11 h-11 -mr-2 inline-flex items-center justify-center rounded-md text-surface-500 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Select
+                    label="Source"
+                    value={sourceFilter}
+                    onChange={setSourceFilter}
+                    options={sourceOptions}
+                  />
+                  <Select
+                    label="Specialty"
+                    value={specialtyFilter}
+                    onChange={setSpecialtyFilter}
+                    options={specialtyOptions}
+                  />
+                  <Select
+                    label="Partner"
+                    value={partnerFilter}
+                    onChange={setPartnerFilter}
+                    options={partnerOptions}
+                    searchable
+                  />
+                  <Select
+                    label="Temperature"
+                    value={temperatureFilter}
+                    onChange={setTemperatureFilter}
+                    options={temperatureOptions}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-200">
+                  <button
+                    type="button"
+                    onClick={clearSecondaryFilters}
+                    disabled={activeSecondaryFilterCount === 0}
+                    className="min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent transition-colors"
+                  >
+                    Clear secondary filters
+                  </button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setMoreFiltersOpen(false);
+                      moreFiltersButtonRef.current?.focus();
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 ms-auto">
             <div className="inline-flex p-1 rounded-md bg-surface-100 border border-surface-200">
               <button
                 type="button"
@@ -1059,26 +1232,6 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               </button>
             </div>
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-          <Select value={statusFilter} onChange={setStatusFilter} options={statusFilterOptions} />
-          <Select value={temperatureFilter} onChange={setTemperatureFilter} options={temperatureOptions} />
-          <Select value={slaFilter} onChange={setSlaFilter} options={slaOptions} />
-          <Select value={sourceFilter} onChange={setSourceFilter} options={sourceOptions} />
-          <Select value={specialtyFilter} onChange={setSpecialtyFilter} options={specialtyOptions} />
-          <Select
-            value={partnerFilter}
-            onChange={setPartnerFilter}
-            options={partnerOptions}
-            searchable
-          />
-          <Select
-            value={assignedFilter}
-            onChange={setAssignedFilter}
-            options={coordinatorFilterOptions}
-            searchable={role === 'ADMIN'}
-          />
         </div>
 
         {selectedLeadIds.length > 0 && (
@@ -1451,7 +1604,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-top text-xs text-surface-700">
+                      <td className="px-4 py-3.5 align-top text-sm text-surface-700">
                         {lead.assignedManager?.fullName || (
                           <Badge variant="warning" size="sm">
                             Unclaimed Pool

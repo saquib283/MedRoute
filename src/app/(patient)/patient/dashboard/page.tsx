@@ -13,14 +13,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { usePatientSession } from '../patient-session-context';
 import {
-  Calendar,
-  FolderLock,
-  UserCheck,
   CheckCircle2,
   MessageSquare,
   Stethoscope,
   Building2,
-  ArrowRight,
   Phone,
   Mail,
   AlertCircle,
@@ -279,31 +275,40 @@ export default function PatientDashboard() {
 
   return (
     <div className="space-y-6 pb-8 animate-fade-in">
-      {/* ─── Clean Flat Page Header ──────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
+      {/* ─── Clean Flat Page Header with Active Stage & Care Progress ────── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             {firstName ? `Welcome back, ${firstName}` : 'Care Overview'}
           </h1>
           <p className="text-sm text-surface-500 mt-1 leading-relaxed">
-            Review your care milestones, share medical records, and stay connected with your
-            coordinator.
+            Review your priority next actions, care team contacts, and clinical milestones.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link
-            href="/patient/profile"
-            className="inline-flex items-center justify-center min-h-11 px-3.5 bg-white hover:bg-surface-100 border border-surface-400 text-surface-700 rounded-md text-xs font-medium transition-colors shadow-2xs"
-          >
-            Medical Profile
-          </Link>
-          <Link
-            href="/patient/documents"
-            className="inline-flex items-center justify-center min-h-11 px-3.5 bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 rounded-md text-xs font-medium transition-colors shadow-2xs"
-          >
-            Upload Records
-          </Link>
+        <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[270px]">
+          <div className="flex items-center justify-between text-xs gap-3 mb-1.5">
+            <span className="font-medium text-surface-600">
+              {activeCase
+                ? `Phase ${activeIndex + 1} of ${CASE_PHASE_GROUPS.length}`
+                : 'Getting Started'}
+            </span>
+            <span className="font-semibold text-primary-800 tabular-nums">
+              {activeCase
+                ? CASE_STATUS_LABELS[effectiveCaseStatus] || effectiveCaseStatus
+                : CASE_PHASE_GROUPS[0].label}
+            </span>
+          </div>
+          <div className="w-full bg-surface-150 h-2 rounded-full overflow-hidden">
+            <div
+              className="bg-primary-600 h-full rounded-full transition-[width] duration-300"
+              style={{ width: `${activeCase ? progressPercentage : 10}%` }}
+            />
+          </div>
+          <p className="text-xs text-surface-500 mt-1.5 tabular-nums">
+            {appointmentsCount} upcoming visit{appointmentsCount === 1 ? '' : 's'} ·{' '}
+            {documentsCount} document{documentsCount === 1 ? '' : 's'} in vault
+          </p>
         </div>
       </div>
 
@@ -327,87 +332,133 @@ export default function PatientDashboard() {
         </div>
       )}
 
-      {/* ─── Restrained Neutral Summary Row ──────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-surface-500">Upcoming Consultations</p>
-            <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
-              {appointmentsCount}
-            </p>
-            <Link
-              href="/patient/appointments"
-              className="text-xs font-medium text-primary-700 hover:text-primary-800 mt-1 min-h-11 inline-flex items-center gap-1"
-            >
-              <span>View schedule</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-            <Calendar className="w-4 h-4" aria-hidden="true" />
-          </div>
-        </Card>
+      {/* ─── Primary Above-the-Fold Focus: Next Actions + Assigned Care Team ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <PatientNextActionCard
+          caseId={activeCase?.id}
+          caseStatus={effectiveCaseStatus}
+          treatmentPlan={effectiveTreatmentPlan}
+          postReturnFollowUps={effectiveFollowUps}
+          documents={effectiveDocuments}
+          travelLogistics={effectiveTravelLogistics}
+          unpaidBillCount={effectiveUnpaidBillCount}
+          hospitalName={effectiveHospital?.name}
+          doctorName={
+            effectiveDoctor ? formatDoctorDisplayName(effectiveDoctor.fullName) : null
+          }
+          externalModal={requestedModal}
+          onExternalModalClose={() => setRequestedModal(null)}
+          onUpdated={handleLifecycleUpdated}
+        />
 
-        <Card className="p-4 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium text-surface-500">Uploaded Documents</p>
-            <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
-              {documentsCount}
-            </p>
-            <Link
-              href="/patient/documents"
-              className="text-xs font-medium text-primary-700 hover:text-primary-800 mt-1 min-h-11 inline-flex items-center gap-1"
-            >
-              <span>Open vault</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-            <FolderLock className="w-4 h-4" aria-hidden="true" />
-          </div>
-        </Card>
+        <Card className="lg:col-span-1 p-5 space-y-4 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="border-b border-surface-100 pb-3">
+              <h2 className="text-sm font-semibold text-surface-900">Assigned Care Team</h2>
+              <p className="text-xs text-surface-500 mt-0.5">
+                Your coordinator, partner hospital, and attending specialist.
+              </p>
+            </div>
 
-        <Card className="p-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-surface-500">Case Coordinator</p>
-            <p className="text-base font-semibold text-surface-900 mt-1.5 truncate">
-              {activeCase?.manager?.fullName || 'Assigning shortly'}
-            </p>
-            <Link
-              href="/patient/messages"
-              className="text-xs font-medium text-primary-700 hover:text-primary-800 mt-1.5 min-h-11 inline-flex items-center gap-1"
-            >
-              <span>Message coordinator</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-            <UserCheck className="w-4 h-4" aria-hidden="true" />
-          </div>
-        </Card>
+            {activeCase?.manager ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-primary-50 text-primary-800 border border-primary-200 rounded-full flex items-center justify-center font-semibold text-sm shrink-0">
+                    {activeCase.manager.fullName.charAt(0)}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-surface-900 truncate">
+                      {activeCase.manager.fullName}
+                    </h3>
+                    <p className="text-xs text-surface-500">Case Coordinator</p>
+                  </div>
+                </div>
 
-        <Card className="p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs gap-2">
-            <span className="font-medium text-surface-500">Journey Phase</span>
-            <span className="font-semibold text-surface-900 tabular-nums">
-              {activeCase ? `Phase ${activeIndex + 1} of ${CASE_PHASE_GROUPS.length}` : 'Getting Started'}
-            </span>
+                <div className="space-y-1.5 text-xs">
+                  {activeCase.manager.phone && (
+                    <a
+                      href={`tel:${activeCase.manager.phone}`}
+                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 font-medium transition-colors"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums truncate">{activeCase.manager.phone}</span>
+                    </a>
+                  )}
+                  {activeCase.manager.email && (
+                    <a
+                      href={`mailto:${activeCase.manager.email}`}
+                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 transition-colors"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{activeCase.manager.email}</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="py-2 text-xs text-surface-500 leading-relaxed">
+                A dedicated care coordinator is being assigned to your case.
+              </p>
+            )}
+
+            {/* Assigned Hospital & Primary Attending Specialist */}
+            <div className="pt-3 border-t border-surface-100 space-y-2.5 text-xs">
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-medium text-surface-600 block">
+                    Assigned Hospital
+                  </span>
+                  <span className="text-xs font-semibold text-surface-900 block truncate">
+                    {effectiveHospital?.name || 'Evaluating hospital match'}
+                  </span>
+                  {effectiveHospital?.city && (
+                    <span className="text-xs text-surface-600 block">
+                      {effectiveHospital.city}
+                      {effectiveHospital.accreditation
+                        ? ` • ${effectiveHospital.accreditation}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
+                  <Stethoscope className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-medium text-surface-600 block">
+                    Attending Specialist
+                  </span>
+                  <span className="text-xs font-semibold text-surface-900 block truncate">
+                    {effectiveDoctor
+                      ? formatDoctorDisplayName(effectiveDoctor.fullName)
+                      : 'Assigning specialist'}
+                  </span>
+                  {effectiveDoctor?.specialisation?.name && (
+                    <span className="text-xs text-surface-600 block truncate">
+                      {effectiveDoctor.specialisation.name}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="w-full bg-surface-150 h-2 rounded-full overflow-hidden my-3">
-            <div
-              className="bg-primary-600 h-full rounded-full transition-[width] duration-300"
-              style={{ width: `${activeCase ? progressPercentage : 10}%` }}
-            />
-          </div>
-          <span className="text-xs text-surface-600 tabular-nums truncate">
-            {activeCase
-              ? CASE_STATUS_LABELS[effectiveCaseStatus] || effectiveCaseStatus
-              : CASE_PHASE_GROUPS[0].label}
-          </span>
+
+          <Link
+            href="/patient/messages"
+            className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Open Coordinator Chat</span>
+          </Link>
         </Card>
       </div>
 
-      {/* ─── Treatment Roadmap ───────────────────────────────────────────── */}
+      {/* ─── Treatment Roadmap / Care Progress ───────────────────────────── */}
       {!loadError && effectiveSteps.length > 0 ? (
         <ClinicalRoadmapTree
           steps={effectiveSteps}
@@ -516,139 +567,13 @@ export default function PatientDashboard() {
                 Your clinical case is being prepared
               </p>
               <p className="text-xs text-surface-500 max-w-md mx-auto">
-                Upload your recent medical reports or complete your medical profile so our care team
-                can assign a specialist plan.
+                Follow your Next Actions card above so our care team can finalize your specialist
+                plan.
               </p>
             </div>
           )}
         </Card>
       ) : null}
-
-      {/* ─── Care Team (Coordinator + Hospital + Specialist) & Dynamic Next Actions ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-1 p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Assigned Care Team</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
-                Your coordinator, partner hospital, and attending specialist.
-              </p>
-            </div>
-
-            {activeCase?.manager ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-primary-50 text-primary-800 border border-primary-200 rounded-full flex items-center justify-center font-semibold text-sm shrink-0">
-                    {activeCase.manager.fullName.charAt(0)}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-surface-900 truncate">
-                      {activeCase.manager.fullName}
-                    </h3>
-                    <p className="text-xs text-surface-500">Case Coordinator</p>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 text-xs">
-                  {activeCase.manager.phone && (
-                    <a
-                      href={`tel:${activeCase.manager.phone}`}
-                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 font-medium transition-colors"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                      <span className="tabular-nums truncate">{activeCase.manager.phone}</span>
-                    </a>
-                  )}
-                  {activeCase.manager.email && (
-                    <a
-                      href={`mailto:${activeCase.manager.email}`}
-                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 transition-colors"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{activeCase.manager.email}</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <p className="py-2 text-xs text-surface-500 leading-relaxed">
-                A dedicated care coordinator is being assigned to your case.
-              </p>
-            )}
-
-            {/* Assigned Hospital & Primary Attending Specialist */}
-            <div className="pt-3 border-t border-surface-100 space-y-2.5 text-xs">
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-                  <Building2 className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-medium text-surface-600 block">
-                    Assigned Hospital
-                  </span>
-                  <span className="text-xs font-semibold text-surface-900 block truncate">
-                    {effectiveHospital?.name || 'Evaluating hospital match'}
-                  </span>
-                  {effectiveHospital?.city && (
-                    <span className="text-xs text-surface-600 block">
-                      {effectiveHospital.city}
-                      {effectiveHospital.accreditation
-                        ? ` • ${effectiveHospital.accreditation}`
-                        : ''}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-                  <Stethoscope className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-medium text-surface-600 block">
-                    Attending Specialist
-                  </span>
-                  <span className="text-xs font-semibold text-surface-900 block truncate">
-                    {effectiveDoctor
-                      ? formatDoctorDisplayName(effectiveDoctor.fullName)
-                      : 'Assigning specialist'}
-                  </span>
-                  {effectiveDoctor?.specialisation?.name && (
-                    <span className="text-xs text-surface-600 block truncate">
-                      {effectiveDoctor.specialisation.name}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <Link
-            href="/patient/messages"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
-          >
-            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Open Coordinator Chat</span>
-          </Link>
-        </Card>
-
-        <PatientNextActionCard
-          caseId={activeCase?.id}
-          caseStatus={effectiveCaseStatus}
-          treatmentPlan={effectiveTreatmentPlan}
-          postReturnFollowUps={effectiveFollowUps}
-          documents={effectiveDocuments}
-          travelLogistics={effectiveTravelLogistics}
-          unpaidBillCount={effectiveUnpaidBillCount}
-          hospitalName={effectiveHospital?.name}
-          doctorName={
-            effectiveDoctor ? formatDoctorDisplayName(effectiveDoctor.fullName) : null
-          }
-          externalModal={requestedModal}
-          onExternalModalClose={() => setRequestedModal(null)}
-          onUpdated={handleLifecycleUpdated}
-        />
-      </div>
     </div>
   );
 }

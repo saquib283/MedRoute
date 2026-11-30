@@ -2,13 +2,24 @@
 
 /**
  * Afzal Healthcare — Admin Dashboard
- * Platform-wide KPI overview with premium trends, interactive analytics charts, and styled timeline feed.
+ * Platform-wide 4-KPI executive summary + compact operational health strip,
+ * case status distribution, coordinator workload, top hospitals, and audit activity.
  */
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import {
+  AlertTriangle,
+  Briefcase,
+  Calendar,
+  MapPin,
+  Stethoscope,
+  UserCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 
 interface DashboardData {
   metrics: {
@@ -78,9 +89,13 @@ function TrendBadge({ value }: { value: number }) {
   if (value === 0) return <span className="text-xs text-surface-400 font-medium">—</span>;
   const isUp = value > 0;
   return (
-    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium tabular-nums ${
-      isUp ? 'bg-success-50 text-success-700 border border-success-200' : 'bg-danger-50 text-danger-700 border border-danger-200'
-    }`}>
+    <span
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums ${
+        isUp
+          ? 'bg-success-50 text-success-700 border border-success-200'
+          : 'bg-danger-50 text-danger-700 border border-danger-200'
+      }`}
+    >
       {isUp ? '↑' : '↓'} {Math.abs(value)}%
     </span>
   );
@@ -124,32 +139,7 @@ export default function AdminDashboardPage() {
 
   const m = data?.metrics;
   const slaBreachedCount = m?.slaBreachedLeads ?? 0;
-  const kpis = [
-    { label: 'Total users', value: m?.totalUsers || 0, icon: UsersIcon },
-    { label: 'Active patients', value: m?.totalPatients || 0, icon: PatientIcon },
-    { label: 'Active coordinators', value: m?.totalManagers || 0, icon: ChecklistIcon },
-    { label: 'Active doctors', value: m?.totalDoctors || 0, icon: DoctorIcon },
-    { label: 'Active cases', value: m?.activeCases || 0, icon: CasesIcon, trend: data?.trends.cases },
-    { label: 'Appointments', value: m?.appointmentsThisPeriod || 0, icon: CalendarIcon, trend: data?.trends.appointments },
-    { label: 'Pending escalations', value: m?.pendingEscalations || 0, icon: EscalationIcon },
-    {
-      label: 'Active leads',
-      value: m?.openLeads ?? 0,
-      icon: LeadsIcon,
-      href: '/admin/leads',
-      hrefLabel: 'Open Leads CRM',
-    },
-    {
-      label: 'SLA attention',
-      value: slaBreachedCount,
-      icon: SlaAlertIcon,
-      href: '/admin/leads',
-      hrefLabel: slaBreachedCount > 0 ? 'Review SLA breaches' : 'View lead SLAs',
-      tone: slaBreachedCount > 0 ? ('danger' as const) : undefined,
-    },
-  ];
-
-  // For segmented bar representation
+  const pendingEscalations = m?.pendingEscalations ?? 0;
   const statusTotal = data?.statusDistribution.reduce((s, d) => s + d.count, 0) || 0;
 
   return (
@@ -157,8 +147,12 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Operations Dashboard</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Real-time metrics, case flow, hospital assignments, and system audit feed.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+            Operations Dashboard
+          </h1>
+          <p className="text-sm text-surface-500 mt-1">
+            Real-time metrics, case flow, hospital assignments, and system audit feed.
+          </p>
         </div>
 
         {/* Period Switcher */}
@@ -183,54 +177,160 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <Card key={kpi.label} padding="md">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">{kpi.label}</p>
-                  <p
-                    className={`text-2xl font-semibold tracking-tight tabular-nums ${
-                      'tone' in kpi && kpi.tone === 'danger' ? 'text-danger-700' : 'text-surface-900'
-                    }`}
-                  >
-                    {kpi.value}
-                  </p>
-                </div>
-                <div
-                  className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${
-                    'tone' in kpi && kpi.tone === 'danger'
-                      ? 'bg-danger-50 text-danger-700 border-danger-200'
-                      : 'bg-surface-100 text-surface-600 border-surface-200'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
-              </div>
+      {/* Top Fold: 4 Primary Headline KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card padding="md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-surface-500">Active cases</p>
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                {m?.activeCases || 0}
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
+              <Briefcase className="w-4 h-4" aria-hidden="true" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-200">
+            <TrendBadge value={data?.trends.cases ?? 0} />
+            <span className="text-xs text-surface-500 font-medium">vs previous period</span>
+          </div>
+        </Card>
 
-              {'trend' in kpi && kpi.trend !== undefined && kpi.trend !== null ? (
-                <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-200">
-                  <TrendBadge value={kpi.trend} />
-                  <span className="text-xs text-surface-500 font-medium">vs previous period</span>
-                </div>
-              ) : 'href' in kpi && kpi.href ? (
-                <div className="mt-3 pt-2 border-t border-surface-200">
-                  <Link
-                    href={kpi.href}
-                    className="inline-flex items-center min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
-                  >
-                    {kpi.hrefLabel} →
-                  </Link>
-                </div>
-              ) : (
-                <div className="h-4 mt-4" />
-              )}
-            </Card>
-          );
-        })}
+        <Card padding="md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-surface-500">Pending escalations</p>
+              <p
+                className={`text-2xl font-semibold tracking-tight tabular-nums ${
+                  pendingEscalations > 0 ? 'text-danger-700' : 'text-surface-900'
+                }`}
+              >
+                {pendingEscalations}
+              </p>
+            </div>
+            <div
+              className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${
+                pendingEscalations > 0
+                  ? 'bg-danger-50 text-danger-700 border-danger-200'
+                  : 'bg-surface-100 text-surface-600 border-surface-200'
+              }`}
+            >
+              <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2 border-t border-surface-200">
+            <Link
+              href="/admin/escalations"
+              className="inline-flex items-center min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
+            >
+              {pendingEscalations > 0 ? 'Review escalations →' : 'View escalation queue →'}
+            </Link>
+          </div>
+        </Card>
+
+        <Card padding="md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-surface-500">Active leads</p>
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                {m?.openLeads ?? 0}
+              </p>
+            </div>
+            <div
+              className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${
+                slaBreachedCount > 0
+                  ? 'bg-danger-50 text-danger-700 border-danger-200'
+                  : 'bg-surface-100 text-surface-600 border-surface-200'
+              }`}
+            >
+              <UserPlus className="w-4 h-4" aria-hidden="true" />
+            </div>
+          </div>
+          <div className="mt-3 pt-2 border-t border-surface-200 flex items-center justify-between gap-2">
+            <Link
+              href="/admin/leads"
+              className="inline-flex items-center min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
+            >
+              Open Leads CRM →
+            </Link>
+            <span
+              className={`text-xs font-medium tabular-nums ${
+                slaBreachedCount > 0 ? 'text-danger-700' : 'text-surface-500'
+              }`}
+            >
+              {slaBreachedCount} SLA breached
+            </span>
+          </div>
+        </Card>
+
+        <Card padding="md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-surface-500">Appointments</p>
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                {m?.appointmentsThisPeriod || 0}
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4" aria-hidden="true" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-200">
+            <TrendBadge value={data?.trends.appointments ?? 0} />
+            <span className="text-xs text-surface-500 font-medium">vs previous period</span>
+          </div>
+        </Card>
+      </div>
+
+      {/* Compact Secondary Operational Health Strip */}
+      <div className="rounded-lg border border-surface-200 bg-white px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          <div className="inline-flex items-center gap-2">
+            <Users className="w-4 h-4 text-surface-500" aria-hidden="true" />
+            <span className="text-xs text-surface-500">Total Users:</span>
+            <span className="font-semibold tabular-nums text-surface-900">
+              {m?.totalUsers || 0}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <span className="text-xs text-surface-500">Active Patients:</span>
+            <span className="font-semibold tabular-nums text-surface-900">
+              {m?.totalPatients || 0}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <UserCheck className="w-4 h-4 text-surface-500" aria-hidden="true" />
+            <span className="text-xs text-surface-500">Coordinators:</span>
+            <span className="font-semibold tabular-nums text-surface-900">
+              {m?.totalManagers || 0}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <Stethoscope className="w-4 h-4 text-surface-500" aria-hidden="true" />
+            <span className="text-xs text-surface-500">Doctors:</span>
+            <span className="font-semibold tabular-nums text-surface-900">
+              {m?.totalDoctors || 0}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <span className="text-xs text-surface-500">SLA Attention:</span>
+            <span
+              className={`font-semibold tabular-nums ${
+                slaBreachedCount > 0 ? 'text-danger-700' : 'text-success-700'
+              }`}
+            >
+              {slaBreachedCount}
+            </span>
+          </div>
+        </div>
+
+        <Link
+          href="/admin/analytics"
+          className="inline-flex items-center min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors shrink-0"
+        >
+          Advanced Analytics →
+        </Link>
       </div>
 
       {/* Row 2: Analytics Panels */}
@@ -239,10 +339,12 @@ export default function AdminDashboardPage() {
         <Card padding="lg">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-sm sm:text-base font-semibold text-surface-900">Case status proportions</h2>
-              <p className="text-xs text-surface-500 mt-0.5">Platform case status segment breakdown</p>
+              <h2 className="text-base font-semibold text-surface-900">Case status proportions</h2>
+              <p className="text-xs text-surface-500 mt-0.5">
+                Platform case status segment breakdown
+              </p>
             </div>
-            <Badge variant="primary">{statusTotal} Active Cases</Badge>
+            <Badge variant="primary">{statusTotal} Cases</Badge>
           </div>
 
           {statusTotal > 0 ? (
@@ -265,15 +367,29 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-2 gap-3">
                 {data?.statusDistribution.map((d) => {
                   const pct = Math.round((d.count / statusTotal) * 100);
-                  const style = STATUS_COLORS[d.status] || { bg: 'bg-surface-200', text: 'text-surface-700', colorVar: 'var(--color-surface-400)' };
+                  const style = STATUS_COLORS[d.status] || {
+                    bg: 'bg-surface-200',
+                    text: 'text-surface-700',
+                    colorVar: 'var(--color-surface-400)',
+                  };
                   return (
-                    <div key={d.status} className="flex items-center justify-between p-2.5 rounded-md border border-surface-200 bg-surface-100/60">
+                    <div
+                      key={d.status}
+                      className="flex items-center justify-between p-2.5 rounded-md border border-surface-200 bg-surface-100/60"
+                    >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: style.colorVar }} />
-                        <span className="text-xs font-medium text-surface-700 truncate">{STATUS_LABELS[d.status] || d.status}</span>
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: style.colorVar }}
+                        />
+                        <span className="text-xs font-medium text-surface-700 truncate">
+                          {STATUS_LABELS[d.status] || d.status}
+                        </span>
                       </div>
                       <div className="text-right shrink-0 ml-2">
-                        <span className="text-xs font-semibold tabular-nums text-surface-900">{d.count}</span>
+                        <span className="text-xs font-semibold tabular-nums text-surface-900">
+                          {d.count}
+                        </span>
                         <span className="text-xs text-surface-500 tabular-nums ml-1">({pct}%)</span>
                       </div>
                     </div>
@@ -282,15 +398,19 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-surface-500 text-center py-10">No active cases registered.</p>
+            <p className="text-sm text-surface-500 text-center py-10">
+              No active cases registered.
+            </p>
           )}
         </Card>
 
         {/* Coordinator Workload */}
         <Card padding="lg">
           <div className="mb-5">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">Coordinator workload</h2>
-            <p className="text-xs text-surface-500 mt-0.5">Active case distribution across operations coordinators</p>
+            <h2 className="text-base font-semibold text-surface-900">Coordinator workload</h2>
+            <p className="text-xs text-surface-500 mt-0.5">
+              Active case distribution across operations coordinators
+            </p>
           </div>
           {data?.managerWorkload && data.managerWorkload.length > 0 ? (
             <div className="space-y-4">
@@ -299,7 +419,9 @@ export default function AdminDashboardPage() {
                 const pct = Math.round((mw.activeCases / maxCases) * 100);
                 return (
                   <div key={mw.managerId} className="flex items-center gap-3">
-                    <span className="text-xs font-medium tabular-nums text-surface-500 w-4 text-center">{i + 1}</span>
+                    <span className="text-xs font-medium tabular-nums text-surface-500 w-4 text-center">
+                      {i + 1}
+                    </span>
 
                     <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center text-surface-700 font-semibold text-xs shrink-0 border border-surface-200">
                       {mw.managerName.charAt(0)}
@@ -307,8 +429,12 @@ export default function AdminDashboardPage() {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="font-medium text-surface-700 truncate">{mw.managerName}</span>
-                        <span className="text-surface-900 font-semibold tabular-nums">{mw.activeCases} active</span>
+                        <span className="font-medium text-surface-700 truncate">
+                          {mw.managerName}
+                        </span>
+                        <span className="text-surface-900 font-semibold tabular-nums">
+                          {mw.activeCases} active
+                        </span>
                       </div>
                       <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden">
                         <div
@@ -322,7 +448,9 @@ export default function AdminDashboardPage() {
               })}
             </div>
           ) : (
-            <p className="text-sm text-surface-500 text-center py-10">No active coordinator assignments.</p>
+            <p className="text-sm text-surface-500 text-center py-10">
+              No active coordinator assignments.
+            </p>
           )}
         </Card>
       </div>
@@ -331,8 +459,10 @@ export default function AdminDashboardPage() {
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between">
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">Top hospital partners</h2>
-            <p className="text-xs text-surface-500 mt-0.5">Healthcare providers ranked by appointment volume</p>
+            <h2 className="text-base font-semibold text-surface-900">Top hospital partners</h2>
+            <p className="text-xs text-surface-500 mt-0.5">
+              Healthcare providers ranked by appointment volume
+            </p>
           </div>
           <Badge variant="info">Partnerships</Badge>
         </div>
@@ -340,28 +470,45 @@ export default function AdminDashboardPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-surface-200 bg-surface-100">
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Hospital Name</th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">City Location</th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Total Appointments</th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Active Staff Doctors</th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
+                  Hospital Name
+                </th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
+                  City Location
+                </th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
+                  Total Appointments
+                </th>
+                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
+                  Active Staff Doctors
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-200">
               {data?.topHospitals && data.topHospitals.length > 0 ? (
                 data.topHospitals.map((h) => (
                   <tr key={h.id} className="hover:bg-surface-100/60 transition-colors">
-                    <td className="px-5 py-3.5 font-medium text-surface-900">{h.name}</td>
-                    <td className="px-5 py-3.5 text-surface-600">
+                    <td className="px-5 py-3.5 text-sm font-medium text-surface-900">{h.name}</td>
+                    <td className="px-5 py-3.5 text-sm text-surface-600">
                       <span className="inline-flex items-center gap-1.5">
-                        <MapPinIcon className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" /> {h.city}
+                        <MapPin className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />{' '}
+                        {h.city}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-surface-900 font-semibold tabular-nums">{h.appointments}</td>
-                    <td className="px-5 py-3.5 text-surface-600 tabular-nums">{h.doctors} doctors</td>
+                    <td className="px-5 py-3.5 text-sm text-surface-900 font-semibold tabular-nums">
+                      {h.appointments}
+                    </td>
+                    <td className="px-5 py-3.5 text-sm text-surface-600 tabular-nums">
+                      {h.doctors} doctors
+                    </td>
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={4} className="px-5 py-10 text-center text-surface-500">No partner hospital records.</td></tr>
+                <tr>
+                  <td colSpan={4} className="px-5 py-10 text-center text-sm text-surface-500">
+                    No partner hospital records.
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -371,20 +518,33 @@ export default function AdminDashboardPage() {
       {/* Row 4: Recent Activities Timeline */}
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
-          <h2 className="text-sm sm:text-base font-semibold text-surface-900">Operational audit activity</h2>
-          <p className="text-xs text-surface-500 mt-0.5">Recent administrative modifications and platform actions</p>
+          <h2 className="text-base font-semibold text-surface-900">Operational audit activity</h2>
+          <p className="text-xs text-surface-500 mt-0.5">
+            Recent administrative modifications and platform actions
+          </p>
         </div>
         <div className="p-5 relative">
           {data?.recentActivity && data.recentActivity.length > 0 ? (
             <div className="space-y-4 relative">
               <div className="absolute top-4 bottom-4 left-6 w-px bg-surface-200" />
               {data.recentActivity.map((log) => {
-                const isSystemAction = ['DEACTIVATE', 'DELETE', 'ESCALATION'].some(act => log.action.includes(act));
-                const isCreateAction = ['CREATE', 'ACTIVATE'].some(act => log.action.includes(act));
-                const actionBadgeColor = isSystemAction ? 'danger' : isCreateAction ? 'success' : 'primary';
+                const isSystemAction = ['DEACTIVATE', 'DELETE', 'ESCALATION'].some((act) =>
+                  log.action.includes(act)
+                );
+                const isCreateAction = ['CREATE', 'ACTIVATE'].some((act) =>
+                  log.action.includes(act)
+                );
+                const actionBadgeColor = isSystemAction
+                  ? 'danger'
+                  : isCreateAction
+                    ? 'success'
+                    : 'primary';
 
                 return (
-                  <div key={log.id} className="flex gap-3.5 items-start hover:bg-surface-100/60 p-2 rounded-md transition-colors relative">
+                  <div
+                    key={log.id}
+                    className="flex gap-3.5 items-start hover:bg-surface-100/60 p-2 rounded-md transition-colors relative"
+                  >
                     <div className="w-8 h-8 rounded-full bg-surface-100 border border-surface-200 text-surface-700 font-semibold text-xs flex items-center justify-center shrink-0 z-10">
                       {log.actor.fullName.charAt(0)}
                     </div>
@@ -392,18 +552,30 @@ export default function AdminDashboardPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                         <p className="text-sm text-surface-800 font-medium">
-                          <span className="font-semibold text-surface-900">{log.actor.fullName}</span>{' '}
+                          <span className="font-semibold text-surface-900">
+                            {log.actor.fullName}
+                          </span>{' '}
                           <span className="text-surface-500">performed</span>{' '}
-                          <span className="text-surface-800 font-medium bg-surface-100 border border-surface-200 px-1.5 py-0.5 rounded text-xs font-mono">{log.action}</span>
+                          <span className="text-surface-800 font-medium bg-surface-100 border border-surface-200 px-1.5 py-0.5 rounded-md text-xs font-mono">
+                            {log.action}
+                          </span>
                         </p>
                         <span className="text-xs text-surface-500 tabular-nums sm:text-right">
-                          {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {new Date(log.createdAt).toLocaleDateString()}
+                          {new Date(log.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          • {new Date(log.createdAt).toLocaleDateString()}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2 mt-1.5">
-                        <Badge variant={actionBadgeColor} size="sm">{log.entityType}</Badge>
-                        <span className="text-xs text-surface-500 tabular-nums">Ref: {log.entityId}</span>
+                        <Badge variant={actionBadgeColor} size="sm">
+                          {log.entityType}
+                        </Badge>
+                        <span className="text-xs text-surface-500 tabular-nums">
+                          Ref: {log.entityId}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -420,37 +592,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-// ─── Local SVG Icons ──────────────────────────────────────────────────
-function UsersIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>;
-}
-function PatientIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
-}
-function ChecklistIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg>;
-}
-function DoctorIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>;
-}
-function CasesIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>;
-}
-function CalendarIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>;
-}
-function EscalationIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>;
-}
-function MapPinIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
-}
-function LeadsIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" /></svg>;
-}
-function SlaAlertIcon(p: React.SVGProps<SVGSVGElement>) {
-  return <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...p}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
-}
-
-
