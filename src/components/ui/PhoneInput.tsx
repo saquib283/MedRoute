@@ -520,14 +520,15 @@ export function PhoneInput({
     const handleDocumentKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         closePopover(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleDocumentKeyDown);
+    document.addEventListener('keydown', handleDocumentKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleDocumentKeyDown);
+      document.removeEventListener('keydown', handleDocumentKeyDown, true);
     };
   }, [isOpen, closePopover]);
 
@@ -580,8 +581,8 @@ export function PhoneInput({
     }
 
     if (e.key === 'Enter') {
+      e.preventDefault();
       if (activeIndex >= 0 && activeIndex < filteredCountries.length) {
-        e.preventDefault();
         handleSelectCountry(filteredCountries[activeIndex].code, true);
       }
       return;
@@ -654,7 +655,10 @@ export function PhoneInput({
 
           {/* Custom Popover Panel */}
           {isOpen && (
-            <div className="absolute start-0 top-full mt-1 z-50 w-76 max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col">
+            <div
+              onKeyDown={handleCountryComboboxKeyDown}
+              className="absolute start-0 top-full mt-1 z-50 w-76 max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col"
+            >
               {/* Search Filter Box */}
               <div className="relative p-1 mb-1">
                 <Search className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-3.5" aria-hidden="true" />
@@ -688,6 +692,7 @@ export function PhoneInput({
                         }}
                         id={`${listboxId}-option-${idx}`}
                         type="button"
+                        tabIndex={-1}
                         role="option"
                         aria-selected={isSelected}
                         onMouseEnter={() => setActiveIndex(idx)}

@@ -184,5 +184,24 @@ describe('Task 1: UI Primitives, Keyboard Comboboxes & Unsaved Changes Guard', (
       }
       expect(violations).toEqual([]);
     });
+
+    it('isolates Enter, Tab, and capture-phase Escape on Select and PhoneInput comboboxes', () => {
+      for (const fileName of ['Select.tsx', 'PhoneInput.tsx']) {
+        const source = fs.readFileSync(
+          path.join(process.cwd(), 'src', 'components', 'ui', fileName),
+          'utf8'
+        );
+        expect(source).toContain('tabIndex={-1}');
+        expect(source).toContain("addEventListener('keydown', handleDocumentKeyDown, true)");
+        expect(source).toContain("removeEventListener('keydown', handleDocumentKeyDown, true)");
+        expect(source).toMatch(
+          /if\s*\((?:event|e)\.key\s*===\s*'Enter'\)\s*\{\s*(?:event|e)\.preventDefault\(\);/
+        );
+        expect(source).toMatch(
+          /if\s*\((?:event|e)\.key\s*===\s*'Escape'\)\s*\{\s*(?:event|e)\.preventDefault\(\);\s*(?:event|e)\.stopPropagation\(\);/
+        );
+      }
+    });
   });
 });
+

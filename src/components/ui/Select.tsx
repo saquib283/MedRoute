@@ -93,14 +93,15 @@ export function Select({
     const handleDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         closeDropdown(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleDocumentKeyDown);
+    document.addEventListener('keydown', handleDocumentKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleDocumentKeyDown);
+      document.removeEventListener('keydown', handleDocumentKeyDown, true);
     };
   }, [isOpen, closeDropdown]);
 
@@ -162,10 +163,10 @@ export function Select({
     }
 
     if (event.key === 'Enter') {
+      event.preventDefault();
       if (activeIndex >= 0 && activeIndex < filteredOptions.length) {
         const activeOption = filteredOptions[activeIndex];
         if (activeOption && !activeOption.disabled) {
-          event.preventDefault();
           handleSelect(activeOption.value, true);
         }
       }
@@ -254,7 +255,10 @@ export function Select({
         </button>
 
         {isOpen && (
-          <div className="absolute z-50 inset-x-0 mt-1 bg-white border border-surface-200 rounded-lg shadow-md max-h-60 overflow-hidden flex flex-col animate-scale-in">
+          <div
+            onKeyDown={handleComboboxKeyDown}
+            className="absolute z-50 inset-x-0 mt-1 bg-white border border-surface-200 rounded-lg shadow-md max-h-60 overflow-hidden flex flex-col animate-scale-in"
+          >
             {searchable && (
               <div className="p-2 border-b border-surface-100 bg-surface-50 shrink-0">
                 <div className="relative flex items-center">
@@ -276,6 +280,7 @@ export function Select({
                   {searchTerm && (
                     <button
                       type="button"
+                      tabIndex={-1}
                       onClick={() => handleSearchChange('')}
                       aria-label="Clear filter"
                       className="absolute end-1.5 inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700"
@@ -300,6 +305,7 @@ export function Select({
                       }}
                       id={`${listboxId}-option-${idx}`}
                       type="button"
+                      tabIndex={-1}
                       role="option"
                       aria-selected={isSelected}
                       aria-disabled={opt.disabled || undefined}
