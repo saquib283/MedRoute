@@ -66,6 +66,19 @@ const mockedPrisma = prisma as unknown as {
   $transaction: jest.Mock;
 };
 
+function getNextFutureUtcDayIso(dayOfWeek: 0 | 1): string {
+  const now = new Date();
+  const base = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 10, 0, 0, 0)
+  );
+  const daysUntil = (dayOfWeek - base.getUTCDay() + 7) % 7;
+  base.setUTCDate(base.getUTCDate() + daysUntil);
+  if (base.getTime() - now.getTime() < 24 * 60 * 60 * 1000) {
+    base.setUTCDate(base.getUTCDate() + 7);
+  }
+  return base.toISOString();
+}
+
 describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -158,7 +171,7 @@ describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
         hospitalId: 'hosp-1',
         doctorId: 'doc-1',
         appointmentType: 'SURGERY',
-        scheduledAt: '2026-11-23T10:00:00.000Z',
+        scheduledAt: getNextFutureUtcDayIso(1),
       }),
     });
 
@@ -192,7 +205,7 @@ describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
         hospitalId: 'hosp-1',
         doctorId: 'doc-1',
         appointmentType: 'CONSULTATION',
-        scheduledAt: '2026-11-29T10:00:00.000Z',
+        scheduledAt: getNextFutureUtcDayIso(0),
       }),
     });
 

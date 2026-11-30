@@ -127,6 +127,12 @@ export default function CurrencySettingsPage() {
             : `${currency.toCurrency} rate unlocked`
         );
         await fetchRates();
+      } else {
+        toast.error(
+          typeof data.error === 'string'
+            ? data.error
+            : data.error?.message || 'Failed to update lock status'
+        );
       }
     } catch {
       toast.error('Failed to update rate lock status');
