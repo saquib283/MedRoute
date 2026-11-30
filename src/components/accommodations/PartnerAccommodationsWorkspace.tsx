@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeStatus } from '@/lib/labels';
 import {
@@ -53,6 +54,7 @@ interface Hotel {
 
 interface Booking {
   id: string;
+  caseId?: string | null;
   bookingNo: string;
   checkInDate: string;
   checkOutDate: string;
@@ -82,6 +84,14 @@ interface Metrics {
   totalGrossRevenue: number;
   totalCommissionEarned: number;
 }
+
+type PendingAccommodationConfirm =
+  | { kind: 'TOGGLE_HOTEL'; hotel: Hotel; currentlyActive: boolean }
+  | {
+      kind: 'BOOKING_STATUS';
+      booking: Booking;
+      targetStatus: 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
+    };
 
 const DEFAULT_IMAGE_URL =
   'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80';
@@ -175,6 +185,7 @@ export default function PartnerAccommodationsWorkspace() {
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [isSavingBooking, setIsSavingBooking] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingAccommodationConfirm | null>(null);
   const [bookingForm, setBookingForm] = useState(() => {
     const defaults = getDefaultStayDates();
     return {
@@ -313,9 +324,8 @@ export default function PartnerAccommodationsWorkspace() {
     }
   };
 
-  const handleToggleHotelActive = async (hotel: Hotel) => {
+  const executeToggleHotelActive = async (hotel: Hotel, currentlyActive: boolean) => {
     setTogglingHotelId(hotel.id);
-    const currentlyActive = hotel.isActive !== false;
 
     try {
       const res = currentlyActive
@@ -344,10 +354,19 @@ export default function PartnerAccommodationsWorkspace() {
       toast.apiError(err, 'Network error updating hotel status', 'Connection Error');
     } finally {
       setTogglingHotelId(null);
+      setPendingConfirm(null);
     }
   };
 
-  const handleBookingStatusChange = async (bookingId: string, status: string) => {
+  const handleToggleHotelActive = (hotel: Hotel) => {
+    const currentlyActive = hotel.isActive !== false;
+    setPendingConfirm({ kind: 'TOGGLE_HOTEL', hotel, currentlyActive });
+  };
+
+  const executeBookingStatusChange = async (
+    bookingId: string,
+    status: 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED'
+  ) => {
     setUpdatingBookingId(bookingId);
     try {
       const res = await fetch('/api/v1/accommodations/bookings', {
@@ -366,7 +385,15 @@ export default function PartnerAccommodationsWorkspace() {
       toast.apiError(err, 'Network error updating booking', 'Connection Error');
     } finally {
       setUpdatingBookingId(null);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleBookingStatusChange = (
+    booking: Booking,
+    targetStatus: 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED'
+  ) => {
+    setPendingConfirm({ kind: 'BOOKING_STATUS', booking, targetStatus });
   };
 
   const openEditBookingModal = (booking: Booking) => {
@@ -762,7 +789,7 @@ export default function PartnerAccommodationsWorkspace() {
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleBookingStatusChange(b.id, 'CHECKED_IN')}
+                                onClick={() => handleBookingStatusChange(b, 'CHECKED_IN')}
                                 className="min-h-11 px-3 py-1.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
                               >
                                 Check In
@@ -772,7 +799,7 @@ export default function PartnerAccommodationsWorkspace() {
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleBookingStatusChange(b.id, 'COMPLETED')}
+                                onClick={() => handleBookingStatusChange(b, 'COMPLETED')}
                                 className="min-h-11 px-3 py-1.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
                               >
                                 Complete
@@ -782,7 +809,7 @@ export default function PartnerAccommodationsWorkspace() {
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handleBookingStatusChange(b.id, 'CANCELLED')}
+                                onClick={() => handleBookingStatusChange(b, 'CANCELLED')}
                                 className="min-h-11 px-3 py-1.5 bg-danger-50 hover:bg-danger-100 text-danger-800 border border-danger-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
                               >
                                 Cancel
@@ -1151,6 +1178,109 @@ export default function PartnerAccommodationsWorkspace() {
           </form>
         )}
       </Modal>
+
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'TOGGLE_HOTEL') {
+          const { hotel, currentlyActive } = pendingConfirm;
+          const details: ConfirmDialogDetail[] = [
+            { label: 'Hotel Name', value: hotel.name },
+            { label: 'City', value: hotel.city },
+            {
+              label: 'Action',
+              value: currentlyActive
+                ? 'Deactivate from new bookings'
+                : 'Reactivate for bookings',
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={
+                currentlyActive
+                  ? 'Deactivate Partner Hotel?'
+                  : 'Reactivate Partner Hotel?'
+              }
+              message={
+                currentlyActive
+                  ? 'Deactivating this partner hotel removes it from new patient accommodation bookings. Existing confirmed or checked-in stays remain unaffected.'
+                  : 'Reactivating this partner hotel restores it as an active recovery accommodation option for new patient bookings.'
+              }
+              details={details}
+              confirmLabel={currentlyActive ? 'Deactivate Hotel' : 'Reactivate Hotel'}
+              variant={currentlyActive ? 'danger' : 'primary'}
+              loading={togglingHotelId === hotel.id}
+              onConfirm={() => void executeToggleHotelActive(hotel, currentlyActive)}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const { booking, targetStatus } = pendingConfirm;
+        const guestName = booking.patient?.user?.fullName || 'Patient';
+        const guestCaseLabel = booking.caseId
+          ? `${guestName} · ${booking.bookingNo} (Case #${booking.caseId.slice(-6)})`
+          : `${guestName} · ${booking.bookingNo}`;
+        const hotelLabel = booking.hotel?.city
+          ? `${booking.hotel.name} (${booking.hotel.city})`
+          : booking.hotel?.name || 'Partner Hotel';
+
+        const details: ConfirmDialogDetail[] = [
+          { label: 'Guest / Booking', value: guestCaseLabel },
+          { label: 'Hotel', value: hotelLabel },
+          { label: 'Target Status', value: humanizeStatus(targetStatus) },
+        ];
+
+        const configMap = {
+          CHECKED_IN: {
+            title: 'Confirm Guest Check-In?',
+            message:
+              "Checking in an international guest triggers the statutory 24-hour Indian BoI / FRRO Form 'C' arrival registration obligation. Confirm check-in at the hotel.",
+            confirmLabel: 'Confirm Check-In',
+            variant: 'warning' as const,
+          },
+          COMPLETED: {
+            title: 'Complete Recovery Stay Booking?',
+            message:
+              'Marking this stay completed concludes the accommodation voucher and finalizes partner facilitation fee accounting.',
+            confirmLabel: 'Mark Completed',
+            variant: 'primary' as const,
+          },
+          CANCELLED: {
+            title: 'Cancel Accommodation Booking?',
+            message:
+              'Cancelling this hotel booking voids the stay reservation and removes it from active accommodation volume.',
+            confirmLabel: 'Cancel Booking',
+            variant: 'danger' as const,
+          },
+        }[targetStatus];
+
+        return (
+          <ConfirmDialog
+            open
+            title={configMap.title}
+            message={configMap.message}
+            details={details}
+            confirmLabel={configMap.confirmLabel}
+            variant={configMap.variant}
+            loading={updatingBookingId === booking.id}
+            onConfirm={() => void executeBookingStatusChange(booking.id, targetStatus)}
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { CaseStatusBadge } from '@/components/ui/Badge';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { CASE_STATUS_ORDER, CASE_STATUS_LABELS, CASE_PHASE_GROUPS } from '@/lib/constants';
@@ -51,22 +52,40 @@ export default function CasesPipeline() {
   const [targetStatus, setTargetStatus] = useState<string>('INQUIRY_RECEIVED');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingSaveConfirm, setPendingSaveConfirm] = useState<{
+    caseRecord: Case;
+    isClosing: boolean;
+    isEscalated: boolean;
+  } | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadCases() {
       try {
         const res = await fetch('/api/v1/manager/cases');
-        if (res.ok) {
+        if (res.ok && !cancelled) {
           const data = await res.json();
-          setCases(data.cases);
+          if (!cancelled) {
+            setCases(data.cases);
+          }
         }
       } catch (err) {
-        console.error('Failed to load cases:', err);
+        if (!cancelled) {
+          console.error('Failed to load cases:', err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
-    loadCases();
+    const timer = setTimeout(() => {
+      void loadCases();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   const selectCaseForEdit = (c: Case) => {
@@ -76,10 +95,10 @@ export default function CasesPipeline() {
     setEscalationNote(c.escalationNote || '');
     setTargetStatus(c.status);
     setErrorMsg(null);
+    setPendingSaveConfirm(null);
   };
 
-  const handleUpdateCase = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeUpdateCase = async () => {
     if (!editingCase) return;
     setSubmitting(true);
     setErrorMsg(null);
@@ -113,7 +132,27 @@ export default function CasesPipeline() {
       setErrorMsg('Failed to update case file');
     } finally {
       setSubmitting(false);
+      setPendingSaveConfirm(null);
     }
+  };
+
+  const handleUpdateCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCase) return;
+    const isClosing = targetStatus === 'CLOSED';
+    const isEscalated =
+      Boolean(escalationNote.trim()) || (isUrgent && !editingCase.isUrgent);
+
+    if (isClosing || isEscalated) {
+      setPendingSaveConfirm({
+        caseRecord: editingCase,
+        isClosing,
+        isEscalated,
+      });
+      return;
+    }
+
+    await executeUpdateCase();
   };
 
   const tabs: { key: string; label: string; statuses: readonly string[] | null }[] = [
@@ -473,7 +512,12 @@ export default function CasesPipeline() {
                 </form>
               </Card>
 
-              <CaseDocumentsManagerPanel key={editingCase.id} caseId={editingCase.id} canVerify />
+              <CaseDocumentsManagerPanel
+                key={editingCase.id}
+                caseId={editingCase.id}
+                canVerify
+                patientName={editingCase.patient.user.fullName}
+              />
             </>
           ) : (
             <Card className="bg-surface-50 border border-dashed border-surface-400 text-center py-16 px-6 shadow-none sticky top-6">
@@ -488,6 +532,49 @@ export default function CasesPipeline() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingSaveConfirm)}
+        title={
+          pendingSaveConfirm?.isClosing
+            ? 'Close Patient Case File?'
+            : 'Confirm Escalated Case Save?'
+        }
+        message={
+          pendingSaveConfirm?.isClosing
+            ? 'Closing this case locks coordinator stage transitions and marks the medical journey concluded. Only a Super Admin can reopen a closed case.'
+            : 'Saving an urgent flag or escalation note elevates this case in the Admin Escalations queue for immediate oversight.'
+        }
+        details={
+          pendingSaveConfirm
+            ? ([
+                { label: 'Case Ref', value: pendingSaveConfirm.caseRecord.id },
+                {
+                  label: 'Patient',
+                  value: pendingSaveConfirm.caseRecord.patient.user.fullName,
+                },
+                {
+                  label: 'New Status',
+                  value: `${CASE_STATUS_LABELS[targetStatus] || targetStatus}${
+                    isUrgent ? ' · Urgent' : ''
+                  }${escalationNote.trim() ? ' · Escalated' : ''}`,
+                },
+                ...(escalationNote.trim()
+                  ? [{ label: 'Escalation Note', value: escalationNote.trim() }]
+                  : []),
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingSaveConfirm?.isClosing
+            ? 'Confirm & Close Case'
+            : 'Confirm & Save Escalation'
+        }
+        variant="danger"
+        loading={submitting}
+        onConfirm={() => void executeUpdateCase()}
+        onCancel={() => setPendingSaveConfirm(null)}
+      />
     </div>
   );
 }

@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
   LEAD_LOST_REASON_LABELS,
   LEAD_SOURCE_LABELS,
@@ -162,6 +164,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   const [savingTriage, setSavingTriage] = useState(false);
   const [loggingActivity, setLoggingActivity] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
+  const [pendingLostPayload, setPendingLostPayload] = useState<Record<string, unknown> | null>(null);
 
   // Convert Modal state
   const [convertModalOpen, setConvertModalOpen] = useState(false);
@@ -454,6 +457,39 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     }
   };
 
+  const isDirty = dirtyCount > 0 || activitySummary.trim().length > 0;
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved triage, quote, or touchpoint edits on this lead dossier.'
+  );
+
+  const executeSaveTriage = async (payload: Record<string, unknown>) => {
+    if (!lead) return;
+    setSavingTriage(true);
+    try {
+      const res = await fetch(`/api/v1/leads/${lead.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.apiError(json, 'Failed to save lead triage & quote.');
+        return;
+      }
+
+      dirtyFieldsRef.current.clear();
+      setDirtyCount(0);
+      toast.success('Lead triage, quote, and stage saved.', 'Dossier Updated');
+      await fetchDossier({ hydrateScope: 'ALL', silent: true });
+    } catch (err) {
+      toast.apiError(err, 'Network error saving lead.');
+    } finally {
+      setSavingTriage(false);
+      setPendingLostPayload(null);
+    }
+  };
+
   const handleSaveTriage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lead) return;
@@ -504,28 +540,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       return;
     }
 
-    setSavingTriage(true);
-    try {
-      const res = await fetch(`/api/v1/leads/${lead.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to save lead triage & quote.');
-        return;
-      }
-
-      dirtyFieldsRef.current.clear();
-      setDirtyCount(0);
-      toast.success('Lead triage, quote, and stage saved.', 'Dossier Updated');
-      await fetchDossier({ hydrateScope: 'ALL', silent: true });
-    } catch (err) {
-      toast.apiError(err, 'Network error saving lead.');
-    } finally {
-      setSavingTriage(false);
+    if (targetStatus === 'LOST') {
+      setPendingLostPayload(payload);
+      return;
     }
+
+    await executeSaveTriage(payload);
   };
 
   const markFieldDirty = (field: RightRailField) => {
@@ -1332,6 +1352,42 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         doctors={doctors}
         initialMode={convertInitialMode}
         preselectedPatientId={preselectedPatientId}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingLostPayload)}
+        title="Mark Lead as Lost?"
+        message="Marking this lead as Lost removes it from active coordinator conversion queues and stops follow-up SLA reminders."
+        details={
+          pendingLostPayload
+            ? ([
+                { label: 'Lead Name', value: `${lead.fullName} (${lead.referenceNo})` },
+                {
+                  label: 'Lost Reason',
+                  value:
+                    LEAD_LOST_REASON_LABELS[lostReason] || lostReason || 'Not specified',
+                },
+                {
+                  label: 'Stage Transition',
+                  value: `${LEAD_STATUS_LABELS[lead.status] || lead.status} → ${
+                    LEAD_STATUS_LABELS['LOST'] || 'Lost'
+                  }`,
+                },
+                ...(lostNotes.trim()
+                  ? [{ label: 'Lost Notes', value: lostNotes.trim() }]
+                  : []),
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Confirm Mark as Lost"
+        variant="danger"
+        loading={savingTriage}
+        onConfirm={() => {
+          if (pendingLostPayload) {
+            void executeSaveTriage(pendingLostPayload);
+          }
+        }}
+        onCancel={() => setPendingLostPayload(null)}
       />
     </div>
   );

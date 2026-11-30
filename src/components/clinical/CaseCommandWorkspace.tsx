@@ -19,7 +19,9 @@ import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { VisaAndTravelConciergeCard } from '@/components/clinical/VisaAndTravelConciergeCard';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { PathwayBuilderEditor } from '@/components/clinical/PathwayBuilderEditor';
@@ -77,6 +79,18 @@ type WorkspaceTabKey =
   | 'discharge_followup';
 
 type FormHydrationScope = 'ALL' | 'TRIAGE' | 'PLAN' | 'FORMC' | 'NONE';
+
+type PendingCaseConfirmAction =
+  | { kind: 'ASSIGN_TEAM' }
+  | { kind: 'SAVE_STATUS'; isClosing: boolean; isOverride: boolean; isRollback: boolean }
+  | {
+      kind: 'PUBLISH_PLAN';
+      parsedCost: number;
+      parsedDeposit: number | null;
+      inclusions: string[];
+      exclusions: string[];
+    }
+  | { kind: 'RECORD_FORM_C' };
 
 interface HospitalDirectoryItem {
   id: string;
@@ -304,6 +318,9 @@ export function CaseCommandWorkspace({
   const [formCVisaExpiryInput, setFormCVisaExpiryInput] = useState('');
   const [isRecordingFormC, setIsRecordingFormC] = useState(false);
 
+  // Confirmation gate state
+  const [pendingConfirm, setPendingConfirm] = useState<PendingCaseConfirmAction | null>(null);
+
   const hydrateFormsFromSnapshot = useCallback(
     (data: LifecycleSnapshotData, scope: FormHydrationScope = 'ALL') => {
       if (scope === 'NONE') return;
@@ -509,13 +526,86 @@ export function CaseCommandWorkspace({
     };
   }, [snapshot?.medicalBills]);
 
-  const handleAssignClinicalTeam = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedHospitalId || !selectedDoctorId) {
-      toast.error('Please select both a partner hospital and a primary attending specialist.', 'Selection Required');
-      return;
-    }
+  const isDirty = useMemo(() => {
+    if (!snapshot) return false;
+    const snapCase = snapshot.case;
+    const plan = snapshot.treatmentPlan;
+    const logistics = snapshot.travelLogistics;
 
+    const assignmentDirty =
+      selectedHospitalId !== (snapCase.hospitalId || '') ||
+      selectedDoctorId !== (snapCase.primaryDoctorId || '') ||
+      Boolean(selectedSpecialtyId) ||
+      Boolean(assignmentNotes.trim());
+
+    const statusDirty =
+      targetStatus !== (snapCase.status || 'INQUIRY_RECEIVED') ||
+      isUrgent !== Boolean(snapCase.isUrgent) ||
+      caseNotes !== (snapCase.notes || '') ||
+      escalationNote !== (snapCase.escalationNote || '') ||
+      Boolean(overrideReason.trim());
+
+    const baselineCost =
+      plan?.estimatedCostUsd !== undefined && plan?.estimatedCostUsd !== null
+        ? String(plan.estimatedCostUsd)
+        : '';
+    const baselineDeposit =
+      plan?.depositRequiredUsd !== undefined && plan?.depositRequiredUsd !== null
+        ? String(plan.depositRequiredUsd)
+        : '';
+    const baselineInclusions = Array.isArray(plan?.inclusions) ? plan.inclusions.join('\n') : '';
+    const baselineExclusions = Array.isArray(plan?.exclusions) ? plan.exclusions.join('\n') : '';
+
+    const planDirty =
+      diagnosis !== (plan?.diagnosis || '') ||
+      procedureName !== (plan?.procedureName || '') ||
+      planSpecialty !== (plan?.specialty || '') ||
+      hospitalLosDays !== String(plan?.hospitalLosDays ?? 3) ||
+      recoveryStayDays !== String(plan?.recoveryStayDays ?? 5) ||
+      estimatedCostUsd !== baselineCost ||
+      depositRequiredUsd !== baselineDeposit ||
+      inclusionsText !== baselineInclusions ||
+      exclusionsText !== baselineExclusions ||
+      doctorOpinionNotes !== (plan?.doctorOpinionNotes || '');
+
+    const formCDirty =
+      formCSubmittedAtInput !== toDateTimeLocalValue(logistics?.formCSubmittedAt) ||
+      frroNumberInput !== (logistics?.frroNumber || '') ||
+      formCVisaExpiryInput !== toDateInputValue(logistics?.visaExpiryDate);
+
+    return assignmentDirty || statusDirty || planDirty || formCDirty;
+  }, [
+    snapshot,
+    selectedHospitalId,
+    selectedDoctorId,
+    selectedSpecialtyId,
+    assignmentNotes,
+    targetStatus,
+    isUrgent,
+    caseNotes,
+    escalationNote,
+    overrideReason,
+    diagnosis,
+    procedureName,
+    planSpecialty,
+    hospitalLosDays,
+    recoveryStayDays,
+    estimatedCostUsd,
+    depositRequiredUsd,
+    inclusionsText,
+    exclusionsText,
+    doctorOpinionNotes,
+    formCSubmittedAtInput,
+    frroNumberInput,
+    formCVisaExpiryInput,
+  ]);
+
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved clinical triage, treatment plan, or Form C changes on this case.'
+  );
+
+  const executeAssignClinicalTeam = async () => {
     setIsAssigningTeam(true);
     try {
       const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
@@ -543,18 +633,21 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error assigning clinical team.', 'Connection Error');
     } finally {
       setIsAssigningTeam(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handleSaveCaseStatusAndNotes = async (e: React.FormEvent) => {
+  const handleAssignClinicalTeam = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!snapshot?.case) return;
-
-    if (!liveTransitionGuard.ok) {
-      toast.error(liveTransitionGuard.message, 'Stage-Gate Guardrail');
+    if (!selectedHospitalId || !selectedDoctorId) {
+      toast.error('Please select both a partner hospital and a primary attending specialist.', 'Selection Required');
       return;
     }
+    setPendingConfirm({ kind: 'ASSIGN_TEAM' });
+  };
 
+  const executeSaveCaseStatusAndNotes = async () => {
+    if (!snapshot?.case) return;
     setIsSavingStatus(true);
     try {
       const endpoint = role === 'ADMIN' ? '/api/v1/admin/cases' : '/api/v1/manager/cases';
@@ -603,10 +696,88 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error updating case status.', 'Connection Error');
     } finally {
       setIsSavingStatus(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handlePublishTreatmentPlan = async (e: React.FormEvent) => {
+  const handleSaveCaseStatusAndNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!snapshot?.case) return;
+
+    if (!liveTransitionGuard.ok) {
+      toast.error(liveTransitionGuard.message, 'Stage-Gate Guardrail');
+      return;
+    }
+
+    const currentIdx = CASE_STATUS_ORDER.indexOf(
+      currentCaseStatus as (typeof CASE_STATUS_ORDER)[number]
+    );
+    const nextIdx = CASE_STATUS_ORDER.indexOf(
+      targetStatus as (typeof CASE_STATUS_ORDER)[number]
+    );
+    const isRollback = currentIdx >= 0 && nextIdx >= 0 && nextIdx < currentIdx;
+    const isOverride = Boolean(overrideReason.trim());
+    const isClosing = targetStatus === 'CLOSED';
+
+    if (isClosing || isOverride || isRollback) {
+      setPendingConfirm({
+        kind: 'SAVE_STATUS',
+        isClosing,
+        isOverride,
+        isRollback,
+      });
+      return;
+    }
+
+    await executeSaveCaseStatusAndNotes();
+  };
+
+  const executePublishTreatmentPlan = async (params: {
+    parsedCost: number;
+    parsedDeposit: number | null;
+    inclusions: string[];
+    exclusions: string[];
+  }) => {
+    setIsPublishingPlan(true);
+    try {
+      const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'PUBLISH_TREATMENT_PLAN',
+          diagnosis: diagnosis.trim(),
+          procedureName: procedureName.trim(),
+          specialty: planSpecialty.trim() || null,
+          hospitalLosDays: Number(hospitalLosDays) || 0,
+          recoveryStayDays: Number(recoveryStayDays) || 0,
+          estimatedCostUsd: params.parsedCost,
+          depositRequiredUsd: params.parsedDeposit,
+          currency: 'USD',
+          inclusions: params.inclusions,
+          exclusions: params.exclusions,
+          doctorOpinionNotes: doctorOpinionNotes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.apiError(json, 'Failed to publish treatment plan.', 'Publish Failed');
+        return;
+      }
+
+      toast.success(
+        'Structured treatment plan & cost estimate published to patient portal.',
+        'Treatment Plan Published'
+      );
+      await fetchLifecycle({ silent: true, hydrateScope: 'PLAN' });
+    } catch (err) {
+      toast.apiError(err, 'Network error publishing treatment plan.', 'Connection Error');
+    } finally {
+      setIsPublishingPlan(false);
+      setPendingConfirm(null);
+    }
+  };
+
+  const handlePublishTreatmentPlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!diagnosis.trim() || !procedureName.trim()) {
       toast.error('Diagnosis and proposed procedure are required.', 'Validation Error');
@@ -634,46 +805,16 @@ export function CaseCommandWorkspace({
       return;
     }
 
-    setIsPublishingPlan(true);
-    try {
-      const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'PUBLISH_TREATMENT_PLAN',
-          diagnosis: diagnosis.trim(),
-          procedureName: procedureName.trim(),
-          specialty: planSpecialty.trim() || null,
-          hospitalLosDays: Number(hospitalLosDays) || 0,
-          recoveryStayDays: Number(recoveryStayDays) || 0,
-          estimatedCostUsd: parsedCost,
-          depositRequiredUsd: parsedDeposit,
-          currency: 'USD',
-          inclusions,
-          exclusions,
-          doctorOpinionNotes: doctorOpinionNotes.trim() || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to publish treatment plan.', 'Publish Failed');
-        return;
-      }
-
-      toast.success(
-        'Structured treatment plan & cost estimate published to patient portal.',
-        'Treatment Plan Published'
-      );
-      await fetchLifecycle({ silent: true, hydrateScope: 'PLAN' });
-    } catch (err) {
-      toast.apiError(err, 'Network error publishing treatment plan.', 'Connection Error');
-    } finally {
-      setIsPublishingPlan(false);
-    }
+    setPendingConfirm({
+      kind: 'PUBLISH_PLAN',
+      parsedCost,
+      parsedDeposit,
+      inclusions,
+      exclusions,
+    });
   };
 
-  const handleRecordFormC = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeRecordFormC = async () => {
     setIsRecordingFormC(true);
     try {
       const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
@@ -700,7 +841,13 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error recording Form C filing.', 'Connection Error');
     } finally {
       setIsRecordingFormC(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleRecordFormC = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPendingConfirm({ kind: 'RECORD_FORM_C' });
   };
 
   if (isLoading) {
@@ -756,6 +903,185 @@ export function CaseCommandWorkspace({
 
   const accommodationsHref =
     role === 'ADMIN' ? '/admin/accommodations' : '/manager/accommodations';
+
+  const confirmConfig = (() => {
+    if (!pendingConfirm) return null;
+
+    if (pendingConfirm.kind === 'ASSIGN_TEAM') {
+      const selectedHospital = (snapshot.availableHospitals || []).find(
+        (h) => h.id === selectedHospitalId
+      );
+      const selectedDoctor = (snapshot.availableDoctors || []).find(
+        (d) => d.id === selectedDoctorId
+      );
+      const selectedPreset = CLEAN_PRESET_TEMPLATES.find((t) => t.id === selectedSpecialtyId);
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        {
+          label: 'Hospital',
+          value: selectedHospital
+            ? `${selectedHospital.name} (${selectedHospital.city})`
+            : selectedHospitalId,
+        },
+        {
+          label: 'Specialist',
+          value: selectedDoctor
+            ? formatDoctorDisplayName(selectedDoctor.fullName)
+            : selectedDoctorId,
+        },
+      ];
+      if (selectedPreset) {
+        details.push({ label: 'Pathway Preset', value: selectedPreset.specialtyName });
+      }
+      return {
+        title: 'Confirm Hospital & Specialist Assignment?',
+        message:
+          'Assigning this partner hospital and primary attending specialist advances an open inquiry to Under Review and notifies both the specialist and patient.',
+        details,
+        confirmLabel: 'Confirm Assignment',
+        variant: (snapshot.hospital || snapshot.primaryDoctor ? 'warning' : 'primary') as
+          | 'warning'
+          | 'primary',
+        loading: isAssigningTeam,
+        onConfirm: () => void executeAssignClinicalTeam(),
+      };
+    }
+
+    if (pendingConfirm.kind === 'SAVE_STATUS') {
+      const fromLabel = CASE_STATUS_LABELS[currentCaseStatus] || currentCaseStatus;
+      const toLabel = CASE_STATUS_LABELS[targetStatus] || targetStatus;
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        { label: 'Status Transition', value: `${fromLabel} → ${toLabel}` },
+      ];
+      if (overrideReason.trim()) {
+        details.push({ label: 'Override Reason', value: overrideReason.trim() });
+      }
+      if (pendingConfirm.isClosing && unpaidBillCount > 0) {
+        details.push({
+          label: 'Unpaid Invoices',
+          value: `${unpaidBillCount} Pending (Override Applied)`,
+        });
+      }
+
+      const title = pendingConfirm.isClosing
+        ? 'Confirm Case Closure?'
+        : pendingConfirm.isRollback
+        ? 'Confirm Case Status Rollback?'
+        : 'Confirm Administrative Override?';
+
+      const message = pendingConfirm.isClosing
+        ? 'Closing this case locks coordinator transitions and marks the medical travel journey concluded. Only a Super Admin can reopen a closed case.'
+        : pendingConfirm.isRollback
+        ? 'Rolling back the case lifecycle stage moves the patient journey backward and logs an audit entry.'
+        : 'Saving with an administrative override bypasses standard passport, Fit-to-Fly, or billing gates and is recorded immutably in the HIPAA audit trail.';
+
+      return {
+        title,
+        message,
+        details,
+        confirmLabel: pendingConfirm.isClosing ? 'Confirm & Close Case' : 'Confirm Status Save',
+        variant: (pendingConfirm.isClosing ? 'danger' : 'warning') as 'danger' | 'warning',
+        loading: isSavingStatus,
+        onConfirm: () => void executeSaveCaseStatusAndNotes(),
+      };
+    }
+
+    if (pendingConfirm.kind === 'PUBLISH_PLAN') {
+      const hasSignedConsent = Boolean(snapshot.treatmentPlan?.consentAcceptedAt);
+      const isAlreadyPublished = Boolean(snapshot.treatmentPlan?.publishedAt);
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        {
+          label: 'Plan Title',
+          value: `${procedureName.trim()} — ${diagnosis.trim()}`,
+        },
+        {
+          label: 'Total Cost',
+          value: `$${pendingConfirm.parsedCost.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} USD`,
+        },
+        {
+          label: 'Consent Impact',
+          value: hasSignedConsent
+            ? 'Signed e-consent will be reset — patient must re-sign'
+            : isAlreadyPublished
+            ? 'Active plan revised — patient must review & sign consent'
+            : 'Requests initial patient informed e-consent',
+        },
+      ];
+      return {
+        title: hasSignedConsent
+          ? 'Publish Revision & Reset Patient Consent?'
+          : isAlreadyPublished
+          ? 'Publish Revised Treatment Plan?'
+          : 'Publish Treatment Plan & Cost Estimate?',
+        message: hasSignedConsent
+          ? 'Updating an active treatment plan with signed e-consent will reset the patient’s consent status. The patient will be notified and must review and re-sign before travel clearance proceeds.'
+          : isAlreadyPublished
+          ? 'Updating an already-published treatment plan replaces the active quote in the patient portal and requires the patient to review and sign consent.'
+          : 'Publishing makes this clinical diagnosis, proposed procedure, stay window, and all-in USD quote immediately visible in the patient portal for informed e-consent.',
+        details,
+        confirmLabel: isAlreadyPublished
+          ? 'Confirm & Publish Revision'
+          : 'Confirm & Publish Plan',
+        variant: (hasSignedConsent
+          ? 'danger'
+          : isAlreadyPublished
+          ? 'warning'
+          : 'primary') as 'danger' | 'warning' | 'primary',
+        loading: isPublishingPlan,
+        onConfirm: () =>
+          void executePublishTreatmentPlan({
+            parsedCost: pendingConfirm.parsedCost,
+            parsedDeposit: pendingConfirm.parsedDeposit,
+            inclusions: pendingConfirm.inclusions,
+            exclusions: pendingConfirm.exclusions,
+          }),
+      };
+    }
+
+    // RECORD_FORM_C
+    const activeBooking =
+      snapshot.hotelBookings.find(
+        (b) => b.status === 'CHECKED_IN' || b.status === 'CONFIRMED'
+      ) ||
+      snapshot.hotelBookings.find((b) => b.status !== 'CANCELLED') ||
+      snapshot.hotelBookings[0];
+    const hotelLabel = activeBooking?.hotel?.name
+      ? `${activeBooking.hotel.name}${activeBooking.hotel.city ? ` (${activeBooking.hotel.city})` : ''}`
+      : 'No hotel booking linked';
+    const arrivalLabel = snapshot.travelLogistics?.arrivalAt
+      ? formatDateTime(snapshot.travelLogistics.arrivalAt)
+      : 'Arrival time not logged';
+
+    const formCDetails: ConfirmDialogDetail[] = [{ label: 'Case Ref', value: c.id }];
+    if (frroNumberInput.trim()) {
+      formCDetails.push({ label: 'FRRO Reference', value: frroNumberInput.trim() });
+    }
+    formCDetails.push(
+      { label: 'Hotel / Arrival Date', value: `${hotelLabel} · ${arrivalLabel}` },
+      {
+        label: 'Filing Timestamp',
+        value: formCSubmittedAtInput
+          ? formatDateTime(formCSubmittedAtInput)
+          : 'Current timestamp (now)',
+      }
+    );
+
+    return {
+      title: 'Record Statutory BoI Form C Filing?',
+      message:
+        'Recording a Bureau of Immigration (BoI) Form C filing updates the official 24-hour statutory arrival compliance status on the case timeline.',
+      details: formCDetails,
+      confirmLabel: 'Confirm Form C Filing',
+      variant: 'warning' as const,
+      loading: isRecordingFormC,
+      onConfirm: () => void executeRecordFormC(),
+    };
+  })();
 
   return (
     <div className="space-y-6">
@@ -1460,6 +1786,7 @@ export function CaseCommandWorkspace({
           <CaseDocumentsManagerPanel
             caseId={caseId}
             canVerify
+            patientName={c.patient.user.fullName}
             onDocumentIssued={() => void fetchLifecycle({ silent: true, hydrateScope: 'NONE' })}
           />
         </div>
@@ -1912,6 +2239,18 @@ export function CaseCommandWorkspace({
           </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmConfig)}
+        title={confirmConfig?.title || ''}
+        message={confirmConfig?.message || ''}
+        details={confirmConfig?.details}
+        confirmLabel={confirmConfig?.confirmLabel}
+        variant={confirmConfig?.variant}
+        loading={confirmConfig?.loading}
+        onConfirm={() => confirmConfig?.onConfirm()}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

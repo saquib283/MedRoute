@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import {
   COMMON_LANGUAGES,
@@ -28,6 +29,7 @@ import {
   LEAD_TEMPERATURES,
   LEAD_URGENCY_LEVELS,
   PREFERRED_TRAVEL_WINDOWS,
+  createLeadSchema,
 } from '@/lib/validation/leads-crm-schemas';
 import {
   LeadSlaBadge,
@@ -132,6 +134,21 @@ function parseCsvToObjects(rawCsv: string): Record<string, string>[] {
   return rows;
 }
 
+function parseCsvBooleanPreview(value: unknown): unknown {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return value;
+  const lower = value.trim().toLowerCase();
+  if (['true', '1', 'yes', 'y'].includes(lower)) return true;
+  if (['false', '0', 'no', 'n', ''].includes(lower)) return false;
+  return value;
+}
+
+type PendingPipelineConfirm =
+  | { kind: 'STAGE_MOVE'; lead: LeadRecord; nextStatus: string }
+  | { kind: 'BULK_CLAIM'; selectedCount: number; eligibleCount: number }
+  | { kind: 'BULK_STAGE'; selectedCount: number; eligibleCount: number; targetStage: string }
+  | { kind: 'BULK_IMPORT'; rowCount: number; validCount: number; sourceLabel: string };
+
 const DEFAULT_KPIS: LeadsKpiSummary = {
   newUnclaimed: 0,
   slaAttention: 0,
@@ -208,12 +225,16 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   // Admin CSV Import Modal
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
+  const [csvFilename, setCsvFilename] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{
     createdCount: number;
     skippedCount: number;
     errors: Array<{ row: number; error: string }>;
   } | null>(null);
+
+  // Confirmation gate state
+  const [pendingConfirm, setPendingConfirm] = useState<PendingPipelineConfirm | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -465,7 +486,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     }
   };
 
-  const handleQuickStageMove = async (leadId: string, nextStatus: string) => {
+  const executeQuickStageMove = async (leadId: string, nextStatus: string) => {
     setMovingStageId(leadId);
     try {
       const res = await fetch(`/api/v1/leads/${leadId}`, {
@@ -478,13 +499,22 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         toast.apiError(json, 'Unable to update pipeline stage.');
         return;
       }
-      toast.success(`Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`, 'Stage Updated');
+      toast.success(
+        `Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`,
+        'Stage Updated'
+      );
       await fetchLeads(meta.page);
     } catch (err) {
       toast.apiError(err, 'Network error updating lead stage.');
     } finally {
       setMovingStageId(null);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleQuickStageMove = (lead: LeadRecord, nextStatus: string) => {
+    if (!nextStatus || nextStatus === lead.status) return;
+    setPendingConfirm({ kind: 'STAGE_MOVE', lead, nextStatus });
   };
 
   const toggleSelectLead = (leadId: string) => {
@@ -507,10 +537,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     }
   };
 
-  const handleBulkClaim = async () => {
-    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && !l.assignedManagerId && l.status !== 'CONVERTED' && l.status !== 'LOST');
+  const executeBulkClaim = async () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        !l.assignedManagerId &&
+        l.status !== 'CONVERTED' &&
+        l.status !== 'LOST'
+    );
     if (targets.length === 0) {
       toast.info('None of the selected leads are unclaimed active leads.');
+      setPendingConfirm(null);
       return;
     }
     setBulkBusy(true);
@@ -529,7 +566,12 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0) {
-        toast.success(`Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${failCount > 0 ? ` (${failCount} skipped)` : ''}.`, 'Bulk Claim Complete');
+        toast.success(
+          `Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${
+            failCount > 0 ? ` (${failCount} skipped)` : ''
+          }.`,
+          'Bulk Claim Complete'
+        );
       } else {
         toast.error('Unable to claim the selected leads.');
       }
@@ -537,13 +579,39 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       await fetchLeads(meta.page);
     } finally {
       setBulkBusy(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handleBulkStageMove = async () => {
-    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && l.status !== 'CONVERTED' && l.status !== bulkTargetStage);
+  const handleBulkClaim = () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        !l.assignedManagerId &&
+        l.status !== 'CONVERTED' &&
+        l.status !== 'LOST'
+    );
+    if (targets.length === 0) {
+      toast.info('None of the selected leads are unclaimed active leads.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_CLAIM',
+      selectedCount: selectedLeadIds.length,
+      eligibleCount: targets.length,
+    });
+  };
+
+  const executeBulkStageMove = async () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        l.status !== 'CONVERTED' &&
+        l.status !== bulkTargetStage
+    );
     if (targets.length === 0) {
       toast.info('Selected leads are already in that stage or locked.');
+      setPendingConfirm(null);
       return;
     }
     setBulkBusy(true);
@@ -562,17 +630,47 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0 && failCount === 0) {
-        toast.success(`Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)}.`, 'Bulk Stage Update');
+        toast.success(
+          `Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${
+            LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)
+          }.`,
+          'Bulk Stage Update'
+        );
       } else if (okCount > 0) {
-        toast.warning(`Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`, 'Partial Bulk Update');
+        toast.warning(
+          `Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`,
+          'Partial Bulk Update'
+        );
       } else {
-        toast.error('Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.');
+        toast.error(
+          'Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.'
+        );
       }
       setSelectedLeadIds([]);
       await fetchLeads(meta.page);
     } finally {
       setBulkBusy(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleBulkStageMove = () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        l.status !== 'CONVERTED' &&
+        l.status !== bulkTargetStage
+    );
+    if (targets.length === 0) {
+      toast.info('Selected leads are already in that stage or locked.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_STAGE',
+      selectedCount: selectedLeadIds.length,
+      eligibleCount: targets.length,
+      targetStage: bulkTargetStage,
+    });
   };
 
   const handleAdminExportCsv = () => {
@@ -592,9 +690,19 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
   const parsedImportRows = useMemo(() => parseCsvToObjects(csvText), [csvText]);
 
+  const validImportRowsCount = useMemo(() => {
+    return parsedImportRows.filter((row) => {
+      const normalized: Record<string, unknown> = { ...row };
+      normalized.hasDiagnosticReports = parseCsvBooleanPreview(row.hasDiagnosticReports);
+      normalized.passportReady = parseCsvBooleanPreview(row.passportReady);
+      return createLeadSchema.safeParse(normalized).success;
+    }).length;
+  }, [parsedImportRows]);
+
   const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCsvFilename(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setCsvText(typeof reader.result === 'string' ? reader.result : '');
@@ -603,13 +711,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     reader.readAsText(file);
   };
 
-  const handleBulkImportSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (parsedImportRows.length === 0) {
-      toast.error('Upload or paste a valid CSV with at least one data row.');
-      return;
-    }
-
+  const executeBulkImport = async () => {
     setImporting(true);
     setImportResult(null);
     try {
@@ -633,7 +735,22 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       toast.apiError(err, 'Network error importing CSV.');
     } finally {
       setImporting(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleBulkImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (parsedImportRows.length === 0) {
+      toast.error('Upload or paste a valid CSV with at least one data row.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_IMPORT',
+      rowCount: parsedImportRows.length,
+      validCount: validImportRowsCount,
+      sourceLabel: csvFilename || 'Pasted CSV content',
+    });
   };
 
   const statusFilterOptions: SelectOption[] = useMemo(
@@ -975,7 +1092,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 size="sm"
                 variant="secondary"
                 isLoading={bulkBusy}
-                onClick={() => void handleBulkClaim()}
+                onClick={handleBulkClaim}
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Claim Selected</span>
@@ -998,7 +1115,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   type="button"
                   size="sm"
                   isLoading={bulkBusy}
-                  onClick={() => void handleBulkStageMove()}
+                  onClick={handleBulkStageMove}
                 >
                   Apply Stage
                 </Button>
@@ -1162,7 +1279,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                                 onChange={(e) => {
                                   const nextVal = e.target.value;
                                   if (nextVal && nextVal !== lead.status) {
-                                    void handleQuickStageMove(lead.id, nextVal);
+                                    handleQuickStageMove(lead, nextVal);
                                   }
                                 }}
                                 className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
@@ -1653,6 +1770,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         <Modal
           open={isImportOpen}
           onClose={() => setIsImportOpen(false)}
+          preventClose={importing || pendingConfirm?.kind === 'BULK_IMPORT'}
           title="Bulk Import Leads from CSV"
           subtitle="Validates up to 500 rows with per-row Zod schema checks and auto-routing."
           maxWidthClass="max-w-2xl"
@@ -1691,7 +1809,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 rows={6}
                 value={csvText}
                 onChange={(e) => {
-                  setCsvText(e.target.value);
+                  const val = e.target.value;
+                  setCsvText(val);
+                  if (!val.trim()) setCsvFilename(null);
                   setImportResult(null);
                 }}
                 placeholder={`fullName,nationality,phone,medicalCondition,source\nTariq Al-Said,Oman,+96891234567,Coronary bypass evaluation,WHATSAPP`}
@@ -1732,6 +1852,136 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </form>
         </Modal>
       )}
+
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'STAGE_MOVE') {
+          const fromLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.lead.status] ||
+            humanizeLabel(pendingConfirm.lead.status);
+          const toLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.nextStatus] ||
+            humanizeLabel(pendingConfirm.nextStatus);
+          const isTerminal =
+            pendingConfirm.nextStatus === 'LOST' ||
+            pendingConfirm.nextStatus === 'CONVERTED';
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Lead Name',
+              value: `${pendingConfirm.lead.fullName} (${pendingConfirm.lead.referenceNo})`,
+            },
+            { label: 'Stage Change', value: `${fromLabel} → ${toLabel}` },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Confirm Pipeline Stage Move?"
+              message={
+                isTerminal
+                  ? 'Moving a lead to a terminal stage removes it from active triage queues. Stage guardrails will be checked before saving.'
+                  : 'Confirm moving this inquiry to the selected pipeline stage. Stage guardrails (such as preliminary quote or target hospital requirements) will be validated.'
+              }
+              details={details}
+              confirmLabel="Move Stage"
+              variant={isTerminal ? 'danger' : 'warning'}
+              loading={movingStageId === pendingConfirm.lead.id}
+              onConfirm={() =>
+                void executeQuickStageMove(pendingConfirm.lead.id, pendingConfirm.nextStatus)
+              }
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'BULK_CLAIM') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Selected Leads',
+              value: `${pendingConfirm.eligibleCount} unclaimed (${pendingConfirm.selectedCount} selected)`,
+            },
+            { label: 'Action', value: 'Claim & assign to your pipeline' },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Claim Selected Unclaimed Leads?"
+              message="All eligible unclaimed leads in your selection will be assigned directly to your coordinator pipeline."
+              details={details}
+              confirmLabel="Claim Leads"
+              variant="primary"
+              loading={bulkBusy}
+              onConfirm={() => void executeBulkClaim()}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'BULK_STAGE') {
+          const targetLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.targetStage] ||
+            humanizeLabel(pendingConfirm.targetStage);
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Selected Leads',
+              value: `${pendingConfirm.eligibleCount} eligible (${pendingConfirm.selectedCount} selected)`,
+            },
+            { label: 'Target Stage', value: targetLabel },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Apply Bulk Pipeline Stage Update?"
+              message="Eligible selected leads will transition to the chosen stage. Leads missing required stage-gate fields (e.g., preliminary quote or hospital target) will be skipped."
+              details={details}
+              confirmLabel="Apply Stage"
+              variant="warning"
+              loading={bulkBusy}
+              onConfirm={() => void executeBulkStageMove()}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const details: ConfirmDialogDetail[] = [
+          {
+            label: 'Rows Detected',
+            value: `${pendingConfirm.rowCount} row${pendingConfirm.rowCount === 1 ? '' : 's'}`,
+          },
+          {
+            label: 'Valid Leads Preview',
+            value: `${pendingConfirm.validCount} of ${pendingConfirm.rowCount} ready`,
+          },
+          { label: 'Source / File', value: pendingConfirm.sourceLabel },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title="Confirm Bulk CSV Lead Import?"
+            message="Importing creates CRM lead records, scores inquiries, initializes response SLA timers, and auto-routes leads to coordinators."
+            details={details}
+            confirmLabel="Confirm & Import Leads"
+            variant="warning"
+            loading={importing}
+            onConfirm={() => void executeBulkImport()}
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

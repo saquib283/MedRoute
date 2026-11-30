@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { humanizeLabel, humanizeStatus } from '@/lib/labels';
@@ -117,6 +118,33 @@ const ITEM_CATEGORY_OPTIONS: SelectOption[] = [
   { value: 'ADMIN_SERVICE', label: 'Administrative Service' },
 ];
 
+type PendingSettlementConfirm =
+  | {
+      kind: 'MARK_PAID_IN_FULL';
+      bill: MedicalBillData;
+      totalAmount: number;
+      remaining: number;
+      payload: Record<string, unknown>;
+    }
+  | {
+      kind: 'SETTLEMENT_STATUS';
+      bill: MedicalBillData;
+      targetStatus: 'PAID' | 'CANCELLED';
+      incrementAmount: number;
+      totalAmount: number;
+      remaining: number;
+      payload: Record<string, unknown>;
+    };
+
+function formatExactBillAmount(amount: number, currencyCode: string): string {
+  const curr = (currencyCode || 'USD').toUpperCase();
+  const locale = curr === 'INR' ? 'en-IN' : 'en-US';
+  return `${curr} ${amount.toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export default function ManagerBillingPage() {
   const [bills, setBills] = useState<MedicalBillData[]>([]);
   const [caseOptions, setCaseOptions] = useState<CaseOption[]>([]);
@@ -133,6 +161,8 @@ export default function ManagerBillingPage() {
   const [settlementStatus, setSettlementStatus] = useState('PENDING');
   const [settlementNotes, setSettlementNotes] = useState('');
   const [isUpdatingBill, setIsUpdatingBill] = useState(false);
+  const [pendingSettlementConfirm, setPendingSettlementConfirm] =
+    useState<PendingSettlementConfirm | null>(null);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -308,44 +338,10 @@ export default function ManagerBillingPage() {
     setSettlementNotes(bill.notes || '');
   };
 
-  const handleBillSettlement = async (markPaidInFull: boolean) => {
-    if (!selectedBillForDetails) return;
-
-    const totalAmount = Number(selectedBillForDetails.totalAmount) || 0;
-    const paidAmount = Number(selectedBillForDetails.paidAmount) || 0;
-    const remaining = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
-
-    const payload: Record<string, unknown> = {
-      billId: selectedBillForDetails.id,
-    };
-
-    if (markPaidInFull) {
-      payload.paidAmount = totalAmount;
-      payload.status = 'PAID';
-      if (settlementNotes.trim() !== (selectedBillForDetails.notes || '').trim()) {
-        payload.notes = settlementNotes.trim();
-      }
-    } else {
-      const parsedIncrement = settlementPaymentAmount.trim()
-        ? parseFloat(settlementPaymentAmount)
-        : 0;
-
-      if (settlementPaymentAmount.trim()) {
-        if (!Number.isFinite(parsedIncrement) || parsedIncrement <= 0) {
-          toast.error('Payment increment must be a positive amount.', 'Validation Error');
-          return;
-        }
-        if (parsedIncrement > remaining + 0.005) {
-          toast.error(`Payment increment cannot exceed remaining balance ($${remaining.toFixed(2)}).`, 'Validation Error');
-          return;
-        }
-        payload.paymentAmount = parsedIncrement;
-      }
-
-      payload.status = settlementStatus;
-      payload.notes = settlementNotes.trim();
-    }
-
+  const executeBillSettlement = async (
+    payload: Record<string, unknown>,
+    markPaidInFull: boolean
+  ) => {
     setIsUpdatingBill(true);
     try {
       const res = await fetch('/api/v1/manager/billing', {
@@ -371,7 +367,76 @@ export default function ManagerBillingPage() {
       toast.apiError(err, 'Network error updating medical bill', 'Connection Error');
     } finally {
       setIsUpdatingBill(false);
+      setPendingSettlementConfirm(null);
     }
+  };
+
+  const handleBillSettlement = async (markPaidInFull: boolean) => {
+    if (!selectedBillForDetails) return;
+
+    const totalAmount = Number(selectedBillForDetails.totalAmount) || 0;
+    const paidAmount = Number(selectedBillForDetails.paidAmount) || 0;
+    const remaining = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+
+    const payload: Record<string, unknown> = {
+      billId: selectedBillForDetails.id,
+    };
+
+    if (markPaidInFull) {
+      payload.paidAmount = totalAmount;
+      payload.status = 'PAID';
+      if (settlementNotes.trim() !== (selectedBillForDetails.notes || '').trim()) {
+        payload.notes = settlementNotes.trim();
+      }
+      setPendingSettlementConfirm({
+        kind: 'MARK_PAID_IN_FULL',
+        bill: selectedBillForDetails,
+        totalAmount,
+        remaining,
+        payload,
+      });
+      return;
+    }
+
+    const parsedIncrement = settlementPaymentAmount.trim()
+      ? parseFloat(settlementPaymentAmount)
+      : 0;
+
+    if (settlementPaymentAmount.trim()) {
+      if (!Number.isFinite(parsedIncrement) || parsedIncrement <= 0) {
+        toast.error('Payment increment must be a positive amount.', 'Validation Error');
+        return;
+      }
+      if (parsedIncrement > remaining + 0.005) {
+        toast.error(
+          `Payment increment cannot exceed remaining balance (${formatExactBillAmount(
+            remaining,
+            selectedBillForDetails.currency || 'USD'
+          )}).`,
+          'Validation Error'
+        );
+        return;
+      }
+      payload.paymentAmount = parsedIncrement;
+    }
+
+    payload.status = settlementStatus;
+    payload.notes = settlementNotes.trim();
+
+    if (settlementStatus === 'PAID' || settlementStatus === 'CANCELLED') {
+      setPendingSettlementConfirm({
+        kind: 'SETTLEMENT_STATUS',
+        bill: selectedBillForDetails,
+        targetStatus: settlementStatus,
+        incrementAmount: parsedIncrement,
+        totalAmount,
+        remaining,
+        payload,
+      });
+      return;
+    }
+
+    await executeBillSettlement(payload, false);
   };
 
   // Line Item Handlers
@@ -790,7 +855,11 @@ export default function ManagerBillingPage() {
       {/* ─── Itemized Breakdown & Settlement Modal ──────────────────────── */}
       <Modal
         open={Boolean(selectedBillForDetails)}
-        onClose={() => setSelectedBillForDetails(null)}
+        onClose={() => {
+          setPendingSettlementConfirm(null);
+          setSelectedBillForDetails(null);
+        }}
+        preventClose={isUpdatingBill || Boolean(pendingSettlementConfirm)}
         title={selectedBillForDetails ? `${selectedBillForDetails.billNumber} — ${selectedBillForDetails.title}` : 'Invoice Details'}
         subtitle={
           selectedBillForDetails
@@ -1458,6 +1527,98 @@ export default function ManagerBillingPage() {
           </div>
         </form>
       </Modal>
+
+      {(() => {
+        if (!pendingSettlementConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingSettlementConfirm(null)}
+            />
+          );
+        }
+
+        const { bill, totalAmount, remaining, payload } = pendingSettlementConfirm;
+        const billCurrency = bill.currency || 'USD';
+        const patientCaseLabel = bill.caseId
+          ? `${bill.patient?.user?.fullName || 'Patient'} (Case #${bill.caseId.slice(-6)})`
+          : bill.patient?.user?.fullName || 'Patient';
+
+        if (pendingSettlementConfirm.kind === 'MARK_PAID_IN_FULL') {
+          const details: ConfirmDialogDetail[] = [
+            { label: 'Invoice #', value: `${bill.billNumber} — ${bill.title}` },
+            { label: 'Patient / Case', value: patientCaseLabel },
+            {
+              label: 'Outstanding Balance',
+              value: formatExactBillAmount(remaining, billCurrency),
+            },
+            {
+              label: 'Full Settlement Total',
+              value: formatExactBillAmount(totalAmount, billCurrency),
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Mark Invoice Paid in Full?"
+              message="Recording full payment marks this hospital invoice Paid in Full and clears it from unpaid billing obligations on the patient case."
+              details={details}
+              confirmLabel="Confirm Paid in Full"
+              variant="warning"
+              loading={isUpdatingBill}
+              onConfirm={() => void executeBillSettlement(payload, true)}
+              onCancel={() => setPendingSettlementConfirm(null)}
+            />
+          );
+        }
+
+        const isCancelling = pendingSettlementConfirm.targetStatus === 'CANCELLED';
+        const amountSummary =
+          pendingSettlementConfirm.incrementAmount > 0
+            ? `${formatExactBillAmount(
+                pendingSettlementConfirm.incrementAmount,
+                billCurrency
+              )} payment (Total: ${formatExactBillAmount(totalAmount, billCurrency)})`
+            : `${formatExactBillAmount(
+                totalAmount,
+                billCurrency
+              )} (Outstanding: ${formatExactBillAmount(remaining, billCurrency)})`;
+
+        const details: ConfirmDialogDetail[] = [
+          { label: 'Invoice #', value: `${bill.billNumber} — ${bill.title}` },
+          {
+            label: 'Target Status',
+            value: humanizeStatus(pendingSettlementConfirm.targetStatus),
+          },
+          { label: 'Amount', value: amountSummary },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title={
+              isCancelling
+                ? 'Cancel Medical Invoice?'
+                : 'Save Invoice Settlement as Paid?'
+            }
+            message={
+              isCancelling
+                ? 'Cancelling this invoice removes it from active billed revenue and unpaid case obligations. Only cancel duplicate or voided invoices.'
+                : 'Saving this settlement sets the invoice status to Paid and unlocks billing closure gates on the patient case.'
+            }
+            details={details}
+            confirmLabel={isCancelling ? 'Confirm Cancel Invoice' : 'Confirm Paid Status'}
+            variant={isCancelling ? 'danger' : 'warning'}
+            loading={isUpdatingBill}
+            onConfirm={() => void executeBillSettlement(payload, false)}
+            onCancel={() => setPendingSettlementConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

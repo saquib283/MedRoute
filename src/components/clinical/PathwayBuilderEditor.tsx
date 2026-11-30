@@ -6,11 +6,13 @@
  * or configure custom stages, action buttons, and responsible roles.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
   Plus,
   Trash2,
@@ -111,6 +113,78 @@ const ROLE_OPTIONS = [
   { value: 'ADMIN', label: 'Admin' },
 ];
 
+const INITIAL_DEFAULT_STAGES: StageGroup[] = [
+  {
+    stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
+    stageOrder: 1,
+    steps: [
+      {
+        stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
+        stageOrder: 1,
+        stepOrder: 1,
+        title: 'Inquiry & Initial Medical File Review',
+        category: 'PRE_OP',
+        status: 'COMPLETED',
+        doctorNotes: 'Medical records reviewed by lead case physician.',
+        actionType: 'UPLOAD_DOCS',
+        requiredRole: 'PATIENT',
+      },
+      {
+        stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
+        stageOrder: 1,
+        stepOrder: 2,
+        title: 'Multi-Disciplinary Team (MDT) Board Clearance',
+        category: 'PRE_OP',
+        status: 'COMPLETED',
+        decisionBranch: 'APPROVED_FOR_SURGERY',
+        doctorNotes: 'MDT board approved surgical intervention.',
+        actionType: 'VOTE_MDT',
+        requiredRole: 'DOCTOR',
+      },
+    ],
+  },
+];
+
+function groupStepsIntoStages(steps: ClinicalStepConfig[]): StageGroup[] {
+  const map = new Map<string, StageGroup>();
+  steps.forEach((s) => {
+    const sName = s.stageName || 'Stage 1: Pre-Procedure Triage';
+    const sOrder = s.stageOrder || 1;
+    if (!map.has(sName)) {
+      map.set(sName, { stageName: sName, stageOrder: sOrder, steps: [] });
+    }
+    map.get(sName)!.steps.push({ ...s });
+  });
+  return Array.from(map.values()).sort((a, b) => a.stageOrder - b.stageOrder);
+}
+
+function serializeStages(stages: StageGroup[]): string {
+  return JSON.stringify(
+    stages.map((stage, sIdx) => ({
+      stageName: stage.stageName,
+      stageOrder: sIdx + 1,
+      steps: stage.steps.map((step, stIdx) => ({
+        stageName: stage.stageName,
+        stageOrder: sIdx + 1,
+        stepOrder: stIdx + 1,
+        title: step.title,
+        category: step.category,
+        status: step.status,
+        decisionBranch: step.decisionBranch || '',
+        doctorNotes: step.doctorNotes || '',
+        actionType: step.actionType || '',
+        requiredRole: step.requiredRole || '',
+        actionUrl: step.actionUrl || '',
+      })),
+    }))
+  );
+}
+
+type PendingPathwayConfirm =
+  | { kind: 'APPLY_PRESET'; template: PathwayTemplate; grouped: StageGroup[] }
+  | { kind: 'REMOVE_STAGE'; stageIdx: number; stageName: string; stepCount: number }
+  | { kind: 'REMOVE_STEP'; stageIdx: number; stepIdx: number; stageName: string; stepTitle: string };
+
 export function PathwayBuilderEditor({
   caseId,
   backHref,
@@ -122,38 +196,20 @@ export function PathwayBuilderEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [presetTemplates, setPresetTemplates] = useState<PathwayTemplate[]>([]);
+  const [savedSnapshotJson, setSavedSnapshotJson] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingPathwayConfirm | null>(null);
 
-  const [stages, setStages] = useState<StageGroup[]>([
-    {
-      stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
-      stageOrder: 1,
-      steps: [
-        {
-          stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
-          stageOrder: 1,
-          stepOrder: 1,
-          title: 'Inquiry & Initial Medical File Review',
-          category: 'PRE_OP',
-          status: 'COMPLETED',
-          doctorNotes: 'Medical records reviewed by lead case physician.',
-          actionType: 'UPLOAD_DOCS',
-          requiredRole: 'PATIENT',
-        },
-        {
-          stageName: 'Stage 1: Pre-Procedure Triage & Medical Clearance',
-          stageOrder: 1,
-          stepOrder: 2,
-          title: 'Multi-Disciplinary Team (MDT) Board Clearance',
-          category: 'PRE_OP',
-          status: 'COMPLETED',
-          decisionBranch: 'APPROVED_FOR_SURGERY',
-          doctorNotes: 'MDT board approved surgical intervention.',
-          actionType: 'VOTE_MDT',
-          requiredRole: 'DOCTOR',
-        },
-      ],
-    },
-  ]);
+  const [stages, setStages] = useState<StageGroup[]>(INITIAL_DEFAULT_STAGES);
+
+  const isDirty = useMemo(
+    () => savedSnapshotJson !== null && serializeStages(stages) !== savedSnapshotJson,
+    [stages, savedSnapshotJson]
+  );
+
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved clinical pathway stage or milestone edits.'
+  );
 
   const fetchPresetTemplates = useCallback(async () => {
     try {
@@ -184,20 +240,11 @@ export function PathwayBuilderEditor({
         const steps: ClinicalStepConfig[] = data.data.case.clinicalSteps || [];
 
         if (steps.length > 0) {
-          const map = new Map<
-            string,
-            { stageName: string; stageOrder: number; steps: ClinicalStepConfig[] }
-          >();
-          steps.forEach((s) => {
-            const sName = s.stageName || 'Stage 1: Pre-Procedure Triage';
-            const sOrder = s.stageOrder || 1;
-            if (!map.has(sName)) {
-              map.set(sName, { stageName: sName, stageOrder: sOrder, steps: [] });
-            }
-            map.get(sName)!.steps.push(s);
-          });
-          const grouped = Array.from(map.values()).sort((a, b) => a.stageOrder - b.stageOrder);
+          const grouped = groupStepsIntoStages(steps);
           setStages(grouped);
+          setSavedSnapshotJson(serializeStages(grouped));
+        } else {
+          setSavedSnapshotJson(serializeStages(INITIAL_DEFAULT_STAGES));
         }
       }
     } catch (err) {
@@ -218,21 +265,14 @@ export function PathwayBuilderEditor({
   }, [fetchCasePathway, fetchPresetTemplates]);
 
   const applyPresetTemplate = (template: PathwayTemplate) => {
+    const grouped = groupStepsIntoStages(template.steps || []);
+    setPendingConfirm({ kind: 'APPLY_PRESET', template, grouped });
+  };
+
+  const executeApplyPresetTemplate = (template: PathwayTemplate, grouped: StageGroup[]) => {
     const presetSteps: ClinicalStepConfig[] = template.steps || [];
-    const map = new Map<
-      string,
-      { stageName: string; stageOrder: number; steps: ClinicalStepConfig[] }
-    >();
-
-    presetSteps.forEach((s) => {
-      if (!map.has(s.stageName)) {
-        map.set(s.stageName, { stageName: s.stageName, stageOrder: s.stageOrder, steps: [] });
-      }
-      map.get(s.stageName)!.steps.push({ ...s });
-    });
-
-    const grouped = Array.from(map.values()).sort((a, b) => a.stageOrder - b.stageOrder);
     setStages(grouped);
+    setPendingConfirm(null);
     toast.success(
       `Applied ${template.specialtyName} (${grouped.length} Stages, ${presetSteps.length} Milestones)!`,
       'Preset Applied'
@@ -274,7 +314,10 @@ export function PathwayBuilderEditor({
 
   const moveStageUp = (stageIdx: number) => {
     if (stageIdx === 0) return;
-    const updated = [...stages];
+    const updated = stages.map((st) => ({
+      ...st,
+      steps: st.steps.map((step) => ({ ...step })),
+    }));
     const temp = updated[stageIdx];
     updated[stageIdx] = updated[stageIdx - 1];
     updated[stageIdx - 1] = temp;
@@ -289,7 +332,10 @@ export function PathwayBuilderEditor({
 
   const moveStageDown = (stageIdx: number) => {
     if (stageIdx === stages.length - 1) return;
-    const updated = [...stages];
+    const updated = stages.map((st) => ({
+      ...st,
+      steps: st.steps.map((step) => ({ ...step })),
+    }));
     const temp = updated[stageIdx];
     updated[stageIdx] = updated[stageIdx + 1];
     updated[stageIdx + 1] = temp;
@@ -303,31 +349,42 @@ export function PathwayBuilderEditor({
   };
 
   const addSubStepToStage = (stageIdx: number) => {
-    const updated = [...stages];
-    const targetStage = updated[stageIdx];
-    const nextStepOrder = targetStage.steps.length + 1;
-
-    targetStage.steps.push({
-      stageName: targetStage.stageName,
-      stageOrder: targetStage.stageOrder,
-      stepOrder: nextStepOrder,
-      title: `Sub-Step ${targetStage.stageOrder}.${nextStepOrder}: Clinical Milestone`,
-      category: 'PRE_OP',
-      status: 'PENDING',
-      doctorNotes: '',
-      requiredRole: '',
-    });
-
-    setStages(updated);
+    setStages((prev) =>
+      prev.map((stage, idx) => {
+        if (idx !== stageIdx) return stage;
+        const nextStepOrder = stage.steps.length + 1;
+        return {
+          ...stage,
+          steps: [
+            ...stage.steps,
+            {
+              stageName: stage.stageName,
+              stageOrder: stage.stageOrder,
+              stepOrder: nextStepOrder,
+              title: `Sub-Step ${stage.stageOrder}.${nextStepOrder}: Clinical Milestone`,
+              category: 'PRE_OP',
+              status: 'PENDING',
+              doctorNotes: '',
+              requiredRole: '',
+            },
+          ],
+        };
+      })
+    );
   };
 
   const updateStageName = (stageIdx: number, newName: string) => {
-    const updated = [...stages];
-    updated[stageIdx].stageName = newName;
-    updated[stageIdx].steps.forEach((s) => {
-      s.stageName = newName;
-    });
-    setStages(updated);
+    setStages((prev) =>
+      prev.map((stage, idx) =>
+        idx === stageIdx
+          ? {
+              ...stage,
+              stageName: newName,
+              steps: stage.steps.map((s) => ({ ...s, stageName: newName })),
+            }
+          : stage
+      )
+    );
   };
 
   const removeStage = (stageIdx: number) => {
@@ -335,7 +392,27 @@ export function PathwayBuilderEditor({
       toast.error('At least 1 stage is required for a patient pathway.', 'Action Blocked');
       return;
     }
-    setStages(stages.filter((_, idx) => idx !== stageIdx));
+    const target = stages[stageIdx];
+    setPendingConfirm({
+      kind: 'REMOVE_STAGE',
+      stageIdx,
+      stageName: target.stageName,
+      stepCount: target.steps.length,
+    });
+  };
+
+  const executeRemoveStage = (stageIdx: number) => {
+    setStages((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev
+        .filter((_, idx) => idx !== stageIdx)
+        .map((st, idx) => ({
+          ...st,
+          stageOrder: idx + 1,
+          steps: st.steps.map((s) => ({ ...s, stageOrder: idx + 1 })),
+        }));
+    });
+    setPendingConfirm(null);
   };
 
   const updateSubStep = <K extends keyof ClinicalStepConfig>(
@@ -344,20 +421,49 @@ export function PathwayBuilderEditor({
     field: K,
     value: ClinicalStepConfig[K]
   ) => {
-    const updated = [...stages];
-    const targetStep = updated[stageIdx].steps[stepIdx];
-    targetStep[field] = value;
-    setStages(updated);
+    setStages((prev) =>
+      prev.map((stage, sIdx) =>
+        sIdx === stageIdx
+          ? {
+              ...stage,
+              steps: stage.steps.map((step, stIdx) =>
+                stIdx === stepIdx ? { ...step, [field]: value } : step
+              ),
+            }
+          : stage
+      )
+    );
   };
 
   const removeSubStep = (stageIdx: number, stepIdx: number) => {
-    const updated = [...stages];
-    if (updated[stageIdx].steps.length === 1) {
+    const targetStage = stages[stageIdx];
+    if (targetStage.steps.length === 1) {
       toast.error('Each stage must have at least 1 sub-step.', 'Action Blocked');
       return;
     }
-    updated[stageIdx].steps = updated[stageIdx].steps.filter((_, idx) => idx !== stepIdx);
-    setStages(updated);
+    const targetStep = targetStage.steps[stepIdx];
+    setPendingConfirm({
+      kind: 'REMOVE_STEP',
+      stageIdx,
+      stepIdx,
+      stageName: targetStage.stageName,
+      stepTitle: targetStep.title,
+    });
+  };
+
+  const executeRemoveSubStep = (stageIdx: number, stepIdx: number) => {
+    setStages((prev) =>
+      prev.map((stage, sIdx) => {
+        if (sIdx !== stageIdx || stage.steps.length <= 1) return stage;
+        return {
+          ...stage,
+          steps: stage.steps
+            .filter((_, idx) => idx !== stepIdx)
+            .map((step, idx) => ({ ...step, stepOrder: idx + 1 })),
+        };
+      })
+    );
+    setPendingConfirm(null);
   };
 
   const handleSavePathway = async () => {
@@ -391,7 +497,7 @@ export function PathwayBuilderEditor({
           `Successfully saved ${allSteps.length} milestones across ${stages.length} custom stages!`,
           'Pathway Saved'
         );
-        void fetchCasePathway();
+        await fetchCasePathway();
       } else {
         toast.apiError(data, 'Failed to save patient pathway', 'Save Error');
       }
@@ -831,6 +937,108 @@ export function PathwayBuilderEditor({
           </Card>
         ))}
       </div>
+
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'APPLY_PRESET') {
+          const details: ConfirmDialogDetail[] = [
+            { label: 'Preset Name', value: pendingConfirm.template.specialtyName },
+            {
+              label: 'Stage Replacement',
+              value: `${stages.length} current stage${stages.length === 1 ? '' : 's'} → ${
+                pendingConfirm.grouped.length
+              } template stage${pendingConfirm.grouped.length === 1 ? '' : 's'}`,
+            },
+            {
+              label: 'Template Milestones',
+              value: `${(pendingConfirm.template.steps || []).length} milestones`,
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Apply Specialty Preset Template?"
+              message="Applying this preset template will overwrite all existing custom stages and sub-step milestones currently configured in the pathway builder."
+              details={details}
+              confirmLabel="Apply & Overwrite"
+              variant="warning"
+              onConfirm={() =>
+                executeApplyPresetTemplate(pendingConfirm.template, pendingConfirm.grouped)
+              }
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'REMOVE_STAGE') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Stage Title',
+              value:
+                pendingConfirm.stageName.trim() || `Stage ${pendingConfirm.stageIdx + 1}`,
+            },
+            {
+              label: 'Sub-Steps Count',
+              value: `${pendingConfirm.stepCount} milestone${
+                pendingConfirm.stepCount === 1 ? '' : 's'
+              }`,
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Remove Pathway Stage?"
+              message="Removing this stage deletes the stage and all milestone sub-steps inside it from your current pathway draft."
+              details={details}
+              confirmLabel="Remove Stage"
+              variant="danger"
+              onConfirm={() => executeRemoveStage(pendingConfirm.stageIdx)}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const details: ConfirmDialogDetail[] = [
+          {
+            label: 'Stage',
+            value:
+              pendingConfirm.stageName.trim() || `Stage ${pendingConfirm.stageIdx + 1}`,
+          },
+          {
+            label: 'Sub-Step Title',
+            value:
+              pendingConfirm.stepTitle.trim() || `Sub-Step ${pendingConfirm.stepIdx + 1}`,
+          },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title="Remove Milestone Sub-Step?"
+            message="Deleting this milestone removes it from the stage in your pathway draft."
+            details={details}
+            confirmLabel="Remove Sub-Step"
+            variant="danger"
+            onConfirm={() =>
+              executeRemoveSubStep(pendingConfirm.stageIdx, pendingConfirm.stepIdx)
+            }
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

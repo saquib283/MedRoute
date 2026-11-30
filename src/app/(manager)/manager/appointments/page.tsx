@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { humanizeLabel, humanizeStatus } from '@/lib/labels';
 import { APPOINTMENT_MODES, APPOINTMENT_MODE_LABELS } from '@/lib/constants';
 import {
@@ -133,6 +134,10 @@ export default function AppointmentsManager() {
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [pendingQuickAction, setPendingQuickAction] = useState<{
+    appt: Appointment;
+    targetStatus: AppointmentStatus.CONFIRMED | AppointmentStatus.COMPLETED;
+  } | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -248,6 +253,7 @@ export default function AppointmentsManager() {
       console.error('Quick status update failed:', err);
     } finally {
       setSubmitting(false);
+      setPendingQuickAction(null);
     }
   };
 
@@ -602,7 +608,12 @@ export default function AppointmentsManager() {
                                   size="sm"
                                   variant="secondary"
                                   disabled={submitting}
-                                  onClick={() => handleQuickStatus(appt.id, AppointmentStatus.CONFIRMED)}
+                                  onClick={() =>
+                                    setPendingQuickAction({
+                                      appt,
+                                      targetStatus: AppointmentStatus.CONFIRMED,
+                                    })
+                                  }
                                 >
                                   Confirm
                                 </Button>
@@ -611,7 +622,12 @@ export default function AppointmentsManager() {
                                 size="sm"
                                 variant="secondary"
                                 disabled={submitting}
-                                onClick={() => handleQuickStatus(appt.id, AppointmentStatus.COMPLETED)}
+                                onClick={() =>
+                                  setPendingQuickAction({
+                                    appt,
+                                    targetStatus: AppointmentStatus.COMPLETED,
+                                  })
+                                }
                               >
                                 Complete
                               </Button>
@@ -933,6 +949,69 @@ export default function AppointmentsManager() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingQuickAction)}
+        title={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirm Clinical Appointment?'
+            : 'Mark Appointment Completed?'
+        }
+        message={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirming locks this appointment slot and notifies the patient and attending specialist.'
+            : 'Marking this encounter completed moves the appointment to Past / Completed and concludes active scheduling for this slot.'
+        }
+        details={
+          pendingQuickAction
+            ? ([
+                {
+                  label: 'Patient',
+                  value: pendingQuickAction.appt.patient.user.fullName,
+                },
+                {
+                  label: 'Doctor / Type',
+                  value: `${formatDoctorDisplayName(
+                    pendingQuickAction.appt.doctor.fullName
+                  )} · ${humanizeLabel(pendingQuickAction.appt.appointmentType)}`,
+                },
+                {
+                  label: 'Scheduled Time',
+                  value: formatConsultationScheduleDualTz(
+                    pendingQuickAction.appt.scheduledAt
+                  ).istLabel,
+                },
+                {
+                  label: 'Action',
+                  value:
+                    pendingQuickAction.targetStatus === AppointmentStatus.CONFIRMED
+                      ? 'Confirm appointment'
+                      : 'Mark appointment completed',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirm Appointment'
+            : 'Mark Completed'
+        }
+        variant={
+          pendingQuickAction?.targetStatus === AppointmentStatus.COMPLETED
+            ? 'warning'
+            : 'primary'
+        }
+        loading={submitting}
+        onConfirm={() => {
+          if (pendingQuickAction) {
+            void handleQuickStatus(
+              pendingQuickAction.appt.id,
+              pendingQuickAction.targetStatus
+            );
+          }
+        }}
+        onCancel={() => setPendingQuickAction(null)}
+      />
     </div>
   );
 }
