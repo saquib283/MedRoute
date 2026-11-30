@@ -873,7 +873,7 @@ export default function DocumentVaultPage() {
                 placeholder="Search documents..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 

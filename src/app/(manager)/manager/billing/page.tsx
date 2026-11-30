@@ -1573,7 +1573,7 @@ export default function ManagerBillingPage() {
                           aria-label={`Line item ${idx + 1} category`}
                           value={item.category}
                           onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
-                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
                         >
                           {ITEM_CATEGORY_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>

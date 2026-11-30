@@ -1129,7 +1129,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 id={moreFiltersPopoverId}
                 role="region"
                 aria-label="Secondary lead filters"
-                className="absolute right-0 top-full mt-2 w-[min(92vw,30rem)] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
+                className="absolute left-0 xl:left-auto xl:right-0 top-full mt-2 w-[min(calc(100vw-3rem),30rem)] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
               >
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
                   <div>
@@ -1256,7 +1256,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   value={bulkTargetStage}
                   onChange={(e) => setBulkTargetStage(e.target.value)}
                   disabled={bulkBusy}
-                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
                 >
                   {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => (
                     <option key={st} value={st}>
@@ -1435,7 +1435,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                                     handleQuickStageMove(lead, nextVal);
                                   }
                                 }}
-                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
+                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
                               >
                                 {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => (
                                   <option key={st} value={st}>
