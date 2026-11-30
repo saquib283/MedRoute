@@ -273,7 +273,6 @@ export function Select({
                     placeholder="Filter options..."
                     value={searchTerm}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    onKeyDown={handleComboboxKeyDown}
                     className="w-full ps-8 pe-9 py-1.5 min-h-[36px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     autoFocus
                   />

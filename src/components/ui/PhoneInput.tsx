@@ -672,7 +672,6 @@ export function PhoneInput({
                   placeholder="Search country or code..."
                   value={searchTerm}
                   onChange={(e) => handleSearchChange(e.target.value)}
-                  onKeyDown={handleCountryComboboxKeyDown}
                   className="w-full ps-8 pe-3 py-1.5 min-h-[36px] bg-surface-50 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   autoFocus
                 />

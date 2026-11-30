@@ -200,6 +200,8 @@ describe('Task 1: UI Primitives, Keyboard Comboboxes & Unsaved Changes Guard', (
         expect(source).toMatch(
           /if\s*\((?:event|e)\.key\s*===\s*'Escape'\)\s*\{\s*(?:event|e)\.preventDefault\(\);\s*(?:event|e)\.stopPropagation\(\);/
         );
+        // Only trigger button + popover wrapper should attach onKeyDown (not the nested search input)
+        expect(source.match(/\bonKeyDown=/g)?.length).toBe(2);
       }
     });
   });
