@@ -25,10 +25,10 @@ interface PriceTagProps {
 const sizeClasses = {
   xs: 'text-xs',
   sm: 'text-sm font-semibold',
-  md: 'text-base font-bold',
-  lg: 'text-lg font-extrabold',
-  xl: 'text-xl font-extrabold',
-  '2xl': 'text-2xl font-extrabold tracking-tight',
+  md: 'text-base font-semibold',
+  lg: 'text-lg font-semibold',
+  xl: 'text-xl font-bold',
+  '2xl': 'text-2xl font-bold tracking-tight',
   inherit: 'text-[inherit] font-[inherit] tracking-[inherit]',
 };
 

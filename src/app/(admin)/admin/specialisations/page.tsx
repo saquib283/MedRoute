@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -149,7 +150,15 @@ export default function AdminSpecialisationsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">Specialisations</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage medical classifications used across partner hospitals and doctors.</p>
         </div>
-        <Button onClick={openCreate}>+ Add Specialisation</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/doctors"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            ← Doctors Directory
+          </Link>
+          <Button onClick={openCreate}>+ Add Specialisation</Button>
+        </div>
       </div>
 
       {/* Filter */}

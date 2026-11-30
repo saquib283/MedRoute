@@ -9,6 +9,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { DOCUMENT_CATEGORY_LABELS } from '@/lib/constants';
 import {
@@ -33,6 +34,7 @@ export interface IssueCategoryOption {
 export interface CaseDocumentsManagerPanelProps {
   caseId: string;
   canVerify?: boolean;
+  patientName?: string;
   issueCategories?: IssueCategoryOption[];
   onDocumentIssued?: () => void;
 }
@@ -69,6 +71,27 @@ const DEFAULT_ISSUE_CATEGORIES: IssueCategoryOption[] = [
   },
 ];
 
+type PendingDocConfirm =
+  | { kind: 'APPROVE'; doc: CaseDocumentItem }
+  | { kind: 'ISSUE'; category: string; notes: string; file: File | null };
+
+const REGULATORY_APPROVAL_CATEGORIES = new Set([
+  'PASSPORT',
+  'VISA',
+  'VISA_LETTER',
+  'FRRO_REGISTRATION',
+  'FIT_TO_FLY_CERTIFICATE',
+  'DISCHARGE_SUMMARY',
+  'INSURANCE',
+]);
+
+const REGULATORY_ISSUE_CATEGORIES = new Set([
+  'VISA_INVITATION_LETTER',
+  'FRRO_REGISTRATION',
+  'FIT_TO_FLY_CERTIFICATE',
+  'DISCHARGE_SUMMARY',
+]);
+
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -78,6 +101,7 @@ function formatFileSize(bytes: number): string {
 export function CaseDocumentsManagerPanel({
   caseId,
   canVerify = false,
+  patientName,
   issueCategories,
   onDocumentIssued,
 }: CaseDocumentsManagerPanelProps) {
@@ -96,6 +120,7 @@ export function CaseDocumentsManagerPanel({
   const [issueNotes, setIssueNotes] = useState('');
   const [issueFile, setIssueFile] = useState<File | null>(null);
   const [isIssuing, setIsIssuing] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingDocConfirm | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeCaseIdRef = useRef(caseId);
   const notesInputId = useId();
@@ -152,6 +177,7 @@ export function CaseDocumentsManagerPanel({
       setShowIssueForm(false);
       setIssueNotes('');
       setIssueFile(null);
+      setPendingConfirm(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -215,22 +241,26 @@ export function CaseDocumentsManagerPanel({
     } finally {
       if (activeCaseIdRef.current === targetCaseId) {
         setVerifyingDocId(null);
+        setPendingConfirm(null);
       }
     }
   };
 
-  const handleIssueSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeIssueDocument = async (params: {
+    category: string;
+    notes: string;
+    file: File | null;
+  }) => {
     const targetCaseId = caseId;
     setIsIssuing(true);
     try {
       const formData = new FormData();
-      formData.append('category', effectiveCategory);
-      if (issueNotes.trim()) {
-        formData.append('notes', issueNotes.trim());
+      formData.append('category', params.category);
+      if (params.notes.trim()) {
+        formData.append('notes', params.notes.trim());
       }
-      if (issueFile) {
-        formData.append('file', issueFile);
+      if (params.file) {
+        formData.append('file', params.file);
       }
 
       const res = await fetch(`/api/v1/cases/${targetCaseId}/documents`, {
@@ -246,7 +276,7 @@ export function CaseDocumentsManagerPanel({
       }
 
       toast.success(
-        `${DOCUMENT_CATEGORY_LABELS[effectiveCategory] || effectiveCategory} issued successfully.`,
+        `${DOCUMENT_CATEGORY_LABELS[params.category] || params.category} issued successfully.`,
         'Document Issued'
       );
       setIssueNotes('');
@@ -266,8 +296,19 @@ export function CaseDocumentsManagerPanel({
     } finally {
       if (activeCaseIdRef.current === targetCaseId) {
         setIsIssuing(false);
+        setPendingConfirm(null);
       }
     }
+  };
+
+  const handleIssueSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPendingConfirm({
+      kind: 'ISSUE',
+      category: effectiveCategory,
+      notes: issueNotes,
+      file: issueFile,
+    });
   };
 
   const renderStatusBadge = (status: string) => {
@@ -511,7 +552,7 @@ export function CaseDocumentsManagerPanel({
                         size="sm"
                         variant="secondary"
                         disabled={isVerifyingThis || doc.verificationStatus === 'VERIFIED'}
-                        onClick={() => void handleVerify(doc.id, 'VERIFIED')}
+                        onClick={() => setPendingConfirm({ kind: 'APPROVE', doc })}
                         className="text-success-700 border-success-200 hover:bg-success-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -582,6 +623,91 @@ export function CaseDocumentsManagerPanel({
           })}
         </div>
       )}
+
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'APPROVE') {
+          const doc = pendingConfirm.doc;
+          const docTypeLabel = DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category;
+          const isRegulatory = REGULATORY_APPROVAL_CATEGORIES.has(doc.category);
+          const details: ConfirmDialogDetail[] = [
+            { label: 'Document Type', value: docTypeLabel },
+            { label: 'File', value: doc.fileName },
+            {
+              label: patientName ? 'Patient / Case' : 'Case Ref',
+              value: patientName ? `${patientName} (${caseId})` : caseId,
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={`Approve ${docTypeLabel}?`}
+              message={
+                doc.category === 'PASSPORT'
+                  ? 'Approving this passport marks it verified and satisfies the passport gate for inpatient surgical stage transitions. Confirm you inspected the scan and expiry date.'
+                  : isRegulatory
+                  ? 'Approving this regulatory travel or clinical clearance document marks it verified in the patient vault and compliance record.'
+                  : 'Approving this patient-uploaded document marks it clinically verified in the case vault.'
+              }
+              details={details}
+              confirmLabel="Approve & Verify"
+              variant={isRegulatory ? 'warning' : 'primary'}
+              loading={verifyingDocId === doc.id}
+              onConfirm={() => void handleVerify(doc.id, 'VERIFIED')}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const docTypeLabel =
+          DOCUMENT_CATEGORY_LABELS[pendingConfirm.category] || pendingConfirm.category;
+        const isRegulatoryIssue = REGULATORY_ISSUE_CATEGORIES.has(pendingConfirm.category);
+        const details: ConfirmDialogDetail[] = [
+          { label: 'Document Type', value: docTypeLabel },
+          {
+            label: 'Attachment',
+            value: pendingConfirm.file
+              ? pendingConfirm.file.name
+              : 'Auto-generated official PDF certificate',
+          },
+          {
+            label: 'Recipient / Case',
+            value: patientName ? `${patientName} (Case ${caseId})` : `Case ${caseId}`,
+          },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title="Issue Official Document to Patient Vault?"
+            message="Once issued, this official document becomes immediately available for download in the patient portal and creates a permanent issuance audit entry."
+            details={details}
+            confirmLabel="Issue Document"
+            variant={isRegulatoryIssue ? 'warning' : 'primary'}
+            loading={isIssuing}
+            onConfirm={() =>
+              void executeIssueDocument({
+                category: pendingConfirm.category,
+                notes: pendingConfirm.notes,
+                file: pendingConfirm.file,
+              })
+            }
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </Card>
   );
 }

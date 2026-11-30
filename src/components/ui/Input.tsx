@@ -22,7 +22,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <div className="space-y-1.5">
         <label
           htmlFor={inputId}
-          className="block text-xs font-medium text-surface-700"
+          className="block text-[13px] font-medium text-surface-700"
         >
           {label}
           {props.required && (
@@ -70,7 +70,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {error && (
           <p
             id={`${inputId}-error`}
-            className="text-xs text-danger-600 flex items-center gap-1"
+            className="text-[13px] text-danger-600 flex items-center gap-1"
             role="alert"
           >
             <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -81,7 +81,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {helperText && !error && (
           <p
             id={`${inputId}-helper`}
-            className="text-xs text-surface-600"
+            className="text-[13px] text-surface-600"
           >
             {helperText}
           </p>

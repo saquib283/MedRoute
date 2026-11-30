@@ -234,7 +234,7 @@ export function NotificationBell() {
         >
           <div className="flex items-center justify-between px-4 py-2 border-b border-surface-200 bg-surface-50">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs font-semibold text-surface-900">Notifications</h3>
+              <h3 className="text-sm font-semibold text-surface-900">Notifications</h3>
               {unreadCount > 0 && (
                 <span className="px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium tabular-nums">
                   {badgeLabel} unread
@@ -245,7 +245,7 @@ export function NotificationBell() {
               type="button"
               onClick={() => void handleMarkAllRead()}
               disabled={unreadCount === 0 || markingAll}
-              className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-500 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md text-[13px] font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-500 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
             >
               <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Mark all read</span>
@@ -254,14 +254,14 @@ export function NotificationBell() {
 
           <div className="max-h-96 overflow-y-auto divide-y divide-surface-100">
             {loading && notifications.length === 0 ? (
-              <div className="py-10 px-4 text-center text-xs text-surface-500">
+              <div className="py-10 px-4 text-center text-sm text-surface-500">
                 Loading notifications...
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-10 px-4 text-center">
                 <Bell className="w-6 h-6 text-surface-400 mx-auto mb-2" aria-hidden="true" />
-                <p className="text-xs font-semibold text-surface-700">No notifications yet</p>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-sm font-semibold text-surface-700">No notifications yet</p>
+                <p className="text-sm text-surface-500 mt-0.5">
                   Updates on your cases and appointments will appear here.
                 </p>
               </div>
@@ -301,7 +301,7 @@ export function NotificationBell() {
                         </span>
                       </div>
                       <p
-                        className={`text-xs truncate ${
+                        className={`text-sm truncate ${
                           item.isRead
                             ? 'font-semibold text-surface-700'
                             : 'font-bold text-surface-900'
@@ -310,7 +310,7 @@ export function NotificationBell() {
                         {item.title}
                       </p>
                       {previewText && (
-                        <p className="text-xs text-surface-600 line-clamp-2 leading-relaxed">
+                        <p className="text-sm text-surface-600 line-clamp-2 leading-relaxed">
                           {previewText}
                         </p>
                       )}

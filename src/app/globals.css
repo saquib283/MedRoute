@@ -269,13 +269,25 @@ body {
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5,
+h6 {
   text-wrap: balance;
 }
 
 p,
 li {
   text-wrap: pretty;
+}
+
+.clinical-prose {
+  font-size: 1rem;
+  line-height: 1.625;
+  max-width: 65ch;
+}
+
+.tabular-figures {
+  font-variant-numeric: tabular-nums;
 }
 
 a {

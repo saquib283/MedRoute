@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { StatCard } from '@/components/ui/StatCard';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -87,8 +88,17 @@ export default function RevenueDashboardPage() {
         subtitle="Track commission earnings, billing, and financial performance"
         breadcrumbs={[
           { label: 'Admin', href: '/admin/dashboard' },
-          { label: 'Revenue' },
+          { label: 'Analytics & Revenue', href: '/admin/analytics' },
+          { label: 'Revenue Reports' },
         ]}
+        actions={
+          <Link
+            href="/admin/analytics"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            ← Analytics Overview
+          </Link>
+        }
       />
 
       {/* Period Filter */}
@@ -182,7 +192,7 @@ export default function RevenueDashboardPage() {
                       <div className="flex items-center gap-3">
                         <StatusBadge status={stat.status} size="md" />
                       </div>
-                      <span className="text-lg font-extrabold text-surface-900 tabular-nums">{stat.count}</span>
+                      <span className="text-lg font-bold text-surface-900 tabular-nums">{stat.count}</span>
                     </div>
                   ))}
                 </div>

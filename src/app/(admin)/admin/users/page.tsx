@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeRole, humanizeStatus } from '@/lib/labels';
 
@@ -85,6 +85,8 @@ export default function AdminUsersPage() {
   const [confirmLoading, setConfirmLoading] = useState(false);
 
   // Password reset
+  const [pendingResetUser, setPendingResetUser] = useState<User | null>(null);
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [resetResult, setResetResult] = useState<{ open: boolean; password: string; userName: string }>({ open: false, password: '', userName: '' });
 
   // Workload Reassignment Tab States
@@ -96,6 +98,7 @@ export default function AdminUsersPage() {
   const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
   const [loadingCases, setLoadingCases] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [confirmTransferOpen, setConfirmTransferOpen] = useState(false);
   const userNameId = useId();
   const userEmailId = useId();
   const userPassId = useId();
@@ -144,7 +147,7 @@ export default function AdminUsersPage() {
     fetchSourceCases(sourceManagerId);
   }, [sourceManagerId, fetchSourceCases]);
 
-  const handleBulkReassign = async (e: React.FormEvent) => {
+  const handleBulkReassign = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedCaseIds.length === 0) {
       toast.error('Please select at least one case to transfer');
@@ -158,6 +161,10 @@ export default function AdminUsersPage() {
       toast.error('Source and destination managers must be different');
       return;
     }
+    setConfirmTransferOpen(true);
+  };
+
+  const executeBulkReassign = async () => {
     setTransferring(true);
     try {
       const res = await fetch('/api/v1/admin/cases/reassign', {
@@ -179,6 +186,7 @@ export default function AdminUsersPage() {
       toast.error('An error occurred during transfer.');
     } finally {
       setTransferring(false);
+      setConfirmTransferOpen(false);
     }
   };
 
@@ -360,22 +368,31 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleResetPassword = async (user: User) => {
+  const requestResetPassword = (user: User) => {
     if (user.role === 'ADMIN' && !isSuperAdmin) {
       toast.error('Only Admin can reset admin passwords.');
       return;
     }
+    setPendingResetUser(user);
+  };
+
+  const executeResetPassword = async () => {
+    if (!pendingResetUser) return;
+    setResettingPassword(true);
     try {
       const res = await fetch('/api/v1/admin/users/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.id }),
+        body: JSON.stringify({ userId: pendingResetUser.id }),
       });
       const data = await res.json();
       if (!data.success) { toast.error(data.error?.message || 'Failed to reset password'); return; }
-      setResetResult({ open: true, password: data.data.temporaryPassword, userName: user.fullName });
+      setResetResult({ open: true, password: data.data.temporaryPassword, userName: pendingResetUser.fullName });
     } catch {
       toast.error('Failed to reset password.');
+    } finally {
+      setResettingPassword(false);
+      setPendingResetUser(null);
     }
   };
 
@@ -523,7 +540,7 @@ export default function AdminUsersPage() {
                               {canEditUser(u) && (
                                 <>
                                   <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
-                                  <Button variant="ghost" size="sm" onClick={() => handleResetPassword(u)}>Reset Pwd</Button>
+                                  <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>Reset Pwd</Button>
                                   {u.isActive && (
                                     <Button
                                       variant="ghost"
@@ -794,6 +811,53 @@ export default function AdminUsersPage() {
         loading={confirmLoading}
         onConfirm={handleDeactivate}
         onCancel={() => setConfirmAction({ open: false, userId: '', userName: '', action: 'deactivate' })}
+      />
+
+      {/* Reset Password Confirm */}
+      <ConfirmDialog
+        open={Boolean(pendingResetUser)}
+        title="Reset User Password?"
+        message="Generating a temporary password immediately invalidates this user's existing password until they sign in with the new credential."
+        details={
+          pendingResetUser
+            ? ([
+                { label: 'User Name', value: pendingResetUser.fullName },
+                { label: 'Email', value: pendingResetUser.email },
+                { label: 'Role', value: humanizeRole(pendingResetUser.role) },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Reset Password"
+        variant="danger"
+        loading={resettingPassword}
+        onConfirm={() => void executeResetPassword()}
+        onCancel={() => setPendingResetUser(null)}
+      />
+
+      {/* Workload Transfer Confirm */}
+      <ConfirmDialog
+        open={confirmTransferOpen}
+        title="Transfer Selected Cases?"
+        message="Transferring these active cases immediately reassigns coordinator ownership, SLA tracking, and patient messaging access."
+        details={(() => {
+          const sourceMgr = managers.find((m) => m.id === sourceManagerId);
+          const destMgr = managers.find((m) => m.id === destinationManagerId);
+          return [
+            {
+              label: 'Selected Case Count',
+              value: `${selectedCaseIds.length} active case${selectedCaseIds.length === 1 ? '' : 's'}`,
+            },
+            {
+              label: 'Coordinator Transfer',
+              value: `${sourceMgr?.fullName || sourceManagerId} → ${destMgr?.fullName || destinationManagerId}`,
+            },
+          ] satisfies ConfirmDialogDetail[];
+        })()}
+        confirmLabel={`Transfer ${selectedCaseIds.length} Selected Cases`}
+        variant="warning"
+        loading={transferring}
+        onConfirm={() => void executeBulkReassign()}
+        onCancel={() => setConfirmTransferOpen(false)}
       />
 
       {/* Password Reset Result */}

@@ -21,9 +21,10 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -98,13 +99,13 @@ export default function HotelBookingsPage() {
   const [editRequests, setEditRequests] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Cancel confirmation state
-  const [cancelTarget, setCancelTarget] = useState<HotelBookingRecord | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // Status / Cancel confirmation state
+  const [pendingStatusConfirm, setPendingStatusConfirm] = useState<{
+    booking: HotelBookingRecord;
+    targetStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
+  } | null>(null);
 
   const searchInputId = useId();
-  const checkInInputId = useId();
-  const checkOutInputId = useId();
   const roomInputId = useId();
   const guestsInputId = useId();
   const requestsInputId = useId();
@@ -161,7 +162,10 @@ export default function HotelBookingsPage() {
     };
   }, [statusFilter, search]);
 
-  const handleStatusTransition = async (bookingId: string, nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED') => {
+  const handleStatusTransition = async (
+    bookingId: string,
+    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED'
+  ) => {
     setBusyBookingId(bookingId);
     try {
       const res = await fetch('/api/v1/hotel/bookings', {
@@ -177,6 +181,8 @@ export default function HotelBookingsPage() {
       toast.success(
         nextStatus === 'CHECKED_IN'
           ? 'Guest checked in. Please submit FRRO Form C within 24 hours.'
+          : nextStatus === 'CANCELLED'
+          ? 'Reservation cancelled'
           : `Booking moved to ${humanizeLabel(nextStatus)}`
       );
       await fetchBookings();
@@ -184,6 +190,7 @@ export default function HotelBookingsPage() {
       toast.error('Network error while updating booking');
     } finally {
       setBusyBookingId(null);
+      setPendingStatusConfirm(null);
     }
   };
 
@@ -199,6 +206,10 @@ export default function HotelBookingsPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if (!editCheckIn || !editCheckOut || estimatedEditNights <= 0) {
+      toast.error('Please select valid check-in and check-out dates (check-out after check-in).');
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch('/api/v1/hotel/bookings', {
@@ -225,30 +236,6 @@ export default function HotelBookingsPage() {
       toast.error('Error while saving reservation changes');
     } finally {
       setSavingEdit(false);
-    }
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    setCancelling(true);
-    try {
-      const res = await fetch('/api/v1/hotel/bookings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId: cancelTarget.id, status: 'CANCELLED' }),
-      });
-      const json = await res.json();
-      if (!json.success) {
-        toast.error(json.error?.message || 'Failed to cancel booking');
-        return;
-      }
-      toast.success(`Reservation ${cancelTarget.bookingNo} cancelled`);
-      setCancelTarget(null);
-      await fetchBookings();
-    } catch {
-      toast.error('Error cancelling booking');
-    } finally {
-      setCancelling(false);
     }
   };
 
@@ -304,7 +291,7 @@ export default function HotelBookingsPage() {
       <Card padding="sm">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1 space-y-1">
-            <label htmlFor={searchInputId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={searchInputId} className="block text-[13px] font-medium text-surface-700">
               Search Guest or Reservation
             </label>
             <div className="relative">
@@ -373,9 +360,9 @@ export default function HotelBookingsPage() {
                   return (
                     <tr key={b.id} className="hover:bg-surface-50/70 transition-colors align-top">
                       <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-mono text-xs font-bold text-surface-900">{b.bookingNo}</p>
-                        <p className="text-xs font-medium text-surface-700">{b.roomType}</p>
-                        <p className="text-xs text-surface-500">{b.numGuests} guests</p>
+                        <p className="font-mono text-sm font-bold text-surface-900 tabular-nums">{b.bookingNo}</p>
+                        <p className="text-sm font-medium text-surface-700">{b.roomType}</p>
+                        <p className="text-xs text-surface-500 tabular-nums">{b.numGuests} guests</p>
                       </td>
                       <td className="px-4 py-3.5 space-y-0.5">
                         <p className="font-semibold text-surface-900">{b.patient.user.fullName}</p>
@@ -383,22 +370,22 @@ export default function HotelBookingsPage() {
                           {b.patient.nationality} · {b.patient.primaryLanguage}
                         </p>
                         {b.case?.hospital && (
-                          <p className="text-xs text-surface-500">Hospital: {b.case.hospital.name}</p>
+                          <p className="text-sm text-surface-600">Hospital: {b.case.hospital.name}</p>
                         )}
                         {b.specialRequests && (
-                          <p className="text-xs text-surface-500 max-w-xs line-clamp-2">{b.specialRequests}</p>
+                          <p className="text-sm text-surface-600 max-w-xs line-clamp-2">{b.specialRequests}</p>
                         )}
                       </td>
                       <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
-                        <p className="text-xs font-semibold text-surface-900">
+                        <p className="text-sm font-semibold text-surface-900 tabular-nums">
                           {new Date(b.checkInDate).toLocaleDateString()} – {new Date(b.checkOutDate).toLocaleDateString()}
                         </p>
-                        <p className="text-xs text-surface-500">{b.numNights} nights</p>
+                        <p className="text-xs text-surface-500 tabular-nums">{b.numNights} nights</p>
                       </td>
                       <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
                         <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
-                        <p className="text-xs text-primary-700">
-                          Net: <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="xs" />
+                        <p className="text-sm text-primary-700 tabular-nums">
+                          Net: <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="sm" />
                         </p>
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -409,7 +396,7 @@ export default function HotelBookingsPage() {
                         ) : b.status === 'CHECKED_IN' ? (
                           <Badge variant="warning">Required (24h)</Badge>
                         ) : (
-                          <span className="text-xs text-surface-400">On arrival</span>
+                          <span className="text-sm text-surface-500">On arrival</span>
                         )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -421,7 +408,12 @@ export default function HotelBookingsPage() {
                             <Button
                               size="sm"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'CONFIRMED')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CONFIRMED',
+                                })
+                              }
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Confirm</span>
@@ -431,7 +423,12 @@ export default function HotelBookingsPage() {
                             <Button
                               size="sm"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'CHECKED_IN')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CHECKED_IN',
+                                })
+                              }
                             >
                               <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Check In</span>
@@ -442,7 +439,12 @@ export default function HotelBookingsPage() {
                               size="sm"
                               variant="secondary"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'COMPLETED')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'COMPLETED',
+                                })
+                              }
                             >
                               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Check Out</span>
@@ -464,7 +466,12 @@ export default function HotelBookingsPage() {
                               size="sm"
                               variant="ghost"
                               className="text-danger-700 hover:bg-danger-50"
-                              onClick={() => setCancelTarget(b)}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CANCELLED',
+                                })
+                              }
                               aria-label={`Cancel reservation ${b.bookingNo}`}
                             >
                               <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
@@ -487,39 +494,27 @@ export default function HotelBookingsPage() {
         title={editing ? `Modify Stay ${editing.bookingNo}` : 'Modify Reservation'}
         subtitle={editing ? `${editing.patient.user.fullName} · ${editing.patient.nationality}` : undefined}
       >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
+        <form onSubmit={handleSaveEdit} className="space-y-4 text-sm">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={checkInInputId} className="block text-xs font-medium text-surface-700">
-                Check-In Date *
-              </label>
-              <input
-                id={checkInInputId}
-                type="date"
-                required
-                value={editCheckIn}
-                onChange={(e) => setEditCheckIn(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={checkOutInputId} className="block text-xs font-medium text-surface-700">
-                Check-Out Date *
-              </label>
-              <input
-                id={checkOutInputId}
-                type="date"
-                required
-                value={editCheckOut}
-                onChange={(e) => setEditCheckOut(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
+            <DatePicker
+              label="Check-In Date"
+              value={editCheckIn}
+              onChange={setEditCheckIn}
+              placeholder="Select check-in date"
+              required
+            />
+            <DatePicker
+              label="Check-Out Date"
+              value={editCheckOut}
+              onChange={setEditCheckOut}
+              placeholder="Select check-out date"
+              required
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2 space-y-1.5">
-              <label htmlFor={roomInputId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={roomInputId} className="block text-[13px] font-medium text-surface-700">
                 Suite / Room Category *
               </label>
               <input
@@ -532,7 +527,7 @@ export default function HotelBookingsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={guestsInputId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={guestsInputId} className="block text-[13px] font-medium text-surface-700">
                 Guests *
               </label>
               <input
@@ -549,7 +544,7 @@ export default function HotelBookingsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={requestsInputId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={requestsInputId} className="block text-[13px] font-medium text-surface-700">
               Concierge &amp; Accessibility Notes
             </label>
             <textarea
@@ -557,12 +552,12 @@ export default function HotelBookingsPage() {
               rows={3}
               value={editRequests}
               onChange={(e) => setEditRequests(e.target.value)}
-              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm leading-relaxed text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
 
           {hotel && estimatedEditNights > 0 && (
-            <div className="rounded-lg bg-surface-50 border border-surface-200 px-4 py-3 text-xs flex items-center justify-between">
+            <div className="rounded-lg bg-surface-50 border border-surface-200 px-4 py-3 text-sm tabular-nums flex items-center justify-between">
               <span className="text-surface-600">
                 Recalculated estimate ({estimatedEditNights} nights × ${hotel.nightlyRateUsd}/night)
               </span>
@@ -585,20 +580,81 @@ export default function HotelBookingsPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={Boolean(cancelTarget)}
-        title="Cancel Hotel Reservation"
-        message={
-          cancelTarget
-            ? `Cancel reservation ${cancelTarget.bookingNo} for ${cancelTarget.patient.user.fullName}? Both the patient and case manager will be notified.`
-            : ''
+      {(() => {
+        if (!pendingStatusConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingStatusConfirm(null)}
+            />
+          );
         }
-        confirmLabel="Cancel Reservation"
-        variant="danger"
-        loading={cancelling}
-        onConfirm={handleConfirmCancel}
-        onCancel={() => setCancelTarget(null)}
-      />
+
+        const { booking, targetStatus } = pendingStatusConfirm;
+        const roomDatesLabel = `${booking.roomType} · ${new Date(
+          booking.checkInDate
+        ).toLocaleDateString()} – ${new Date(
+          booking.checkOutDate
+        ).toLocaleDateString()} (${booking.numNights} nights)`;
+
+        const config = {
+          CONFIRMED: {
+            title: 'Confirm Hotel Reservation?',
+            message:
+              'Confirming locks the requested room category and stay dates and notifies the patient and case coordinator.',
+            confirmLabel: 'Confirm Stay',
+            variant: 'primary' as const,
+            targetLabel: 'Confirmed',
+          },
+          CHECKED_IN: {
+            title: 'Check In International Guest?',
+            message:
+              "Checking in an international guest immediately starts the statutory 24-hour BoI e-FRRO Form 'C' reporting clock. Ensure guest passport and visa details are recorded.",
+            confirmLabel: 'Confirm Check-In',
+            variant: 'warning' as const,
+            targetLabel: "Checked In (24h Form 'C' Clock Active)",
+          },
+          COMPLETED: {
+            title: 'Check Out Guest & Complete Stay?',
+            message:
+              'Checking out completes the recovery accommodation stay and finalizes partner payout accounting.',
+            confirmLabel: 'Confirm Check-Out',
+            variant: 'primary' as const,
+            targetLabel: 'Completed',
+          },
+          CANCELLED: {
+            title: 'Cancel Hotel Reservation',
+            message: `Cancel reservation ${booking.bookingNo} for ${booking.patient.user.fullName}? Both the patient and case manager will be notified.`,
+            confirmLabel: 'Cancel Reservation',
+            variant: 'danger' as const,
+            targetLabel: 'Cancelled',
+          },
+        }[targetStatus];
+
+        return (
+          <ConfirmDialog
+            open
+            title={config.title}
+            message={config.message}
+            details={[
+              {
+                label: 'Guest',
+                value: `${booking.patient.user.fullName} · ${booking.bookingNo}`,
+              },
+              { label: 'Room / Dates', value: roomDatesLabel },
+              { label: 'Target Status', value: config.targetLabel },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel={config.confirmLabel}
+            variant={config.variant}
+            loading={busyBookingId === booking.id}
+            onConfirm={() => void handleStatusTransition(booking.id, targetStatus)}
+            onCancel={() => setPendingStatusConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

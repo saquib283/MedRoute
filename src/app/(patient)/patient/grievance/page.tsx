@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 import {
@@ -44,6 +45,7 @@ export default function PatientGrievancePage() {
   const [grievances, setGrievances] = useState<GrievanceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmHighSeverityOpen, setConfirmHighSeverityOpen] = useState(false);
 
   // Form State
   const [category, setCategory] = useState('CLINICAL_COORDINATION');
@@ -74,13 +76,7 @@ export default function PatientGrievancePage() {
     queueMicrotask(() => fetchGrievances());
   }, [fetchGrievances]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!subject.trim() || !description.trim()) {
-      toast.error('Please enter both a summary and description before submitting.');
-      return;
-    }
-
+  const executeSubmit = async () => {
     try {
       setSubmitting(true);
       const res = await fetch('/api/v1/compliance/grievances', {
@@ -107,7 +103,21 @@ export default function PatientGrievancePage() {
       toast.error('Network error while submitting ticket. Please try again.');
     } finally {
       setSubmitting(false);
+      setConfirmHighSeverityOpen(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim() || !description.trim()) {
+      toast.error('Please enter both a summary and description before submitting.');
+      return;
+    }
+    if (severity === 'HIGH' || severity === 'CRITICAL') {
+      setConfirmHighSeverityOpen(true);
+      return;
+    }
+    void executeSubmit();
   };
 
   const isEmergencySelected = severity === 'CRITICAL';
@@ -331,6 +341,34 @@ export default function PatientGrievancePage() {
           )}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmHighSeverityOpen}
+        title={
+          severity === 'CRITICAL'
+            ? 'Submit Critical Grievance (Non-Emergency Desk)?'
+            : 'Submit High-Urgency Grievance?'
+        }
+        message="Non-Emergency Medical Notice: Grievances submitted here are reviewed within 48 hours and are NOT monitored for live medical emergencies. If you or the patient are experiencing severe pain, bleeding, breathing trouble, or a life-threatening emergency, contact local emergency medical services (112) or visit the nearest hospital Emergency Room (ER) immediately."
+        details={[
+          {
+            label: 'Severity',
+            value:
+              severity === 'CRITICAL'
+                ? 'Critical — Clinical Alert (Non-ER Queue)'
+                : 'High — Urgent Coordination Issue',
+          },
+          {
+            label: 'Category / Subject',
+            value: `${humanizeLabel(category)} · ${subject.trim()}`,
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Confirm & Submit Grievance"
+        variant="warning"
+        loading={submitting}
+        onConfirm={() => void executeSubmit()}
+        onCancel={() => setConfirmHighSeverityOpen(false)}
+      />
     </div>
   );
 }

@@ -21,6 +21,10 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 
+const SHOW_DEMO_ACCOUNTS =
+  process.env.NODE_ENV !== 'production' ||
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === 'true';
+
 const DEMO_ACCOUNTS = [
   { role: 'Patient', email: 'patient@afzalhealthcare.in', pass: 'Patient@123', icon: User },
   { role: 'Manager', email: 'manager@afzalhealthcare.in', pass: 'Manager@123', icon: Briefcase },
@@ -248,43 +252,45 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Developer / QA Demo Role Credentials Disclosure */}
-          <details className="bg-surface-50 rounded-lg border border-surface-200 group">
-            <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-xs font-medium text-surface-700 select-none">
-              <span>Developer &amp; Demo Role Accounts</span>
-              <span className="text-primary-700 font-semibold group-open:hidden">Show</span>
-              <span className="text-surface-500 font-medium hidden group-open:inline">Hide</span>
-            </summary>
-            <div className="px-3 pb-3 pt-1 border-t border-surface-200/70 space-y-2">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                {DEMO_ACCOUNTS.map((acc) => {
-                  const IconComponent = acc.icon;
-                  const isSelected = email === acc.email;
-                  return (
-                    <button
-                      key={acc.role}
-                      type="button"
-                      onClick={() => fillDemoAccount(acc.email, acc.pass)}
-                      className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
-                        isSelected
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
-                      }`}
-                    >
-                      <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{acc.role}</span>
-                    </button>
-                  );
-                })}
+          {/* Developer / QA Demo Role Credentials Disclosure (non-production or explicitly enabled) */}
+          {SHOW_DEMO_ACCOUNTS && (
+            <details className="bg-surface-50 rounded-lg border border-surface-200 group">
+              <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-[13px] font-medium text-surface-700 select-none">
+                <span>Developer &amp; Demo Role Accounts</span>
+                <span className="text-primary-700 font-semibold group-open:hidden">Show</span>
+                <span className="text-surface-500 font-medium hidden group-open:inline">Hide</span>
+              </summary>
+              <div className="px-3 pb-3 pt-1 border-t border-surface-200/70 space-y-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                  {DEMO_ACCOUNTS.map((acc) => {
+                    const IconComponent = acc.icon;
+                    const isSelected = email === acc.email;
+                    return (
+                      <button
+                        key={acc.role}
+                        type="button"
+                        onClick={() => fillDemoAccount(acc.email, acc.pass)}
+                        className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-[13px] font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
+                          isSelected
+                            ? 'bg-primary-600 text-white border-primary-600'
+                            : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
+                        }`}
+                      >
+                        <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{acc.role}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </details>
+            </details>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             {reasonNotice && (
               <div
                 role="status"
-                className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down"
+                className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{reasonNotice}</span>
@@ -294,7 +300,7 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down"
+                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
@@ -338,7 +344,7 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-xs pt-0.5">
+            <div className="flex items-center justify-between text-[13px] pt-0.5">
               <label className="min-h-11 inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
                 <input
                   type="checkbox"
@@ -360,9 +366,9 @@ export default function LoginPage() {
               Sign In
             </Button>
 
-            <p className="text-xs text-center text-surface-500 pt-1">
+            <p className="text-sm text-center text-surface-600 pt-1">
               New international patient?{' '}
-              <Link href="/register" className="font-medium text-primary-600 hover:text-primary-700 transition-colors">
+              <Link href="/register" className="font-medium text-primary-700 hover:text-primary-800 transition-colors">
                 Create an account
               </Link>
             </p>
@@ -370,11 +376,11 @@ export default function LoginPage() {
             <div className="bg-surface-50 border border-surface-200 rounded-lg p-3">
               <Link
                 href="/inquiry"
-                className="min-h-11 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:text-primary-700 transition-colors"
+                className="min-h-11 flex items-center justify-between gap-2 text-[13px] font-medium text-surface-700 hover:text-primary-700 transition-colors"
               >
                 <span className="leading-relaxed">
                   Exploring treatment options or don&apos;t have your passport yet?{' '}
-                  <span className="text-primary-600 font-semibold">
+                  <span className="text-primary-700 font-semibold">
                     Request a Free Medical Opinion &amp; Cost Estimate &rarr;
                   </span>
                 </span>
@@ -400,14 +406,14 @@ export default function LoginPage() {
 
           <form onSubmit={handle2FAVerify} className="space-y-4">
             {error && (
-              <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down">
+              <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down">
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="totp-verify-input" className="block text-xs font-medium text-surface-700">
+              <label htmlFor="totp-verify-input" className="block text-[13px] font-medium text-surface-700">
                 6-digit verification code
               </label>
               <input
@@ -435,7 +441,7 @@ export default function LoginPage() {
                 setError('');
                 setTotpCode('');
               }}
-              className="min-h-9 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
+              className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
             </button>
@@ -460,12 +466,12 @@ export default function LoginPage() {
           {isFetchingSecret ? (
             <div className="flex flex-col items-center justify-center py-6 gap-2">
               <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs text-surface-500 font-medium">Generating secure 2FA secret...</p>
+              <p className="text-sm text-surface-500 font-medium">Generating secure 2FA secret...</p>
             </div>
           ) : (
             <form onSubmit={handle2FAVerify} className="space-y-4">
               {error && (
-                <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down">
+                <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down">
                   <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" />
                   <span>{error}</span>
                 </div>
@@ -473,11 +479,11 @@ export default function LoginPage() {
 
               {totpSecret && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">2FA secret key</label>
-                  <p className="text-xs text-surface-500">
+                  <label className="block text-[13px] font-medium text-surface-700">2FA secret key</label>
+                  <p className="text-[13px] text-surface-500">
                     Open your authenticator app (Google Authenticator, Authy, or Microsoft Authenticator) and enter this setup key manually:
                   </p>
-                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between font-mono text-xs tracking-wider text-surface-800">
+                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between font-mono text-[13px] tracking-wider text-surface-800">
                     <span className="select-all break-all pe-2">{totpSecret.replace(/(.{4})/g, '$1 ').trim()}</span>
                     <button
                       type="button"
@@ -486,7 +492,7 @@ export default function LoginPage() {
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
                       }}
-                      className="min-h-11 px-3 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
+                      className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
                       {copied ? 'Copied' : 'Copy'}
                     </button>
@@ -496,8 +502,8 @@ export default function LoginPage() {
 
               {totpUri && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-surface-700">Authenticator setup URI</label>
-                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between gap-2 text-xs">
+                  <label className="block text-[13px] font-medium text-surface-700">Authenticator setup URI</label>
+                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between gap-2 text-[13px]">
                     <a
                       href={totpUri}
                       className="font-mono text-primary-700 hover:text-primary-800 underline break-all"
@@ -511,7 +517,7 @@ export default function LoginPage() {
                         setCopiedUri(true);
                         setTimeout(() => setCopiedUri(false), 2000);
                       }}
-                      className="min-h-11 px-3 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
+                      className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
                       {copiedUri ? 'Copied' : 'Copy URI'}
                     </button>
@@ -520,7 +526,7 @@ export default function LoginPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="totp-setup-input" className="block text-xs font-medium text-surface-700">
+                <label htmlFor="totp-setup-input" className="block text-[13px] font-medium text-surface-700">
                   Verify 6-digit code
                 </label>
                 <input
@@ -548,7 +554,7 @@ export default function LoginPage() {
                   setError('');
                   setTotpCode('');
                 }}
-                className="min-h-9 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
+                className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Return to sign in
               </button>

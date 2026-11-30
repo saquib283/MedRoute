@@ -38,6 +38,7 @@ export interface TreatmentPlanPayload {
   publishedBy?: string | null;
   consentAcceptedAt?: string | null;
   consentAcceptedBy?: string | null;
+  signerFullName?: string | null;
 }
 
 export const treatmentPlanSchema = z.object({
@@ -56,6 +57,7 @@ export const treatmentPlanSchema = z.object({
   publishedBy: z.string().nullable().optional(),
   consentAcceptedAt: z.string().nullable().optional(),
   consentAcceptedBy: z.string().nullable().optional(),
+  signerFullName: z.string().trim().min(2).max(160).nullable().optional(),
 });
 
 export interface TravelLogisticsPayload {
@@ -182,6 +184,7 @@ export const acceptTreatmentPlanMutationSchema = z.object({
     .refine((val) => val === true, {
       message: 'Informed pre-travel treatment plan consent must be confirmed',
     }),
+  signerFullName: z.string().trim().min(2).max(160).optional(),
   patientNotes: z.string().max(1000).optional(),
 });
 

@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useId } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -121,6 +122,45 @@ export default function AdminSettingsPage() {
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Configure global application variables, business limits, and deployment states.</p>
         </div>
       </div>
+
+      {/* Platform Configuration & Communications Hub */}
+      <Card padding="md" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-surface-600">
+            Related Configuration &amp; Communications Tools
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            href="/admin/settings/currency"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+          >
+            <span className="text-xs font-semibold text-surface-900">Exchange Rates</span>
+            <span className="text-xs text-surface-500 mt-0.5">Forex sync &amp; markup rates</span>
+          </Link>
+          <Link
+            href="/admin/notifications"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+          >
+            <span className="text-xs font-semibold text-surface-900">Notification Center</span>
+            <span className="text-xs text-surface-500 mt-0.5">Role broadcasts &amp; delivery logs</span>
+          </Link>
+          <Link
+            href="/admin/email-campaigns"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+          >
+            <span className="text-xs font-semibold text-surface-900">Email Campaigns</span>
+            <span className="text-xs text-surface-500 mt-0.5">Audience outreach &amp; scheduling</span>
+          </Link>
+          <Link
+            href="/admin/email-templates"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+          >
+            <span className="text-xs font-semibold text-surface-900">Email Templates</span>
+            <span className="text-xs text-surface-500 mt-0.5">Reusable HTML &amp; variables</span>
+          </Link>
+        </div>
+      </Card>
 
       {settings && (
         <form onSubmit={handleSave} className="space-y-6">

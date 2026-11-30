@@ -773,7 +773,7 @@ export default function AppointmentsPage() {
               </div>
               <div className="flex flex-wrap gap-2 ps-6">
                 <Link
-                  href="/inquire"
+                  href="/inquiry"
                   className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
                 >
                   Start Care Inquiry

@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
@@ -259,6 +259,7 @@ export default function DoctorCaseWorkspacePage({
   const [departureDate, setDepartureDate] = useState('');
   const [fitToFlyFile, setFitToFlyFile] = useState<File | null>(null);
   const [savingFitToFly, setSavingFitToFly] = useState(false);
+  const [confirmFitToFlyOpen, setConfirmFitToFlyOpen] = useState(false);
   const fitToFlyFileInputRef = useRef<HTMLInputElement>(null);
 
   const syncStepDrafts = useCallback((steps: ClinicalStepItem[]) => {
@@ -601,7 +602,7 @@ export default function DoctorCaseWorkspacePage({
     }
   };
 
-  const handleFitToFlySubmit = async (e: React.FormEvent) => {
+  const handleFitToFlySubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const safetyCheck = validateFitToFlySafetyChecklist(isCleared, checklist);
@@ -610,6 +611,10 @@ export default function DoctorCaseWorkspacePage({
       return;
     }
 
+    setConfirmFitToFlyOpen(true);
+  };
+
+  const handleConfirmFitToFly = async () => {
     setSavingFitToFly(true);
     try {
       const formData = new FormData();
@@ -659,6 +664,7 @@ export default function DoctorCaseWorkspacePage({
       toast.apiError(err, 'Network error updating Fit-to-Fly clearance');
     } finally {
       setSavingFitToFly(false);
+      setConfirmFitToFlyOpen(false);
     }
   };
 
@@ -954,7 +960,7 @@ export default function DoctorCaseWorkspacePage({
                                     </div>
 
                                     <div className="space-y-1">
-                                      <label htmlFor={`step-notes-${step.id}`} className="block text-xs font-medium text-surface-700">
+                                      <label htmlFor={`step-notes-${step.id}`} className="block text-[13px] font-medium text-surface-700">
                                         Doctor clinical notes
                                       </label>
                                       <textarea
@@ -968,7 +974,7 @@ export default function DoctorCaseWorkspacePage({
                                           }))
                                         }
                                         placeholder="Add clinical assessment, operative observations, or clearance remarks..."
-                                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+                                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
                                       />
                                     </div>
 
@@ -1054,18 +1060,18 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {treatmentPlan?.procedureName && (
-              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-2 text-xs">
+              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-2.5 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <span className="text-surface-500 block">Diagnosis</span>
+                    <span className="text-xs text-surface-500 block">Diagnosis</span>
                     <span className="font-semibold text-surface-900">{treatmentPlan.diagnosis}</span>
                   </div>
                   <div>
-                    <span className="text-surface-500 block">Proposed Procedure</span>
+                    <span className="text-xs text-surface-500 block">Proposed Procedure</span>
                     <span className="font-semibold text-surface-900">{treatmentPlan.procedureName}</span>
                   </div>
                   <div className="tabular-nums">
-                    <span className="text-surface-500 block">Stay &amp; All-In Estimate</span>
+                    <span className="text-xs text-surface-500 block">Stay &amp; All-In Estimate</span>
                     <span className="font-semibold text-surface-900">
                       {treatmentPlan.hospitalLosDays}d inpatient + {treatmentPlan.recoveryStayDays}d recovery •{' '}
                       <PriceTag
@@ -1077,7 +1083,7 @@ export default function DoctorCaseWorkspacePage({
                   </div>
                 </div>
                 {treatmentPlan.doctorOpinionNotes && (
-                  <p className="text-surface-700 pt-2 border-t border-surface-200">
+                  <p className="text-sm leading-relaxed text-surface-700 pt-2 border-t border-surface-200">
                     <span className="font-medium text-surface-900">Specialist Opinion:</span>{' '}
                     {treatmentPlan.doctorOpinionNotes}
                   </p>
@@ -1086,7 +1092,7 @@ export default function DoctorCaseWorkspacePage({
             )}
 
             {showPlanEditor && !isClosed && (
-              <form onSubmit={handleRequestPublishPlan} className="space-y-3 text-xs pt-2 border-t border-surface-200">
+              <form onSubmit={handleRequestPublishPlan} className="space-y-3 text-sm pt-2 border-t border-surface-200">
                 {treatmentPlan?.consentAcceptedAt && (
                   <div
                     role="alert"
@@ -1100,7 +1106,7 @@ export default function DoctorCaseWorkspacePage({
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-diagnosis" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-diagnosis" className="block text-[13px] font-medium text-surface-700">
                       Primary clinical diagnosis
                     </label>
                     <input
@@ -1110,11 +1116,11 @@ export default function DoctorCaseWorkspacePage({
                       value={planDiagnosis}
                       onChange={(e) => setPlanDiagnosis(e.target.value)}
                       placeholder="e.g., Double-vessel coronary artery disease"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-procedure" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-procedure" className="block text-[13px] font-medium text-surface-700">
                       Proposed procedure
                     </label>
                     <input
@@ -1124,14 +1130,14 @@ export default function DoctorCaseWorkspacePage({
                       value={planProcedure}
                       onChange={(e) => setPlanProcedure(e.target.value)}
                       placeholder="e.g., Percutaneous Coronary Intervention (PCI)"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-hlos" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-hlos" className="block text-[13px] font-medium text-surface-700">
                       Hospital LOS (days)
                     </label>
                     <input
@@ -1141,11 +1147,11 @@ export default function DoctorCaseWorkspacePage({
                       max={365}
                       value={planHospitalLos}
                       onChange={(e) => setPlanHospitalLos(e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-rlos" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-rlos" className="block text-[13px] font-medium text-surface-700">
                       Recovery stay (days)
                     </label>
                     <input
@@ -1155,11 +1161,11 @@ export default function DoctorCaseWorkspacePage({
                       max={365}
                       value={planRecoveryLos}
                       onChange={(e) => setPlanRecoveryLos(e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-cost" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-cost" className="block text-[13px] font-medium text-surface-700">
                       Est. all-in cost (USD)
                     </label>
                     <input
@@ -1171,11 +1177,11 @@ export default function DoctorCaseWorkspacePage({
                       value={planEstimatedCost}
                       onChange={(e) => setPlanEstimatedCost(e.target.value)}
                       placeholder="4850"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-deposit" className="block font-medium text-surface-700">
+                    <label htmlFor="doc-plan-deposit" className="block text-[13px] font-medium text-surface-700">
                       Deposit req. (USD)
                     </label>
                     <input
@@ -1186,13 +1192,13 @@ export default function DoctorCaseWorkspacePage({
                       value={planDepositCost}
                       onChange={(e) => setPlanDepositCost(e.target.value)}
                       placeholder="2000"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="doc-plan-opinion" className="block font-medium text-surface-700">
+                  <label htmlFor="doc-plan-opinion" className="block text-[13px] font-medium text-surface-700">
                     Specialist clinical opinion &amp; pre-travel notes
                   </label>
                   <textarea
@@ -1201,7 +1207,7 @@ export default function DoctorCaseWorkspacePage({
                     value={planOpinionNotes}
                     onChange={(e) => setPlanOpinionNotes(e.target.value)}
                     placeholder="Summarize angiography/imaging interpretation, surgical candidacy, and pre-travel medication instructions..."
-                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none"
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none"
                   />
                 </div>
 
@@ -1245,13 +1251,13 @@ export default function DoctorCaseWorkspacePage({
                 return (
                   <div
                     key={item.milestone}
-                    className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-xs flex flex-col justify-between"
+                    className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm flex flex-col justify-between"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-semibold text-surface-900">{label}</p>
-                          <p className="text-surface-500 tabular-nums mt-0.5">
+                          <p className="text-xs text-surface-500 tabular-nums mt-0.5">
                             Due: {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : 'Upon Fit-to-Fly'}
                           </p>
                         </div>
@@ -1277,8 +1283,8 @@ export default function DoctorCaseWorkspacePage({
                       )}
 
                       {item.patientNotes && (
-                        <div className="p-2 rounded-md bg-white border border-surface-200 text-surface-700">
-                          <span className="font-medium text-surface-900 block mb-0.5">
+                        <div className="p-2.5 rounded-md bg-white border border-surface-200 text-sm text-surface-700 leading-relaxed">
+                          <span className="text-[13px] font-medium text-surface-900 block mb-0.5">
                             Patient Report
                           </span>
                           {item.patientNotes}
@@ -1290,7 +1296,7 @@ export default function DoctorCaseWorkspacePage({
                       <div className="space-y-2 pt-2 border-t border-surface-200">
                         <label
                           htmlFor={`followup-feedback-${item.milestone}`}
-                          className="block font-medium text-surface-700"
+                          className="block text-[13px] font-medium text-surface-700"
                         >
                           Specialist feedback
                         </label>
@@ -1305,7 +1311,7 @@ export default function DoctorCaseWorkspacePage({
                             }))
                           }
                           placeholder="Record tele-rehab guidance or medication taper..."
-                          className="w-full p-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
+                          className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                         />
                         <Button
                           type="button"
@@ -1353,7 +1359,7 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {fitToFly && (
-              <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs space-y-1.5">
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm space-y-1.5">
                 <p className="font-semibold text-surface-800">
                   Status: {fitToFly.isCleared ? 'Cleared for Air Travel' : 'Not Cleared / Re-evaluation'}
                 </p>
@@ -1361,7 +1367,7 @@ export default function DoctorCaseWorkspacePage({
                   <p className="text-surface-600">Signed by: {fitToFly.clearedBy}</p>
                 )}
                 {fitToFly.clearanceDate && (
-                  <p className="text-surface-600 tabular-nums">
+                  <p className="text-xs text-surface-600 tabular-nums">
                     Cleared on: {new Date(fitToFly.clearanceDate).toLocaleDateString()}
                   </p>
                 )}
@@ -1374,7 +1380,7 @@ export default function DoctorCaseWorkspacePage({
                   </p>
                 )}
                 {fitToFly.restrictions && (
-                  <p className="text-surface-700">
+                  <p className="text-surface-700 leading-relaxed">
                     <span className="font-medium">Restrictions:</span> {fitToFly.restrictions}
                   </p>
                 )}
@@ -1384,9 +1390,9 @@ export default function DoctorCaseWorkspacePage({
                       href={certificateDoc.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-primary-700 bg-white border border-primary-200 hover:bg-primary-50 transition-colors"
+                      className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-primary-700 bg-white border border-primary-200 hover:bg-primary-50 transition-colors"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-4 h-4" />
                       Download Fit-to-Fly Certificate
                     </a>
                   </div>
@@ -1394,15 +1400,15 @@ export default function DoctorCaseWorkspacePage({
               </div>
             )}
 
-            <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-xs">
+            <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-sm">
               <div className="space-y-1.5">
-                <span className="block font-medium text-surface-700">Clearance decision</span>
+                <span className="block text-[13px] font-medium text-surface-700">Clearance decision</span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     disabled={isClosed || savingFitToFly}
                     onClick={() => setIsCleared(true)}
-                    className={`min-h-11 px-3 py-2 rounded-md border text-xs font-medium transition-colors ${
+                    className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
                       isCleared
                         ? 'bg-success-50 border-success-300 text-success-800'
                         : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
@@ -1414,7 +1420,7 @@ export default function DoctorCaseWorkspacePage({
                     type="button"
                     disabled={isClosed || savingFitToFly}
                     onClick={() => setIsCleared(false)}
-                    className={`min-h-11 px-3 py-2 rounded-md border text-xs font-medium transition-colors ${
+                    className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
                       !isCleared
                         ? 'bg-warning-50 border-warning-300 text-warning-800'
                         : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
@@ -1427,14 +1433,14 @@ export default function DoctorCaseWorkspacePage({
 
               {/* 5-Point IATA Physiological Flight-Safety Checklist */}
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-2">
-                <p className="font-semibold text-surface-800">
+                <p className="text-[13px] font-semibold text-surface-800">
                   5-point IATA physiological flight-safety checklist
                 </p>
                 <div className="space-y-1.5">
                   {IATA_CHECKLIST_ITEMS.map((item) => (
                     <label
                       key={item.key}
-                      className="flex items-start gap-2.5 min-h-11 py-2 cursor-pointer text-surface-700"
+                      className="flex items-start gap-2.5 min-h-11 py-2 cursor-pointer text-surface-700 leading-relaxed"
                     >
                       <input
                         type="checkbox"
@@ -1446,14 +1452,14 @@ export default function DoctorCaseWorkspacePage({
                             [item.key]: e.target.checked,
                           }))
                         }
-                        className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
+                        className="mt-1 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
                       />
                       <span>{item.label}</span>
                     </label>
                   ))}
                 </div>
                 {isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok && (
-                  <p className="text-warning-800 bg-warning-50 border border-warning-200 rounded-md p-2 font-medium">
+                  <p className="text-warning-800 bg-warning-50 border border-warning-200 rounded-md p-2.5 text-sm font-medium">
                     Confirm all 5 physiological criteria above before certifying Fit-to-Fly clearance.
                   </p>
                 )}
@@ -1482,7 +1488,7 @@ export default function DoctorCaseWorkspacePage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor="ftf-flight-no" className="block font-medium text-surface-700">
+                  <label htmlFor="ftf-flight-no" className="block text-[13px] font-medium text-surface-700">
                     Return flight number
                   </label>
                   <input
@@ -1492,11 +1498,11 @@ export default function DoctorCaseWorkspacePage({
                     value={flightNumber}
                     onChange={(e) => setFlightNumber(e.target.value)}
                     placeholder="e.g., EK511"
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="ftf-departure-date" className="block font-medium text-surface-700">
+                  <label htmlFor="ftf-departure-date" className="block text-[13px] font-medium text-surface-700">
                     Departure date
                   </label>
                   <input
@@ -1505,13 +1511,13 @@ export default function DoctorCaseWorkspacePage({
                     disabled={isClosed || savingFitToFly}
                     value={departureDate}
                     onChange={(e) => setDepartureDate(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="ftf-restrictions" className="block font-medium text-surface-700">
+                <label htmlFor="ftf-restrictions" className="block text-[13px] font-medium text-surface-700">
                   Clinical travel restrictions / instructions
                 </label>
                 <textarea
@@ -1521,12 +1527,12 @@ export default function DoctorCaseWorkspacePage({
                   value={restrictions}
                   onChange={(e) => setRestrictions(e.target.value)}
                   placeholder="e.g., Wheelchair assistance at airport, DVT compression stockings, continue dual antiplatelet therapy..."
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="ftf-reeval-date" className="block font-medium text-surface-700">
+                <label htmlFor="ftf-reeval-date" className="block text-[13px] font-medium text-surface-700">
                   Re-evaluation date (optional)
                 </label>
                 <input
@@ -1535,12 +1541,12 @@ export default function DoctorCaseWorkspacePage({
                   disabled={isClosed || savingFitToFly}
                   value={reEvalDate}
                   onChange={(e) => setReEvalDate(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="ftf-cert-file" className="block font-medium text-surface-700">
+                <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">
                   Signed certificate attachment (optional PDF/JPG/PNG)
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1551,7 +1557,7 @@ export default function DoctorCaseWorkspacePage({
                     accept=".pdf,.jpg,.jpeg,.png"
                     disabled={isClosed || savingFitToFly}
                     onChange={(e) => setFitToFlyFile(e.target.files?.[0] || null)}
-                    className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                    className="block w-full text-sm text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
                   />
                   {fitToFlyFile && (
                     <button
@@ -1608,6 +1614,62 @@ export default function DoctorCaseWorkspacePage({
         confirmLabel={treatmentPlan?.publishedAt ? 'Confirm & Publish Revision' : 'Confirm & Publish Plan'}
         variant={treatmentPlan?.consentAcceptedAt ? 'warning' : 'primary'}
         loading={savingPlan}
+      />
+
+      <ConfirmDialog
+        open={confirmFitToFlyOpen}
+        onCancel={() => setConfirmFitToFlyOpen(false)}
+        onConfirm={() => void handleConfirmFitToFly()}
+        title={isCleared ? 'Certify Fit-to-Fly Aviation Clearance?' : 'Record Fit-to-Fly Medical Hold?'}
+        message={
+          isCleared
+            ? 'Certifying Fit-to-Fly records your official medical signoff for commercial air travel and issues a verifiable Fit-to-Fly certificate to the patient and airline coordination desk.'
+            : 'Saving a Fit-to-Fly medical hold suspends commercial air-travel clearance until clinical re-evaluation criteria are met.'
+        }
+        details={([
+          {
+            label: 'Patient / Case Ref',
+            value: `${caseData.patient.user.fullName} · ${caseData.id}`,
+          },
+          {
+            label: 'Decision',
+            value: isCleared
+              ? 'Cleared to Fly (5-Point IATA Verified)'
+              : 'Medical Hold / Re-evaluation Required',
+          },
+          ...(departureDate.trim()
+            ? [
+                {
+                  label: 'Earliest Safe Flight Date',
+                  value: flightNumber.trim()
+                    ? `${departureDate.trim()} (${flightNumber.trim()})`
+                    : departureDate.trim(),
+                },
+              ]
+            : flightNumber.trim()
+            ? [{ label: 'Return Flight', value: flightNumber.trim() }]
+            : []),
+          ...(reEvalDate.trim()
+            ? [{ label: 'Re-evaluation Date', value: reEvalDate.trim() }]
+            : []),
+          ...(restrictions.trim()
+            ? [{ label: 'Oxygen / Cabin Notes', value: restrictions.trim() }]
+            : []),
+          ...(ssrCode !== 'NONE' || requiresMedif
+            ? [
+                {
+                  label: 'Airline SSR / MEDIF',
+                  value: `${
+                    SSR_CODE_OPTIONS.find((opt) => opt.value === ssrCode)?.label ||
+                    ssrCode
+                  }${requiresMedif ? ' · MEDIF Required' : ''}`,
+                },
+              ]
+            : []),
+        ] satisfies ConfirmDialogDetail[])}
+        confirmLabel={isCleared ? 'Certify Fit-to-Fly' : 'Save Medical Hold'}
+        variant={isCleared ? 'warning' : 'danger'}
+        loading={savingFitToFly}
       />
     </div>
   );

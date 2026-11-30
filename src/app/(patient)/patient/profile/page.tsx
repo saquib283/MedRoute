@@ -15,6 +15,8 @@ import { toast } from '@/components/ui/Toast';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { COMMON_LANGUAGES } from '@/lib/constants';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
 import {
@@ -94,10 +96,41 @@ const SECTIONS = [
   { id: 'specialties', label: 'Care Specialties', icon: Stethoscope },
 ];
 
+function createProfileSnapshot(fields: {
+  bloodGroup: string;
+  primaryLanguage: string;
+  passportExpiry: string;
+  emergencyName: string;
+  emergencyCountryCode: string;
+  emergencyPhone: string;
+  emergencyRelation: string;
+  allergies: string[];
+  conditions: string[];
+  medications: Medication[];
+  surgeries: Surgery[];
+  selectedSpecs: string[];
+}): string {
+  return JSON.stringify({
+    bloodGroup: fields.bloodGroup,
+    primaryLanguage: fields.primaryLanguage.trim(),
+    passportExpiry: fields.passportExpiry,
+    emergencyName: fields.emergencyName.trim(),
+    emergencyCountryCode: fields.emergencyCountryCode,
+    emergencyPhone: fields.emergencyPhone.trim(),
+    emergencyRelation: fields.emergencyRelation.trim(),
+    allergies: fields.allergies,
+    conditions: fields.conditions,
+    medications: fields.medications,
+    surgeries: fields.surgeries,
+    selectedSpecs: fields.selectedSpecs,
+  });
+}
+
 export default function PatientProfilePage() {
   const [activeTab, setActiveTab] = useState('demographics');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -140,128 +173,109 @@ export default function PatientProfilePage() {
   const [noKnownConditionsConfirmed, setNoKnownConditionsConfirmed] = useState(false);
   const [noKnownMedsConfirmed, setNoKnownMedsConfirmed] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
-
-  const buildProfileSnapshot = (overrides?: {
-    bloodGroup?: string;
-    primaryLanguage?: string;
-    passportExpiry?: string;
-    emergencyName?: string;
-    emergencyCountryCode?: string;
-    emergencyPhone?: string;
-    emergencyRelation?: string;
-    allergies?: string[];
-    conditions?: string[];
-    medications?: Medication[];
-    surgeries?: Surgery[];
-    selectedSpecs?: string[];
-  }) =>
-    JSON.stringify({
-      bloodGroup: overrides?.bloodGroup ?? bloodGroup,
-      primaryLanguage: (overrides?.primaryLanguage ?? primaryLanguage).trim(),
-      passportExpiry: overrides?.passportExpiry ?? passportExpiry,
-      emergencyName: (overrides?.emergencyName ?? emergencyName).trim(),
-      emergencyCountryCode: overrides?.emergencyCountryCode ?? emergencyCountryCode,
-      emergencyPhone: (overrides?.emergencyPhone ?? emergencyPhone).trim(),
-      emergencyRelation: (overrides?.emergencyRelation ?? emergencyRelation).trim(),
-      allergies: overrides?.allergies ?? allergies,
-      conditions: overrides?.conditions ?? conditions,
-      medications: overrides?.medications ?? medications,
-      surgeries: overrides?.surgeries ?? surgeries,
-      selectedSpecs: overrides?.selectedSpecs ?? selectedSpecs,
-    });
-
-  const loadProfile = async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const res = await fetch('/api/v1/patient/profile');
-      const data = await res.json();
-
-      if (res.ok && data.success && data.data?.patient) {
-        const pat = data.data.patient;
-        const loadedPassportExpiry = pat.passportExpiry
-          ? new Date(pat.passportExpiry).toISOString().split('T')[0]
-          : '';
-        const loadedBloodGroup = pat.bloodGroup || '';
-        const loadedPrimaryLang = pat.primaryLanguage || '';
-        const loadedEmergName = pat.emergencyContact?.name || '';
-        const loadedEmergCode = pat.emergencyContact?.countryCode || '+971';
-        const loadedEmergPhone = pat.emergencyContact?.phone || '';
-        const loadedEmergRel = pat.emergencyContact?.relation || '';
-        const loadedAllergies = Array.isArray(pat.medicalProfile?.allergies)
-          ? pat.medicalProfile.allergies
-          : [];
-        const loadedConditions = Array.isArray(pat.medicalProfile?.chronicConditions)
-          ? pat.medicalProfile.chronicConditions
-          : [];
-        const loadedMeds = Array.isArray(pat.medicalProfile?.medications)
-          ? pat.medicalProfile.medications
-          : [];
-        const loadedSurgeries = Array.isArray(pat.medicalProfile?.surgeries)
-          ? pat.medicalProfile.surgeries
-          : [];
-        const loadedSpecs = Array.isArray(pat.medicalProfile?.specialisationsRequired)
-          ? pat.medicalProfile.specialisationsRequired
-          : [];
-
-        setFullName(pat.user.fullName || '');
-        setEmail(pat.user.email || '');
-        setPhone(pat.user.phone || '');
-        setNationality(pat.nationality || '');
-        setDob(pat.dob ? new Date(pat.dob).toISOString().split('T')[0] : '');
-        setPassportExpiry(loadedPassportExpiry);
-
-        setBloodGroup(loadedBloodGroup);
-        setPrimaryLanguage(loadedPrimaryLang);
-
-        if (pat.emergencyContact) {
-          setEmergencyName(loadedEmergName);
-          setEmergencyCountryCode(loadedEmergCode);
-          setEmergencyPhone(loadedEmergPhone);
-          setEmergencyRelation(loadedEmergRel);
-        }
-
-        if (pat.medicalProfile) {
-          setAllergies(loadedAllergies);
-          setConditions(loadedConditions);
-          setMedications(loadedMeds);
-          setSurgeries(loadedSurgeries);
-          setSelectedSpecs(loadedSpecs);
-        }
-
-        setSavedSnapshot(
-          buildProfileSnapshot({
-            bloodGroup: loadedBloodGroup,
-            primaryLanguage: loadedPrimaryLang,
-            passportExpiry: loadedPassportExpiry,
-            emergencyName: loadedEmergName,
-            emergencyCountryCode: loadedEmergCode,
-            emergencyPhone: loadedEmergPhone,
-            emergencyRelation: loadedEmergRel,
-            allergies: loadedAllergies,
-            conditions: loadedConditions,
-            medications: loadedMeds,
-            surgeries: loadedSurgeries,
-            selectedSpecs: loadedSpecs,
-          })
-        );
-      } else {
-        setLoadError(data?.error?.message || 'Unable to load your medical profile.');
-      }
-    } catch (err) {
-      console.error('Failed to load profile details', err);
-      setLoadError('Could not connect to load your medical profile. Please retry.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [pendingDeleteRecord, setPendingDeleteRecord] = useState<{
+    category: 'Allergy' | 'Medication' | 'Surgery';
+    index: number;
+    itemName: string;
+  } | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadProfile();
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await fetch('/api/v1/patient/profile');
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (res.ok && data.success && data.data?.patient) {
+          const pat = data.data.patient;
+          const loadedPassportExpiry = pat.passportExpiry
+            ? new Date(pat.passportExpiry).toISOString().split('T')[0]
+            : '';
+          const loadedBloodGroup = pat.bloodGroup || '';
+          const loadedPrimaryLang = pat.primaryLanguage || '';
+          const loadedEmergName = pat.emergencyContact?.name || '';
+          const loadedEmergCode = pat.emergencyContact?.countryCode || '+971';
+          const loadedEmergPhone = pat.emergencyContact?.phone || '';
+          const loadedEmergRel = pat.emergencyContact?.relation || '';
+          const loadedAllergies = Array.isArray(pat.medicalProfile?.allergies)
+            ? pat.medicalProfile.allergies
+            : [];
+          const loadedConditions = Array.isArray(pat.medicalProfile?.chronicConditions)
+            ? pat.medicalProfile.chronicConditions
+            : [];
+          const loadedMeds = Array.isArray(pat.medicalProfile?.medications)
+            ? pat.medicalProfile.medications
+            : [];
+          const loadedSurgeries = Array.isArray(pat.medicalProfile?.surgeries)
+            ? pat.medicalProfile.surgeries
+            : [];
+          const loadedSpecs = Array.isArray(pat.medicalProfile?.specialisationsRequired)
+            ? pat.medicalProfile.specialisationsRequired
+            : [];
+
+          setFullName(pat.user.fullName || '');
+          setEmail(pat.user.email || '');
+          setPhone(pat.user.phone || '');
+          setNationality(pat.nationality || '');
+          setDob(pat.dob ? new Date(pat.dob).toISOString().split('T')[0] : '');
+          setPassportExpiry(loadedPassportExpiry);
+
+          setBloodGroup(loadedBloodGroup);
+          setPrimaryLanguage(loadedPrimaryLang);
+
+          if (pat.emergencyContact) {
+            setEmergencyName(loadedEmergName);
+            setEmergencyCountryCode(loadedEmergCode);
+            setEmergencyPhone(loadedEmergPhone);
+            setEmergencyRelation(loadedEmergRel);
+          }
+
+          if (pat.medicalProfile) {
+            setAllergies(loadedAllergies);
+            setConditions(loadedConditions);
+            setMedications(loadedMeds);
+            setSurgeries(loadedSurgeries);
+            setSelectedSpecs(loadedSpecs);
+          }
+
+          setSavedSnapshot(
+            createProfileSnapshot({
+              bloodGroup: loadedBloodGroup,
+              primaryLanguage: loadedPrimaryLang,
+              passportExpiry: loadedPassportExpiry,
+              emergencyName: loadedEmergName,
+              emergencyCountryCode: loadedEmergCode,
+              emergencyPhone: loadedEmergPhone,
+              emergencyRelation: loadedEmergRel,
+              allergies: loadedAllergies,
+              conditions: loadedConditions,
+              medications: loadedMeds,
+              surgeries: loadedSurgeries,
+              selectedSpecs: loadedSpecs,
+            })
+          );
+        } else {
+          setLoadError(data?.error?.message || 'Unable to load your medical profile.');
+        }
+      } catch (err) {
+        console.error('Failed to load profile details', err);
+        if (!cancelled) {
+          setLoadError('Could not connect to load your medical profile. Please retry.');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
     }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [reloadTick]);
 
   useEffect(() => {
     const scroller = tablistRef.current;
@@ -380,6 +394,11 @@ export default function PatientProfilePage() {
 
   const hasUnsavedChanges = savedSnapshot !== null && currentSnapshot !== savedSnapshot;
 
+  useUnsavedChangesGuard(
+    hasUnsavedChanges && !isSaving,
+    'You have unsaved medical profile changes. Are you sure you want to leave before saving?'
+  );
+
   const languageOptions: SelectOption[] = useMemo(() => {
     const base = COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang }));
     if (primaryLanguage && !COMMON_LANGUAGES.includes(primaryLanguage as (typeof COMMON_LANGUAGES)[number])) {
@@ -451,7 +470,9 @@ export default function PatientProfilePage() {
     }
   };
   const removeAllergy = (index: number) => {
-    setAllergies(allergies.filter((_, i) => i !== index));
+    const itemName = allergies[index];
+    if (!itemName) return;
+    setPendingDeleteRecord({ category: 'Allergy', index, itemName });
   };
 
   const addCondition = () => {
@@ -476,7 +497,13 @@ export default function PatientProfilePage() {
     }
   };
   const removeMedication = (index: number) => {
-    setMedications(medications.filter((_, i) => i !== index));
+    const med = medications[index];
+    if (!med) return;
+    setPendingDeleteRecord({
+      category: 'Medication',
+      index,
+      itemName: med.dosage ? `${med.name} (${med.dosage})` : med.name,
+    });
   };
 
   const addSurgery = () => {
@@ -491,7 +518,26 @@ export default function PatientProfilePage() {
     }
   };
   const removeSurgery = (index: number) => {
-    setSurgeries(surgeries.filter((_, i) => i !== index));
+    const surg = surgeries[index];
+    if (!surg) return;
+    setPendingDeleteRecord({
+      category: 'Surgery',
+      index,
+      itemName: surg.date ? `${surg.name} (${surg.date})` : surg.name,
+    });
+  };
+
+  const handleConfirmDeleteRecord = () => {
+    if (!pendingDeleteRecord) return;
+    const { category, index } = pendingDeleteRecord;
+    if (category === 'Allergy') {
+      setAllergies((prev) => prev.filter((_, i) => i !== index));
+    } else if (category === 'Medication') {
+      setMedications((prev) => prev.filter((_, i) => i !== index));
+    } else {
+      setSurgeries((prev) => prev.filter((_, i) => i !== index));
+    }
+    setPendingDeleteRecord(null);
   };
 
   const toggleSpecialisation = (spec: string) => {
@@ -513,6 +559,7 @@ export default function PatientProfilePage() {
   }
 
   return (
+    <>
     <form onSubmit={handleSave} className="space-y-6 pb-20 animate-fade-in">
       {/* Patient Identity Summary Header Card */}
       <Card className="p-5 space-y-5">
@@ -574,7 +621,7 @@ export default function PatientProfilePage() {
               <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
             </div>
           </div>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadProfile()}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setReloadTick((t) => t + 1)}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Retry</span>
           </Button>
@@ -1169,5 +1216,24 @@ export default function PatientProfilePage() {
         </Button>
       </div>
     </form>
+
+    <ConfirmDialog
+      open={Boolean(pendingDeleteRecord)}
+      title={`Delete ${pendingDeleteRecord?.category || 'Clinical'} Record?`}
+      message="Removing this clinical entry updates your medical profile draft. Remember to click Save Medical Profile to persist the change to your chart."
+      details={
+        pendingDeleteRecord
+          ? ([
+              { label: 'Category', value: pendingDeleteRecord.category },
+              { label: 'Item Name', value: pendingDeleteRecord.itemName },
+            ] satisfies ConfirmDialogDetail[])
+          : undefined
+      }
+      confirmLabel="Delete Record"
+      variant="danger"
+      onConfirm={handleConfirmDeleteRecord}
+      onCancel={() => setPendingDeleteRecord(null)}
+    />
+    </>
   );
 }

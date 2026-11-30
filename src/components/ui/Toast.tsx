@@ -242,7 +242,7 @@ function ToastCard({ t }: { t: ToastItemData }) {
         <h4 className={`text-sm font-semibold ${config.titleColor}`}>
           {t.title || config.defaultTitle}
         </h4>
-        <p className={`text-xs leading-relaxed mt-0.5 break-words ${config.text}`}>
+        <p className={`text-sm font-medium leading-relaxed mt-0.5 break-words ${config.text}`}>
           {t.message}
         </p>
       </div>

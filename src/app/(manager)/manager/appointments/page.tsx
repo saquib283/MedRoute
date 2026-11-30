@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { humanizeLabel, humanizeStatus } from '@/lib/labels';
 import { APPOINTMENT_MODES, APPOINTMENT_MODE_LABELS } from '@/lib/constants';
 import {
@@ -133,6 +134,10 @@ export default function AppointmentsManager() {
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [pendingQuickAction, setPendingQuickAction] = useState<{
+    appt: Appointment;
+    targetStatus: AppointmentStatus.CONFIRMED | AppointmentStatus.COMPLETED;
+  } | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -248,6 +253,7 @@ export default function AppointmentsManager() {
       console.error('Quick status update failed:', err);
     } finally {
       setSubmitting(false);
+      setPendingQuickAction(null);
     }
   };
 
@@ -424,7 +430,7 @@ export default function AppointmentsManager() {
         <div className="flex items-center gap-1 overflow-x-auto">
           <button
             type="button"
-            className={`min-h-11 px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
+            className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'UPCOMING'
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-surface-500 hover:text-surface-800'
@@ -444,7 +450,7 @@ export default function AppointmentsManager() {
           </button>
           <button
             type="button"
-            className={`min-h-11 px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
+            className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
               activeTab === 'PAST'
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-surface-500 hover:text-surface-800'
@@ -476,7 +482,7 @@ export default function AppointmentsManager() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Patient, specialist, case..."
-              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
 
@@ -484,7 +490,7 @@ export default function AppointmentsManager() {
             aria-label="Filter appointments by hospital"
             value={hospitalFilterId}
             onChange={(e) => setHospitalFilterId(e.target.value)}
-            className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
+            className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
           >
             <option value="">All Hospitals</option>
             {hospitals.map((h) => (
@@ -499,7 +505,7 @@ export default function AppointmentsManager() {
       {/* Table list */}
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-surface-50 border-b border-surface-200">
                 <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Patient</th>
@@ -513,7 +519,7 @@ export default function AppointmentsManager() {
             <tbody className="divide-y divide-surface-200">
               {activeRoster.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-xs text-surface-500">
+                  <td colSpan={6} className="px-5 py-10 text-center text-sm text-surface-500">
                     No matching appointments scheduled.
                   </td>
                 </tr>
@@ -602,7 +608,12 @@ export default function AppointmentsManager() {
                                   size="sm"
                                   variant="secondary"
                                   disabled={submitting}
-                                  onClick={() => handleQuickStatus(appt.id, AppointmentStatus.CONFIRMED)}
+                                  onClick={() =>
+                                    setPendingQuickAction({
+                                      appt,
+                                      targetStatus: AppointmentStatus.CONFIRMED,
+                                    })
+                                  }
                                 >
                                   Confirm
                                 </Button>
@@ -611,7 +622,12 @@ export default function AppointmentsManager() {
                                 size="sm"
                                 variant="secondary"
                                 disabled={submitting}
-                                onClick={() => handleQuickStatus(appt.id, AppointmentStatus.COMPLETED)}
+                                onClick={() =>
+                                  setPendingQuickAction({
+                                    appt,
+                                    targetStatus: AppointmentStatus.COMPLETED,
+                                  })
+                                }
                               >
                                 Complete
                               </Button>
@@ -656,9 +672,9 @@ export default function AppointmentsManager() {
         subtitle="Select patient, hospital, attending specialist, and preferred IST slot."
         maxWidth="md"
       >
-        <form onSubmit={handleCreateAppointment} className="space-y-4 text-xs text-surface-700">
+        <form onSubmit={handleCreateAppointment} className="space-y-4 text-sm text-surface-700">
           {formError && (
-            <div role="alert" className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-xs font-medium">
+            <div role="alert" className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-sm font-medium">
               {formError}
             </div>
           )}
@@ -809,11 +825,11 @@ export default function AppointmentsManager() {
         subtitle={reschedulingAppt ? `${reschedulingAppt.patient.user.fullName} · ${formatDoctorDisplayName(reschedulingAppt.doctor.fullName)}` : undefined}
         maxWidth="md"
       >
-        <form onSubmit={handleReschedule} className="space-y-4 text-xs text-surface-700">
+        <form onSubmit={handleReschedule} className="space-y-4 text-sm text-surface-700">
           {formError && (
             <div
               role="alert"
-              className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-xs font-medium"
+              className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-sm font-medium"
             >
               {formError}
             </div>
@@ -893,15 +909,15 @@ export default function AppointmentsManager() {
         subtitle={cancellingAppt ? `${cancellingAppt.patient.user.fullName} · ${formatDoctorDisplayName(cancellingAppt.doctor.fullName)}` : undefined}
         maxWidth="sm"
       >
-        <form onSubmit={handleCancel} className="space-y-4 text-xs text-surface-700">
-          <div className="space-y-1">
-            <label htmlFor="reason" className="block font-medium text-surface-700">
+        <form onSubmit={handleCancel} className="space-y-4 text-sm text-surface-700">
+          <div className="space-y-1.5">
+            <label htmlFor="reason" className="block text-[13px] font-medium text-surface-700">
               Cancellation Reason
             </label>
             <textarea
               id="reason"
               rows={3}
-              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
               placeholder="Explain why consultation is being cancelled (e.g. visa delay, patient request)..."
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
@@ -933,6 +949,69 @@ export default function AppointmentsManager() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingQuickAction)}
+        title={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirm Clinical Appointment?'
+            : 'Mark Appointment Completed?'
+        }
+        message={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirming locks this appointment slot and notifies the patient and attending specialist.'
+            : 'Marking this encounter completed moves the appointment to Past / Completed and concludes active scheduling for this slot.'
+        }
+        details={
+          pendingQuickAction
+            ? ([
+                {
+                  label: 'Patient',
+                  value: pendingQuickAction.appt.patient.user.fullName,
+                },
+                {
+                  label: 'Doctor / Type',
+                  value: `${formatDoctorDisplayName(
+                    pendingQuickAction.appt.doctor.fullName
+                  )} · ${humanizeLabel(pendingQuickAction.appt.appointmentType)}`,
+                },
+                {
+                  label: 'Scheduled Time',
+                  value: formatConsultationScheduleDualTz(
+                    pendingQuickAction.appt.scheduledAt
+                  ).istLabel,
+                },
+                {
+                  label: 'Action',
+                  value:
+                    pendingQuickAction.targetStatus === AppointmentStatus.CONFIRMED
+                      ? 'Confirm appointment'
+                      : 'Mark appointment completed',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
+            ? 'Confirm Appointment'
+            : 'Mark Completed'
+        }
+        variant={
+          pendingQuickAction?.targetStatus === AppointmentStatus.COMPLETED
+            ? 'warning'
+            : 'primary'
+        }
+        loading={submitting}
+        onConfirm={() => {
+          if (pendingQuickAction) {
+            void handleQuickStatus(
+              pendingQuickAction.appt.id,
+              pendingQuickAction.targetStatus
+            );
+          }
+        }}
+        onCancel={() => setPendingQuickAction(null)}
+      />
     </div>
   );
 }

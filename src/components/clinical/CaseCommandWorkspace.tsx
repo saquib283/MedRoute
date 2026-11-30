@@ -19,7 +19,9 @@ import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { VisaAndTravelConciergeCard } from '@/components/clinical/VisaAndTravelConciergeCard';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { PathwayBuilderEditor } from '@/components/clinical/PathwayBuilderEditor';
@@ -77,6 +79,18 @@ type WorkspaceTabKey =
   | 'discharge_followup';
 
 type FormHydrationScope = 'ALL' | 'TRIAGE' | 'PLAN' | 'FORMC' | 'NONE';
+
+type PendingCaseConfirmAction =
+  | { kind: 'ASSIGN_TEAM' }
+  | { kind: 'SAVE_STATUS'; isClosing: boolean; isOverride: boolean; isRollback: boolean }
+  | {
+      kind: 'PUBLISH_PLAN';
+      parsedCost: number;
+      parsedDeposit: number | null;
+      inclusions: string[];
+      exclusions: string[];
+    }
+  | { kind: 'RECORD_FORM_C' };
 
 interface HospitalDirectoryItem {
   id: string;
@@ -207,6 +221,25 @@ const WORKSPACE_TABS: Array<{
   { key: 'discharge_followup', label: 'Discharge, Fit-to-Fly & Follow-Up', Icon: ClipboardCheck },
 ];
 
+const TAB_ALIASES: Record<string, WorkspaceTabKey> = {
+  triage: 'triage',
+  overview: 'triage',
+  treatment_plan: 'treatment_plan',
+  'treatment-plan': 'treatment_plan',
+  visa_travel: 'visa_travel',
+  visa: 'visa_travel',
+  documents: 'visa_travel',
+  pathway_stay: 'pathway_stay',
+  pathway: 'pathway_stay',
+  discharge_followup: 'discharge_followup',
+  billing: 'discharge_followup',
+};
+
+function resolveWorkspaceTab(raw: string | null): WorkspaceTabKey | null {
+  if (!raw) return null;
+  return TAB_ALIASES[raw.trim().toLowerCase()] ?? null;
+}
+
 const FORM_C_SLA_BADGE: Record<
   FormCSlaStatus,
   { variant: 'default' | 'success' | 'warning' | 'danger' | 'info'; label: string }
@@ -270,6 +303,30 @@ export function CaseCommandWorkspace({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTabKey>('triage');
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const rawTab = new URLSearchParams(window.location.search).get('tab');
+      const resolved = resolveWorkspaceTab(rawTab);
+      if (resolved) {
+        setActiveTab(resolved);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleSelectTab = useCallback((tabKey: WorkspaceTabKey) => {
+    setActiveTab(tabKey);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tabKey === 'triage') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', tabKey);
+      }
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
+  }, []);
+
   // Tab 1 — Triage & Specialist Assignment state
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
@@ -303,6 +360,9 @@ export function CaseCommandWorkspace({
   const [frroNumberInput, setFrroNumberInput] = useState('');
   const [formCVisaExpiryInput, setFormCVisaExpiryInput] = useState('');
   const [isRecordingFormC, setIsRecordingFormC] = useState(false);
+
+  // Confirmation gate state
+  const [pendingConfirm, setPendingConfirm] = useState<PendingCaseConfirmAction | null>(null);
 
   const hydrateFormsFromSnapshot = useCallback(
     (data: LifecycleSnapshotData, scope: FormHydrationScope = 'ALL') => {
@@ -509,13 +569,86 @@ export function CaseCommandWorkspace({
     };
   }, [snapshot?.medicalBills]);
 
-  const handleAssignClinicalTeam = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedHospitalId || !selectedDoctorId) {
-      toast.error('Please select both a partner hospital and a primary attending specialist.', 'Selection Required');
-      return;
-    }
+  const isDirty = useMemo(() => {
+    if (!snapshot) return false;
+    const snapCase = snapshot.case;
+    const plan = snapshot.treatmentPlan;
+    const logistics = snapshot.travelLogistics;
 
+    const assignmentDirty =
+      selectedHospitalId !== (snapCase.hospitalId || '') ||
+      selectedDoctorId !== (snapCase.primaryDoctorId || '') ||
+      Boolean(selectedSpecialtyId) ||
+      Boolean(assignmentNotes.trim());
+
+    const statusDirty =
+      targetStatus !== (snapCase.status || 'INQUIRY_RECEIVED') ||
+      isUrgent !== Boolean(snapCase.isUrgent) ||
+      caseNotes !== (snapCase.notes || '') ||
+      escalationNote !== (snapCase.escalationNote || '') ||
+      Boolean(overrideReason.trim());
+
+    const baselineCost =
+      plan?.estimatedCostUsd !== undefined && plan?.estimatedCostUsd !== null
+        ? String(plan.estimatedCostUsd)
+        : '';
+    const baselineDeposit =
+      plan?.depositRequiredUsd !== undefined && plan?.depositRequiredUsd !== null
+        ? String(plan.depositRequiredUsd)
+        : '';
+    const baselineInclusions = Array.isArray(plan?.inclusions) ? plan.inclusions.join('\n') : '';
+    const baselineExclusions = Array.isArray(plan?.exclusions) ? plan.exclusions.join('\n') : '';
+
+    const planDirty =
+      diagnosis !== (plan?.diagnosis || '') ||
+      procedureName !== (plan?.procedureName || '') ||
+      planSpecialty !== (plan?.specialty || '') ||
+      hospitalLosDays !== String(plan?.hospitalLosDays ?? 3) ||
+      recoveryStayDays !== String(plan?.recoveryStayDays ?? 5) ||
+      estimatedCostUsd !== baselineCost ||
+      depositRequiredUsd !== baselineDeposit ||
+      inclusionsText !== baselineInclusions ||
+      exclusionsText !== baselineExclusions ||
+      doctorOpinionNotes !== (plan?.doctorOpinionNotes || '');
+
+    const formCDirty =
+      formCSubmittedAtInput !== toDateTimeLocalValue(logistics?.formCSubmittedAt) ||
+      frroNumberInput !== (logistics?.frroNumber || '') ||
+      formCVisaExpiryInput !== toDateInputValue(logistics?.visaExpiryDate);
+
+    return assignmentDirty || statusDirty || planDirty || formCDirty;
+  }, [
+    snapshot,
+    selectedHospitalId,
+    selectedDoctorId,
+    selectedSpecialtyId,
+    assignmentNotes,
+    targetStatus,
+    isUrgent,
+    caseNotes,
+    escalationNote,
+    overrideReason,
+    diagnosis,
+    procedureName,
+    planSpecialty,
+    hospitalLosDays,
+    recoveryStayDays,
+    estimatedCostUsd,
+    depositRequiredUsd,
+    inclusionsText,
+    exclusionsText,
+    doctorOpinionNotes,
+    formCSubmittedAtInput,
+    frroNumberInput,
+    formCVisaExpiryInput,
+  ]);
+
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved clinical triage, treatment plan, or Form C changes on this case.'
+  );
+
+  const executeAssignClinicalTeam = async () => {
     setIsAssigningTeam(true);
     try {
       const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
@@ -543,18 +676,21 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error assigning clinical team.', 'Connection Error');
     } finally {
       setIsAssigningTeam(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handleSaveCaseStatusAndNotes = async (e: React.FormEvent) => {
+  const handleAssignClinicalTeam = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!snapshot?.case) return;
-
-    if (!liveTransitionGuard.ok) {
-      toast.error(liveTransitionGuard.message, 'Stage-Gate Guardrail');
+    if (!selectedHospitalId || !selectedDoctorId) {
+      toast.error('Please select both a partner hospital and a primary attending specialist.', 'Selection Required');
       return;
     }
+    setPendingConfirm({ kind: 'ASSIGN_TEAM' });
+  };
 
+  const executeSaveCaseStatusAndNotes = async () => {
+    if (!snapshot?.case) return;
     setIsSavingStatus(true);
     try {
       const endpoint = role === 'ADMIN' ? '/api/v1/admin/cases' : '/api/v1/manager/cases';
@@ -603,10 +739,88 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error updating case status.', 'Connection Error');
     } finally {
       setIsSavingStatus(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handlePublishTreatmentPlan = async (e: React.FormEvent) => {
+  const handleSaveCaseStatusAndNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!snapshot?.case) return;
+
+    if (!liveTransitionGuard.ok) {
+      toast.error(liveTransitionGuard.message, 'Stage-Gate Guardrail');
+      return;
+    }
+
+    const currentIdx = CASE_STATUS_ORDER.indexOf(
+      currentCaseStatus as (typeof CASE_STATUS_ORDER)[number]
+    );
+    const nextIdx = CASE_STATUS_ORDER.indexOf(
+      targetStatus as (typeof CASE_STATUS_ORDER)[number]
+    );
+    const isRollback = currentIdx >= 0 && nextIdx >= 0 && nextIdx < currentIdx;
+    const isOverride = Boolean(overrideReason.trim());
+    const isClosing = targetStatus === 'CLOSED';
+
+    if (isClosing || isOverride || isRollback) {
+      setPendingConfirm({
+        kind: 'SAVE_STATUS',
+        isClosing,
+        isOverride,
+        isRollback,
+      });
+      return;
+    }
+
+    await executeSaveCaseStatusAndNotes();
+  };
+
+  const executePublishTreatmentPlan = async (params: {
+    parsedCost: number;
+    parsedDeposit: number | null;
+    inclusions: string[];
+    exclusions: string[];
+  }) => {
+    setIsPublishingPlan(true);
+    try {
+      const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'PUBLISH_TREATMENT_PLAN',
+          diagnosis: diagnosis.trim(),
+          procedureName: procedureName.trim(),
+          specialty: planSpecialty.trim() || null,
+          hospitalLosDays: Number(hospitalLosDays) || 0,
+          recoveryStayDays: Number(recoveryStayDays) || 0,
+          estimatedCostUsd: params.parsedCost,
+          depositRequiredUsd: params.parsedDeposit,
+          currency: 'USD',
+          inclusions: params.inclusions,
+          exclusions: params.exclusions,
+          doctorOpinionNotes: doctorOpinionNotes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.apiError(json, 'Failed to publish treatment plan.', 'Publish Failed');
+        return;
+      }
+
+      toast.success(
+        'Structured treatment plan & cost estimate published to patient portal.',
+        'Treatment Plan Published'
+      );
+      await fetchLifecycle({ silent: true, hydrateScope: 'PLAN' });
+    } catch (err) {
+      toast.apiError(err, 'Network error publishing treatment plan.', 'Connection Error');
+    } finally {
+      setIsPublishingPlan(false);
+      setPendingConfirm(null);
+    }
+  };
+
+  const handlePublishTreatmentPlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!diagnosis.trim() || !procedureName.trim()) {
       toast.error('Diagnosis and proposed procedure are required.', 'Validation Error');
@@ -634,46 +848,16 @@ export function CaseCommandWorkspace({
       return;
     }
 
-    setIsPublishingPlan(true);
-    try {
-      const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'PUBLISH_TREATMENT_PLAN',
-          diagnosis: diagnosis.trim(),
-          procedureName: procedureName.trim(),
-          specialty: planSpecialty.trim() || null,
-          hospitalLosDays: Number(hospitalLosDays) || 0,
-          recoveryStayDays: Number(recoveryStayDays) || 0,
-          estimatedCostUsd: parsedCost,
-          depositRequiredUsd: parsedDeposit,
-          currency: 'USD',
-          inclusions,
-          exclusions,
-          doctorOpinionNotes: doctorOpinionNotes.trim() || null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to publish treatment plan.', 'Publish Failed');
-        return;
-      }
-
-      toast.success(
-        'Structured treatment plan & cost estimate published to patient portal.',
-        'Treatment Plan Published'
-      );
-      await fetchLifecycle({ silent: true, hydrateScope: 'PLAN' });
-    } catch (err) {
-      toast.apiError(err, 'Network error publishing treatment plan.', 'Connection Error');
-    } finally {
-      setIsPublishingPlan(false);
-    }
+    setPendingConfirm({
+      kind: 'PUBLISH_PLAN',
+      parsedCost,
+      parsedDeposit,
+      inclusions,
+      exclusions,
+    });
   };
 
-  const handleRecordFormC = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeRecordFormC = async () => {
     setIsRecordingFormC(true);
     try {
       const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
@@ -700,7 +884,13 @@ export function CaseCommandWorkspace({
       toast.apiError(err, 'Network error recording Form C filing.', 'Connection Error');
     } finally {
       setIsRecordingFormC(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleRecordFormC = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPendingConfirm({ kind: 'RECORD_FORM_C' });
   };
 
   if (isLoading) {
@@ -756,6 +946,185 @@ export function CaseCommandWorkspace({
 
   const accommodationsHref =
     role === 'ADMIN' ? '/admin/accommodations' : '/manager/accommodations';
+
+  const confirmConfig = (() => {
+    if (!pendingConfirm) return null;
+
+    if (pendingConfirm.kind === 'ASSIGN_TEAM') {
+      const selectedHospital = (snapshot.availableHospitals || []).find(
+        (h) => h.id === selectedHospitalId
+      );
+      const selectedDoctor = (snapshot.availableDoctors || []).find(
+        (d) => d.id === selectedDoctorId
+      );
+      const selectedPreset = CLEAN_PRESET_TEMPLATES.find((t) => t.id === selectedSpecialtyId);
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        {
+          label: 'Hospital',
+          value: selectedHospital
+            ? `${selectedHospital.name} (${selectedHospital.city})`
+            : selectedHospitalId,
+        },
+        {
+          label: 'Specialist',
+          value: selectedDoctor
+            ? formatDoctorDisplayName(selectedDoctor.fullName)
+            : selectedDoctorId,
+        },
+      ];
+      if (selectedPreset) {
+        details.push({ label: 'Pathway Preset', value: selectedPreset.specialtyName });
+      }
+      return {
+        title: 'Confirm Hospital & Specialist Assignment?',
+        message:
+          'Assigning this partner hospital and primary attending specialist advances an open inquiry to Under Review and notifies both the specialist and patient.',
+        details,
+        confirmLabel: 'Confirm Assignment',
+        variant: (snapshot.hospital || snapshot.primaryDoctor ? 'warning' : 'primary') as
+          | 'warning'
+          | 'primary',
+        loading: isAssigningTeam,
+        onConfirm: () => void executeAssignClinicalTeam(),
+      };
+    }
+
+    if (pendingConfirm.kind === 'SAVE_STATUS') {
+      const fromLabel = CASE_STATUS_LABELS[currentCaseStatus] || currentCaseStatus;
+      const toLabel = CASE_STATUS_LABELS[targetStatus] || targetStatus;
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        { label: 'Status Transition', value: `${fromLabel} → ${toLabel}` },
+      ];
+      if (overrideReason.trim()) {
+        details.push({ label: 'Override Reason', value: overrideReason.trim() });
+      }
+      if (pendingConfirm.isClosing && unpaidBillCount > 0) {
+        details.push({
+          label: 'Unpaid Invoices',
+          value: `${unpaidBillCount} Pending (Override Applied)`,
+        });
+      }
+
+      const title = pendingConfirm.isClosing
+        ? 'Confirm Case Closure?'
+        : pendingConfirm.isRollback
+        ? 'Confirm Case Status Rollback?'
+        : 'Confirm Administrative Override?';
+
+      const message = pendingConfirm.isClosing
+        ? 'Closing this case locks coordinator transitions and marks the medical travel journey concluded. Only a Super Admin can reopen a closed case.'
+        : pendingConfirm.isRollback
+        ? 'Rolling back the case lifecycle stage moves the patient journey backward and logs an audit entry.'
+        : 'Saving with an administrative override bypasses standard passport, Fit-to-Fly, or billing gates and is recorded immutably in the HIPAA audit trail.';
+
+      return {
+        title,
+        message,
+        details,
+        confirmLabel: pendingConfirm.isClosing ? 'Confirm & Close Case' : 'Confirm Status Save',
+        variant: (pendingConfirm.isClosing ? 'danger' : 'warning') as 'danger' | 'warning',
+        loading: isSavingStatus,
+        onConfirm: () => void executeSaveCaseStatusAndNotes(),
+      };
+    }
+
+    if (pendingConfirm.kind === 'PUBLISH_PLAN') {
+      const hasSignedConsent = Boolean(snapshot.treatmentPlan?.consentAcceptedAt);
+      const isAlreadyPublished = Boolean(snapshot.treatmentPlan?.publishedAt);
+      const details: ConfirmDialogDetail[] = [
+        { label: 'Case Ref', value: c.id },
+        {
+          label: 'Plan Title',
+          value: `${procedureName.trim()} — ${diagnosis.trim()}`,
+        },
+        {
+          label: 'Total Cost',
+          value: `$${pendingConfirm.parsedCost.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })} USD`,
+        },
+        {
+          label: 'Consent Impact',
+          value: hasSignedConsent
+            ? 'Signed e-consent will be reset — patient must re-sign'
+            : isAlreadyPublished
+            ? 'Active plan revised — patient must review & sign consent'
+            : 'Requests initial patient informed e-consent',
+        },
+      ];
+      return {
+        title: hasSignedConsent
+          ? 'Publish Revision & Reset Patient Consent?'
+          : isAlreadyPublished
+          ? 'Publish Revised Treatment Plan?'
+          : 'Publish Treatment Plan & Cost Estimate?',
+        message: hasSignedConsent
+          ? 'Updating an active treatment plan with signed e-consent will reset the patient’s consent status. The patient will be notified and must review and re-sign before travel clearance proceeds.'
+          : isAlreadyPublished
+          ? 'Updating an already-published treatment plan replaces the active quote in the patient portal and requires the patient to review and sign consent.'
+          : 'Publishing makes this clinical diagnosis, proposed procedure, stay window, and all-in USD quote immediately visible in the patient portal for informed e-consent.',
+        details,
+        confirmLabel: isAlreadyPublished
+          ? 'Confirm & Publish Revision'
+          : 'Confirm & Publish Plan',
+        variant: (hasSignedConsent
+          ? 'danger'
+          : isAlreadyPublished
+          ? 'warning'
+          : 'primary') as 'danger' | 'warning' | 'primary',
+        loading: isPublishingPlan,
+        onConfirm: () =>
+          void executePublishTreatmentPlan({
+            parsedCost: pendingConfirm.parsedCost,
+            parsedDeposit: pendingConfirm.parsedDeposit,
+            inclusions: pendingConfirm.inclusions,
+            exclusions: pendingConfirm.exclusions,
+          }),
+      };
+    }
+
+    // RECORD_FORM_C
+    const activeBooking =
+      snapshot.hotelBookings.find(
+        (b) => b.status === 'CHECKED_IN' || b.status === 'CONFIRMED'
+      ) ||
+      snapshot.hotelBookings.find((b) => b.status !== 'CANCELLED') ||
+      snapshot.hotelBookings[0];
+    const hotelLabel = activeBooking?.hotel?.name
+      ? `${activeBooking.hotel.name}${activeBooking.hotel.city ? ` (${activeBooking.hotel.city})` : ''}`
+      : 'No hotel booking linked';
+    const arrivalLabel = snapshot.travelLogistics?.arrivalAt
+      ? formatDateTime(snapshot.travelLogistics.arrivalAt)
+      : 'Arrival time not logged';
+
+    const formCDetails: ConfirmDialogDetail[] = [{ label: 'Case Ref', value: c.id }];
+    if (frroNumberInput.trim()) {
+      formCDetails.push({ label: 'FRRO Reference', value: frroNumberInput.trim() });
+    }
+    formCDetails.push(
+      { label: 'Hotel / Arrival Date', value: `${hotelLabel} · ${arrivalLabel}` },
+      {
+        label: 'Filing Timestamp',
+        value: formCSubmittedAtInput
+          ? formatDateTime(formCSubmittedAtInput)
+          : 'Current timestamp (now)',
+      }
+    );
+
+    return {
+      title: 'Record Statutory BoI Form C Filing?',
+      message:
+        'Recording a Bureau of Immigration (BoI) Form C filing updates the official 24-hour statutory arrival compliance status on the case timeline.',
+      details: formCDetails,
+      confirmLabel: 'Confirm Form C Filing',
+      variant: 'warning' as const,
+      loading: isRecordingFormC,
+      onConfirm: () => void executeRecordFormC(),
+    };
+  })();
 
   return (
     <div className="space-y-6">
@@ -859,8 +1228,8 @@ export function CaseCommandWorkspace({
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-2 px-4 min-h-11 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+              onClick={() => handleSelectTab(tab.key)}
+              className={`inline-flex items-center gap-2 px-4 min-h-11 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
                 isActive
                   ? 'border-primary-600 text-primary-700'
                   : 'border-transparent text-surface-600 hover:text-surface-900'
@@ -889,7 +1258,7 @@ export function CaseCommandWorkspace({
                   <Stethoscope className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>Partner Hospital &amp; Attending Specialist</span>
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                   Assigning a hospital and lead specialist advances an open inquiry to Under Review and notifies both doctor and patient.
                 </p>
               </div>
@@ -945,7 +1314,7 @@ export function CaseCommandWorkspace({
               <div className="space-y-1.5">
                 <label
                   htmlFor="triage-assignment-notes"
-                  className="block text-xs font-medium text-surface-700"
+                  className="block text-[13px] font-medium text-surface-700"
                 >
                   Clinical Handoff Notes (Optional)
                 </label>
@@ -956,7 +1325,7 @@ export function CaseCommandWorkspace({
                   onChange={(e) => setAssignmentNotes(e.target.value)}
                   disabled={isClosed}
                   placeholder="Summarize chief complaint, DICOM findings, or priority clinical triage instructions…"
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
@@ -980,7 +1349,7 @@ export function CaseCommandWorkspace({
                 <ShieldCheck className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 <span>Case Status, Guardrails &amp; Escalation</span>
               </h2>
-              <p className="text-xs font-normal text-surface-600 mt-1">
+              <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                 Stage transitions validate verified passport status, Fit-to-Fly medical sign-off, and unpaid hospital invoices.
               </p>
             </div>
@@ -1038,7 +1407,7 @@ export function CaseCommandWorkspace({
               {!liveTransitionGuard.ok && (
                 <div
                   role="alert"
-                  className="p-3 rounded-md bg-warning-50 border border-warning-200 text-warning-900 text-xs flex items-start gap-2"
+                  className="p-3 rounded-md bg-warning-50 border border-warning-200 text-warning-900 text-sm flex items-start gap-2"
                 >
                   <AlertTriangle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="space-y-1">
@@ -1051,7 +1420,7 @@ export function CaseCommandWorkspace({
               <div className="space-y-1.5">
                 <label
                   htmlFor="case-triage-notes"
-                  className="block text-xs font-medium text-surface-700"
+                  className="block text-[13px] font-medium text-surface-700"
                 >
                   Coordinator Case Assessment Notes
                 </label>
@@ -1061,7 +1430,7 @@ export function CaseCommandWorkspace({
                   value={caseNotes}
                   onChange={(e) => setCaseNotes(e.target.value)}
                   placeholder="Enter clinical coordination progress, partner hospital remarks, or patient follow-up notes…"
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
+                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
                 />
               </div>
 
@@ -1072,7 +1441,7 @@ export function CaseCommandWorkspace({
                   onChange={(e) => setIsUrgent(e.target.checked)}
                   className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                 />
-                <span className="text-xs font-medium text-surface-800">
+                <span className="text-sm font-medium text-surface-800">
                   Flag case as clinically urgent (prioritize coordinator &amp; specialist queue)
                 </span>
               </label>
@@ -1080,7 +1449,7 @@ export function CaseCommandWorkspace({
               <div className="space-y-1.5">
                 <label
                   htmlFor="case-escalation-note"
-                  className="block text-xs font-medium text-danger-700"
+                  className="block text-[13px] font-medium text-danger-700"
                 >
                   Escalation Note (Optional — surfaced in Admin Escalations)
                 </label>
@@ -1090,7 +1459,7 @@ export function CaseCommandWorkspace({
                   value={escalationNote}
                   onChange={(e) => setEscalationNote(e.target.value)}
                   placeholder="Document critical delays, ICU escalation, or exceptional closure rationale…"
-                  className="w-full p-2.5 rounded-md border border-danger-200 bg-danger-50/40 text-xs text-danger-900 focus:border-danger-400 focus:outline-none"
+                  className="w-full p-2.5 rounded-md border border-danger-200 bg-danger-50/40 text-sm leading-relaxed text-danger-900 placeholder:text-danger-700/60 focus:border-danger-400 focus:outline-none"
                 />
               </div>
 
@@ -1140,7 +1509,7 @@ export function CaseCommandWorkspace({
                       ? 'Awaiting Patient Informed Consent'
                       : 'Treatment Plan Not Yet Published'}
                   </h2>
-                  <p className="text-xs font-normal text-surface-600 mt-0.5 tabular-nums">
+                  <p className="text-sm font-normal text-surface-600 mt-0.5 tabular-nums leading-relaxed">
                     {snapshot.treatmentPlan?.consentAcceptedAt
                       ? `Accepted on ${formatDateTime(snapshot.treatmentPlan.consentAcceptedAt)}. Re-publishing a revised quote resets consent until the patient re-confirms.`
                       : snapshot.treatmentPlan?.publishedAt
@@ -1173,7 +1542,7 @@ export function CaseCommandWorkspace({
                 <h2 className="text-sm sm:text-base font-semibold text-surface-900">
                   Publish Structured Treatment Plan &amp; All-In Quote
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                   Transparently communicates clinical diagnosis, proposed surgery/therapy, hospital stay length, recovery stay, and all-in package pricing in USD.
                 </p>
               </div>
@@ -1263,7 +1632,7 @@ export function CaseCommandWorkspace({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="plan-inclusions"
-                      className="block text-xs font-medium text-surface-700"
+                      className="block text-[13px] font-medium text-surface-700"
                     >
                       Package Inclusions (One item per line)
                     </label>
@@ -1274,13 +1643,13 @@ export function CaseCommandWorkspace({
                       onChange={(e) => setInclusionsText(e.target.value)}
                       disabled={isClosed}
                       placeholder={'Operating theater & anesthesia\n3 days private ICU/ward stay\nAirport pickup & Arabic/French interpreter'}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                     />
                   </div>
                   <div className="space-y-1.5">
                     <label
                       htmlFor="plan-exclusions"
-                      className="block text-xs font-medium text-surface-700"
+                      className="block text-[13px] font-medium text-surface-700"
                     >
                       Package Exclusions (One item per line)
                     </label>
@@ -1291,7 +1660,7 @@ export function CaseCommandWorkspace({
                       onChange={(e) => setExclusionsText(e.target.value)}
                       disabled={isClosed}
                       placeholder={'International airfare & visa fees\nExtended ICU stay beyond package window\nOutpatient hotel meals'}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                     />
                   </div>
                 </div>
@@ -1299,7 +1668,7 @@ export function CaseCommandWorkspace({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="plan-doctor-opinion"
-                    className="block text-xs font-medium text-surface-700"
+                    className="block text-[13px] font-medium text-surface-700"
                   >
                     Specialist Clinical Opinion Notes (Optional)
                   </label>
@@ -1310,7 +1679,7 @@ export function CaseCommandWorkspace({
                     onChange={(e) => setDoctorOpinionNotes(e.target.value)}
                     disabled={isClosed}
                     placeholder="Pre-travel diagnostic prerequisites, medication hold instructions (e.g. anticoagulants), or surgical approach summary…"
-                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
 
@@ -1330,12 +1699,12 @@ export function CaseCommandWorkspace({
                 <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 <span>Formal Hospital Billing</span>
               </h3>
-              <p className="text-xs font-normal text-surface-500 mt-1">
+              <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                 Convert the approved estimate into an itemized hospital invoice for deposit or final settlement.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-2 text-xs tabular-nums">
+            <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-2 text-sm tabular-nums">
               <div className="flex items-center justify-between">
                 <span className="text-surface-500">Invoices on Case</span>
                 <span className="font-semibold text-surface-900">{billMetrics.count}</span>
@@ -1376,7 +1745,7 @@ export function CaseCommandWorkspace({
                   <ShieldAlert className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>Statutory Indian FRRO Form C Compliance (&lt;24h SLA)</span>
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-relaxed max-w-prose">
                   Indian Foreigners Regional Registration Office regulations require Form C filing within 24 hours of international patient arrival.
                 </p>
               </div>
@@ -1385,7 +1754,7 @@ export function CaseCommandWorkspace({
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm tabular-nums">
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
                 <span className="text-xs font-medium text-surface-600 block">
                   Inbound Arrival Timestamp
@@ -1460,6 +1829,7 @@ export function CaseCommandWorkspace({
           <CaseDocumentsManagerPanel
             caseId={caseId}
             canVerify
+            patientName={c.patient.user.fullName}
             onDocumentIssued={() => void fetchLifecycle({ silent: true, hydrateScope: 'NONE' })}
           />
         </div>
@@ -1483,13 +1853,13 @@ export function CaseCommandWorkspace({
                   <Hotel className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>Linked Recovery Hotel Vouchers ({snapshot.hotelBookings.length})</span>
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                   Post-discharge hotel accommodations booked near the partner hospital for patient and MED-X attendants.
                 </p>
               </div>
               <Link
                 href={accommodationsHref}
-                className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 transition-colors shrink-0"
               >
                 <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Manage Partner Hotels</span>
@@ -1497,7 +1867,7 @@ export function CaseCommandWorkspace({
             </div>
 
             {snapshot.hotelBookings.length === 0 ? (
-              <div className="p-6 rounded-lg bg-surface-50 border border-dashed border-surface-300 text-center text-xs text-surface-500">
+              <div className="p-6 rounded-lg bg-surface-50 border border-dashed border-surface-300 text-center text-sm text-surface-500">
                 No recovery hotel bookings linked to this patient or case yet.
               </div>
             ) : (
@@ -1505,7 +1875,7 @@ export function CaseCommandWorkspace({
                 {snapshot.hotelBookings.map((booking) => (
                   <div
                     key={booking.id}
-                    className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-xs"
+                    className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1568,8 +1938,8 @@ export function CaseCommandWorkspace({
                     </div>
 
                     {booking.specialRequests && (
-                      <p className="text-xs text-surface-600 bg-white p-2 rounded-md border border-surface-200">
-                        <span className="font-medium text-surface-700">Requests:</span>{' '}
+                      <p className="text-sm text-surface-700 bg-white p-2.5 rounded-md border border-surface-200 leading-relaxed">
+                        <span className="font-medium text-surface-900">Requests:</span>{' '}
                         {booking.specialRequests}
                       </p>
                     )}
@@ -1592,7 +1962,7 @@ export function CaseCommandWorkspace({
                   <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>Hospital Bill Settlement Progress</span>
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                   All non-cancelled invoices must be settled prior to routine case closure.
                 </p>
               </div>
@@ -1633,7 +2003,7 @@ export function CaseCommandWorkspace({
             </div>
 
             {snapshot.medicalBills.length === 0 ? (
-              <div className="p-5 rounded-lg bg-surface-50 border border-dashed border-surface-300 text-center text-xs text-surface-500">
+              <div className="p-5 rounded-lg bg-surface-50 border border-dashed border-surface-300 text-center text-sm text-surface-500">
                 No medical bills issued on this case yet.
               </div>
             ) : (
@@ -1641,7 +2011,7 @@ export function CaseCommandWorkspace({
                 {snapshot.medicalBills.map((bill) => (
                   <div
                     key={bill.id}
-                    className="p-3.5 rounded-lg border border-surface-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    className="p-3.5 rounded-lg border border-surface-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1705,7 +2075,7 @@ export function CaseCommandWorkspace({
                   <FileCheck2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>Discharge Summary &amp; IATA Fit-to-Fly / MEDIF Clearance</span>
                 </h2>
-                <p className="text-xs font-normal text-surface-500 mt-1">
+                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                   Clinical Fit-to-Fly certification and physiological safety verification signed by the treating specialist.
                 </p>
               </div>
@@ -1714,7 +2084,7 @@ export function CaseCommandWorkspace({
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
               <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-surface-900">Hospital Discharge Summary</span>
@@ -1729,14 +2099,14 @@ export function CaseCommandWorkspace({
                       href={dischargeDoc.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 shrink-0"
+                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Download</span>
                     </a>
                   </div>
                 ) : (
-                  <p className="text-surface-500 font-normal">
+                  <p className="text-surface-600 font-normal leading-relaxed">
                     Awaiting specialist or admin issuance of official Discharge Summary.
                   </p>
                 )}
@@ -1756,14 +2126,14 @@ export function CaseCommandWorkspace({
                       href={fitToFlyDoc.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 shrink-0"
+                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Download</span>
                     </a>
                   </div>
                 ) : (
-                  <p className="text-surface-500 font-normal">
+                  <p className="text-surface-600 font-normal leading-relaxed">
                     Certificate is auto-generated when the attending physician signs Fit-to-Fly clearance.
                   </p>
                 )}
@@ -1771,7 +2141,7 @@ export function CaseCommandWorkspace({
             </div>
 
             {ftf ? (
-              <div className="p-4 rounded-lg border border-surface-200 bg-white space-y-3 text-xs">
+              <div className="p-4 rounded-lg border border-surface-200 bg-white space-y-3 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 tabular-nums">
                   <div>
                     <span className="text-xs text-surface-600 block">Cleared Date</span>
@@ -1818,14 +2188,14 @@ export function CaseCommandWorkspace({
                 )}
 
                 {ftf.restrictions && (
-                  <p className="p-2.5 rounded-md bg-surface-50 border border-surface-200 text-surface-700">
+                  <p className="p-3 rounded-md bg-surface-50 border border-surface-200 text-sm text-surface-800 leading-relaxed">
                     <span className="font-medium text-surface-900">Travel Restrictions:</span>{' '}
                     {ftf.restrictions}
                   </p>
                 )}
               </div>
             ) : (
-              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 text-xs text-surface-600 flex items-center gap-2">
+              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 text-sm text-surface-600 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
                 <span>
                   The treating physician has not yet logged a Fit-to-Fly safety checklist for this case.
@@ -1841,7 +2211,7 @@ export function CaseCommandWorkspace({
                 <Calendar className="w-4 h-4 text-primary-600" aria-hidden="true" />
                 <span>Post-Return Continuum Check-Ins (Day-7 / Day-30 / Day-90)</span>
               </h2>
-              <p className="text-xs font-normal text-surface-500 mt-1">
+              <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
                 Monitor remote recovery check-ins submitted by the patient and reviewed by the treating specialist.
               </p>
             </div>
@@ -1852,7 +2222,7 @@ export function CaseCommandWorkspace({
                 return (
                   <div
                     key={item.milestone}
-                    className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-xs"
+                    className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1885,7 +2255,7 @@ export function CaseCommandWorkspace({
                     )}
 
                     {item.patientNotes && (
-                      <p className="p-2.5 rounded-md bg-white border border-surface-200 text-surface-700">
+                      <p className="p-2.5 rounded-md bg-white border border-surface-200 text-surface-700 leading-relaxed">
                         <span className="font-medium text-surface-900 block mb-0.5">
                           Patient Report
                         </span>
@@ -1894,14 +2264,14 @@ export function CaseCommandWorkspace({
                     )}
 
                     {item.doctorFeedback && (
-                      <p className="p-2.5 rounded-md bg-success-50 border border-success-200 text-success-900">
+                      <p className="p-2.5 rounded-md bg-success-50 border border-success-200 text-success-900 leading-relaxed">
                         <span className="font-medium block mb-0.5">Specialist Feedback</span>
                         {item.doctorFeedback}
                       </p>
                     )}
 
                     {!item.patientNotes && !item.doctorFeedback && (
-                      <p className="text-xs text-surface-600 font-normal">
+                      <p className="text-sm text-surface-600 font-normal">
                         Awaiting patient post-return check-in submission.
                       </p>
                     )}
@@ -1912,6 +2282,18 @@ export function CaseCommandWorkspace({
           </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmConfig)}
+        title={confirmConfig?.title || ''}
+        message={confirmConfig?.message || ''}
+        details={confirmConfig?.details}
+        confirmLabel={confirmConfig?.confirmLabel}
+        variant={confirmConfig?.variant}
+        loading={confirmConfig?.loading}
+        onConfirm={() => confirmConfig?.onConfirm()}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

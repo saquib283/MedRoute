@@ -6,7 +6,7 @@
 import React from 'react';
 import { CASE_STATUS_LABELS } from '@/lib/constants';
 
-type BadgeVariant =
+export type BadgeVariant =
   | 'default'
   | 'primary'
   | 'success'
@@ -14,7 +14,7 @@ type BadgeVariant =
   | 'danger'
   | 'info';
 
-interface BadgeProps {
+export interface BadgeProps {
   children: React.ReactNode;
   variant?: BadgeVariant;
   size?: 'sm' | 'md';

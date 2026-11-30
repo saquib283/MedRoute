@@ -736,6 +736,7 @@ export async function publishCaseTreatmentPlan(params: {
     publishedBy: params.actor.userId,
     consentAcceptedAt: null,
     consentAcceptedBy: null,
+    signerFullName: null,
   };
 
   // Publishing or revising a treatment plan resets consentAcceptedAt to null,
@@ -906,10 +907,12 @@ export async function acceptCaseTreatmentPlan(params: {
 
   const now = new Date();
   const consentAcceptedAt = now.toISOString();
+  const signerFullName = parsed.data.signerFullName || null;
   const updatedPlan: TreatmentPlanPayload = {
     ...existingPlan,
     consentAcceptedAt,
     consentAcceptedBy: params.actor.userId,
+    signerFullName,
   };
 
   const preConfirmStatuses = new Set<string>([
@@ -976,11 +979,13 @@ export async function acceptCaseTreatmentPlan(params: {
     oldValue: {
       status: access.targetCase.status,
       consentAcceptedAt: existingPlan.consentAcceptedAt ?? null,
+      signerFullName: existingPlan.signerFullName ?? null,
     },
     newValue: {
       lifecycleAction: 'ACCEPT_TREATMENT_PLAN',
       status: nextStatus,
       consentAcceptedAt,
+      signerFullName,
       patientNotes: parsed.data.patientNotes?.trim() || null,
     },
     ipAddress: params.actor.ipAddress,

@@ -6,10 +6,12 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel, humanizeRole } from '@/lib/labels';
 
@@ -49,6 +51,7 @@ export default function AdminNotificationsPage() {
   const [targetRole, setTargetRole] = useState('ALL');
   const [channel, setChannel] = useState('IN_APP');
   const [sending, setSending] = useState(false);
+  const [confirmBroadcastOpen, setConfirmBroadcastOpen] = useState(false);
   const titleInputId = useId();
   const messageInputId = useId();
 
@@ -75,12 +78,16 @@ export default function AdminNotificationsPage() {
     return () => clearTimeout(timer);
   }, [fetchLogs]);
 
-  const handleBroadcast = async (e: React.FormEvent) => {
+  const handleBroadcast = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !message.trim()) {
       toast.error('Title and message are required.');
       return;
     }
+    setConfirmBroadcastOpen(true);
+  };
+
+  const executeBroadcast = async () => {
     setSending(true);
     try {
       const res = await fetch('/api/v1/admin/notifications', {
@@ -106,8 +113,15 @@ export default function AdminNotificationsPage() {
       toast.error('An error occurred while sending broadcast.');
     } finally {
       setSending(false);
+      setConfirmBroadcastOpen(false);
     }
   };
+
+  const selectedAudienceLabel =
+    ROLE_OPTIONS.find((r) => r.value === targetRole)?.label || targetRole;
+  const selectedChannelLabel =
+    CHANNEL_OPTIONS.find((c) => c.value === channel)?.label || channel;
+  const isGlobalBroadcast = targetRole === 'ALL';
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -115,6 +129,20 @@ export default function AdminNotificationsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">Notification Center</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">Send platform-wide broadcast alerts or inspect delivery logs.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/email-campaigns"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            Email Campaigns
+          </Link>
+          <Link
+            href="/admin/settings"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            ← System Settings
+          </Link>
         </div>
       </div>
 
@@ -247,6 +275,36 @@ export default function AdminNotificationsPage() {
           )}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmBroadcastOpen}
+        title={isGlobalBroadcast ? 'Send Platform-Wide Broadcast Alert?' : 'Send Role-Based Broadcast Alert?'}
+        message={
+          isGlobalBroadcast
+            ? 'This immediately dispatches a platform-wide alert across all active user accounts and cannot be recalled once sent.'
+            : 'This immediately dispatches a broadcast notification to every active user in the selected role.'
+        }
+        details={[
+          { label: 'Target Audience', value: selectedAudienceLabel },
+          {
+            label: 'Priority / Channel',
+            value: `${isGlobalBroadcast ? 'Global Broadcast' : 'Role-Scoped Alert'} · ${selectedChannelLabel}`,
+          },
+          { label: 'Alert Title', value: title.trim() },
+          {
+            label: 'Message Preview',
+            value:
+              message.trim().length > 140
+                ? `${message.trim().slice(0, 140)}…`
+                : message.trim(),
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Confirm & Send Broadcast"
+        variant={isGlobalBroadcast ? 'danger' : 'warning'}
+        loading={sending}
+        onConfirm={() => void executeBroadcast()}
+        onCancel={() => setConfirmBroadcastOpen(false)}
+      />
     </div>
   );
 }

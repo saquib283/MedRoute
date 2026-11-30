@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { APPOINTMENT_TYPE_LABELS, APPOINTMENT_STATUS_LABELS } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -57,6 +58,10 @@ export default function AdminAppointmentsPage() {
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [pendingQuickConfirm, setPendingQuickConfirm] = useState<{
+    appt: Appointment;
+    targetStatus: 'CONFIRMED' | 'COMPLETED';
+  } | null>(null);
 
   // Cancel dialog
   const [cancelModal, setCancelModal] = useState({ open: false, id: '', reason: '' });
@@ -145,6 +150,7 @@ export default function AdminAppointmentsPage() {
       toast.error('An error occurred.');
     } finally {
       setActionLoading(false);
+      setPendingQuickConfirm(null);
     }
   };
 
@@ -178,6 +184,7 @@ export default function AdminAppointmentsPage() {
       toast.error('An error occurred.');
     } finally {
       setActionLoading(false);
+      setPendingQuickConfirm(null);
     }
   };
 
@@ -211,6 +218,7 @@ export default function AdminAppointmentsPage() {
       toast.error('An error occurred.');
     } finally {
       setActionLoading(false);
+      setPendingQuickConfirm(null);
     }
   };
 
@@ -372,7 +380,11 @@ export default function AdminAppointmentsPage() {
       {/* Appointment Detail Modal */}
       <Modal
         open={Boolean(selectedAppt)}
-        onClose={() => setSelectedAppt(null)}
+        onClose={() => {
+          setPendingQuickConfirm(null);
+          setSelectedAppt(null);
+        }}
+        preventClose={actionLoading || Boolean(pendingQuickConfirm)}
         title="Appointment Details"
         maxWidth="md"
       >
@@ -449,7 +461,12 @@ export default function AdminAppointmentsPage() {
                       variant="secondary"
                       size="sm"
                       isLoading={actionLoading}
-                      onClick={() => handleUpdateDetails('CONFIRMED')}
+                      onClick={() =>
+                        setPendingQuickConfirm({
+                          appt: selectedAppt,
+                          targetStatus: 'CONFIRMED',
+                        })
+                      }
                     >
                       Confirm
                     </Button>
@@ -470,7 +487,12 @@ export default function AdminAppointmentsPage() {
                     variant="primary"
                     size="sm"
                     isLoading={actionLoading}
-                    onClick={() => handleUpdateDetails('COMPLETED')}
+                    onClick={() =>
+                      setPendingQuickConfirm({
+                        appt: selectedAppt,
+                        targetStatus: 'COMPLETED',
+                      })
+                    }
                   >
                     Mark Completed
                   </Button>
@@ -583,6 +605,63 @@ export default function AdminAppointmentsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingQuickConfirm)}
+        title={
+          pendingQuickConfirm?.targetStatus === 'CONFIRMED'
+            ? 'Confirm Clinical Appointment?'
+            : 'Complete Clinical Appointment?'
+        }
+        message={
+          pendingQuickConfirm?.targetStatus === 'CONFIRMED'
+            ? 'Confirming locks the scheduled encounter slot and notifies the patient and attending specialist.'
+            : 'Completing this appointment closes active scheduling for this clinical encounter.'
+        }
+        details={
+          pendingQuickConfirm
+            ? ([
+                {
+                  label: 'Patient',
+                  value: pendingQuickConfirm.appt.patient.user.fullName,
+                },
+                {
+                  label: 'Doctor',
+                  value: formatDoctorDisplayName(
+                    pendingQuickConfirm.appt.doctor.fullName
+                  ),
+                },
+                {
+                  label: 'Scheduled Time',
+                  value: new Date(
+                    pendingQuickConfirm.appt.scheduledAt
+                  ).toLocaleString(),
+                },
+                {
+                  label: 'Action',
+                  value:
+                    pendingQuickConfirm.targetStatus === 'CONFIRMED'
+                      ? 'Confirm appointment'
+                      : 'Complete appointment',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingQuickConfirm?.targetStatus === 'CONFIRMED'
+            ? 'Confirm Appointment'
+            : 'Mark Completed'
+        }
+        variant={
+          pendingQuickConfirm?.targetStatus === 'COMPLETED' ? 'warning' : 'primary'
+        }
+        loading={actionLoading}
+        onConfirm={() => {
+          if (!pendingQuickConfirm) return;
+          void handleUpdateDetails(pendingQuickConfirm.targetStatus);
+        }}
+        onCancel={() => setPendingQuickConfirm(null)}
+      />
     </div>
   );
 }

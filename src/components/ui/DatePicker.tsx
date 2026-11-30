@@ -181,7 +181,7 @@ export function DatePicker({
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label id={labelId} htmlFor={controlId} className="block text-xs font-medium text-surface-700">
+        <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
           {label} {required && <span className="text-danger-600">*</span>}
         </label>
       )}
@@ -196,7 +196,6 @@ export function DatePicker({
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           aria-labelledby={label ? labelId : undefined}
-          aria-invalid={error ? 'true' : 'false'}
           aria-describedby={error || helperText ? descId : undefined}
           className={`
             w-full min-h-[44px] px-3 py-2 ${value && !disabled ? 'pe-10' : ''} rounded-md border text-sm text-start flex items-center justify-between gap-2 transition-colors
@@ -249,7 +248,7 @@ export function DatePicker({
                 <ChevronLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
 
-              <span className="text-xs font-bold text-surface-900">
+              <span className="text-sm font-semibold text-surface-900">
                 {MONTH_NAMES[viewMonth]} {viewYear}
               </span>
 
@@ -299,7 +298,7 @@ export function DatePicker({
                     aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}`}
                     onClick={() => handleDaySelect(day)}
                     className={`
-                      w-8 h-8 rounded-md text-xs font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
+                      w-8 h-8 rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
                       ${
                         isSelected
                           ? 'bg-primary-600 text-white font-semibold'
@@ -318,7 +317,7 @@ export function DatePicker({
             {/* Time Picker Controls (If hasTimePicker is true) */}
             {hasTimePicker && (
               <div className="pt-3 border-t border-surface-100 flex items-center justify-between gap-2">
-                <label htmlFor={timeInputId} className="text-xs font-bold text-surface-600 flex items-center gap-1">
+                <label htmlFor={timeInputId} className="text-[13px] font-semibold text-surface-700 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
                   <span>Time{timezoneLabel ? ` (${timezoneLabel})` : ''}:</span>
                 </label>
@@ -327,7 +326,7 @@ export function DatePicker({
                   type="time"
                   value={selectedTime}
                   onChange={(e) => handleTimeChange(e.target.value)}
-                  className="px-2 py-1 min-h-[36px] bg-surface-50 border border-surface-400 rounded-lg text-xs font-semibold tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="px-2 py-1 min-h-[36px] bg-surface-50 border border-surface-400 rounded-lg text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
               </div>
             )}
@@ -336,12 +335,12 @@ export function DatePicker({
       </div>
 
       {helperText && !error && (
-        <p id={descId} className="text-xs text-surface-600">
+        <p id={descId} className="text-[13px] text-surface-600">
           {helperText}
         </p>
       )}
       {error && (
-        <p id={descId} role="alert" className="text-xs text-danger-600 font-medium mt-1">
+        <p id={descId} role="alert" className="text-[13px] text-danger-600 font-medium mt-1">
           {error}
         </p>
       )}

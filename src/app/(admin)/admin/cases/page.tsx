@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { CASE_STATUS_LABELS, CASE_STATUS_ORDER } from '@/lib/constants';
@@ -59,6 +60,11 @@ export default function AdminCasesPage() {
   // Detail drawer
   const [selectedCase, setSelectedCase] = useState<AdminCase | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [pendingCaseMutation, setPendingCaseMutation] = useState<
+    | { kind: 'STATUS'; caseItem: AdminCase; newStatus: string }
+    | { kind: 'REASSIGN'; caseItem: AdminCase; newManagerId: string }
+    | null
+  >(null);
 
   const fetchCases = useCallback(async (page = 1) => {
     setLoading(true);
@@ -101,7 +107,7 @@ export default function AdminCasesPage() {
       toast.success(`Case status updated to ${CASE_STATUS_LABELS[newStatus]}`);
       setSelectedCase(null);
       fetchCases(pagination.page);
-    } catch { toast.error('Failed to update case.'); } finally { setUpdating(false); }
+    } catch { toast.error('Failed to update case.'); } finally { setUpdating(false); setPendingCaseMutation(null); }
   };
 
   const handleReassign = async (caseId: string, managerId: string) => {
@@ -117,7 +123,7 @@ export default function AdminCasesPage() {
       toast.success('Case manager reassigned');
       setSelectedCase(null);
       fetchCases(pagination.page);
-    } catch { toast.error('Failed to reassign.'); } finally { setUpdating(false); }
+    } catch { toast.error('Failed to reassign.'); } finally { setUpdating(false); setPendingCaseMutation(null); }
   };
 
   const getNextStatus = (current: string): string | null => {
@@ -255,7 +261,11 @@ export default function AdminCasesPage() {
       {/* Case Detail Modal */}
       <Modal
         open={Boolean(selectedCase)}
-        onClose={() => setSelectedCase(null)}
+        onClose={() => {
+          setPendingCaseMutation(null);
+          setSelectedCase(null);
+        }}
+        preventClose={updating || Boolean(pendingCaseMutation)}
         title="Case Details"
         maxWidth="2xl"
       >
@@ -282,7 +292,18 @@ export default function AdminCasesPage() {
                 {(() => {
                   const next = getNextStatus(selectedCase.status);
                   return next ? (
-                    <Button size="sm" className="w-full" onClick={() => handleStatusChange(selectedCase.id, next)} isLoading={updating}>
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() =>
+                        setPendingCaseMutation({
+                          kind: 'STATUS',
+                          caseItem: selectedCase,
+                          newStatus: next,
+                        })
+                      }
+                      isLoading={updating}
+                    >
                       Move to → {CASE_STATUS_LABELS[next]}
                     </Button>
                   ) : null;
@@ -295,7 +316,14 @@ export default function AdminCasesPage() {
               <p className="text-xs font-medium text-surface-700">Reassign coordinator</p>
               <Select
                 value={selectedCase.manager?.id || ''}
-                onChange={(val) => handleReassign(selectedCase.id, val)}
+                onChange={(val) => {
+                  if (val === (selectedCase.manager?.id || '')) return;
+                  setPendingCaseMutation({
+                    kind: 'REASSIGN',
+                    caseItem: selectedCase,
+                    newManagerId: val,
+                  });
+                }}
                 options={[
                   { value: '', label: '— Select Coordinator —' },
                   ...managers.map((m) => ({ value: m.id, label: m.fullName }))
@@ -328,6 +356,77 @@ export default function AdminCasesPage() {
           </div>
         )}
       </Modal>
+
+      {(() => {
+        if (!pendingCaseMutation) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingCaseMutation(null)}
+            />
+          );
+        }
+
+        if (pendingCaseMutation.kind === 'STATUS') {
+          const { caseItem, newStatus } = pendingCaseMutation;
+          const oldLabel = CASE_STATUS_LABELS[caseItem.status] || caseItem.status;
+          const newLabel = CASE_STATUS_LABELS[newStatus] || newStatus;
+          const isClosing = newStatus === 'CLOSED';
+          return (
+            <ConfirmDialog
+              open
+              title={isClosing ? 'Close Patient Case?' : 'Advance Case Clinical Stage?'}
+              message={
+                isClosing
+                  ? 'Closing this case locks clinical pathway transitions and marks the medical journey complete.'
+                  : 'Advancing the case stage updates the patient journey tracker and triggers coordinator notifications.'
+              }
+              details={[
+                {
+                  label: 'Case Ref',
+                  value: `${caseItem.patient.user.fullName} · ${caseItem.id}`,
+                },
+                { label: 'Field Changed', value: 'Case Status' },
+                { label: 'Transition', value: `${oldLabel} → ${newLabel}` },
+              ] satisfies ConfirmDialogDetail[]}
+              confirmLabel={isClosing ? 'Confirm & Close Case' : `Move to ${newLabel}`}
+              variant={isClosing ? 'danger' : 'warning'}
+              loading={updating}
+              onConfirm={() => void handleStatusChange(caseItem.id, newStatus)}
+              onCancel={() => setPendingCaseMutation(null)}
+            />
+          );
+        }
+
+        const { caseItem, newManagerId } = pendingCaseMutation;
+        const oldManager = caseItem.manager?.fullName || 'Unassigned';
+        const newManager =
+          managers.find((m) => m.id === newManagerId)?.fullName || 'Unassigned';
+
+        return (
+          <ConfirmDialog
+            open
+            title="Reassign Case Coordinator?"
+            message="Reassigning coordinator ownership transfers SLA monitoring, clinical coordination, and patient messaging access to the new coordinator."
+            details={[
+              {
+                label: 'Case Ref',
+                value: `${caseItem.patient.user.fullName} · ${caseItem.id}`,
+              },
+              { label: 'Field Changed', value: 'Assigned Coordinator' },
+              { label: 'Transition', value: `${oldManager} → ${newManager}` },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel="Confirm Reassignment"
+            variant="warning"
+            loading={updating}
+            onConfirm={() => void handleReassign(caseItem.id, newManagerId)}
+            onCancel={() => setPendingCaseMutation(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

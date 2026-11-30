@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_TYPE_LABELS,
@@ -426,9 +427,7 @@ export default function DoctorDashboardPage() {
                               className="text-xs text-surface-700 flex items-center justify-between gap-2"
                             >
                               <span className="truncate">• {step.title}</span>
-                              <span className="text-xs font-medium text-warning-700 shrink-0">
-                                {step.status}
-                              </span>
+                              <StatusBadge status={step.status} size="sm" className="shrink-0" />
                             </li>
                           ))}
                         </ul>

@@ -5,14 +5,16 @@
  * Edit public listing details, nightly USD rate, clinical amenities, and concierge contacts.
  */
 
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Building2, Check, Plus, Save, Star, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 
 interface HotelProperty {
   id: string;
@@ -61,6 +63,8 @@ export default function HotelPropertyPage() {
   const [newAmenity, setNewAmenity] = useState('');
   const [imagesText, setImagesText] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const [confirmAvailabilityOpen, setConfirmAvailabilityOpen] = useState(false);
 
   const nameId = useId();
   const addressId = useId();
@@ -80,6 +84,8 @@ export default function HotelPropertyPage() {
         if (!active) return;
         if (json.success && json.data?.hotel) {
           const h = json.data.hotel as HotelProperty;
+          const loadedAmenities = Array.isArray(h.amenities) ? h.amenities : [];
+          const loadedImages = Array.isArray(h.images) ? h.images.join('\n') : '';
           setHotel(h);
           setName(h.name);
           setAddress(h.address);
@@ -87,9 +93,22 @@ export default function HotelPropertyPage() {
           setContactPhone(h.contactPhone || '');
           setContactEmail(h.contactEmail || '');
           setDescription(h.description || '');
-          setAmenities(Array.isArray(h.amenities) ? h.amenities : []);
-          setImagesText(Array.isArray(h.images) ? h.images.join('\n') : '');
+          setAmenities(loadedAmenities);
+          setImagesText(loadedImages);
           setIsActive(h.isActive);
+          setSavedSnapshot(
+            JSON.stringify({
+              name: h.name.trim(),
+              address: h.address.trim(),
+              nightlyRateUsd: String(h.nightlyRateUsd),
+              contactPhone: (h.contactPhone || '').trim(),
+              contactEmail: (h.contactEmail || '').trim(),
+              description: (h.description || '').trim(),
+              amenities: loadedAmenities,
+              imagesText: loadedImages,
+              isActive: h.isActive,
+            })
+          );
         } else {
           toast.error(json.error?.message || 'Unable to load hotel property profile');
         }
@@ -120,8 +139,44 @@ export default function HotelPropertyPage() {
     setNewAmenity('');
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        name: name.trim(),
+        address: address.trim(),
+        nightlyRateUsd,
+        contactPhone: contactPhone.trim(),
+        contactEmail: contactEmail.trim(),
+        description: description.trim(),
+        amenities,
+        imagesText,
+        isActive,
+      }),
+    [
+      name,
+      address,
+      nightlyRateUsd,
+      contactPhone,
+      contactEmail,
+      description,
+      amenities,
+      imagesText,
+      isActive,
+    ]
+  );
+
+  const isDirty =
+    Boolean(hotel) &&
+    !saving &&
+    savedSnapshot !== null &&
+    currentSnapshot !== savedSnapshot;
+
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved hotel property and tariff edits. Are you sure you want to leave?'
+  );
+
+  const executeSave = async () => {
     setSaving(true);
     try {
       const images = imagesText
@@ -152,12 +207,23 @@ export default function HotelPropertyPage() {
       if (json.data?.hotel) {
         setHotel((prev) => ({ ...(prev ?? ({} as HotelProperty)), ...(json.data.hotel as HotelProperty) }));
       }
+      setSavedSnapshot(currentSnapshot);
       toast.success('Hotel listing and nightly room rate updated');
     } catch {
       toast.error('Network error while saving hotel profile');
     } finally {
       setSaving(false);
+      setConfirmAvailabilityOpen(false);
     }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (hotel && isActive !== hotel.isActive) {
+      setConfirmAvailabilityOpen(true);
+      return;
+    }
+    void executeSave();
   };
 
   if (loading) {
@@ -422,6 +488,34 @@ export default function HotelPropertyPage() {
           </div>
         </form>
       </Card>
+
+      <ConfirmDialog
+        open={confirmAvailabilityOpen}
+        title={
+          isActive
+            ? 'Reactivate Property in Patient Directory?'
+            : 'Deactivate Property from Patient Directory?'
+        }
+        message={
+          isActive
+            ? 'Activating this hotel restores it as a selectable recovery accommodation option in the patient portal.'
+            : 'Deactivating this hotel pauses it from new international patient bookings in the accommodation directory. Existing confirmed and in-house stays remain unaffected.'
+        }
+        details={[
+          { label: 'Property Name', value: name.trim() || hotel.name },
+          {
+            label: 'New Status',
+            value: isActive
+              ? 'Active (Listed in Patient Directory)'
+              : 'Inactive (Paused from Patient Directory)',
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel={isActive ? 'Confirm & Activate Property' : 'Confirm & Deactivate Property'}
+        variant="danger"
+        loading={saving}
+        onConfirm={() => void executeSave()}
+        onCancel={() => setConfirmAvailabilityOpen(false)}
+      />
     </div>
   );
 }

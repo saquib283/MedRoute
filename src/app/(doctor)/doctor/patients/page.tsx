@@ -206,7 +206,7 @@ export default function DoctorPatientsPage() {
                         {patient.nationality} • Passport: <span className="font-mono tabular-nums">{maskPassportDisplay(patient.passportNo)}</span>
                       </p>
                       {patient.medicalCondition && (
-                        <p className="text-xs font-medium text-surface-700 mt-1">
+                        <p className="text-sm font-medium text-surface-700 mt-1">
                           Condition: {patient.medicalCondition}
                         </p>
                       )}
@@ -223,7 +223,7 @@ export default function DoctorPatientsPage() {
                   </div>
 
                   {/* Clinical Safety Alerts */}
-                  <div className="space-y-2.5 text-xs">
+                  <div className="space-y-3 text-sm leading-relaxed">
                     <div
                       className={`p-3 rounded-md border ${
                         allergies.length > 0
@@ -231,9 +231,9 @@ export default function DoctorPatientsPage() {
                           : 'bg-surface-50 border-surface-200 text-surface-600'
                       }`}
                     >
-                      <p className="font-semibold flex items-center gap-1.5 mb-1">
+                      <p className="font-semibold flex items-center gap-1.5 mb-1.5 text-sm">
                         <AlertTriangle
-                          className={`w-3.5 h-3.5 ${
+                          className={`w-4 h-4 ${
                             allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'
                           }`}
                         />
@@ -244,44 +244,44 @@ export default function DoctorPatientsPage() {
                           {allergies.map((allergy, idx) => (
                             <span
                               key={`${patient.id}-allergy-${idx}`}
-                              className="px-2 py-0.5 rounded bg-danger-100 text-danger-800 border border-danger-200 font-medium"
+                              className="px-2.5 py-0.5 rounded-md bg-danger-100 text-danger-800 border border-danger-200 text-sm font-medium leading-relaxed"
                             >
                               {allergy}
                             </span>
                           ))}
                         </div>
                       ) : (
-                        <span className="text-surface-500">No known allergies reported</span>
+                        <span className="text-sm text-surface-500">No known allergies reported</span>
                       )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="font-medium text-surface-700 flex items-center gap-1.5 mb-1">
+                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <HeartPulse className="w-3.5 h-3.5 text-surface-500" />
                           Chronic
                         </p>
-                        <p className="text-surface-600">
+                        <p className={`text-sm leading-relaxed ${chronicConditions.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
                           {chronicConditions.length > 0 ? chronicConditions.join(', ') : 'None listed'}
                         </p>
                       </div>
 
-                      <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="font-medium text-surface-700 flex items-center gap-1.5 mb-1">
+                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <Pill className="w-3.5 h-3.5 text-surface-500" />
                           Medications
                         </p>
-                        <p className="text-surface-600">
+                        <p className={`text-sm leading-relaxed ${medications.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
                           {medications.length > 0 ? medications.join(', ') : 'None listed'}
                         </p>
                       </div>
 
-                      <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="font-medium text-surface-700 flex items-center gap-1.5 mb-1">
+                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <Scissors className="w-3.5 h-3.5 text-surface-500" />
                           Prior surgeries
                         </p>
-                        <p className="text-surface-600">
+                        <p className={`text-sm leading-relaxed ${surgeries.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
                           {surgeries.length > 0 ? surgeries.join(', ') : 'None listed'}
                         </p>
                       </div>
@@ -318,7 +318,7 @@ export default function DoctorPatientsPage() {
                           </div>
                           <Link
                             href={`/doctor/cases/${c.id}`}
-                            className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 text-xs font-medium transition-colors"
+                            className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 text-[13px] font-medium transition-colors"
                           >
                             <span>Open Case</span>
                             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

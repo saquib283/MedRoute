@@ -13,8 +13,6 @@ import {
   LayoutDashboard,
   Receipt,
   ShieldCheck,
-  TrendingUp,
-  Coins,
   Briefcase,
   Calendar,
   AlertTriangle,
@@ -25,12 +23,7 @@ import {
   Handshake,
   Hotel,
   Stethoscope,
-  Award,
-  FileText,
-  Bell,
   BarChart3,
-  Mail,
-  FileCode,
   Settings,
 } from 'lucide-react';
 
@@ -186,8 +179,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         defaultOpen: false,
         items: [
           { href: '/admin/hospitals', icon: <Building2 className="w-4 h-4" />, label: 'Hospitals' },
-          { href: '/admin/doctors', icon: <Stethoscope className="w-4 h-4" />, label: 'Doctors' },
-          { href: '/admin/specialisations', icon: <Award className="w-4 h-4" />, label: 'Specialisations' },
+          {
+            href: '/admin/doctors',
+            icon: <Stethoscope className="w-4 h-4" />,
+            label: 'Doctors',
+            matchPrefixes: ['/admin/doctors', '/admin/specialisations'],
+          },
           { href: '/admin/referral-partners', icon: <Handshake className="w-4 h-4" />, label: 'Referral Partners' },
           { href: '/admin/accommodations', icon: <Hotel className="w-4 h-4" />, label: 'Partner Hotels' },
         ],
@@ -198,10 +195,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         collapsible: true,
         defaultOpen: false,
         items: [
-          { href: '/admin/analytics', icon: <BarChart3 className="w-4 h-4" />, label: 'Analytics & Revenue' },
-          { href: '/admin/revenue', icon: <TrendingUp className="w-4 h-4" />, label: 'Revenue Reports' },
-          { href: '/admin/billing', icon: <Receipt className="w-4 h-4" />, label: 'Billing & Commissions' },
-          { href: '/admin/settings/currency', icon: <Coins className="w-4 h-4" />, label: 'Exchange Rates' },
+          {
+            href: '/admin/analytics',
+            icon: <BarChart3 className="w-4 h-4" />,
+            label: 'Analytics & Revenue',
+            matchPrefixes: ['/admin/analytics', '/admin/revenue'],
+          },
+          {
+            href: '/admin/billing',
+            icon: <Receipt className="w-4 h-4" />,
+            label: 'Billing & Commissions',
+            matchPrefixes: ['/admin/billing'],
+          },
         ],
       },
       {
@@ -210,12 +215,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         collapsible: true,
         defaultOpen: false,
         items: [
-          { href: '/admin/compliance', icon: <ShieldCheck className="w-4 h-4" />, label: 'Statutory Compliance' },
-          { href: '/admin/audit-logs', icon: <FileText className="w-4 h-4" />, label: 'Audit Logs' },
-          { href: '/admin/notifications', icon: <Bell className="w-4 h-4" />, label: 'Notifications' },
-          { href: '/admin/email-campaigns', icon: <Mail className="w-4 h-4" />, label: 'Email Campaigns' },
-          { href: '/admin/email-templates', icon: <FileCode className="w-4 h-4" />, label: 'Email Templates' },
-          { href: '/admin/settings', icon: <Settings className="w-4 h-4" />, label: 'System Settings' },
+          {
+            href: '/admin/compliance',
+            icon: <ShieldCheck className="w-4 h-4" />,
+            label: 'Compliance & Audit',
+            matchPrefixes: ['/admin/compliance', '/admin/audit-logs'],
+          },
+          {
+            href: '/admin/settings',
+            icon: <Settings className="w-4 h-4" />,
+            label: 'System Settings',
+            matchPrefixes: [
+              '/admin/settings',
+              '/admin/notifications',
+              '/admin/email-campaigns',
+              '/admin/email-templates',
+            ],
+          },
         ],
       },
     ],
@@ -234,6 +250,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
     if (pathname.startsWith('/admin/billing/create')) {
       return 'Create Hospital Invoice';
+    }
+    if (pathname.startsWith('/admin/specialisations')) {
+      return 'Specialisations';
+    }
+    if (pathname.startsWith('/admin/revenue')) {
+      return 'Revenue Reports';
+    }
+    if (pathname.startsWith('/admin/audit-logs')) {
+      return 'Audit Logs';
+    }
+    if (pathname.startsWith('/admin/settings/currency')) {
+      return 'Exchange Rates';
+    }
+    if (pathname.startsWith('/admin/notifications')) {
+      return 'Notifications';
+    }
+    if (pathname.startsWith('/admin/email-campaigns')) {
+      return 'Email Campaigns';
+    }
+    if (pathname.startsWith('/admin/email-templates')) {
+      return 'Email Templates';
     }
     return undefined;
   }, [pathname]);

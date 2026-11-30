@@ -571,6 +571,7 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
         body: JSON.stringify({
           action: 'ACCEPT_TREATMENT_PLAN',
           informedConsentAccepted: true,
+          signerFullName: '  Ranya Al-Mansoor  ',
         }),
       });
       const putAcceptRes = await putLifecycleRoute(putAcceptReq, {
@@ -580,6 +581,17 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
       const acceptJson = await putAcceptRes.json();
       expect(acceptJson.data.case.status).toBe('PLAN_CONFIRMED');
       expect(acceptJson.data.treatmentPlan.consentAcceptedAt).toBeTruthy();
+      expect(acceptJson.data.treatmentPlan.signerFullName).toBe('Ranya Al-Mansoor');
+      expect(mockedPrisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            newValue: expect.objectContaining({
+              lifecycleAction: 'ACCEPT_TREATMENT_PLAN',
+              signerFullName: 'Ranya Al-Mansoor',
+            }),
+          }),
+        })
+      );
 
       // 4. RECORD_FORM_C by MANAGER
       mockedPrisma.case.findUnique.mockResolvedValueOnce({
@@ -870,6 +882,7 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
           publishedAt: '2026-11-20T00:00:00.000Z',
           consentAcceptedAt: '2026-11-21T00:00:00.000Z',
           consentAcceptedBy: 'pat-u-101',
+          signerFullName: 'Ranya Al-Mansoor',
         },
         clinicalSteps: [
           {
@@ -932,6 +945,7 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
         };
         expect(returnedCase.status).toBe('UNDER_REVIEW');
         expect(republishRes.data.treatmentPlan?.consentAcceptedAt).toBeNull();
+        expect(republishRes.data.treatmentPlan?.signerFullName).toBeNull();
         expect(
           returnedCase.clinicalSteps.find((s) => s.actionType === 'VOTE_MDT')?.status
         ).toBe('COMPLETED');

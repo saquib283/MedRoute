@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
@@ -48,6 +49,19 @@ export default function CurrencySettingsPage() {
   const [editRate, setEditRate] = useState('');
   const [editMarkup, setEditMarkup] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [pendingForexConfirm, setPendingForexConfirm] = useState<
+    | { kind: 'SYNC' }
+    | { kind: 'LOCK'; currency: RateDetail }
+    | {
+        kind: 'OVERRIDE';
+        currencyCode: string;
+        currentRate: number;
+        newRate: string;
+        markup: string;
+      }
+    | null
+  >(null);
+  const [togglingLockCode, setTogglingLockCode] = useState<string | null>(null);
 
   const fetchRates = useCallback(async () => {
     try {
@@ -89,10 +103,12 @@ export default function CurrencySettingsPage() {
       toast.error('Error contacting exchange rate service');
     } finally {
       setSyncing(false);
+      setPendingForexConfirm(null);
     }
   };
 
   const handleToggleLock = async (currency: RateDetail) => {
+    setTogglingLockCode(currency.toCurrency);
     try {
       const res = await fetch('/api/v1/currency/rates', {
         method: 'POST',
@@ -111,9 +127,18 @@ export default function CurrencySettingsPage() {
             : `${currency.toCurrency} rate unlocked`
         );
         await fetchRates();
+      } else {
+        toast.error(
+          typeof data.error === 'string'
+            ? data.error
+            : data.error?.message || 'Failed to update lock status'
+        );
       }
     } catch {
       toast.error('Failed to update rate lock status');
+    } finally {
+      setTogglingLockCode(null);
+      setPendingForexConfirm(null);
     }
   };
 
@@ -121,6 +146,26 @@ export default function CurrencySettingsPage() {
     setEditingCurrency(r.toCurrency);
     setEditRate(String(r.rate));
     setEditMarkup(String(r.markupPercent));
+  };
+
+  const requestSaveEdit = (r: RateDetail) => {
+    const parsedRate = editRate ? parseFloat(editRate) : r.rate;
+    const parsedMarkup = editMarkup ? parseFloat(editMarkup) : 0;
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      toast.error('Enter a valid positive exchange rate.');
+      return;
+    }
+    if (!Number.isFinite(parsedMarkup) || parsedMarkup < 0) {
+      toast.error('Enter a valid non-negative markup percentage.');
+      return;
+    }
+    setPendingForexConfirm({
+      kind: 'OVERRIDE',
+      currencyCode: r.toCurrency,
+      currentRate: r.rate,
+      newRate: editRate,
+      markup: editMarkup,
+    });
   };
 
   const saveEdit = async (currencyCode: string) => {
@@ -148,6 +193,7 @@ export default function CurrencySettingsPage() {
       toast.error('Error saving currency rate');
     } finally {
       setSavingEdit(false);
+      setPendingForexConfirm(null);
     }
   };
 
@@ -171,7 +217,11 @@ export default function CurrencySettingsPage() {
           { label: 'Forex & Currencies' },
         ]}
         actions={
-          <Button onClick={handleSyncLive} isLoading={syncing} disabled={syncing}>
+          <Button
+            onClick={() => setPendingForexConfirm({ kind: 'SYNC' })}
+            isLoading={syncing}
+            disabled={syncing}
+          >
             <RefreshCw className="w-4 h-4 mr-2" /> Sync Live Forex Rates
           </Button>
         }
@@ -326,7 +376,8 @@ export default function CurrencySettingsPage() {
                         <button
                           type="button"
                           aria-label={r.isLocked ? `Unlock ${r.toCurrency} automatic rate updates` : `Lock ${r.toCurrency} rate from automatic updates`}
-                          onClick={() => handleToggleLock(r)}
+                          onClick={() => setPendingForexConfirm({ kind: 'LOCK', currency: r })}
+                          disabled={togglingLockCode === r.toCurrency}
                           className={`min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors ${
                             r.isLocked
                               ? 'text-warning-700 hover:bg-warning-50'
@@ -345,7 +396,7 @@ export default function CurrencySettingsPage() {
                             <Button
                               size="sm"
                               aria-label={`Save ${r.toCurrency} rate`}
-                              onClick={() => saveEdit(r.toCurrency)}
+                              onClick={() => requestSaveEdit(r)}
                               isLoading={savingEdit}
                             >
                               <Check className="w-4 h-4" aria-hidden="true" />
@@ -380,6 +431,109 @@ export default function CurrencySettingsPage() {
           </div>
         )}
       </Card>
+
+      {(() => {
+        if (!pendingForexConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingForexConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingForexConfirm.kind === 'SYNC') {
+          const unlockedCount = ratesDetail.filter((r) => !r.isLocked).length;
+          const lockedCount = ratesDetail.filter((r) => r.isLocked).length;
+          return (
+            <ConfirmDialog
+              open
+              title="Sync Live Forex Rates?"
+              message="Syncing fetches live exchange rates against INR and immediately updates patient-facing currency quotes for all unlocked currencies."
+              details={[
+                {
+                  label: 'Currency Pair / Operation',
+                  value: 'INR → All Unlocked Currencies (Live Sync)',
+                },
+                {
+                  label: 'Impact',
+                  value: `${unlockedCount} unlocked rates refreshed · ${lockedCount} locked corporate rates preserved`,
+                },
+              ] satisfies ConfirmDialogDetail[]}
+              confirmLabel="Sync Live Rates"
+              variant="warning"
+              loading={syncing}
+              onConfirm={() => void handleSyncLive()}
+              onCancel={() => setPendingForexConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingForexConfirm.kind === 'LOCK') {
+          const { currency } = pendingForexConfirm;
+          return (
+            <ConfirmDialog
+              open
+              title={
+                currency.isLocked
+                  ? `Unlock ${currency.toCurrency} Exchange Rate?`
+                  : `Lock ${currency.toCurrency} Exchange Rate?`
+              }
+              message={
+                currency.isLocked
+                  ? 'Unlocking resumes automated live forex sync updates for this currency pair.'
+                  : 'Locking freezes this exchange rate at its current value so automated forex syncs will not overwrite it.'
+              }
+              details={[
+                {
+                  label: 'Currency Pair',
+                  value: `INR → ${currency.toCurrency}`,
+                },
+                {
+                  label: 'New Rate / Impact',
+                  value: `1 INR = ${currency.rate} ${currency.toCurrency} · ${
+                    currency.isLocked ? 'Unlock (Resume Auto-Updates)' : 'Lock (Freeze Rate)'
+                  }`,
+                },
+              ] satisfies ConfirmDialogDetail[]}
+              confirmLabel={currency.isLocked ? 'Unlock Rate' : 'Lock Rate'}
+              variant="warning"
+              loading={togglingLockCode === currency.toCurrency}
+              onConfirm={() => void handleToggleLock(currency)}
+              onCancel={() => setPendingForexConfirm(null)}
+            />
+          );
+        }
+
+        const { currencyCode, currentRate, newRate, markup } = pendingForexConfirm;
+        return (
+          <ConfirmDialog
+            open
+            title={`Save Manual Forex Override for ${currencyCode}?`}
+            message="Saving a manual exchange rate or markup buffer immediately alters patient-portal price displays, treatment quotes, and invoice calculations."
+            details={[
+              {
+                label: 'Currency Pair',
+                value: `INR → ${currencyCode}`,
+              },
+              {
+                label: 'New Rate / Impact',
+                value: `1 INR = ${newRate || currentRate} ${currencyCode} (was ${currentRate}) · +${
+                  markup || '0'
+                }% markup`,
+              },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel="Save Forex Override"
+            variant="warning"
+            loading={savingEdit}
+            onConfirm={() => void saveEdit(currencyCode)}
+            onCancel={() => setPendingForexConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

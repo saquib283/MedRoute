@@ -6,7 +6,7 @@
  * + Log Inquiry modal, 1-click Claim, and Admin CSV Export / Bulk Import.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import {
   COMMON_LANGUAGES,
@@ -28,6 +29,7 @@ import {
   LEAD_TEMPERATURES,
   LEAD_URGENCY_LEVELS,
   PREFERRED_TRAVEL_WINDOWS,
+  createLeadSchema,
 } from '@/lib/validation/leads-crm-schemas';
 import {
   LeadSlaBadge,
@@ -52,9 +54,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Table2,
   Upload,
   UserCheck,
+  X,
 } from 'lucide-react';
 
 export interface LeadsPipelineWorkspaceProps {
@@ -132,6 +136,21 @@ function parseCsvToObjects(rawCsv: string): Record<string, string>[] {
   return rows;
 }
 
+function parseCsvBooleanPreview(value: unknown): unknown {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return value;
+  const lower = value.trim().toLowerCase();
+  if (['true', '1', 'yes', 'y'].includes(lower)) return true;
+  if (['false', '0', 'no', 'n', ''].includes(lower)) return false;
+  return value;
+}
+
+type PendingPipelineConfirm =
+  | { kind: 'STAGE_MOVE'; lead: LeadRecord; nextStatus: string }
+  | { kind: 'BULK_CLAIM'; selectedCount: number; eligibleCount: number }
+  | { kind: 'BULK_STAGE'; selectedCount: number; eligibleCount: number; targetStage: string }
+  | { kind: 'BULK_IMPORT'; rowCount: number; validCount: number; sourceLabel: string };
+
 const DEFAULT_KPIS: LeadsKpiSummary = {
   newUnclaimed: 0,
   slaAttention: 0,
@@ -187,6 +206,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const [partnerFilter, setPartnerFilter] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [followUpsDueOnly, setFollowUpsDueOnly] = useState(false);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const moreFiltersContainerRef = useRef<HTMLDivElement>(null);
+  const moreFiltersButtonRef = useRef<HTMLButtonElement>(null);
+  const moreFiltersPopoverId = useId();
 
   const fetchSeqRef = useRef(0);
 
@@ -208,12 +231,16 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   // Admin CSV Import Modal
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
+  const [csvFilename, setCsvFilename] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{
     createdCount: number;
     skippedCount: number;
     errors: Array<{ row: number; error: string }>;
   } | null>(null);
+
+  // Confirmation gate state
+  const [pendingConfirm, setPendingConfirm] = useState<PendingPipelineConfirm | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -341,6 +368,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     return grouped;
   }, [leads]);
 
+  const activeSecondaryFilterCount = [
+    sourceFilter,
+    specialtyFilter,
+    partnerFilter,
+    temperatureFilter,
+  ].filter(Boolean).length;
+
   const hasActiveFilters = Boolean(
     search.trim() ||
       statusFilter ||
@@ -352,6 +386,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       assignedFilter ||
       followUpsDueOnly
   );
+
+  const clearSecondaryFilters = () => {
+    setSourceFilter('');
+    setSpecialtyFilter('');
+    setPartnerFilter('');
+    setTemperatureFilter('');
+  };
 
   const clearAllFilters = () => {
     setSearch('');
@@ -365,6 +406,31 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     setAssignedFilter('');
     setFollowUpsDueOnly(false);
   };
+
+  useEffect(() => {
+    if (!moreFiltersOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        moreFiltersContainerRef.current &&
+        !moreFiltersContainerRef.current.contains(event.target as Node)
+      ) {
+        setMoreFiltersOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMoreFiltersOpen(false);
+        moreFiltersButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreFiltersOpen]);
 
   const openCreateModal = () => {
     setCreateError(null);
@@ -465,7 +531,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     }
   };
 
-  const handleQuickStageMove = async (leadId: string, nextStatus: string) => {
+  const executeQuickStageMove = async (leadId: string, nextStatus: string) => {
     setMovingStageId(leadId);
     try {
       const res = await fetch(`/api/v1/leads/${leadId}`, {
@@ -478,13 +544,22 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         toast.apiError(json, 'Unable to update pipeline stage.');
         return;
       }
-      toast.success(`Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`, 'Stage Updated');
+      toast.success(
+        `Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`,
+        'Stage Updated'
+      );
       await fetchLeads(meta.page);
     } catch (err) {
       toast.apiError(err, 'Network error updating lead stage.');
     } finally {
       setMovingStageId(null);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleQuickStageMove = (lead: LeadRecord, nextStatus: string) => {
+    if (!nextStatus || nextStatus === lead.status) return;
+    setPendingConfirm({ kind: 'STAGE_MOVE', lead, nextStatus });
   };
 
   const toggleSelectLead = (leadId: string) => {
@@ -507,10 +582,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     }
   };
 
-  const handleBulkClaim = async () => {
-    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && !l.assignedManagerId && l.status !== 'CONVERTED' && l.status !== 'LOST');
+  const executeBulkClaim = async () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        !l.assignedManagerId &&
+        l.status !== 'CONVERTED' &&
+        l.status !== 'LOST'
+    );
     if (targets.length === 0) {
       toast.info('None of the selected leads are unclaimed active leads.');
+      setPendingConfirm(null);
       return;
     }
     setBulkBusy(true);
@@ -529,7 +611,12 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0) {
-        toast.success(`Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${failCount > 0 ? ` (${failCount} skipped)` : ''}.`, 'Bulk Claim Complete');
+        toast.success(
+          `Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${
+            failCount > 0 ? ` (${failCount} skipped)` : ''
+          }.`,
+          'Bulk Claim Complete'
+        );
       } else {
         toast.error('Unable to claim the selected leads.');
       }
@@ -537,13 +624,39 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       await fetchLeads(meta.page);
     } finally {
       setBulkBusy(false);
+      setPendingConfirm(null);
     }
   };
 
-  const handleBulkStageMove = async () => {
-    const targets = leads.filter((l) => selectedLeadIds.includes(l.id) && l.status !== 'CONVERTED' && l.status !== bulkTargetStage);
+  const handleBulkClaim = () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        !l.assignedManagerId &&
+        l.status !== 'CONVERTED' &&
+        l.status !== 'LOST'
+    );
+    if (targets.length === 0) {
+      toast.info('None of the selected leads are unclaimed active leads.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_CLAIM',
+      selectedCount: selectedLeadIds.length,
+      eligibleCount: targets.length,
+    });
+  };
+
+  const executeBulkStageMove = async () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        l.status !== 'CONVERTED' &&
+        l.status !== bulkTargetStage
+    );
     if (targets.length === 0) {
       toast.info('Selected leads are already in that stage or locked.');
+      setPendingConfirm(null);
       return;
     }
     setBulkBusy(true);
@@ -562,17 +675,47 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0 && failCount === 0) {
-        toast.success(`Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)}.`, 'Bulk Stage Update');
+        toast.success(
+          `Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${
+            LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)
+          }.`,
+          'Bulk Stage Update'
+        );
       } else if (okCount > 0) {
-        toast.warning(`Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`, 'Partial Bulk Update');
+        toast.warning(
+          `Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`,
+          'Partial Bulk Update'
+        );
       } else {
-        toast.error('Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.');
+        toast.error(
+          'Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.'
+        );
       }
       setSelectedLeadIds([]);
       await fetchLeads(meta.page);
     } finally {
       setBulkBusy(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleBulkStageMove = () => {
+    const targets = leads.filter(
+      (l) =>
+        selectedLeadIds.includes(l.id) &&
+        l.status !== 'CONVERTED' &&
+        l.status !== bulkTargetStage
+    );
+    if (targets.length === 0) {
+      toast.info('Selected leads are already in that stage or locked.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_STAGE',
+      selectedCount: selectedLeadIds.length,
+      eligibleCount: targets.length,
+      targetStage: bulkTargetStage,
+    });
   };
 
   const handleAdminExportCsv = () => {
@@ -592,9 +735,19 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
   const parsedImportRows = useMemo(() => parseCsvToObjects(csvText), [csvText]);
 
+  const validImportRowsCount = useMemo(() => {
+    return parsedImportRows.filter((row) => {
+      const normalized: Record<string, unknown> = { ...row };
+      normalized.hasDiagnosticReports = parseCsvBooleanPreview(row.hasDiagnosticReports);
+      normalized.passportReady = parseCsvBooleanPreview(row.passportReady);
+      return createLeadSchema.safeParse(normalized).success;
+    }).length;
+  }, [parsedImportRows]);
+
   const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCsvFilename(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setCsvText(typeof reader.result === 'string' ? reader.result : '');
@@ -603,13 +756,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     reader.readAsText(file);
   };
 
-  const handleBulkImportSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (parsedImportRows.length === 0) {
-      toast.error('Upload or paste a valid CSV with at least one data row.');
-      return;
-    }
-
+  const executeBulkImport = async () => {
     setImporting(true);
     setImportResult(null);
     try {
@@ -633,7 +780,22 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       toast.apiError(err, 'Network error importing CSV.');
     } finally {
       setImporting(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleBulkImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (parsedImportRows.length === 0) {
+      toast.error('Upload or paste a valid CSV with at least one data row.');
+      return;
+    }
+    setPendingConfirm({
+      kind: 'BULK_IMPORT',
+      rowCount: parsedImportRows.length,
+      validCount: validImportRowsCount,
+      sourceLabel: csvFilename || 'Pasted CSV content',
+    });
   };
 
   const statusFilterOptions: SelectOption[] = useMemo(
@@ -898,8 +1060,8 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
       {/* ─── Filter & View Toolbar ──────────────────────────────────── */}
       <Card padding="sm" className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
             <Search
               className="w-4 h-4 text-surface-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -909,12 +1071,140 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               aria-label="Search leads by reference number, name, phone, email, nationality, or medical condition"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reference no, patient name, phone, email, nationality, or condition..."
+              placeholder="Search reference, name, phone, email, or condition..."
               className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="w-full sm:w-44">
+            <Select
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={statusFilterOptions}
+              placeholder="All Stages"
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              value={slaFilter}
+              onChange={setSlaFilter}
+              options={slaOptions}
+              placeholder="All SLA States"
+            />
+          </div>
+          <div className="w-full sm:w-48">
+            <Select
+              value={assignedFilter}
+              onChange={setAssignedFilter}
+              options={coordinatorFilterOptions}
+              searchable={role === 'ADMIN'}
+              placeholder="Owner"
+            />
+          </div>
+
+          <div className="relative" ref={moreFiltersContainerRef}>
+            <button
+              ref={moreFiltersButtonRef}
+              type="button"
+              aria-expanded={moreFiltersOpen}
+              aria-controls={moreFiltersPopoverId}
+              onClick={() => setMoreFiltersOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-2 min-h-11 px-3.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                moreFiltersOpen || activeSecondaryFilterCount > 0
+                  ? 'bg-primary-50 border-primary-300 text-primary-900'
+                  : 'bg-white border-surface-400 text-surface-700 hover:bg-surface-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>More Filters</span>
+              {activeSecondaryFilterCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-primary-600 text-white text-xs font-semibold tabular-nums">
+                  {activeSecondaryFilterCount}
+                </span>
+              )}
+            </button>
+
+            {moreFiltersOpen && (
+              <div
+                id={moreFiltersPopoverId}
+                role="region"
+                aria-label="Secondary lead filters"
+                className="absolute left-0 xl:left-auto xl:right-0 top-full mt-2 w-[min(calc(100vw-3rem),30rem)] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
+                  <div>
+                    <h3 className="text-sm font-semibold text-surface-900">More Filters</h3>
+                    <p className="text-xs text-surface-500">
+                      Filter by acquisition source, specialty, B2B partner, or priority temperature.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close secondary filters"
+                    onClick={() => {
+                      setMoreFiltersOpen(false);
+                      moreFiltersButtonRef.current?.focus();
+                    }}
+                    className="w-11 h-11 -mr-2 inline-flex items-center justify-center rounded-md text-surface-500 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Select
+                    label="Source"
+                    value={sourceFilter}
+                    onChange={setSourceFilter}
+                    options={sourceOptions}
+                  />
+                  <Select
+                    label="Specialty"
+                    value={specialtyFilter}
+                    onChange={setSpecialtyFilter}
+                    options={specialtyOptions}
+                  />
+                  <Select
+                    label="Partner"
+                    value={partnerFilter}
+                    onChange={setPartnerFilter}
+                    options={partnerOptions}
+                    searchable
+                  />
+                  <Select
+                    label="Temperature"
+                    value={temperatureFilter}
+                    onChange={setTemperatureFilter}
+                    options={temperatureOptions}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-200">
+                  <button
+                    type="button"
+                    onClick={clearSecondaryFilters}
+                    disabled={activeSecondaryFilterCount === 0}
+                    className="min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent transition-colors"
+                  >
+                    Clear secondary filters
+                  </button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setMoreFiltersOpen(false);
+                      moreFiltersButtonRef.current?.focus();
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 ms-auto">
             <div className="inline-flex p-1 rounded-md bg-surface-100 border border-surface-200">
               <button
                 type="button"
@@ -944,26 +1234,6 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-          <Select value={statusFilter} onChange={setStatusFilter} options={statusFilterOptions} />
-          <Select value={temperatureFilter} onChange={setTemperatureFilter} options={temperatureOptions} />
-          <Select value={slaFilter} onChange={setSlaFilter} options={slaOptions} />
-          <Select value={sourceFilter} onChange={setSourceFilter} options={sourceOptions} />
-          <Select value={specialtyFilter} onChange={setSpecialtyFilter} options={specialtyOptions} />
-          <Select
-            value={partnerFilter}
-            onChange={setPartnerFilter}
-            options={partnerOptions}
-            searchable
-          />
-          <Select
-            value={assignedFilter}
-            onChange={setAssignedFilter}
-            options={coordinatorFilterOptions}
-            searchable={role === 'ADMIN'}
-          />
-        </div>
-
         {selectedLeadIds.length > 0 && (
           <div className="p-3 rounded-md bg-primary-50/70 border border-primary-200 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-primary-900 tabular-nums">
@@ -975,7 +1245,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 size="sm"
                 variant="secondary"
                 isLoading={bulkBusy}
-                onClick={() => void handleBulkClaim()}
+                onClick={handleBulkClaim}
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Claim Selected</span>
@@ -986,7 +1256,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   value={bulkTargetStage}
                   onChange={(e) => setBulkTargetStage(e.target.value)}
                   disabled={bulkBusy}
-                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
                 >
                   {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => (
                     <option key={st} value={st}>
@@ -998,7 +1268,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   type="button"
                   size="sm"
                   isLoading={bulkBusy}
-                  onClick={() => void handleBulkStageMove()}
+                  onClick={handleBulkStageMove}
                 >
                   Apply Stage
                 </Button>
@@ -1162,10 +1432,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                                 onChange={(e) => {
                                   const nextVal = e.target.value;
                                   if (nextVal && nextVal !== lead.status) {
-                                    void handleQuickStageMove(lead.id, nextVal);
+                                    handleQuickStageMove(lead, nextVal);
                                   }
                                 }}
-                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
+                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
                               >
                                 {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => (
                                   <option key={st} value={st}>
@@ -1334,7 +1604,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 align-top text-xs text-surface-700">
+                      <td className="px-4 py-3.5 align-top text-sm text-surface-700">
                         {lead.assignedManager?.fullName || (
                           <Badge variant="warning" size="sm">
                             Unclaimed Pool
@@ -1653,6 +1923,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         <Modal
           open={isImportOpen}
           onClose={() => setIsImportOpen(false)}
+          preventClose={importing || pendingConfirm?.kind === 'BULK_IMPORT'}
           title="Bulk Import Leads from CSV"
           subtitle="Validates up to 500 rows with per-row Zod schema checks and auto-routing."
           maxWidthClass="max-w-2xl"
@@ -1691,7 +1962,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 rows={6}
                 value={csvText}
                 onChange={(e) => {
-                  setCsvText(e.target.value);
+                  const val = e.target.value;
+                  setCsvText(val);
+                  if (!val.trim()) setCsvFilename(null);
                   setImportResult(null);
                 }}
                 placeholder={`fullName,nationality,phone,medicalCondition,source\nTariq Al-Said,Oman,+96891234567,Coronary bypass evaluation,WHATSAPP`}
@@ -1732,6 +2005,136 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </form>
         </Modal>
       )}
+
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'STAGE_MOVE') {
+          const fromLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.lead.status] ||
+            humanizeLabel(pendingConfirm.lead.status);
+          const toLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.nextStatus] ||
+            humanizeLabel(pendingConfirm.nextStatus);
+          const isTerminal =
+            pendingConfirm.nextStatus === 'LOST' ||
+            pendingConfirm.nextStatus === 'CONVERTED';
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Lead Name',
+              value: `${pendingConfirm.lead.fullName} (${pendingConfirm.lead.referenceNo})`,
+            },
+            { label: 'Stage Change', value: `${fromLabel} → ${toLabel}` },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Confirm Pipeline Stage Move?"
+              message={
+                isTerminal
+                  ? 'Moving a lead to a terminal stage removes it from active triage queues. Stage guardrails will be checked before saving.'
+                  : 'Confirm moving this inquiry to the selected pipeline stage. Stage guardrails (such as preliminary quote or target hospital requirements) will be validated.'
+              }
+              details={details}
+              confirmLabel="Move Stage"
+              variant={isTerminal ? 'danger' : 'warning'}
+              loading={movingStageId === pendingConfirm.lead.id}
+              onConfirm={() =>
+                void executeQuickStageMove(pendingConfirm.lead.id, pendingConfirm.nextStatus)
+              }
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'BULK_CLAIM') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Selected Leads',
+              value: `${pendingConfirm.eligibleCount} unclaimed (${pendingConfirm.selectedCount} selected)`,
+            },
+            { label: 'Action', value: 'Claim & assign to your pipeline' },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Claim Selected Unclaimed Leads?"
+              message="All eligible unclaimed leads in your selection will be assigned directly to your coordinator pipeline."
+              details={details}
+              confirmLabel="Claim Leads"
+              variant="primary"
+              loading={bulkBusy}
+              onConfirm={() => void executeBulkClaim()}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'BULK_STAGE') {
+          const targetLabel =
+            LEAD_STATUS_LABELS[pendingConfirm.targetStage] ||
+            humanizeLabel(pendingConfirm.targetStage);
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: 'Selected Leads',
+              value: `${pendingConfirm.eligibleCount} eligible (${pendingConfirm.selectedCount} selected)`,
+            },
+            { label: 'Target Stage', value: targetLabel },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title="Apply Bulk Pipeline Stage Update?"
+              message="Eligible selected leads will transition to the chosen stage. Leads missing required stage-gate fields (e.g., preliminary quote or hospital target) will be skipped."
+              details={details}
+              confirmLabel="Apply Stage"
+              variant="warning"
+              loading={bulkBusy}
+              onConfirm={() => void executeBulkStageMove()}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const details: ConfirmDialogDetail[] = [
+          {
+            label: 'Rows Detected',
+            value: `${pendingConfirm.rowCount} row${pendingConfirm.rowCount === 1 ? '' : 's'}`,
+          },
+          {
+            label: 'Valid Leads Preview',
+            value: `${pendingConfirm.validCount} of ${pendingConfirm.rowCount} ready`,
+          },
+          { label: 'Source / File', value: pendingConfirm.sourceLabel },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title="Confirm Bulk CSV Lead Import?"
+            message="Importing creates CRM lead records, scores inquiries, initializes response SLA timers, and auto-routes leads to coordinators."
+            details={details}
+            confirmLabel="Confirm & Import Leads"
+            variant="warning"
+            loading={importing}
+            onConfirm={() => void executeBulkImport()}
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

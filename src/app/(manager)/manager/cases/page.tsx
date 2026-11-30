@@ -5,16 +5,25 @@
  * Drag-and-drop or tab-filtered interface for patient treatment steps.
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { CaseStatusBadge } from '@/components/ui/Badge';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { CASE_STATUS_ORDER, CASE_STATUS_LABELS, CASE_PHASE_GROUPS } from '@/lib/constants';
-import { Search } from 'lucide-react';
+import {
+  FileText,
+  MessageSquare,
+  MoreVertical,
+  Plane,
+  Receipt,
+  Route,
+  Search,
+} from 'lucide-react';
 
 interface Case {
   id: string;
@@ -43,6 +52,28 @@ export default function CasesPipeline() {
   const [searchQuery, setSearchQuery] = useState('');
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [editingCase, setEditingCase] = useState<Case | null>(null);
+  const [openMenuCaseId, setOpenMenuCaseId] = useState<string | null>(null);
+  const openMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuCaseId) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (openMenuRef.current && !openMenuRef.current.contains(e.target as Node)) {
+        setOpenMenuCaseId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenuCaseId(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuCaseId]);
   
   // Form fields
   const [caseNotes, setCaseNotes] = useState('');
@@ -51,22 +82,40 @@ export default function CasesPipeline() {
   const [targetStatus, setTargetStatus] = useState<string>('INQUIRY_RECEIVED');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingSaveConfirm, setPendingSaveConfirm] = useState<{
+    caseRecord: Case;
+    isClosing: boolean;
+    isEscalated: boolean;
+  } | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadCases() {
       try {
         const res = await fetch('/api/v1/manager/cases');
-        if (res.ok) {
+        if (res.ok && !cancelled) {
           const data = await res.json();
-          setCases(data.cases);
+          if (!cancelled) {
+            setCases(data.cases);
+          }
         }
       } catch (err) {
-        console.error('Failed to load cases:', err);
+        if (!cancelled) {
+          console.error('Failed to load cases:', err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
-    loadCases();
+    const timer = setTimeout(() => {
+      void loadCases();
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   const selectCaseForEdit = (c: Case) => {
@@ -76,10 +125,10 @@ export default function CasesPipeline() {
     setEscalationNote(c.escalationNote || '');
     setTargetStatus(c.status);
     setErrorMsg(null);
+    setPendingSaveConfirm(null);
   };
 
-  const handleUpdateCase = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeUpdateCase = async () => {
     if (!editingCase) return;
     setSubmitting(true);
     setErrorMsg(null);
@@ -113,7 +162,27 @@ export default function CasesPipeline() {
       setErrorMsg('Failed to update case file');
     } finally {
       setSubmitting(false);
+      setPendingSaveConfirm(null);
     }
+  };
+
+  const handleUpdateCase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCase) return;
+    const isClosing = targetStatus === 'CLOSED';
+    const isEscalated =
+      Boolean(escalationNote.trim()) || (isUrgent && !editingCase.isUrgent);
+
+    if (isClosing || isEscalated) {
+      setPendingSaveConfirm({
+        caseRecord: editingCase,
+        isClosing,
+        isEscalated,
+      });
+      return;
+    }
+
+    await executeUpdateCase();
   };
 
   const tabs: { key: string; label: string; statuses: readonly string[] | null }[] = [
@@ -303,40 +372,86 @@ export default function CasesPipeline() {
 
                 <div className="flex justify-between items-center mt-4 pt-3 border-t border-surface-200 text-xs gap-2 flex-wrap">
                   <span className="text-surface-500 font-mono text-xs">Case ID: {c.id}</span>
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
                     <Link
                       href={`/manager/cases/${c.id}`}
                       className="inline-flex items-center justify-center min-h-11 px-3.5 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
                     >
                       Open Case Workspace
                     </Link>
-                    <Link
-                      href={`/manager/cases/${c.id}/pathway`}
-                      className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
-                    >
-                      Pathway
-                    </Link>
-                    <Link
-                      href={`/manager/cases/${c.id}/treatment-plan`}
-                      className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
-                    >
-                      Treatment Plan
-                    </Link>
-                    <Link
-                      href={`/manager/cases/${c.id}/visa`}
-                      className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
-                    >
-                      Visa Desk
-                    </Link>
-                    <Link
-                      href={`/manager/cases/${c.id}/billing`}
-                      className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
-                    >
-                      Billing
-                    </Link>
                     <Button type="button" size="sm" variant="secondary" onClick={() => selectCaseForEdit(c)}>
                       Quick Edit
                     </Button>
+                    <div
+                      className="relative"
+                      ref={openMenuCaseId === c.id ? openMenuRef : undefined}
+                    >
+                      <button
+                        type="button"
+                        aria-haspopup="menu"
+                        aria-expanded={openMenuCaseId === c.id}
+                        aria-label={`More actions for ${c.patient.user.fullName}`}
+                        onClick={() =>
+                          setOpenMenuCaseId((prev) => (prev === c.id ? null : c.id))
+                        }
+                        className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-300 bg-white text-surface-600 hover:bg-surface-50 hover:text-surface-900 transition-colors"
+                      >
+                        <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      {openMenuCaseId === c.id && (
+                        <div
+                          role="menu"
+                          aria-label={`Quick jumps for ${c.patient.user.fullName}`}
+                          className="absolute right-0 bottom-full mb-1.5 z-30 w-52 rounded-lg border border-surface-200 bg-white shadow-lg py-1"
+                        >
+                          <Link
+                            role="menuitem"
+                            href={`/manager/cases/${c.id}?tab=treatment_plan`}
+                            onClick={() => setOpenMenuCaseId(null)}
+                            className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
+                          >
+                            <FileText className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                            <span>Treatment Plan</span>
+                          </Link>
+                          <Link
+                            role="menuitem"
+                            href={`/manager/cases/${c.id}?tab=visa_travel`}
+                            onClick={() => setOpenMenuCaseId(null)}
+                            className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
+                          >
+                            <Plane className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                            <span>Visa &amp; Travel</span>
+                          </Link>
+                          <Link
+                            role="menuitem"
+                            href={`/manager/cases/${c.id}/pathway`}
+                            onClick={() => setOpenMenuCaseId(null)}
+                            className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
+                          >
+                            <Route className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                            <span>Clinical Pathway</span>
+                          </Link>
+                          <Link
+                            role="menuitem"
+                            href={`/manager/cases/${c.id}?tab=discharge_followup`}
+                            onClick={() => setOpenMenuCaseId(null)}
+                            className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
+                          >
+                            <Receipt className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                            <span>Billing &amp; Discharge</span>
+                          </Link>
+                          <Link
+                            role="menuitem"
+                            href="/manager/chat"
+                            onClick={() => setOpenMenuCaseId(null)}
+                            className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900 border-t border-surface-100"
+                          >
+                            <MessageSquare className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                            <span>Messages</span>
+                          </Link>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </Card>
@@ -383,19 +498,19 @@ export default function CasesPipeline() {
                         Pathway
                       </Link>
                       <Link
-                        href={`/manager/cases/${editingCase.id}/treatment-plan`}
+                        href={`/manager/cases/${editingCase.id}?tab=treatment_plan`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
                         Plan
                       </Link>
                       <Link
-                        href={`/manager/cases/${editingCase.id}/visa`}
+                        href={`/manager/cases/${editingCase.id}?tab=visa_travel`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
                         Visa
                       </Link>
                       <Link
-                        href={`/manager/cases/${editingCase.id}/billing`}
+                        href={`/manager/cases/${editingCase.id}?tab=discharge_followup`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
                         Billing
@@ -473,7 +588,12 @@ export default function CasesPipeline() {
                 </form>
               </Card>
 
-              <CaseDocumentsManagerPanel key={editingCase.id} caseId={editingCase.id} canVerify />
+              <CaseDocumentsManagerPanel
+                key={editingCase.id}
+                caseId={editingCase.id}
+                canVerify
+                patientName={editingCase.patient.user.fullName}
+              />
             </>
           ) : (
             <Card className="bg-surface-50 border border-dashed border-surface-400 text-center py-16 px-6 shadow-none sticky top-6">
@@ -488,6 +608,49 @@ export default function CasesPipeline() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingSaveConfirm)}
+        title={
+          pendingSaveConfirm?.isClosing
+            ? 'Close Patient Case File?'
+            : 'Confirm Escalated Case Save?'
+        }
+        message={
+          pendingSaveConfirm?.isClosing
+            ? 'Closing this case locks coordinator stage transitions and marks the medical journey concluded. Only a Super Admin can reopen a closed case.'
+            : 'Saving an urgent flag or escalation note elevates this case in the Admin Escalations queue for immediate oversight.'
+        }
+        details={
+          pendingSaveConfirm
+            ? ([
+                { label: 'Case Ref', value: pendingSaveConfirm.caseRecord.id },
+                {
+                  label: 'Patient',
+                  value: pendingSaveConfirm.caseRecord.patient.user.fullName,
+                },
+                {
+                  label: 'New Status',
+                  value: `${CASE_STATUS_LABELS[targetStatus] || targetStatus}${
+                    isUrgent ? ' · Urgent' : ''
+                  }${escalationNote.trim() ? ' · Escalated' : ''}`,
+                },
+                ...(escalationNote.trim()
+                  ? [{ label: 'Escalation Note', value: escalationNote.trim() }]
+                  : []),
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingSaveConfirm?.isClosing
+            ? 'Confirm & Close Case'
+            : 'Confirm & Save Escalation'
+        }
+        variant="danger"
+        loading={submitting}
+        onConfirm={() => void executeUpdateCase()}
+        onCancel={() => setPendingSaveConfirm(null)}
+      />
     </div>
   );
 }

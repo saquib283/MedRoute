@@ -13,8 +13,9 @@ import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
-import { Tabs, TabPanel } from '@/components/ui/Tabs';
+import { TabPanel } from '@/components/ui/Tabs';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 import {
@@ -230,12 +231,26 @@ export default function ComprehensiveComplianceHub() {
     appNo: '',
   });
   const [submittingFormC, setSubmittingFormC] = useState(false);
+  const [pendingAckGrievance, setPendingAckGrievance] =
+    useState<GrievanceItem | null>(null);
+  const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      if (activeTab === 'audit') {
-        // ready
-      } else if (activeTab === 'consents') {
+    const timer = setTimeout(() => {
+      void Promise.all([
+        fetchConsents(),
+        fetchFormC(),
+        fetchTransplants(),
+        fetchGrievances(),
+        fetchFema(),
+      ]);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchConsents, fetchFormC, fetchTransplants, fetchGrievances, fetchFema]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (activeTab === 'consents') {
         void fetchConsents();
       } else if (activeTab === 'form-c') {
         void fetchFormC();
@@ -246,7 +261,8 @@ export default function ComprehensiveComplianceHub() {
       } else if (activeTab === 'fema') {
         void fetchFema();
       }
-    });
+    }, 0);
+    return () => clearTimeout(timer);
   }, [activeTab, fetchConsents, fetchFormC, fetchTransplants, fetchGrievances, fetchFema]);
 
   const handleVerifyChain = async () => {
@@ -270,6 +286,7 @@ export default function ComprehensiveComplianceHub() {
   };
 
   const handleAcknowledgeGrievance = async (id: string) => {
+    setAcknowledgingId(id);
     try {
       const res = await fetch('/api/v1/compliance/grievances', {
         method: 'PUT',
@@ -280,9 +297,14 @@ export default function ComprehensiveComplianceHub() {
       if (d.success) {
         toast.success('Grievance statutory acknowledgement recorded within 48h SLA');
         fetchGrievances();
+      } else {
+        toast.error(d.error?.message || 'Failed to acknowledge grievance');
       }
     } catch {
       toast.error('Failed to acknowledge grievance');
+    } finally {
+      setAcknowledgingId(null);
+      setPendingAckGrievance(null);
     }
   };
 
@@ -414,6 +436,78 @@ export default function ComprehensiveComplianceHub() {
     );
   }, [femaList, normalizedSearch]);
 
+  const complianceTabs = useMemo(() => {
+    const overdueFormC = formCRecords.filter((r) => r.isOverdue && r.status === 'PENDING_SUBMISSION').length;
+    const pendingFormC = formCRecords.filter((r) => r.status === 'PENDING_SUBMISSION').length;
+    const unresolvedGrievances = grievances.filter((g) => g.status !== 'RESOLVED').length;
+
+    return [
+      {
+        id: 'audit',
+        label: 'Cryptographic Audit Trail',
+        icon: <Lock className="w-4 h-4" aria-hidden="true" />,
+        countText: verificationReport
+          ? verificationReport.tamperedCount > 0
+            ? `${verificationReport.tamperedCount} tampered`
+            : `${verificationReport.totalChecked} verified`
+          : 'SHA-256',
+        tone: verificationReport
+          ? verificationReport.isValid
+            ? ('success' as const)
+            : ('danger' as const)
+          : ('neutral' as const),
+      },
+      {
+        id: 'consents',
+        label: 'Signed Consent Ledger',
+        icon: <FileCheck2 className="w-4 h-4" aria-hidden="true" />,
+        countText: String(consents.length),
+        tone: 'neutral' as const,
+      },
+      {
+        id: 'form-c',
+        label: "e-FRRO Form 'C' Desk",
+        icon: <Building2 className="w-4 h-4" aria-hidden="true" />,
+        countText: pendingFormC > 0 ? `${pendingFormC} due` : String(formCRecords.length),
+        tone:
+          overdueFormC > 0
+            ? ('danger' as const)
+            : pendingFormC > 0
+              ? ('warning' as const)
+              : ('neutral' as const),
+      },
+      {
+        id: 'thota',
+        label: 'THOTA Transplant NOCs',
+        icon: <Heart className="w-4 h-4" aria-hidden="true" />,
+        countText: String(transplants.length),
+        tone: 'neutral' as const,
+      },
+      {
+        id: 'grievances',
+        label: 'NABH Grievance Desk',
+        icon: <Scale className="w-4 h-4" aria-hidden="true" />,
+        countText:
+          unresolvedGrievances > 0 ? `${unresolvedGrievances} open` : String(grievances.length),
+        tone: unresolvedGrievances > 0 ? ('warning' as const) : ('neutral' as const),
+      },
+      {
+        id: 'fema',
+        label: 'FEMA & Remittance Vault',
+        icon: <Receipt className="w-4 h-4" aria-hidden="true" />,
+        countText: String(femaList.length),
+        tone: 'neutral' as const,
+      },
+    ];
+  }, [
+    verificationReport,
+    consents.length,
+    formCRecords,
+    transplants.length,
+    grievances,
+    femaList.length,
+  ]);
+
   return (
     <div className="space-y-6 animate-fade-in max-w-7xl mx-auto pb-12">
       <PageHeader
@@ -423,49 +517,60 @@ export default function ComprehensiveComplianceHub() {
           { label: 'Admin', href: '/admin/dashboard' },
           { label: 'Compliance & Legal' },
         ]}
+        actions={
+          <Link
+            href="/admin/audit-logs"
+            className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+          >
+            View Full Audit Logs
+          </Link>
+        }
       />
 
-      {/* High-Level Statutory Metric Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Audit Security</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">SHA-256 Chained</span>
-        </div>
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Immigration BoI</span>
-          <span className="text-sm font-extrabold text-success-700 block mt-0.5">Form &apos;C&apos; 24h SLA</span>
-        </div>
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Clinical Ethics</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">NMC Anti-Fee Split</span>
-        </div>
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Organ Transplants</span>
-          <span className="text-sm font-extrabold text-warning-700 block mt-0.5">THOTA Form 21</span>
-        </div>
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Quality Standard</span>
-          <span className="text-sm font-extrabold text-success-700 block mt-0.5">NABH MVTF 2nd Ed.</span>
-        </div>
-        <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
-          <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Tax & Forex</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">FEMA & GST LUT</span>
-        </div>
+      {/* Compliance Navigation Tabs with Inline Count Badges */}
+      <div className="border-b border-surface-200">
+        <nav
+          className="flex gap-1 -mb-px overflow-x-auto edge-fade-scroller"
+          role="tablist"
+          aria-label="Statutory compliance sections"
+        >
+          {complianceTabs.map((tab) => {
+            const isSelected = activeTab === tab.id;
+            const badgeToneClass =
+              tab.tone === 'danger'
+                ? 'bg-danger-100 text-danger-800 border-danger-200'
+                : tab.tone === 'warning'
+                  ? 'bg-warning-100 text-warning-900 border-warning-200'
+                  : tab.tone === 'success'
+                    ? 'bg-success-100 text-success-800 border-success-200'
+                    : isSelected
+                      ? 'bg-primary-50 text-primary-800 border-primary-200'
+                      : 'bg-surface-100 text-surface-600 border-surface-200';
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`clinical-tab inline-flex items-center gap-2 px-3.5 py-2.5 min-h-11 text-sm font-medium rounded-t-md border transition-colors whitespace-nowrap shrink-0 ${
+                  isSelected
+                    ? 'text-surface-900'
+                    : 'border-transparent text-surface-600 hover:text-surface-900 hover:bg-surface-50'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-md border text-xs font-medium tabular-nums ${badgeToneClass}`}
+                >
+                  {tab.countText}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
       </div>
-
-      {/* Compliance Navigation Tabs */}
-      <Tabs
-        tabs={[
-          { id: 'audit', label: 'Cryptographic Audit Trail', icon: <Lock className="w-4 h-4" /> },
-          { id: 'consents', label: 'Signed Consent Ledger', icon: <FileCheck2 className="w-4 h-4" /> },
-          { id: 'form-c', label: 'e-FRRO Form \'C\' Desk', icon: <Building2 className="w-4 h-4" /> },
-          { id: 'thota', label: 'THOTA Transplant NOCs', icon: <Heart className="w-4 h-4" /> },
-          { id: 'grievances', label: 'NABH Grievance Desk', icon: <Scale className="w-4 h-4" /> },
-          { id: 'fema', label: 'FEMA & Remittance Vault', icon: <Receipt className="w-4 h-4" /> },
-        ]}
-        activeTab={activeTab}
-        onChange={setActiveTab}
-      />
 
       {activeTab !== 'audit' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -503,7 +608,7 @@ export default function ComprehensiveComplianceHub() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-100">
                 <div>
                   <h3 className="text-base font-bold text-surface-900">Cryptographic Blockchain-Style Audit Trail</h3>
-                  <p className="text-xs text-surface-600 mt-0.5">
+                  <p className="text-sm text-surface-600 mt-0.5">
                     Merkle hash chain where every mutation depends on SHA-256 of previous block. Any database alteration breaks verification.
                   </p>
                 </div>
@@ -524,7 +629,7 @@ export default function ComprehensiveComplianceHub() {
                       <h4 className="text-sm font-bold text-surface-900">
                         {verificationReport.isValid ? '100% Cryptographic Integrity Confirmed' : 'Tampering Detected in Database Logs'}
                       </h4>
-                      <p className="text-xs text-surface-700">
+                      <p className="text-sm text-surface-700">
                         Validated {verificationReport.totalChecked} sequential log blocks against SHA-256 roots.
                       </p>
                     </div>
@@ -533,15 +638,15 @@ export default function ComprehensiveComplianceHub() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs font-semibold">
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Total Evaluated</span>
-                      <span className="text-base font-mono font-bold text-surface-900">{verificationReport.totalChecked}</span>
+                      <span className="text-base font-mono font-bold text-surface-900 tabular-nums">{verificationReport.totalChecked}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Unbroken Blocks</span>
-                      <span className="text-base font-mono font-bold text-success-700">{verificationReport.unbrokenCount}</span>
+                      <span className="text-base font-mono font-bold text-success-700 tabular-nums">{verificationReport.unbrokenCount}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
                       <span className="text-xs text-surface-600 block uppercase">Tampered Blocks</span>
-                      <span className={`text-base font-mono font-bold ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
+                      <span className={`text-base font-mono font-bold tabular-nums ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
                         {verificationReport.tamperedCount}
                       </span>
                     </div>
@@ -550,7 +655,7 @@ export default function ComprehensiveComplianceHub() {
               ) : (
                 <div className="p-8 text-center bg-surface-50 rounded-lg border border-surface-200 text-surface-600 space-y-2">
                   <Lock className="w-8 h-8 mx-auto text-surface-500" />
-                  <p className="text-xs font-semibold">Click &ldquo;Validate Entire Audit Chain&rdquo; to execute live SHA-256 verification across all database records.</p>
+                  <p className="text-sm font-medium">Click &ldquo;Validate Entire Audit Chain&rdquo; to execute live SHA-256 verification across all database records.</p>
                 </div>
               )}
             </Card>
@@ -564,7 +669,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">Signed Consent & Legal Proof Ledger</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Immutably recorded e-signatures complying with IT Act § 10A, HIPAA, and DPDP Act 2023.
               </p>
             </div>
@@ -572,14 +677,14 @@ export default function ComprehensiveComplianceHub() {
             {loadingConsents ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredConsents.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No consent records match your search.' : 'No consents recorded.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="uppercase text-surface-600 font-bold border-b border-surface-200 pb-2">
+                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200 pb-2">
                       <th className="pb-2.5 px-3">Verification Code</th>
                       <th className="pb-2.5 px-3">Type</th>
                       <th className="pb-2.5 px-3">Signer</th>
@@ -591,20 +696,20 @@ export default function ComprehensiveComplianceHub() {
                   <tbody className="divide-y divide-surface-100">
                     {filteredConsents.map((c) => (
                       <tr key={c.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700">
+                        <td className="py-3 px-3 font-mono font-semibold text-primary-700 text-sm">
                           <Link href={`/verify/${c.verificationCode}`} target="_blank" className="hover:underline inline-flex items-center gap-1 min-h-11">
                             {c.verificationCode} <ExternalLink className="w-3.5 h-3.5 text-primary-600" />
                           </Link>
                         </td>
-                        <td className="py-3 px-3 font-semibold text-surface-800 text-xs">{humanizeLabel(c.consentType)}</td>
-                        <td className="py-3 px-3 font-bold text-surface-900">{c.signerFullName}</td>
-                        <td className="py-3 px-3 text-surface-600">{new Date(c.signedAt).toLocaleDateString()} ({c.ipAddress || '—'})</td>
+                        <td className="py-3 px-3 font-medium text-surface-800 text-sm">{humanizeLabel(c.consentType)}</td>
+                        <td className="py-3 px-3 font-semibold text-surface-900 text-sm">{c.signerFullName}</td>
+                        <td className="py-3 px-3 text-surface-600 text-sm tabular-nums">{new Date(c.signedAt).toLocaleDateString()} ({c.ipAddress || '—'})</td>
                         <td className="py-3 px-3 font-mono text-xs text-surface-600 truncate max-w-xs">{c.documentHash.slice(0, 16)}...</td>
                         <td className="py-3 px-3 text-right">
                           <Link
                             href={`/verify/${c.verificationCode}`}
                             target="_blank"
-                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                           >
                             View Proof
                           </Link>
@@ -626,11 +731,11 @@ export default function ComprehensiveComplianceHub() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
               <div>
                 <h3 className="text-base font-bold text-surface-900">e-FRRO Form &apos;C&apos; Statutory Compliance Desk</h3>
-                <p className="text-xs text-surface-600">
+                <p className="text-sm text-surface-600 mt-0.5">
                   Mandatory submission to Bureau of Immigration (BoI) within <strong>24 hours</strong> of foreign national arrival.
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warning-50 text-warning-800 text-xs font-bold border border-warning-200">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-warning-50 text-warning-800 text-xs font-semibold border border-warning-200">
                 <Clock className="w-3.5 h-3.5 text-warning-700" />
                 <span>Statutory 24-Hour BoI SLA</span>
               </div>
@@ -639,14 +744,14 @@ export default function ComprehensiveComplianceHub() {
             {loadingFormC ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredFormCRecords.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No Form C records match your search.' : 'No Form C accommodation records pending.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="uppercase text-surface-600 font-bold border-b border-surface-200 pb-2">
+                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200 pb-2">
                       <th className="pb-2.5 px-3">Guest / Patient</th>
                       <th className="pb-2.5 px-3">Passport & Visa</th>
                       <th className="pb-2.5 px-3">Accommodation</th>
@@ -659,16 +764,16 @@ export default function ComprehensiveComplianceHub() {
                   <tbody className="divide-y divide-surface-100">
                     {filteredFormCRecords.map((r) => (
                       <tr key={r.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-bold text-surface-900">
+                        <td className="py-3 px-3 text-sm font-semibold text-surface-900">
                           {r.guestFullName}
                           <span className="block text-xs font-normal text-surface-600">{r.nationality}</span>
                         </td>
-                        <td className="py-3 px-3 font-mono">
+                        <td className="py-3 px-3 font-mono text-sm tabular-nums">
                           {r.passportNumber}
                           <span className="block text-xs text-surface-600">Visa: {r.visaNumber}</span>
                         </td>
-                        <td className="py-3 px-3 font-medium text-surface-800">{r.hotelName}</td>
-                        <td className="py-3 px-3 text-surface-600">{new Date(r.arrivalDate).toLocaleDateString()}</td>
+                        <td className="py-3 px-3 text-sm font-medium text-surface-800">{r.hotelName}</td>
+                        <td className="py-3 px-3 text-sm text-surface-600 tabular-nums">{new Date(r.arrivalDate).toLocaleDateString()}</td>
                         <td className="py-3 px-3">
                           {r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED' ? (
                             <span className="inline-flex items-center gap-1 text-success-700 font-bold text-xs">
@@ -696,13 +801,13 @@ export default function ComprehensiveComplianceHub() {
                             {r.caseId && (
                               <Link
                                 href={`/admin/cases/${r.caseId}`}
-                                className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                                className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                               >
                                 Open Case
                               </Link>
                             )}
                             {r.status === 'PENDING_SUBMISSION' && (
-                              <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-11 text-xs">
+                              <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-11">
                                 Record BoI Ref No
                               </Button>
                             )}
@@ -724,7 +829,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">THOTA 1994 Statutory Organ Transplant Desk</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Statutory compliance gatekeeper requiring <strong>Form 21 (Embassy Relationship Certificate)</strong> & Authorisation Committee NOC for foreign nationals.
               </p>
             </div>
@@ -732,14 +837,14 @@ export default function ComprehensiveComplianceHub() {
             {loadingTransplants ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredTransplants.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No transplant records match your search.' : 'No active organ transplant cases.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="uppercase text-surface-600 font-bold border-b border-surface-200 pb-2">
+                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200 pb-2">
                       <th className="pb-2.5 px-3">Organ Type</th>
                       <th className="pb-2.5 px-3">Patient</th>
                       <th className="pb-2.5 px-3">Donor & Relationship</th>
@@ -752,36 +857,36 @@ export default function ComprehensiveComplianceHub() {
                   <tbody className="divide-y divide-surface-100">
                     {filteredTransplants.map((t) => (
                       <tr key={t.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-bold text-primary-700">{humanizeLabel(t.organType)}</td>
-                        <td className="py-3 px-3 font-medium text-surface-900">{t.case?.patient?.user?.fullName || 'Patient'}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-surface-800">{t.donorFullName}</span>
+                        <td className="py-3 px-3 text-sm font-semibold text-primary-700">{humanizeLabel(t.organType)}</td>
+                        <td className="py-3 px-3 text-sm font-medium text-surface-900">{t.case?.patient?.user?.fullName || 'Patient'}</td>
+                        <td className="py-3 px-3 text-sm">
+                          <span className="font-semibold text-surface-800">{t.donorFullName}</span>
                           <span className="block text-xs text-surface-600 font-mono">
                             Relation: {humanizeLabel(t.donorRelation)} ({t.donorNationality})
                           </span>
                         </td>
-                        <td className="py-3 px-3">
+                        <td className="py-3 px-3 text-sm">
                           {t.form21EmbassyNocUrl ? (
-                            <span className="inline-flex items-center gap-1 text-success-700 font-bold">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Embassy Form 21 Uploaded
+                            <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-sm">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" /> Embassy Form 21 Uploaded
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-warning-700 font-bold">
-                              <AlertCircle className="w-3.5 h-3.5" /> Form 21 Pending
+                            <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-sm">
+                              <AlertCircle className="w-4 h-4 shrink-0" /> Form 21 Pending
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-3">
                           <StatusBadge status={t.approvalStatus} />
                         </td>
-                        <td className="py-3 px-3 font-mono text-surface-700">
+                        <td className="py-3 px-3 font-mono text-sm text-surface-700 tabular-nums">
                           {t.committeeNocNumber || 'Awaiting Committee Hearing'}
                         </td>
                         <td className="py-3 px-3 text-right">
                           {t.caseId && (
                             <Link
                               href={`/admin/cases/${t.caseId}`}
-                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-xs font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
                             >
                               Open Case
                             </Link>
@@ -804,12 +909,12 @@ export default function ComprehensiveComplianceHub() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
               <div>
                 <h3 className="text-base font-bold text-surface-900">NABH Quality Grievance Redressal Desk</h3>
-                <p className="text-xs text-surface-600">
+                <p className="text-sm text-surface-600 mt-0.5">
                   Statutory SLA: <strong>48 hours</strong> acknowledgement · <strong>7 days</strong> complete resolution.
                 </p>
               </div>
               <div className="inline-flex items-center gap-2">
-                <span className="text-xs px-2.5 py-1 rounded-full bg-primary-50 text-primary-800 font-bold border border-primary-200">
+                <span className="text-xs px-2.5 py-1 rounded-md bg-primary-50 text-primary-800 font-semibold border border-primary-200">
                   NABH 2nd Ed. MVT Standard
                 </span>
               </div>
@@ -818,14 +923,14 @@ export default function ComprehensiveComplianceHub() {
             {loadingGrievances ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredGrievances.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No grievances match your search.' : 'No active grievances filed.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="uppercase text-surface-600 font-bold border-b border-surface-200 pb-2">
+                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200 pb-2">
                       <th className="pb-2.5 px-3">Ticket #</th>
                       <th className="pb-2.5 px-3">Category & Severity</th>
                       <th className="pb-2.5 px-3">Patient & Subject</th>
@@ -837,16 +942,16 @@ export default function ComprehensiveComplianceHub() {
                   <tbody className="divide-y divide-surface-100">
                     {filteredGrievances.map((g) => (
                       <tr key={g.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700">{g.ticketNumber}</td>
+                        <td className="py-3 px-3 font-mono font-semibold text-primary-700 text-sm tabular-nums">{g.ticketNumber}</td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-surface-800 text-xs block">{humanizeLabel(g.category)}</span>
-                          <span className={`text-xs font-bold ${g.severity === 'CRITICAL' ? 'text-danger-700' : 'text-surface-600'}`}>
+                          <span className="font-semibold text-surface-800 text-sm block">{humanizeLabel(g.category)}</span>
+                          <span className={`text-xs font-semibold ${g.severity === 'CRITICAL' ? 'text-danger-700' : 'text-surface-600'}`}>
                             {humanizeLabel(g.severity)}
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-surface-900">{g.subject}</span>
-                          <span className="block text-xs text-surface-600 truncate max-w-xs">{g.description}</span>
+                          <span className="font-semibold text-surface-900 text-sm">{g.subject}</span>
+                          <span className="block text-sm text-surface-600 truncate max-w-xs">{g.description}</span>
                         </td>
                         <td className="py-3 px-3">
                           {!g.acknowledgedAt ? (
@@ -858,7 +963,7 @@ export default function ComprehensiveComplianceHub() {
                               Acknowledged
                             </span>
                           )}
-                          <span className="text-xs text-surface-600 font-mono">
+                          <span className="text-xs text-surface-600 font-mono tabular-nums">
                             Resolution SLA: {g.resRemainingHours > 0 ? `${g.resRemainingHours}h left` : 'Breached'}
                           </span>
                         </td>
@@ -868,12 +973,18 @@ export default function ComprehensiveComplianceHub() {
                         <td className="py-3 px-3 text-right">
                           <div className="inline-flex items-center justify-end gap-2">
                             {!g.acknowledgedAt && (
-                              <Button size="sm" variant="secondary" onClick={() => handleAcknowledgeGrievance(g.id)} className="min-h-11 text-xs">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                isLoading={acknowledgingId === g.id}
+                                onClick={() => setPendingAckGrievance(g)}
+                                className="min-h-11"
+                              >
                                 Acknowledge
                               </Button>
                             )}
                             {g.status !== 'RESOLVED' && (
-                              <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-11 text-xs">
+                              <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-11">
                                 Resolve
                               </Button>
                             )}
@@ -895,7 +1006,7 @@ export default function ComprehensiveComplianceHub() {
           <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
             <div className="pb-3 border-b border-surface-100">
               <h3 className="text-base font-bold text-surface-900">FEMA & Inward Foreign Remittance Vault</h3>
-              <p className="text-xs text-surface-600">
+              <p className="text-sm text-surface-600 mt-0.5">
                 Foreign Inward Remittance Certificates (FIRC) and SWIFT inward reference numbers for GST zero-rated Export of Services under LUT.
               </p>
             </div>
@@ -903,14 +1014,14 @@ export default function ComprehensiveComplianceHub() {
             {loadingFema ? (
               <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
             ) : filteredFemaList.length === 0 ? (
-              <div className="py-12 text-center text-xs text-surface-600">
+              <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? 'No remittances match your search.' : 'No foreign inward remittances recorded.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="uppercase text-surface-600 font-bold border-b border-surface-200 pb-2">
+                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200 pb-2">
                       <th className="pb-2.5 px-3">SWIFT / UTR Code</th>
                       <th className="pb-2.5 px-3">FIRC Certificate #</th>
                       <th className="pb-2.5 px-3">Remitting Bank & Country</th>
@@ -922,15 +1033,15 @@ export default function ComprehensiveComplianceHub() {
                   <tbody className="divide-y divide-surface-100">
                     {filteredFemaList.map((f) => (
                       <tr key={f.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700">{f.swiftReference}</td>
-                        <td className="py-3 px-3 font-mono text-surface-800">{f.fircNumber || 'Pending Issuance'}</td>
+                        <td className="py-3 px-3 font-mono font-semibold text-primary-700 text-sm">{f.swiftReference}</td>
+                        <td className="py-3 px-3 font-mono text-surface-800 text-sm">{f.fircNumber || 'Pending Issuance'}</td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-surface-900">{f.remittingBank}</span>
+                          <span className="font-semibold text-surface-900 text-sm">{f.remittingBank}</span>
                           <span className="block text-xs text-surface-600">{f.remittingCountry}</span>
                         </td>
-                        <td className="py-3 px-3 font-bold text-surface-900">{f.foreignCurrency} {Number(f.foreignAmount).toLocaleString()}</td>
-                        <td className="py-3 px-3 font-bold text-success-700">
-                          <PriceTag amountInINR={Number(f.inrRealizedAmount)} size="xs" />
+                        <td className="py-3 px-3 font-semibold text-surface-900 text-sm tabular-nums">{f.foreignCurrency} {Number(f.foreignAmount).toLocaleString()}</td>
+                        <td className="py-3 px-3 font-semibold text-success-700 text-sm tabular-nums">
+                          <PriceTag amountInINR={Number(f.inrRealizedAmount)} size="sm" />
                         </td>
                         <td className="py-3 px-3">
                           <span className="inline-flex items-center gap-1 text-success-700 font-bold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
@@ -956,7 +1067,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitResolveGrievance} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={resolveNotesId} className="block text-xs font-semibold text-surface-700">
+            <label htmlFor={resolveNotesId} className="block text-[13px] font-semibold text-surface-700">
               Statutory Resolution Summary *
             </label>
             <textarea
@@ -996,7 +1107,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitFormC} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={formCAppNoId} className="block text-xs font-semibold text-surface-700">
+            <label htmlFor={formCAppNoId} className="block text-[13px] font-semibold text-surface-700">
               BoI Form C Application Reference Number *
             </label>
             <input
@@ -1024,6 +1135,45 @@ export default function ComprehensiveComplianceHub() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingAckGrievance)}
+        title="Acknowledge Statutory Compliance Record?"
+        message="Recording statutory acknowledgement logs an immutable 48-hour NABH MVTF SLA response timestamp and notifies the patient."
+        details={
+          pendingAckGrievance
+            ? ([
+                {
+                  label: 'Record / Case Ref',
+                  value: pendingAckGrievance.patient?.user?.fullName
+                    ? `${pendingAckGrievance.ticketNumber} · ${pendingAckGrievance.patient.user.fullName}`
+                    : pendingAckGrievance.ticketNumber,
+                },
+                {
+                  label: 'Compliance Type',
+                  value: `NABH MVTF Grievance · ${humanizeLabel(
+                    pendingAckGrievance.category
+                  )} (${humanizeLabel(pendingAckGrievance.severity)})`,
+                },
+                {
+                  label: 'Action',
+                  value: 'Record 48h Statutory Acknowledgement',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Confirm & Acknowledge"
+        variant="warning"
+        loading={
+          Boolean(pendingAckGrievance) &&
+          acknowledgingId === pendingAckGrievance?.id
+        }
+        onConfirm={() => {
+          if (!pendingAckGrievance) return;
+          void handleAcknowledgeGrievance(pendingAckGrievance.id);
+        }}
+        onCancel={() => setPendingAckGrievance(null)}
+      />
     </div>
   );
 }

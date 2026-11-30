@@ -227,7 +227,7 @@ export function PortalShell({
                           href={item.href}
                           aria-current={active ? 'page' : undefined}
                           onClick={() => setMobileOpen(false)}
-                          className={`flex items-center justify-between gap-2.5 px-2.5 min-h-[44px] rounded-md text-xs sm:text-[13px] transition-colors ${
+                          className={`flex items-center justify-between gap-2.5 px-2.5 min-h-[44px] rounded-md text-sm transition-colors ${
                             active
                               ? 'bg-primary-50 text-primary-900 font-semibold border border-primary-200'
                               : 'text-surface-700 font-medium hover:bg-surface-100 hover:text-surface-900 border border-transparent'
@@ -286,7 +286,7 @@ export function PortalShell({
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-surface-900 truncate" title={displayName}>
+              <p className="text-sm font-semibold text-surface-900 truncate" title={displayName}>
                 {displayName}
               </p>
               <p className="text-xs text-surface-500 truncate" title={user.email || user.roleLabel}>
@@ -300,7 +300,7 @@ export function PortalShell({
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-surface-900 truncate" title={displayName}>
+              <p className="text-sm font-semibold text-surface-900 truncate" title={displayName}>
                 {displayName}
               </p>
               <p className="text-xs text-surface-500 truncate" title={user?.email || user?.roleLabel}>
@@ -313,7 +313,7 @@ export function PortalShell({
         <button
           type="button"
           onClick={onSignOut}
-          className="w-full min-h-[44px] flex items-center justify-start gap-2.5 px-2.5 rounded-md text-xs font-medium text-surface-700 bg-white border border-surface-200 hover:bg-surface-100 hover:text-surface-900 transition-colors"
+          className="w-full min-h-[44px] flex items-center justify-start gap-2.5 px-2.5 rounded-md text-sm font-medium text-surface-700 bg-white border border-surface-200 hover:bg-surface-100 hover:text-surface-900 transition-colors"
         >
           <LogOut className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
           <span>Sign out</span>
@@ -378,7 +378,7 @@ export function PortalShell({
               </button>
 
               {showBreadcrumbs ? (
-                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
                   <Link
                     href={homeHref}
                     className="hidden sm:inline-flex items-center min-h-[44px] px-1.5 rounded-md text-surface-500 hover:text-surface-900 transition-colors shrink-0"

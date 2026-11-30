@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
   LEAD_LOST_REASON_LABELS,
   LEAD_SOURCE_LABELS,
@@ -53,6 +55,7 @@ import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ExternalLink,
   FileText,
   Mail,
@@ -162,6 +165,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   const [savingTriage, setSavingTriage] = useState(false);
   const [loggingActivity, setLoggingActivity] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
+  const [pendingLostPayload, setPendingLostPayload] = useState<Record<string, unknown> | null>(null);
 
   // Convert Modal state
   const [convertModalOpen, setConvertModalOpen] = useState(false);
@@ -454,6 +458,39 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     }
   };
 
+  const isDirty = dirtyCount > 0 || activitySummary.trim().length > 0;
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved triage, quote, or touchpoint edits on this lead dossier.'
+  );
+
+  const executeSaveTriage = async (payload: Record<string, unknown>) => {
+    if (!lead) return;
+    setSavingTriage(true);
+    try {
+      const res = await fetch(`/api/v1/leads/${lead.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.apiError(json, 'Failed to save lead triage & quote.');
+        return;
+      }
+
+      dirtyFieldsRef.current.clear();
+      setDirtyCount(0);
+      toast.success('Lead triage, quote, and stage saved.', 'Dossier Updated');
+      await fetchDossier({ hydrateScope: 'ALL', silent: true });
+    } catch (err) {
+      toast.apiError(err, 'Network error saving lead.');
+    } finally {
+      setSavingTriage(false);
+      setPendingLostPayload(null);
+    }
+  };
+
   const handleSaveTriage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lead) return;
@@ -504,28 +541,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       return;
     }
 
-    setSavingTriage(true);
-    try {
-      const res = await fetch(`/api/v1/leads/${lead.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to save lead triage & quote.');
-        return;
-      }
-
-      dirtyFieldsRef.current.clear();
-      setDirtyCount(0);
-      toast.success('Lead triage, quote, and stage saved.', 'Dossier Updated');
-      await fetchDossier({ hydrateScope: 'ALL', silent: true });
-    } catch (err) {
-      toast.apiError(err, 'Network error saving lead.');
-    } finally {
-      setSavingTriage(false);
+    if (targetStatus === 'LOST') {
+      setPendingLostPayload(payload);
+      return;
     }
+
+    await executeSaveTriage(payload);
   };
 
   const markFieldDirty = (field: RightRailField) => {
@@ -1039,7 +1060,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         </div>
 
         {/* Right Rail: Clinical Triage, Preliminary Quote & Stage Editor */}
-        <div className="lg:col-span-1 space-y-5">
+        <div className="lg:col-span-1 space-y-5 lg:sticky lg:top-6">
           <Card className="space-y-4">
             <div className="pb-3 border-b border-surface-200">
               <h2 className="text-base font-semibold text-surface-900">
@@ -1057,236 +1078,294 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             )}
 
             <form onSubmit={handleSaveTriage} className="space-y-3.5">
-              <Select
-                label="Pipeline Stage"
-                value={targetStatus}
-                onChange={(val) => {
-                  markFieldDirty('status');
-                  setTargetStatus(val);
-                }}
-                options={statusOptions}
-                disabled={isLockedConverted}
-              />
-
-              {targetStatus === 'LOST' && (
-                <div className="p-3 rounded-md bg-danger-50/50 border border-danger-200 space-y-3">
-                  <Select
-                    label="Lost Reason"
-                    required
-                    value={lostReason}
-                    onChange={(val) => {
-                      markFieldDirty('lostReason');
-                      setLostReason(val);
-                    }}
-                    options={[
-                      { value: '', label: 'Select reason...' },
-                      ...LEAD_LOST_REASONS.map((r) => ({
-                        value: r,
-                        label: LEAD_LOST_REASON_LABELS[r] || r,
-                      })),
-                    ]}
-                    disabled={isLockedConverted}
-                  />
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="lost-notes"
-                      className="block text-xs font-medium text-surface-700"
-                    >
-                      Lost Notes (Optional)
-                    </label>
-                    <textarea
-                      id="lost-notes"
-                      rows={2}
-                      value={lostNotes}
-                      onChange={(e) => {
-                        markFieldDirty('lostNotes');
-                        setLostNotes(e.target.value);
-                      }}
-                      disabled={isLockedConverted}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              {/* Section 1: Pipeline & Follow-Up (Open by default) */}
+              <details
+                open
+                className="group rounded-lg border border-surface-200 bg-surface-50/50"
+              >
+                <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
+                  <span>Pipeline &amp; Follow-Up</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <LeadTemperatureBadge
+                      temperature={lead.temperature}
+                      score={lead.leadScore}
+                    />
+                    <ChevronDown
+                      className="w-4 h-4 text-surface-500 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
                     />
                   </div>
-                </div>
-              )}
+                </summary>
 
-              <Select
-                label="Target Partner Hospital"
-                value={targetHospitalId}
-                onChange={(val) => {
-                  markFieldDirty('targetHospitalId');
-                  setTargetHospitalId(val);
-                  if (
-                    val &&
-                    targetDoctorId &&
-                    !doctors.some((d) => d.id === targetDoctorId && d.hospitalId === val)
-                  ) {
-                    markFieldDirty('targetDoctorId');
-                    setTargetDoctorId('');
-                  }
-                }}
-                options={hospitalOptions}
-                searchable
-                disabled={isLockedConverted}
-              />
-
-              <Select
-                label="Target Attending Doctor"
-                value={targetDoctorId}
-                onChange={(val) => {
-                  markFieldDirty('targetDoctorId');
-                  setTargetDoctorId(val);
-                }}
-                options={doctorOptions}
-                searchable
-                disabled={isLockedConverted}
-              />
-
-              <Input
-                label="Preliminary Quote Estimate (USD)"
-                type="number"
-                min="0"
-                value={preliminaryQuoteUsd}
-                onChange={(e) => {
-                  markFieldDirty('preliminaryQuoteUsd');
-                  setPreliminaryQuoteUsd(e.target.value);
-                }}
-                placeholder="e.g. 11500"
-                disabled={isLockedConverted}
-              />
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="quote-notes"
-                  className="block text-xs font-medium text-surface-700"
-                >
-                  Quote Breakdown &amp; Inclusions
-                </label>
-                <textarea
-                  id="quote-notes"
-                  rows={2}
-                  value={preliminaryQuoteNotes}
-                  onChange={(e) => {
-                    markFieldDirty('preliminaryQuoteNotes');
-                    setPreliminaryQuoteNotes(e.target.value);
-                  }}
-                  disabled={isLockedConverted}
-                  placeholder="e.g. 7d ICU/ward stay, pre-op workup, airport transfer..."
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-                <Select
-                  label="Specialty Interest"
-                  value={specialtyInterest}
-                  onChange={(val) => {
-                    markFieldDirty('specialtyInterest');
-                    setSpecialtyInterest(val);
-                  }}
-                  options={[
-                    { value: '', label: 'General / Unspecified' },
-                    ...MVT_SPECIALTY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
-                  ]}
-                  disabled={isLockedConverted}
-                />
-
-                <Select
-                  label="Urgency Level"
-                  value={urgencyLevel}
-                  onChange={(val) => {
-                    markFieldDirty('urgencyLevel');
-                    setUrgencyLevel(val);
-                  }}
-                  options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: humanizeLabel(u) }))}
-                  disabled={isLockedConverted}
-                />
-
-                <Select
-                  label="Preferred Travel Window"
-                  value={preferredTravelWindow}
-                  onChange={(val) => {
-                    markFieldDirty('preferredTravelWindow');
-                    setPreferredTravelWindow(val);
-                  }}
-                  options={[
-                    { value: '', label: 'Not Specified' },
-                    ...PREFERRED_TRAVEL_WINDOWS.map((w) => ({
-                      value: w,
-                      label: TRAVEL_WINDOW_LABELS[w] || w,
-                    })),
-                  ]}
-                  disabled={isLockedConverted}
-                />
-
-                <Select
-                  label="B2B Referral Partner"
-                  value={referralPartnerId}
-                  onChange={(val) => {
-                    markFieldDirty('referralPartnerId');
-                    setReferralPartnerId(val);
-                  }}
-                  options={partnerOptions}
-                  searchable
-                  disabled={isLockedConverted}
-                />
-
-                {role === 'ADMIN' && (
+                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
                   <Select
-                    label="Assigned Coordinator"
-                    value={assignedManagerId}
+                    label="Pipeline Stage"
+                    value={targetStatus}
                     onChange={(val) => {
-                      markFieldDirty('assignedManagerId');
-                      setAssignedManagerId(val);
+                      markFieldDirty('status');
+                      setTargetStatus(val);
                     }}
-                    options={[
-                      { value: '', label: 'Unassigned Pool' },
-                      ...coordinators.map((c) => ({ value: c.id, label: c.fullName })),
-                    ]}
+                    options={statusOptions}
+                    disabled={isLockedConverted}
+                  />
+
+                  {targetStatus === 'LOST' && (
+                    <div className="p-3 rounded-md bg-danger-50/50 border border-danger-200 space-y-3">
+                      <Select
+                        label="Lost Reason"
+                        required
+                        value={lostReason}
+                        onChange={(val) => {
+                          markFieldDirty('lostReason');
+                          setLostReason(val);
+                        }}
+                        options={[
+                          { value: '', label: 'Select reason...' },
+                          ...LEAD_LOST_REASONS.map((r) => ({
+                            value: r,
+                            label: LEAD_LOST_REASON_LABELS[r] || r,
+                          })),
+                        ]}
+                        disabled={isLockedConverted}
+                      />
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="lost-notes"
+                          className="block text-xs font-medium text-surface-700"
+                        >
+                          Lost Notes (Optional)
+                        </label>
+                        <textarea
+                          id="lost-notes"
+                          rows={2}
+                          value={lostNotes}
+                          onChange={(e) => {
+                            markFieldDirty('lostNotes');
+                            setLostNotes(e.target.value);
+                          }}
+                          disabled={isLockedConverted}
+                          className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {role === 'ADMIN' ? (
+                    <Select
+                      label="Assigned Coordinator"
+                      value={assignedManagerId}
+                      onChange={(val) => {
+                        markFieldDirty('assignedManagerId');
+                        setAssignedManagerId(val);
+                      }}
+                      options={[
+                        { value: '', label: 'Unassigned Pool' },
+                        ...coordinators.map((c) => ({ value: c.id, label: c.fullName })),
+                      ]}
+                      searchable
+                      disabled={isLockedConverted}
+                    />
+                  ) : (
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium text-surface-700">
+                        Owner / Assigned Coordinator
+                      </span>
+                      <div className="min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 text-sm text-surface-800 flex items-center">
+                        {lead.assignedManager?.fullName || 'Unassigned Pool'}
+                      </div>
+                    </div>
+                  )}
+
+                  <Input
+                    label="Next Follow-Up Date & Time"
+                    type="datetime-local"
+                    value={nextFollowUpAt}
+                    onChange={(e) => {
+                      markFieldDirty('nextFollowUpAt');
+                      setNextFollowUpAt(e.target.value);
+                    }}
+                    disabled={isLockedConverted}
+                  />
+                </div>
+              </details>
+
+              {/* Section 2: Clinical Triage & Quote (Collapsed by default) */}
+              <details className="group rounded-lg border border-surface-200 bg-surface-50/50">
+                <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
+                  <span>Clinical Triage &amp; Quote</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {preliminaryQuoteUsd.trim() ? (
+                      <Badge variant="primary" size="sm" className="tabular-nums">
+                        {formatCurrencyUsd(Number(preliminaryQuoteUsd))}
+                      </Badge>
+                    ) : specialtyInterest ? (
+                      <Badge variant="default" size="sm">
+                        {specialtyInterest}
+                      </Badge>
+                    ) : null}
+                    <ChevronDown
+                      className="w-4 h-4 text-surface-500 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </summary>
+
+                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
+                  <Select
+                    label="Target Partner Hospital"
+                    value={targetHospitalId}
+                    onChange={(val) => {
+                      markFieldDirty('targetHospitalId');
+                      setTargetHospitalId(val);
+                      if (
+                        val &&
+                        targetDoctorId &&
+                        !doctors.some((d) => d.id === targetDoctorId && d.hospitalId === val)
+                      ) {
+                        markFieldDirty('targetDoctorId');
+                        setTargetDoctorId('');
+                      }
+                    }}
+                    options={hospitalOptions}
                     searchable
                     disabled={isLockedConverted}
                   />
-                )}
-              </div>
 
-              <Input
-                label="Next Follow-Up Date & Time"
-                type="datetime-local"
-                value={nextFollowUpAt}
-                onChange={(e) => {
-                  markFieldDirty('nextFollowUpAt');
-                  setNextFollowUpAt(e.target.value);
-                }}
-                disabled={isLockedConverted}
-              />
+                  <Select
+                    label="Target Attending Doctor"
+                    value={targetDoctorId}
+                    onChange={(val) => {
+                      markFieldDirty('targetDoctorId');
+                      setTargetDoctorId(val);
+                    }}
+                    options={doctorOptions}
+                    searchable
+                    disabled={isLockedConverted}
+                  />
 
-              <div className="space-y-1">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hasDiagnosticReports}
+                  <Input
+                    label="Preliminary Quote Estimate (USD)"
+                    type="number"
+                    min="0"
+                    value={preliminaryQuoteUsd}
                     onChange={(e) => {
-                      markFieldDirty('hasDiagnosticReports');
-                      setHasDiagnosticReports(e.target.checked);
+                      markFieldDirty('preliminaryQuoteUsd');
+                      setPreliminaryQuoteUsd(e.target.value);
                     }}
+                    placeholder="e.g. 11500"
                     disabled={isLockedConverted}
-                    className="w-4 h-4 rounded accent-primary-600"
                   />
-                  <span>Diagnostic reports uploaded / verified</span>
-                </label>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={passportReady}
-                    onChange={(e) => {
-                      markFieldDirty('passportReady');
-                      setPassportReady(e.target.checked);
-                    }}
-                    disabled={isLockedConverted}
-                    className="w-4 h-4 rounded accent-primary-600"
-                  />
-                  <span>Valid passport ready (6m+ validity)</span>
-                </label>
-              </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="quote-notes"
+                      className="block text-xs font-medium text-surface-700"
+                    >
+                      Quote Breakdown &amp; Inclusions
+                    </label>
+                    <textarea
+                      id="quote-notes"
+                      rows={2}
+                      value={preliminaryQuoteNotes}
+                      onChange={(e) => {
+                        markFieldDirty('preliminaryQuoteNotes');
+                        setPreliminaryQuoteNotes(e.target.value);
+                      }}
+                      disabled={isLockedConverted}
+                      placeholder="e.g. 7d ICU/ward stay, pre-op workup, airport transfer..."
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                    <Select
+                      label="Specialty Interest"
+                      value={specialtyInterest}
+                      onChange={(val) => {
+                        markFieldDirty('specialtyInterest');
+                        setSpecialtyInterest(val);
+                      }}
+                      options={[
+                        { value: '', label: 'General / Unspecified' },
+                        ...MVT_SPECIALTY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+                      ]}
+                      disabled={isLockedConverted}
+                    />
+
+                    <Select
+                      label="Urgency Level"
+                      value={urgencyLevel}
+                      onChange={(val) => {
+                        markFieldDirty('urgencyLevel');
+                        setUrgencyLevel(val);
+                      }}
+                      options={LEAD_URGENCY_LEVELS.map((u) => ({
+                        value: u,
+                        label: humanizeLabel(u),
+                      }))}
+                      disabled={isLockedConverted}
+                    />
+
+                    <Select
+                      label="Preferred Travel Window"
+                      value={preferredTravelWindow}
+                      onChange={(val) => {
+                        markFieldDirty('preferredTravelWindow');
+                        setPreferredTravelWindow(val);
+                      }}
+                      options={[
+                        { value: '', label: 'Not Specified' },
+                        ...PREFERRED_TRAVEL_WINDOWS.map((w) => ({
+                          value: w,
+                          label: TRAVEL_WINDOW_LABELS[w] || w,
+                        })),
+                      ]}
+                      disabled={isLockedConverted}
+                    />
+
+                    <Select
+                      label="B2B Referral Partner"
+                      value={referralPartnerId}
+                      onChange={(val) => {
+                        markFieldDirty('referralPartnerId');
+                        setReferralPartnerId(val);
+                      }}
+                      options={partnerOptions}
+                      searchable
+                      disabled={isLockedConverted}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hasDiagnosticReports}
+                        onChange={(e) => {
+                          markFieldDirty('hasDiagnosticReports');
+                          setHasDiagnosticReports(e.target.checked);
+                        }}
+                        disabled={isLockedConverted}
+                        className="w-4 h-4 rounded accent-primary-600"
+                      />
+                      <span>Diagnostic reports uploaded / verified</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={passportReady}
+                        onChange={(e) => {
+                          markFieldDirty('passportReady');
+                          setPassportReady(e.target.checked);
+                        }}
+                        disabled={isLockedConverted}
+                        className="w-4 h-4 rounded accent-primary-600"
+                      />
+                      <span>Valid passport ready (6m+ validity)</span>
+                    </label>
+                  </div>
+                </div>
+              </details>
 
               {!transitionGuard.allowed && (
                 <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900">
@@ -1332,6 +1411,42 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         doctors={doctors}
         initialMode={convertInitialMode}
         preselectedPatientId={preselectedPatientId}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingLostPayload)}
+        title="Mark Lead as Lost?"
+        message="Marking this lead as Lost removes it from active coordinator conversion queues and stops follow-up SLA reminders."
+        details={
+          pendingLostPayload
+            ? ([
+                { label: 'Lead Name', value: `${lead.fullName} (${lead.referenceNo})` },
+                {
+                  label: 'Lost Reason',
+                  value:
+                    LEAD_LOST_REASON_LABELS[lostReason] || lostReason || 'Not specified',
+                },
+                {
+                  label: 'Stage Transition',
+                  value: `${LEAD_STATUS_LABELS[lead.status] || lead.status} → ${
+                    LEAD_STATUS_LABELS['LOST'] || 'Lost'
+                  }`,
+                },
+                ...(lostNotes.trim()
+                  ? [{ label: 'Lost Notes', value: lostNotes.trim() }]
+                  : []),
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Confirm Mark as Lost"
+        variant="danger"
+        loading={savingTriage}
+        onConfirm={() => {
+          if (pendingLostPayload) {
+            void executeSaveTriage(pendingLostPayload);
+          }
+        }}
+        onCancel={() => setPendingLostPayload(null)}
       />
     </div>
   );

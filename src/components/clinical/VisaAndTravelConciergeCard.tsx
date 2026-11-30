@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { SSR_ASSISTANCE_CODES, SSR_ASSISTANCE_LABELS } from '@/lib/constants';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
@@ -133,6 +134,7 @@ export function VisaAndTravelConciergeCard({
 
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [pendingRemoveAttendantIdx, setPendingRemoveAttendantIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -160,6 +162,7 @@ export function VisaAndTravelConciergeCard({
       setDepartureAt(toDateTimeLocalValue(travelLogistics?.departureAt));
       setVisaNumber(travelLogistics?.visaNumber || '');
       setVisaExpiryDate(toDateInputValue(travelLogistics?.visaExpiryDate));
+      setPendingRemoveAttendantIdx(null);
     }, 0);
     return () => clearTimeout(timer);
   }, [passportExpiry, travelLogistics]);
@@ -195,7 +198,13 @@ export function VisaAndTravelConciergeCard({
   };
 
   const handleRemoveAttendant = (index: number) => {
-    setAttendants((prev) => prev.filter((_, idx) => idx !== index));
+    setPendingRemoveAttendantIdx(index);
+  };
+
+  const confirmRemoveAttendant = () => {
+    if (pendingRemoveAttendantIdx === null) return;
+    setAttendants((prev) => prev.filter((_, idx) => idx !== pendingRemoveAttendantIdx));
+    setPendingRemoveAttendantIdx(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -290,6 +299,8 @@ export function VisaAndTravelConciergeCard({
   };
 
   const hasFormC = Boolean(travelLogistics?.formCSubmittedAt);
+  const pendingAttendant =
+    pendingRemoveAttendantIdx !== null ? attendants[pendingRemoveAttendantIdx] ?? null : null;
 
   return (
     <div id="travel-concierge">
@@ -665,6 +676,36 @@ export function VisaAndTravelConciergeCard({
           </form>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingAttendant)}
+        title="Remove MED-X Medical Attendant?"
+        message="Removing this attendant deletes them from your MED-X visa sponsorship companion list once travel details are saved."
+        details={
+          pendingAttendant && pendingRemoveAttendantIdx !== null
+            ? [
+                {
+                  label: 'Attendant Name',
+                  value:
+                    pendingAttendant.fullName.trim() ||
+                    `MED-X Companion #${pendingRemoveAttendantIdx + 1}`,
+                },
+                {
+                  label: 'Relationship',
+                  value: pendingAttendant.relation.trim() || 'Not specified',
+                },
+                {
+                  label: 'Passport #',
+                  value: pendingAttendant.passportNo.trim() || 'Not entered',
+                },
+              ]
+            : undefined
+        }
+        confirmLabel="Remove Attendant"
+        variant="danger"
+        onConfirm={confirmRemoveAttendant}
+        onCancel={() => setPendingRemoveAttendantIdx(null)}
+      />
     </div>
   );
 }
