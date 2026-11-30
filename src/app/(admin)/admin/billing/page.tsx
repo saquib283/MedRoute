@@ -14,6 +14,7 @@ import { PriceTag } from '@/components/ui/PriceTag';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 import {
@@ -146,6 +147,7 @@ export default function AdminBillingMasterPage() {
   const [settlementModalId, setSettlementModalId] = useState<string | null>(null);
   const [utrReference, setUtrReference] = useState('');
   const [processingSettlement, setProcessingSettlement] = useState(false);
+  const [confirmSettlementOpen, setConfirmSettlementOpen] = useState(false);
 
   const ruleNameId = useId();
   const ruleCatId = useId();
@@ -210,13 +212,17 @@ export default function AdminBillingMasterPage() {
     setUtrReference('');
   };
 
-  const submitSettlement = async (e: React.FormEvent) => {
+  const submitSettlement = (e: React.FormEvent) => {
     e.preventDefault();
     if (!settlementModalId || !utrReference.trim()) {
       toast.error('Please enter transfer reference number');
       return;
     }
+    setConfirmSettlementOpen(true);
+  };
 
+  const executeSettlement = async () => {
+    if (!settlementModalId || !utrReference.trim()) return;
     setProcessingSettlement(true);
     try {
       const res = await fetch('/api/v1/finance/settlements', {
@@ -237,8 +243,11 @@ export default function AdminBillingMasterPage() {
       toast.error('Failed to process settlement');
     } finally {
       setProcessingSettlement(false);
+      setConfirmSettlementOpen(false);
     }
   };
+
+  const selectedSettlement = settlements.find((s) => s.id === settlementModalId) ?? null;
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -627,9 +636,11 @@ export default function AdminBillingMasterPage() {
       <Modal
         open={!!settlementModalId}
         onClose={() => {
+          setConfirmSettlementOpen(false);
           setSettlementModalId(null);
           setUtrReference('');
         }}
+        preventClose={processingSettlement || confirmSettlementOpen}
         title="Record Partner Payout UTR"
         subtitle="Confirm bank settlement reference for partner reconciliation"
         maxWidth="md"
@@ -666,6 +677,49 @@ export default function AdminBillingMasterPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmSettlementOpen && Boolean(selectedSettlement)}
+        title="Confirm Partner Payout Settlement?"
+        message="Recording this bank UTR reference marks the partner payout voucher as PROCESSED and reconciles the disbursement in the finance audit ledger."
+        details={
+          selectedSettlement
+            ? (() => {
+                const rowCurr = (selectedSettlement.currency || 'INR').toUpperCase();
+                const locale = rowCurr === 'INR' ? 'en-IN' : 'en-US';
+                const formattedNet = `${rowCurr} ${Number(
+                  selectedSettlement.netPayable
+                ).toLocaleString(locale, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`;
+                return [
+                  {
+                    label: 'Payout / Invoice Ref',
+                    value: selectedSettlement.invoice?.invoiceNumber
+                      ? `${selectedSettlement.settlementNumber} · Inv ${selectedSettlement.invoice.invoiceNumber}`
+                      : selectedSettlement.settlementNumber,
+                  },
+                  {
+                    label: 'Recipient',
+                    value: `${selectedSettlement.partnerName} (${humanizeLabel(
+                      selectedSettlement.partnerType
+                    )})`,
+                  },
+                  {
+                    label: 'Amount & UTR',
+                    value: `${formattedNet} · UTR ${utrReference.trim()}`,
+                  },
+                ] satisfies ConfirmDialogDetail[];
+              })()
+            : undefined
+        }
+        confirmLabel="Confirm & Record Payout"
+        variant="warning"
+        loading={processingSettlement}
+        onConfirm={() => void executeSettlement()}
+        onCancel={() => setConfirmSettlementOpen(false)}
+      />
     </div>
   );
 }

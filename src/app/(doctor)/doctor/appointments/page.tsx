@@ -6,12 +6,14 @@
  * and jump directly into the patient's Case Workspace.
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useId } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import {
   APPOINTMENT_MODES,
@@ -82,6 +84,17 @@ export default function DoctorAppointmentsPage() {
   // Inline clinical notes editor
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
+
+  // Status transition confirmation & cancellation reason modal state
+  const [pendingStatusChange, setPendingStatusChange] = useState<{
+    appt: DoctorAppointment;
+    newStatus: string;
+  } | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{
+    appt: DoctorAppointment;
+    reason: string;
+  } | null>(null);
+  const cancelReasonId = useId();
 
   const loadAppointments = useCallback(
     async (activeFilter: FilterTab, isCancelled?: () => boolean) => {
@@ -165,6 +178,8 @@ export default function DoctorAppointmentsPage() {
       toast.apiError(err, 'Network error updating appointment');
     } finally {
       setUpdatingId(null);
+      setPendingStatusChange(null);
+      setCancelTarget(null);
     }
   };
 
@@ -340,7 +355,14 @@ export default function DoctorAppointmentsPage() {
                       <Select
                         aria-label={`Encounter status for ${appt.patient.user.fullName}`}
                         value={appt.status}
-                        onChange={(newStatus) => void handleUpdateAppointment(appt, newStatus)}
+                        onChange={(newStatus) => {
+                          if (newStatus === appt.status) return;
+                          if (newStatus === 'CANCELLED') {
+                            setCancelTarget({ appt, reason: '' });
+                          } else {
+                            setPendingStatusChange({ appt, newStatus });
+                          }
+                        }}
                         options={STATUS_OPTIONS}
                         disabled={isSaving}
                       />
@@ -429,6 +451,164 @@ export default function DoctorAppointmentsPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingStatusChange)}
+        title={
+          pendingStatusChange?.newStatus === 'COMPLETED'
+            ? 'Mark Encounter Completed?'
+            : 'Confirm Encounter Status Change?'
+        }
+        message={
+          pendingStatusChange?.newStatus === 'COMPLETED'
+            ? 'Marking this consultation completed concludes the active clinical slot and records completion in the patient journey.'
+            : 'Updating the encounter status notifies care coordination and updates the clinical schedule.'
+        }
+        details={
+          pendingStatusChange
+            ? ([
+                {
+                  label: 'Patient',
+                  value: pendingStatusChange.appt.patient.user.fullName,
+                },
+                {
+                  label: 'Scheduled Time',
+                  value: formatConsultationScheduleDualTz(
+                    pendingStatusChange.appt.scheduledAt
+                  ).istLabel,
+                },
+                {
+                  label: 'Status Change',
+                  value: `${
+                    APPOINTMENT_STATUS_LABELS[pendingStatusChange.appt.status] ||
+                    pendingStatusChange.appt.status
+                  } → ${
+                    APPOINTMENT_STATUS_LABELS[pendingStatusChange.newStatus] ||
+                    pendingStatusChange.newStatus
+                  }`,
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={`Confirm ${
+          pendingStatusChange
+            ? APPOINTMENT_STATUS_LABELS[pendingStatusChange.newStatus] ||
+              pendingStatusChange.newStatus
+            : 'Update'
+        }`}
+        variant={pendingStatusChange?.newStatus === 'COMPLETED' ? 'primary' : 'warning'}
+        loading={
+          Boolean(pendingStatusChange) &&
+          updatingId === pendingStatusChange?.appt.id
+        }
+        onConfirm={() => {
+          if (!pendingStatusChange) return;
+          void handleUpdateAppointment(
+            pendingStatusChange.appt,
+            pendingStatusChange.newStatus
+          );
+        }}
+        onCancel={() => setPendingStatusChange(null)}
+      />
+
+      <Modal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        preventClose={
+          Boolean(cancelTarget) && updatingId === cancelTarget?.appt.id
+        }
+        title="Cancel Clinical Encounter"
+        subtitle="Provide a clinical or scheduling cancellation reason before committing."
+        maxWidth="md"
+      >
+        {cancelTarget && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmedReason = cancelTarget.reason.trim();
+              if (!trimmedReason) {
+                toast.error('Please enter a cancellation reason.', 'Reason Required');
+                return;
+              }
+              const existingNotes = cancelTarget.appt.clinicalNotes?.trim();
+              const combinedNotes = existingNotes
+                ? `${existingNotes}\n\nCancellation reason: ${trimmedReason}`
+                : `Cancellation reason: ${trimmedReason}`;
+              void handleUpdateAppointment(
+                cancelTarget.appt,
+                'CANCELLED',
+                combinedNotes
+              );
+            }}
+            className="space-y-4"
+          >
+            <dl className="bg-surface-50 border border-surface-200 rounded-md p-3 space-y-1.5 text-xs">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-surface-500">Patient</dt>
+                <dd className="text-surface-900 font-medium text-end">
+                  {cancelTarget.appt.patient.user.fullName}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-surface-500">Scheduled Time</dt>
+                <dd className="text-surface-900 font-medium tabular-nums text-end">
+                  {formatConsultationScheduleDualTz(cancelTarget.appt.scheduledAt).istLabel}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-surface-500">Transition</dt>
+                <dd className="text-danger-700 font-medium text-end">
+                  {APPOINTMENT_STATUS_LABELS[cancelTarget.appt.status] ||
+                    cancelTarget.appt.status}{' '}
+                  → Cancelled
+                </dd>
+              </div>
+            </dl>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor={cancelReasonId}
+                className="block text-xs font-medium text-surface-700"
+              >
+                Cancellation Reason <span className="text-danger-600">*</span>
+              </label>
+              <textarea
+                id={cancelReasonId}
+                rows={3}
+                required
+                value={cancelTarget.reason}
+                onChange={(e) =>
+                  setCancelTarget((prev) =>
+                    prev ? { ...prev, reason: e.target.value } : null
+                  )
+                }
+                placeholder="Explain why this encounter is being cancelled or needs rescheduling..."
+                className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setCancelTarget(null)}
+                disabled={updatingId === cancelTarget.appt.id}
+              >
+                Keep Encounter
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                size="sm"
+                isLoading={updatingId === cancelTarget.appt.id}
+              >
+                Confirm Cancellation
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

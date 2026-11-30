@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -87,6 +88,7 @@ export default function HospitalCasesPage() {
   // Quote Modal State
   const [selectedCase, setSelectedCase] = useState<CaseItem | null>(null);
   const [submittingQuote, setSubmittingQuote] = useState(false);
+  const [confirmQuoteOpen, setConfirmQuoteOpen] = useState(false);
 
   // Form Fields
   const [title, setTitle] = useState('');
@@ -141,16 +143,22 @@ export default function HospitalCasesPage() {
   };
 
   const handleCloseQuoteModal = () => {
+    setConfirmQuoteOpen(false);
     setSelectedCase(null);
   };
 
-  const handleSubmitQuote = async (e: React.FormEvent) => {
+  const handleSubmitQuote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCase || !title || !estimatedCost) {
+    const parsedCost = parseFloat(estimatedCost);
+    if (!selectedCase || !title.trim() || !estimatedCost || !Number.isFinite(parsedCost) || parsedCost < 0) {
       toast.error('Please fill required quotation fields');
       return;
     }
+    setConfirmQuoteOpen(true);
+  };
 
+  const executeSubmitQuote = async () => {
+    if (!selectedCase) return;
     try {
       setSubmittingQuote(true);
       const inclusions = inclusionsText.split(',').map((s) => s.trim()).filter(Boolean);
@@ -186,6 +194,7 @@ export default function HospitalCasesPage() {
       toast.error('Network error submitting quotation');
     } finally {
       setSubmittingQuote(false);
+      setConfirmQuoteOpen(false);
     }
   };
 
@@ -386,6 +395,7 @@ export default function HospitalCasesPage() {
       <Modal
         open={Boolean(selectedCase)}
         onClose={handleCloseQuoteModal}
+        preventClose={submittingQuote || confirmQuoteOpen}
         title="Submit Hospital Estimate"
         subtitle={
           selectedCase
@@ -565,6 +575,38 @@ export default function HospitalCasesPage() {
           </form>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmQuoteOpen && Boolean(selectedCase)}
+        title="Submit Hospital Clinical Opinion & Cost Quote?"
+        message="Submitting this medical opinion and cost quotation sends an official package estimate to the patient's case coordinator for clinical planning and patient consent."
+        details={
+          selectedCase
+            ? ([
+                {
+                  label: 'Case Ref',
+                  value: `${selectedCase.patient.user.fullName} · ${selectedCase.id}`,
+                },
+                {
+                  label: 'Estimated Cost',
+                  value: `${currency} ${Number(estimatedCost || 0).toLocaleString(
+                    currency === 'INR' ? 'en-IN' : 'en-US',
+                    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                  )}`,
+                },
+                {
+                  label: 'Proposed Procedure / Stay',
+                  value: `${title.trim()} · ${estimatedStayDays}d total (${icuDays}d ICU)`,
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Confirm & Submit Quote"
+        variant="warning"
+        loading={submittingQuote}
+        onConfirm={() => void executeSubmitQuote()}
+        onCancel={() => setConfirmQuoteOpen(false)}
+      />
     </div>
   );
 }

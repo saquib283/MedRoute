@@ -7,7 +7,7 @@
  * IMPORTANT: Imports pure helpers ONLY from `@/lib/validation/lifecycle-schemas` (never Prisma).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -125,11 +125,15 @@ export function PatientNextActionCard({
     'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL' | null
   >(null);
 
-  // Treatment Plan Consent Modal state
-  const [consentChecked, setConsentChecked] = useState(false);
+  // Treatment Plan Consent Modal state (3-checkbox + typed e-signature parity with journey page)
+  const [consent1, setConsent1] = useState(false);
+  const [consent2, setConsent2] = useState(false);
+  const [consent3, setConsent3] = useState(false);
+  const [signerFullName, setSignerFullName] = useState('');
   const [consentNotes, setConsentNotes] = useState('');
   const [isSubmittingConsent, setIsSubmittingConsent] = useState(false);
   const [consentError, setConsentError] = useState('');
+  const signerInputId = useId();
 
   // Post-Return Recovery Check-In Modal state
   const [selectedMilestone, setSelectedMilestone] = useState<
@@ -193,7 +197,10 @@ export function PatientNextActionCard({
     setInternalModal(null);
     setConsentError('');
     setFollowUpError('');
-    setConsentChecked(false);
+    setConsent1(false);
+    setConsent2(false);
+    setConsent3(false);
+    setSignerFullName('');
     setConsentNotes('');
     setSelectedMilestone(null);
     onExternalModalClose?.();
@@ -203,7 +210,10 @@ export function PatientNextActionCard({
     setConsentError('');
     setFollowUpError('');
     if (modalAction === 'TREATMENT_PLAN_MODAL') {
-      setConsentChecked(false);
+      setConsent1(false);
+      setConsent2(false);
+      setConsent3(false);
+      setSignerFullName('');
       setConsentNotes('');
     } else if (pendingFollowUp) {
       setSelectedMilestone(pendingFollowUp.milestone);
@@ -214,8 +224,14 @@ export function PatientNextActionCard({
   const handleAcceptTreatmentPlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!caseId) return;
-    if (!consentChecked) {
-      setConsentError('Please confirm informed consent before accepting the treatment plan.');
+    if (!consent1 || !consent2 || !consent3) {
+      setConsentError(
+        'Please review and confirm all three legal & clinical consent acknowledgements before accepting.'
+      );
+      return;
+    }
+    if (!signerFullName.trim()) {
+      setConsentError('Please type your full legal name as your electronic signature.');
       return;
     }
 
@@ -228,6 +244,7 @@ export function PatientNextActionCard({
         body: JSON.stringify({
           action: 'ACCEPT_TREATMENT_PLAN',
           informedConsentAccepted: true,
+          signerFullName: signerFullName.trim(),
           patientNotes: consentNotes.trim() || undefined,
         }),
       });
@@ -440,8 +457,9 @@ export function PatientNextActionCard({
       <Modal
         open={activeModal === 'TREATMENT_PLAN_MODAL'}
         onClose={closeModal}
+        preventClose={isSubmittingConsent}
         title="Hospital Treatment Plan & Cost Estimate"
-        subtitle="Review your clinical diagnosis, expected stay, and all-in estimate prior to Visa Letter issuance."
+        subtitle="Legal confirmation under IT Act § 10A & HIPAA Standards prior to Visa Letter issuance."
         icon={<ShieldCheck className="w-5 h-5" />}
         maxWidthClass="max-w-xl"
       >
@@ -586,22 +604,78 @@ export function PatientNextActionCard({
                   </div>
                 )}
 
-                <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-300 bg-white hover:bg-surface-50 cursor-pointer">
+                <div className="space-y-3 text-xs text-surface-700">
+                  <label className="flex items-start gap-2.5 p-2.5 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consent1}
+                      onChange={(e) => {
+                        setConsent1(e.target.checked);
+                        if (consentError) setConsentError('');
+                      }}
+                      className="mt-0.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      I acknowledge that <strong>Afzal Healthcare (MediRoute India)</strong> is a
+                      medical facilitator and concierge, and clinical responsibility rests solely
+                      with the treating hospital.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-2.5 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consent2}
+                      onChange={(e) => {
+                        setConsent2(e.target.checked);
+                        if (consentError) setConsentError('');
+                      }}
+                      className="mt-0.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      I authorize Afzal Healthcare (MediRoute India) to transmit my medical records
+                      and diagnostic scans to the hospital medical board for clinical facilitation.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-2.5 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={consent3}
+                      onChange={(e) => {
+                        setConsent3(e.target.checked);
+                        if (consentError) setConsentError('');
+                      }}
+                      className="mt-0.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      I agree to the estimated cost breakdown and understand final billing is
+                      determined after in-person hospital diagnostics per the{' '}
+                      <Link href="/terms" target="_blank" className="text-primary-600 underline">
+                        Terms of Service
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-surface-100">
+                  <label htmlFor={signerInputId} className="block text-xs font-semibold text-surface-700">
+                    Signer Full Legal Name <span className="text-danger-600">*</span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={consentChecked}
+                    id={signerInputId}
+                    type="text"
+                    required
+                    value={signerFullName}
                     onChange={(e) => {
-                      setConsentChecked(e.target.checked);
+                      setSignerFullName(e.target.value);
                       if (consentError) setConsentError('');
                     }}
-                    className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
+                    placeholder="Type your full legal name to e-sign"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
                   />
-                  <span className="text-xs font-normal text-surface-700 leading-relaxed">
-                    I have reviewed the clinical diagnosis, proposed procedure, expected hospital
-                    and recovery stay durations, and all-in estimate, and I provide informed
-                    pre-travel consent to proceed.
-                  </span>
-                </label>
+                </div>
 
                 <div className="space-y-1.5">
                   <label
@@ -623,7 +697,7 @@ export function PatientNextActionCard({
             )}
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-surface-100">
-              <Button type="button" variant="secondary" onClick={closeModal}>
+              <Button type="button" variant="secondary" onClick={closeModal} disabled={isSubmittingConsent}>
                 Close
               </Button>
               {!treatmentPlan.consentAcceptedAt && (
@@ -631,9 +705,10 @@ export function PatientNextActionCard({
                   type="submit"
                   variant="primary"
                   isLoading={isSubmittingConsent}
-                  disabled={!consentChecked}
+                  disabled={!consent1 || !consent2 || !consent3 || !signerFullName.trim() || isSubmittingConsent}
                 >
-                  Accept Treatment Plan
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Sign &amp; Confirm Acceptance</span>
                 </Button>
               )}
             </div>
@@ -657,6 +732,7 @@ export function PatientNextActionCard({
       <Modal
         open={activeModal === 'FOLLOW_UP_MODAL'}
         onClose={closeModal}
+        preventClose={isSubmittingFollowUp}
         title="Post-Return Recovery Check-In"
         subtitle="Share your recovery progress with your treating specialist after returning home."
         icon={<HeartPulse className="w-5 h-5" />}

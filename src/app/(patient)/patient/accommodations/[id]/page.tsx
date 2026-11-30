@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeStatus } from '@/lib/labels';
 import {
@@ -87,6 +88,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const [numGuests, setNumGuests] = useState('2');
   const [specialRequests, setSpecialRequests] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmBookingOpen, setConfirmBookingOpen] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   useEffect(() => {
@@ -127,12 +129,17 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
     ? previewHotelStayCost(checkInDate, checkOutDate, baseRate)
     : { valid: false, numNights: 0, totalUsd: 0 };
 
-  const handleBookingSubmit = async (e: React.FormEvent) => {
+  const handleBookingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!hotel || !stayPreview.valid) {
       toast.error(stayPreview.error || 'Please choose valid check-in and check-out dates.');
       return;
     }
+    setConfirmBookingOpen(true);
+  };
+
+  const executeBookingSubmit = async () => {
+    if (!hotel || !stayPreview.valid) return;
 
     setSubmitting(true);
     try {
@@ -164,6 +171,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
       toast.apiError(err, 'Network error completing reservation');
     } finally {
       setSubmitting(false);
+      setConfirmBookingOpen(false);
     }
   };
 
@@ -485,6 +493,35 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmBookingOpen}
+        title="Confirm Recovery Hotel Reservation?"
+        message="Confirming reserves this recovery suite at the partner hotel desk and links your accommodation voucher to your medical care case. Free cancellation applies prior to check-in."
+        details={[
+          { label: 'Hotel Name', value: `${hotel.name} (${hotel.city})` },
+          {
+            label: 'Check-In → Check-Out',
+            value: `${checkInDate} → ${checkOutDate} (${stayPreview.numNights} ${
+              stayPreview.numNights === 1 ? 'night' : 'nights'
+            })`,
+          },
+          {
+            label: 'Guests / Estimated Total',
+            value: `${Number(numGuests) || 2} guest${
+              Number(numGuests) === 1 ? '' : 's'
+            } · USD ${stayPreview.totalUsd.toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} (${selectedRoomType})`,
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Confirm Reservation"
+        variant="primary"
+        loading={submitting}
+        onConfirm={() => void executeBookingSubmit()}
+        onCancel={() => setConfirmBookingOpen(false)}
+      />
     </div>
   );
 }

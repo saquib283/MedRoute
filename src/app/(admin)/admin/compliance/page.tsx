@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 import {
@@ -230,6 +231,9 @@ export default function ComprehensiveComplianceHub() {
     appNo: '',
   });
   const [submittingFormC, setSubmittingFormC] = useState(false);
+  const [pendingAckGrievance, setPendingAckGrievance] =
+    useState<GrievanceItem | null>(null);
+  const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -270,6 +274,7 @@ export default function ComprehensiveComplianceHub() {
   };
 
   const handleAcknowledgeGrievance = async (id: string) => {
+    setAcknowledgingId(id);
     try {
       const res = await fetch('/api/v1/compliance/grievances', {
         method: 'PUT',
@@ -280,9 +285,14 @@ export default function ComprehensiveComplianceHub() {
       if (d.success) {
         toast.success('Grievance statutory acknowledgement recorded within 48h SLA');
         fetchGrievances();
+      } else {
+        toast.error(d.error?.message || 'Failed to acknowledge grievance');
       }
     } catch {
       toast.error('Failed to acknowledge grievance');
+    } finally {
+      setAcknowledgingId(null);
+      setPendingAckGrievance(null);
     }
   };
 
@@ -429,27 +439,27 @@ export default function ComprehensiveComplianceHub() {
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Audit Security</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">SHA-256 Chained</span>
+          <span className="text-sm font-semibold text-primary-700 block mt-0.5">SHA-256 Chained</span>
         </div>
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Immigration BoI</span>
-          <span className="text-sm font-extrabold text-success-700 block mt-0.5">Form &apos;C&apos; 24h SLA</span>
+          <span className="text-sm font-semibold text-success-700 block mt-0.5">Form &apos;C&apos; 24h SLA</span>
         </div>
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Clinical Ethics</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">NMC Anti-Fee Split</span>
+          <span className="text-sm font-semibold text-primary-700 block mt-0.5">NMC Anti-Fee Split</span>
         </div>
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Organ Transplants</span>
-          <span className="text-sm font-extrabold text-warning-700 block mt-0.5">THOTA Form 21</span>
+          <span className="text-sm font-semibold text-warning-700 block mt-0.5">THOTA Form 21</span>
         </div>
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Quality Standard</span>
-          <span className="text-sm font-extrabold text-success-700 block mt-0.5">NABH MVTF 2nd Ed.</span>
+          <span className="text-sm font-semibold text-success-700 block mt-0.5">NABH MVTF 2nd Ed.</span>
         </div>
         <div className="p-3.5 bg-white border border-surface-200 rounded-lg shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-surface-600 block">Tax & Forex</span>
-          <span className="text-sm font-extrabold text-primary-700 block mt-0.5">FEMA & GST LUT</span>
+          <span className="text-sm font-semibold text-primary-700 block mt-0.5">FEMA & GST LUT</span>
         </div>
       </div>
 
@@ -868,7 +878,13 @@ export default function ComprehensiveComplianceHub() {
                         <td className="py-3 px-3 text-right">
                           <div className="inline-flex items-center justify-end gap-2">
                             {!g.acknowledgedAt && (
-                              <Button size="sm" variant="secondary" onClick={() => handleAcknowledgeGrievance(g.id)} className="min-h-11 text-xs">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                isLoading={acknowledgingId === g.id}
+                                onClick={() => setPendingAckGrievance(g)}
+                                className="min-h-11 text-xs"
+                              >
                                 Acknowledge
                               </Button>
                             )}
@@ -1024,6 +1040,45 @@ export default function ComprehensiveComplianceHub() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingAckGrievance)}
+        title="Acknowledge Statutory Compliance Record?"
+        message="Recording statutory acknowledgement logs an immutable 48-hour NABH MVTF SLA response timestamp and notifies the patient."
+        details={
+          pendingAckGrievance
+            ? ([
+                {
+                  label: 'Record / Case Ref',
+                  value: pendingAckGrievance.patient?.user?.fullName
+                    ? `${pendingAckGrievance.ticketNumber} · ${pendingAckGrievance.patient.user.fullName}`
+                    : pendingAckGrievance.ticketNumber,
+                },
+                {
+                  label: 'Compliance Type',
+                  value: `NABH MVTF Grievance · ${humanizeLabel(
+                    pendingAckGrievance.category
+                  )} (${humanizeLabel(pendingAckGrievance.severity)})`,
+                },
+                {
+                  label: 'Action',
+                  value: 'Record 48h Statutory Acknowledgement',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel="Confirm & Acknowledge"
+        variant="warning"
+        loading={
+          Boolean(pendingAckGrievance) &&
+          acknowledgingId === pendingAckGrievance?.id
+        }
+        onConfirm={() => {
+          if (!pendingAckGrievance) return;
+          void handleAcknowledgeGrievance(pendingAckGrievance.id);
+        }}
+        onCancel={() => setPendingAckGrievance(null)}
+      />
     </div>
   );
 }

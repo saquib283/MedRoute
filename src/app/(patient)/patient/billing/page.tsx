@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -117,6 +118,12 @@ export default function PatientBillingPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('CARD');
   const [referenceNo, setReferenceNo] = useState('');
   const [isPaying, setIsPaying] = useState(false);
+  const [pendingPaymentConfirm, setPendingPaymentConfirm] = useState<{
+    bill: MedicalBill;
+    amount: number;
+    paymentMethod: PaymentMethodOption;
+    referenceNo: string;
+  } | null>(null);
 
   const copyToClipboard = async (value: string, label: string) => {
     try {
@@ -167,7 +174,7 @@ export default function PatientBillingPage() {
     setReferenceNo('');
   };
 
-  const handlePaymentSubmit = async (e: React.FormEvent) => {
+  const handlePaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentModalBill) return;
 
@@ -192,25 +199,37 @@ export default function PatientBillingPage() {
       return;
     }
 
+    setPendingPaymentConfirm({
+      bill: paymentModalBill,
+      amount,
+      paymentMethod,
+      referenceNo: referenceNo.trim(),
+    });
+  };
+
+  const executePaymentSubmit = async () => {
+    if (!pendingPaymentConfirm) return;
+    const { bill, amount, paymentMethod: method, referenceNo: ref } = pendingPaymentConfirm;
+
     setIsPaying(true);
     try {
       const res = await fetch('/api/v1/patient/billing/pay', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          billId: paymentModalBill.id,
+          billId: bill.id,
           amount,
-          paymentMethod,
-          ...(referenceNo.trim() ? { referenceNo: referenceNo.trim() } : {}),
+          paymentMethod: method,
+          ...(ref ? { referenceNo: ref } : {}),
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         const formattedPaid = format(amount, undefined, {
-          sourceCurrency: (paymentModalBill.currency as CurrencyCode) || 'USD',
+          sourceCurrency: (bill.currency as CurrencyCode) || 'USD',
         });
         toast.success(
-          `Payment of ${formattedPaid} recorded for ${paymentModalBill.billNumber}.`,
+          `Payment of ${formattedPaid} recorded for ${bill.billNumber}.`,
           'Payment Recorded'
         );
         setPaymentModalBill(null);
@@ -222,6 +241,7 @@ export default function PatientBillingPage() {
       toast.apiError(err, 'Network error while submitting payment', 'Connection Error');
     } finally {
       setIsPaying(false);
+      setPendingPaymentConfirm(null);
     }
   };
 
@@ -535,8 +555,11 @@ export default function PatientBillingPage() {
       {/* Accessible Native <dialog> Payment Modal */}
       <Modal
         open={Boolean(paymentModalBill)}
-        onClose={() => setPaymentModalBill(null)}
-        preventClose={isPaying}
+        onClose={() => {
+          setPendingPaymentConfirm(null);
+          setPaymentModalBill(null);
+        }}
+        preventClose={isPaying || Boolean(pendingPaymentConfirm)}
         title="Settle Hospital Invoice"
         subtitle={
           paymentModalBill
@@ -746,6 +769,47 @@ export default function PatientBillingPage() {
           </form>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingPaymentConfirm)}
+        title="Confirm Final Invoice Payment?"
+        message="Submitting this payment authorizes settlement against your hospital statement and updates your official billing receipt."
+        details={
+          pendingPaymentConfirm
+            ? (() => {
+                const { bill, amount, paymentMethod: method, referenceNo: ref } =
+                  pendingPaymentConfirm;
+                const billCurr = (bill.currency || 'USD').toUpperCase();
+                const locale = billCurr === 'INR' ? 'en-IN' : 'en-US';
+                const exactAmount = `${billCurr} ${amount.toLocaleString(locale, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`;
+                const methodLabel =
+                  PAYMENT_METHOD_OPTIONS.find((m) => m.value === method)?.label || method;
+                return [
+                  {
+                    label: 'Invoice #',
+                    value: `${bill.billNumber} · ${bill.title}`,
+                  },
+                  {
+                    label: 'Exact Currency & Payable Amount',
+                    value: exactAmount,
+                  },
+                  {
+                    label: 'Payment Method',
+                    value: ref ? `${methodLabel} · Ref ${ref}` : methodLabel,
+                  },
+                ] satisfies ConfirmDialogDetail[];
+              })()
+            : undefined
+        }
+        confirmLabel="Confirm & Submit Payment"
+        variant="warning"
+        loading={isPaying}
+        onConfirm={() => void executePaymentSubmit()}
+        onCancel={() => setPendingPaymentConfirm(null)}
+      />
     </div>
   );
 }

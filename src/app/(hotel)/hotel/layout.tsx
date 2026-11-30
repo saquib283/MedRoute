@@ -16,6 +16,15 @@ import {
   Star,
 } from 'lucide-react';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
+import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/hotel/dashboard': 'Hotel Overview',
+  '/hotel/bookings': 'Reservations & Check-In',
+  '/hotel/form-c': "FRRO Form 'C' Desk",
+  '/hotel/finance': 'Billing & Settlements',
+  '/hotel/property': 'Property & Rates',
+};
 
 interface HotelSummary {
   id: string;
@@ -41,51 +50,112 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
   const [pendingFormC, setPendingFormC] = useState(0);
   const [overdueFormC, setOverdueFormC] = useState(0);
   const [hotelSummary, setHotelSummary] = useState<HotelSummary | null>(null);
+  const [alertBannerText, setAlertBannerText] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const loadSessionAndSummary = async () => {
+      try {
+        const res = await fetch('/api/v1/auth/me');
+        if (res.status === 503) {
+          if (!cancelled) router.push('/login?reason=maintenance');
+          return;
+        }
+        if (!res.ok) {
+          if (!cancelled) router.push('/login');
+          return;
+        }
+        const data = await res.json();
+        const me = data.data?.user as AuthUser | undefined;
+        if (!me || (me.role !== 'HOTEL' && me.role !== 'ADMIN')) {
+          if (!cancelled) router.push('/login');
+          return;
+        }
+        if (!cancelled) {
+          setUser(me);
+          setAlertBannerText(data.data?.alertBannerText || '');
+          if (me.hotel) {
+            setHotelSummary(me.hotel);
+          }
+        }
+
+        const dashRes = await fetch('/api/v1/hotel/dashboard');
+        const dashData = await dashRes.json().catch(() => null);
+        if (!cancelled && dashData?.success && dashData.data) {
+          if (dashData.data.hotel) {
+            setHotelSummary({
+              id: dashData.data.hotel.id,
+              name: dashData.data.hotel.name,
+              city: dashData.data.hotel.city,
+              starRating: Number(dashData.data.hotel.starRating ?? 4.5),
+            });
+          }
+          if (dashData.data.stats) {
+            setPendingBookings(Number(dashData.data.stats.pendingCount ?? 0));
+            setPendingFormC(Number(dashData.data.stats.pendingFormCCount ?? 0));
+            setOverdueFormC(Number(dashData.data.stats.overdueFormCCount ?? 0));
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load hotel profile in layout', err);
+        if (!cancelled) router.push('/login');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void loadSessionAndSummary();
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (loading || !user) return;
     let active = true;
-
-    fetch('/api/v1/auth/me')
-      .then((r) => r.json())
-      .then((res) => {
-        if (!active || !res.success || !res.data?.user) return;
-        const me = res.data.user as AuthUser;
-        setUser(me);
-        if (me.hotel) {
-          setHotelSummary(me.hotel);
-        }
-      })
-      .catch(() => {});
-
-    fetch('/api/v1/hotel/dashboard')
-      .then((r) => r.json())
-      .then((res) => {
-        if (!active || !res.success || !res.data) return;
-        if (res.data.hotel) {
-          setHotelSummary({
-            id: res.data.hotel.id,
-            name: res.data.hotel.name,
-            city: res.data.hotel.city,
-            starRating: Number(res.data.hotel.starRating ?? 4.5),
-          });
-        }
-        if (res.data.stats) {
+    const timer = setTimeout(() => {
+      fetch('/api/v1/hotel/dashboard')
+        .then((r) => r.json())
+        .then((res) => {
+          if (!active || !res?.success || !res.data?.stats) return;
           setPendingBookings(Number(res.data.stats.pendingCount ?? 0));
           setPendingFormC(Number(res.data.stats.pendingFormCCount ?? 0));
           setOverdueFormC(Number(res.data.stats.overdueFormCCount ?? 0));
-        }
-      })
-      .catch(() => {});
-
+        })
+        .catch(() => {});
+    }, 0);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [pathname]);
+  }, [pathname, loading, user]);
 
   const handleSignOut = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST' });
-    router.push('/login');
+    try {
+      await fetch('/api/v1/auth/logout', { method: 'POST' });
+    } catch (err) {
+      console.error('Logout error', err);
+    } finally {
+      router.push('/login');
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface-100">
+        <div className="flex items-center gap-2.5 text-xs text-surface-600">
+          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+          <span>Verifying partner hotel session…</span>
+        </div>
+      </div>
+    );
+  }
 
   const navSections: PortalNavSection[] = [
     {
@@ -137,6 +207,9 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
   const hotelLabel = hotelSummary
     ? `${hotelSummary.name} · ${hotelSummary.city}`
     : 'Partner Hotel Concierge';
+  const routeTitle =
+    Object.entries(ROUTE_TITLES).find(([prefix]) => pathname.startsWith(prefix))?.[1] ||
+    'Partner Hotel Desk';
 
   return (
     <PortalShell
@@ -153,8 +226,10 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
             }
           : { isLoading: true }
       }
+      activeBreadcrumbLabel={routeTitle}
       roleBadge="Partner Hotel"
       showCurrencySelector={true}
+      alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         hotelSummary ? (
           <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 max-w-60 truncate">

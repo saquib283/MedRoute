@@ -5,14 +5,16 @@
  * Full page for creating multi-party split invoices or 3-stage milestone installments.
  */
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
   Plus,
   Trash2,
@@ -57,6 +59,9 @@ export default function CreateMasterInvoicePage() {
   const [hotels, setHotels] = useState<HotelOption[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
+  const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null);
 
   // Form State
   const [selectedCaseId, setSelectedCaseId] = useState('');
@@ -87,21 +92,41 @@ export default function CreateMasterInvoicePage() {
         const casesData = await casesRes.json();
         const rulesData = await rulesRes.json();
 
+        let initCaseId = '';
+        let initHospitalId = '';
+        let initHotelId = '';
+
         if (casesData.success && casesData.data?.cases) {
           setCases(casesData.data.cases);
-          if (casesData.data.cases.length > 0) setSelectedCaseId(casesData.data.cases[0].id);
+          if (casesData.data.cases.length > 0) {
+            initCaseId = casesData.data.cases[0].id;
+            setSelectedCaseId(initCaseId);
+          }
         }
 
         if (rulesData.success && rulesData.data?.partners) {
           setHospitals(rulesData.data.partners.hospitals || []);
           setHotels(rulesData.data.partners.hotels || []);
           if (rulesData.data.partners.hospitals?.length > 0) {
-            setSelectedHospitalId(rulesData.data.partners.hospitals[0].id);
+            initHospitalId = rulesData.data.partners.hospitals[0].id;
+            setSelectedHospitalId(initHospitalId);
           }
           if (rulesData.data.partners.hotels?.length > 0) {
-            setSelectedHotelId(rulesData.data.partners.hotels[0].id);
+            initHotelId = rulesData.data.partners.hotels[0].id;
+            setSelectedHotelId(initHotelId);
           }
         }
+
+        setInitialSnapshot(
+          JSON.stringify({
+            selectedCaseId: initCaseId,
+            selectedHospitalId: initHospitalId,
+            selectedHotelId: initHotelId,
+            currency: 'USD',
+            isMilestoneMode: false,
+            lineItems: [{ description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }],
+          })
+        );
       } catch {
         toast.error('Failed to load initial form data');
       } finally {
@@ -157,13 +182,41 @@ export default function CreateMasterInvoicePage() {
   const logisticsComm = logisticsGross * 0.20; // 20%
   const totalPlatformMargin = hospitalComm + hotelComm + logisticsComm + facilitationGross;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        selectedCaseId,
+        selectedHospitalId,
+        selectedHotelId,
+        currency,
+        isMilestoneMode,
+        lineItems,
+      }),
+    [selectedCaseId, selectedHospitalId, selectedHotelId, currency, isMilestoneMode, lineItems]
+  );
+
+  const isDirty =
+    !loadingInitial &&
+    !submitting &&
+    !submittedSuccessfully &&
+    initialSnapshot !== null &&
+    currentSnapshot !== initialSnapshot;
+
+  useUnsavedChangesGuard(
+    isDirty,
+    'You have unsaved invoice line items or configuration changes. Are you sure you want to leave?'
+  );
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCaseId) {
       toast.error('Please select a patient case');
       return;
     }
+    setConfirmCreateOpen(true);
+  };
 
+  const executeCreateInvoice = async () => {
     try {
       setSubmitting(true);
 
@@ -184,6 +237,7 @@ export default function CreateMasterInvoicePage() {
 
         const d = await res.json();
         if (d.success) {
+          setSubmittedSuccessfully(true);
           toast.success(`Generated 3-Stage Milestone Installments successfully!`);
           router.push('/admin/billing');
         } else {
@@ -206,6 +260,7 @@ export default function CreateMasterInvoicePage() {
 
         const d = await res.json();
         if (d.success) {
+          setSubmittedSuccessfully(true);
           toast.success(`Invoice ${d.data.invoice.invoiceNumber} created with automated partner splits!`);
           router.push('/admin/billing');
         } else {
@@ -216,6 +271,7 @@ export default function CreateMasterInvoicePage() {
       toast.error('Network error creating invoice');
     } finally {
       setSubmitting(false);
+      setConfirmCreateOpen(false);
     }
   };
 
@@ -513,6 +569,50 @@ export default function CreateMasterInvoicePage() {
           </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmCreateOpen}
+        title={
+          isMilestoneMode
+            ? 'Generate 3-Stage Milestone Invoices?'
+            : 'Issue Consolidated Master Split Invoice?'
+        }
+        message={
+          isMilestoneMode
+            ? 'Generating 3-stage milestone installments creates linked 20% Deposit, 50% Admission, and 30% Discharge invoices with statutory due dates.'
+            : 'Issuing this consolidated master invoice immediately posts patient charges and computes hospital, hotel, and logistics partner commission splits.'
+        }
+        details={(() => {
+          const matchedCase = cases.find((c) => c.id === selectedCaseId);
+          const caseLabel = matchedCase
+            ? `${matchedCase.patient?.user?.fullName || 'Patient'} (${matchedCase.patient?.nationality || ''}) · ${matchedCase.id.slice(0, 10)}`
+            : selectedCaseId;
+          const locale = currency === 'INR' ? 'en-IN' : 'en-US';
+          const formattedTotal = `${currency} ${subtotal.toLocaleString(locale, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`;
+          return [
+            { label: 'Patient / Case', value: caseLabel },
+            {
+              label: 'Invoice Type',
+              value: isMilestoneMode
+                ? '3-Stage Milestone Installments (20% / 50% / 30%)'
+                : `Consolidated Master Split (${lineItems.length} line item${lineItems.length === 1 ? '' : 's'})`,
+            },
+            { label: 'Total Amount & Currency', value: formattedTotal },
+          ] satisfies ConfirmDialogDetail[];
+        })()}
+        confirmLabel={
+          isMilestoneMode
+            ? 'Confirm & Generate Milestones'
+            : 'Confirm & Issue Invoice'
+        }
+        variant="warning"
+        loading={submitting}
+        onConfirm={() => void executeCreateInvoice()}
+        onCancel={() => setConfirmCreateOpen(false)}
+      />
     </div>
   );
 }

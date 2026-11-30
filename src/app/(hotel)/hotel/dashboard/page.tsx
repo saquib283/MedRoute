@@ -26,6 +26,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 
@@ -107,6 +108,10 @@ export default function HotelDashboardPage() {
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
+  const [pendingQuickConfirm, setPendingQuickConfirm] = useState<{
+    booking: GuestBooking;
+    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED';
+  } | null>(null);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -170,6 +175,7 @@ export default function HotelDashboardPage() {
       toast.error('Network error while updating reservation');
     } finally {
       setUpdatingBookingId(null);
+      setPendingQuickConfirm(null);
     }
   };
 
@@ -350,7 +356,9 @@ export default function HotelDashboardPage() {
                       <Button
                         size="sm"
                         isLoading={updatingBookingId === b.id}
-                        onClick={() => handleQuickStatus(b.id, 'CONFIRMED')}
+                        onClick={() =>
+                          setPendingQuickConfirm({ booking: b, nextStatus: 'CONFIRMED' })
+                        }
                       >
                         Confirm Stay
                       </Button>
@@ -359,7 +367,9 @@ export default function HotelDashboardPage() {
                       <Button
                         size="sm"
                         isLoading={updatingBookingId === b.id}
-                        onClick={() => handleQuickStatus(b.id, 'CHECKED_IN')}
+                        onClick={() =>
+                          setPendingQuickConfirm({ booking: b, nextStatus: 'CHECKED_IN' })
+                        }
                       >
                         Check In
                       </Button>
@@ -478,7 +488,12 @@ export default function HotelDashboardPage() {
                       size="sm"
                       variant="secondary"
                       isLoading={updatingBookingId === guest.id}
-                      onClick={() => handleQuickStatus(guest.id, 'COMPLETED')}
+                      onClick={() =>
+                        setPendingQuickConfirm({
+                          booking: guest,
+                          nextStatus: 'COMPLETED',
+                        })
+                      }
                     >
                       Check Out
                     </Button>
@@ -489,6 +504,73 @@ export default function HotelDashboardPage() {
           </div>
         )}
       </Card>
+
+      {(() => {
+        if (!pendingQuickConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingQuickConfirm(null)}
+            />
+          );
+        }
+
+        const { booking, nextStatus } = pendingQuickConfirm;
+        const guestCaseLabel = booking.case?.id
+          ? `${booking.patient.user.fullName} · ${booking.bookingNo} (Case #${booking.case.id.slice(-6)})`
+          : `${booking.patient.user.fullName} · ${booking.bookingNo}`;
+        const datesLabel = `${new Date(booking.checkInDate).toLocaleDateString()} – ${new Date(
+          booking.checkOutDate
+        ).toLocaleDateString()} (${booking.numNights} nights)`;
+
+        const dialogCopy = {
+          CONFIRMED: {
+            title: 'Confirm Medical Recovery Stay?',
+            message:
+              'Confirming locks the recovery suite reservation dates and notifies the patient and assigned care coordinator.',
+            actionLabel: 'Confirm Stay',
+            confirmLabel: 'Confirm Stay',
+            variant: 'primary' as const,
+          },
+          CHECKED_IN: {
+            title: 'Check In International Guest?',
+            message:
+              "Checking in an international guest immediately starts the statutory 24-hour Bureau of Immigration (BoI) Form 'C' reporting clock. Ensure passport and visa details are verified at the front desk.",
+            actionLabel: "Check In (Starts 24h Form 'C' Clock)",
+            confirmLabel: 'Confirm Check-In',
+            variant: 'warning' as const,
+          },
+          COMPLETED: {
+            title: 'Check Out Guest & Complete Stay?',
+            message:
+              'Checking out marks this recovery stay completed, removes the guest from the in-house roster, and finalizes settlement accounting.',
+            actionLabel: 'Check Out & Complete Stay',
+            confirmLabel: 'Confirm Check-Out',
+            variant: 'primary' as const,
+          },
+        }[nextStatus];
+
+        return (
+          <ConfirmDialog
+            open
+            title={dialogCopy.title}
+            message={dialogCopy.message}
+            details={[
+              { label: 'Guest / Case', value: guestCaseLabel },
+              { label: 'Dates', value: datesLabel },
+              { label: 'Action', value: dialogCopy.actionLabel },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel={dialogCopy.confirmLabel}
+            variant={dialogCopy.variant}
+            loading={updatingBookingId === booking.id}
+            onConfirm={() => void handleQuickStatus(booking.id, nextStatus)}
+            onCancel={() => setPendingQuickConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

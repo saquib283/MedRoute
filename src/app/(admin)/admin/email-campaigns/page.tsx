@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeStatus } from '@/lib/labels';
 import { sanitizeEmailHtml } from '@/lib/validation/email-sanitizer';
@@ -89,6 +89,7 @@ export default function EmailCampaignsPage() {
   });
   const [cancelling, setCancelling] = useState(false);
   const [confirmSendOpen, setConfirmSendOpen] = useState(false);
+  const [confirmProcessQueuedOpen, setConfirmProcessQueuedOpen] = useState(false);
   const campaignNameId = useId();
 
   const fetchCampaigns = useCallback(async (page = 1) => {
@@ -240,10 +241,12 @@ export default function EmailCampaignsPage() {
       toast.error('Failed to process queued campaigns');
     } finally {
       setProcessingQueued(false);
+      setConfirmProcessQueuedOpen(false);
     }
   };
 
-  const hasQueuedCampaigns = campaigns.some((c) => c.status === 'QUEUED');
+  const queuedCampaigns = campaigns.filter((c) => c.status === 'QUEUED');
+  const hasQueuedCampaigns = queuedCampaigns.length > 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -276,7 +279,7 @@ export default function EmailCampaignsPage() {
             variant="secondary"
             size="sm"
             isLoading={processingQueued}
-            onClick={handleProcessQueued}
+            onClick={() => setConfirmProcessQueuedOpen(true)}
           >
             Process Due Queued
           </Button>
@@ -354,6 +357,7 @@ export default function EmailCampaignsPage() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
+        preventClose={sending || confirmSendOpen}
         title="New Email Campaign"
         subtitle="Preview template content and confirm target audience before sending or scheduling."
         maxWidthClass="max-w-2xl"
@@ -517,6 +521,32 @@ export default function EmailCampaignsPage() {
         loading={cancelling}
         onConfirm={executeCancel}
         onCancel={() => setCancelConfirm({ open: false, id: '', name: '' })}
+      />
+
+      <ConfirmDialog
+        open={confirmProcessQueuedOpen}
+        title="Process Due Queued Campaigns?"
+        message="Processing due campaigns immediately dispatches all scheduled email broadcasts whose send window has arrived. Sent emails cannot be recalled."
+        details={[
+          {
+            label: 'Queued Campaigns',
+            value: `${queuedCampaigns.length} queued on current view (${queuedCampaigns
+              .slice(0, 2)
+              .map((c) => c.name)
+              .join(', ')}${queuedCampaigns.length > 2 ? ', …' : ''})`,
+          },
+          {
+            label: 'Processing Scope',
+            value: statusFilter
+              ? `All due scheduled campaigns (view filtered: ${humanizeStatus(statusFilter)})`
+              : 'All due scheduled campaigns platform-wide',
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Process Due Queued"
+        variant="warning"
+        loading={processingQueued}
+        onConfirm={() => void handleProcessQueued()}
+        onCancel={() => setConfirmProcessQueuedOpen(false)}
       />
     </div>
   );

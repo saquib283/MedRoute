@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
@@ -96,6 +97,7 @@ export default function HotelFormCPage() {
   const [boiNextStatus, setBoiNextStatus] = useState('SUBMITTED_TO_BOI');
   const [boiNotes, setBoiNotes] = useState('');
   const [updatingBoi, setUpdatingBoi] = useState(false);
+  const [pendingFormCConfirm, setPendingFormCConfirm] = useState<'CREATE' | 'UPDATE_BOI' | null>(null);
 
   const guestNameId = useId();
   const nationalityId = useId();
@@ -189,12 +191,17 @@ export default function HotelFormCPage() {
     setShowCreateModal(true);
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookingId) {
       toast.error('Select an eligible hotel reservation first.');
       return;
     }
+    setPendingFormCConfirm('CREATE');
+  };
+
+  const executeCreateSubmit = async () => {
+    if (!selectedBookingId) return;
     setCreating(true);
     try {
       const res = await fetch('/api/v1/hotel/form-c', {
@@ -225,6 +232,7 @@ export default function HotelFormCPage() {
       toast.error('Error submitting Form C record');
     } finally {
       setCreating(false);
+      setPendingFormCConfirm(null);
     }
   };
 
@@ -237,8 +245,16 @@ export default function HotelFormCPage() {
     setBoiNotes(record.notes || '');
   };
 
-  const handleUpdateBoi = async (e: React.FormEvent) => {
+  const handleUpdateBoi = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!submittingRecord || !boiAppNo.trim()) {
+      toast.error('BoI e-FRRO Reference Number is required.');
+      return;
+    }
+    setPendingFormCConfirm('UPDATE_BOI');
+  };
+
+  const executeUpdateBoi = async () => {
     if (!submittingRecord) return;
     setUpdatingBoi(true);
     try {
@@ -264,6 +280,7 @@ export default function HotelFormCPage() {
       toast.error('Network error updating Form C status');
     } finally {
       setUpdatingBoi(false);
+      setPendingFormCConfirm(null);
     }
   };
 
@@ -452,7 +469,11 @@ export default function HotelFormCPage() {
 
       <Modal
         open={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
+        onClose={() => {
+          setPendingFormCConfirm(null);
+          setShowCreateModal(false);
+        }}
+        preventClose={creating || pendingFormCConfirm === 'CREATE'}
         title="Register Guest e-FRRO Form 'C' Filing"
         subtitle="Log incoming international patient or MED-X attendant arrival details"
         maxWidth="lg"
@@ -608,7 +629,11 @@ export default function HotelFormCPage() {
 
       <Modal
         open={Boolean(submittingRecord)}
-        onClose={() => setSubmittingRecord(null)}
+        onClose={() => {
+          setPendingFormCConfirm(null);
+          setSubmittingRecord(null);
+        }}
+        preventClose={updatingBoi || pendingFormCConfirm === 'UPDATE_BOI'}
         title="Record Bureau of Immigration (BoI) Filing"
         subtitle={
           submittingRecord
@@ -662,6 +687,92 @@ export default function HotelFormCPage() {
           </div>
         </form>
       </Modal>
+
+      {(() => {
+        if (!pendingFormCConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingFormCConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingFormCConfirm === 'CREATE') {
+          const matchedBooking = eligibleBookings.find(
+            (b) => b.id === selectedBookingId
+          );
+          return (
+            <ConfirmDialog
+              open
+              title="Save Statutory BoI Form 'C' Filing?"
+              message="Saving this e-FRRO Form 'C' entry encrypts and archives the guest passport and visa details under Indian Foreigners Act (1946) compliance."
+              details={[
+                {
+                  label: 'Guest / Case',
+                  value: matchedBooking
+                    ? `${guestFullName.trim()} (${nationality.trim()}) · ${matchedBooking.bookingNo}`
+                    : `${guestFullName.trim()} (${nationality.trim()})`,
+                },
+                {
+                  label: 'Passport #',
+                  value: `${passportNumber.trim()} · Visa ${visaNumber.trim()}`,
+                },
+                {
+                  label: 'FRRO / Registration Ref',
+                  value: formCApplicationNumber.trim()
+                    ? `BoI App # ${formCApplicationNumber.trim()}`
+                    : 'Pending BoI Portal Reference',
+                },
+              ] satisfies ConfirmDialogDetail[]}
+              confirmLabel="Confirm & Save Form 'C'"
+              variant="warning"
+              loading={creating}
+              onConfirm={() => void executeCreateSubmit()}
+              onCancel={() => setPendingFormCConfirm(null)}
+            />
+          );
+        }
+
+        if (!submittingRecord) return null;
+
+        return (
+          <ConfirmDialog
+            open
+            title="Submit Statutory BoI Form 'C' Update?"
+            message="Recording this Bureau of Immigration e-FRRO reference updates the statutory 24-hour arrival compliance ledger and creates an immutable audit record."
+            details={[
+              {
+                label: 'Guest / Case',
+                value: `${submittingRecord.guestFullName} · ${
+                  submittingRecord.booking?.bookingNo ||
+                  `Case ${submittingRecord.caseId.slice(-8)}`
+                }`,
+              },
+              {
+                label: 'Passport #',
+                value: submittingRecord.passportNumber,
+              },
+              {
+                label: 'FRRO / Registration Ref',
+                value: `${boiAppNo.trim()} · ${
+                  boiNextStatus === 'ACKNOWLEDGED'
+                    ? 'FRRO Acknowledged'
+                    : 'Submitted to BoI'
+                }`,
+              },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel="Confirm & File BoI Record"
+            variant="warning"
+            loading={updatingBoi}
+            onConfirm={() => void executeUpdateBoi()}
+            onCancel={() => setPendingFormCConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

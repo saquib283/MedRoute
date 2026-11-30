@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -68,6 +69,7 @@ export default function HospitalVisaDeskPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmVilOpen, setConfirmVilOpen] = useState(false);
   const [previewLetter, setPreviewLetter] = useState<VisaLetterItem | null>(null);
 
   const passportId = useId();
@@ -154,13 +156,16 @@ export default function HospitalVisaDeskPage() {
     setTimeout(cleanup, 1000);
   };
 
-  const handleIssueVIL = async (e: React.FormEvent) => {
+  const handleIssueVIL = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!caseId || !patientPassportNo || !embassyLocation || !procedureName) {
+    if (!caseId || !patientPassportNo.trim() || !embassyLocation.trim() || !procedureName.trim()) {
       toast.error('Please fill required visa letter details');
       return;
     }
+    setConfirmVilOpen(true);
+  };
 
+  const executeIssueVIL = async () => {
     try {
       setSubmitting(true);
       const res = await fetch('/api/v1/hospital/visa', {
@@ -190,8 +195,11 @@ export default function HospitalVisaDeskPage() {
       toast.error('Network error issuing VIL');
     } finally {
       setSubmitting(false);
+      setConfirmVilOpen(false);
     }
   };
+
+  const selectedHospitalCase = hospitalCases.find((c) => c.id === caseId);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -292,7 +300,11 @@ export default function HospitalVisaDeskPage() {
       {/* Issue VIL Modal */}
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setConfirmVilOpen(false);
+          setShowModal(false);
+        }}
+        preventClose={submitting || confirmVilOpen}
         title="Issue Visa Invitation Letter"
         subtitle="Consular authorization letter for Medical Visa (MED / MED-X)"
         maxWidth="xl"
@@ -518,6 +530,34 @@ export default function HospitalVisaDeskPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmVilOpen}
+        title="Generate Consular Visa Invitation Letter (VIL)?"
+        message="Issuing this Visa Invitation Letter creates an official embassy-addressed sponsorship document with a verifiable consular code under your hospital's FRRO registration."
+        details={[
+          { label: 'Case Ref', value: caseId },
+          {
+            label: 'Patient Name',
+            value: selectedHospitalCase
+              ? `${selectedHospitalCase.patient.user.fullName} (${selectedHospitalCase.patient.nationality})`
+              : 'Referred Patient',
+          },
+          {
+            label: 'Passport / Embassy',
+            value: `${patientPassportNo.trim()} · ${embassyLocation.trim()}`,
+          },
+          {
+            label: 'Procedure / Duration',
+            value: `${procedureName.trim()} (${estimatedDurationDays} days)`,
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Confirm & Issue VIL"
+        variant="warning"
+        loading={submitting}
+        onConfirm={() => void executeIssueVIL()}
+        onCancel={() => setConfirmVilOpen(false)}
+      />
     </div>
   );
 }

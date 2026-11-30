@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -102,6 +103,8 @@ export default function ReferralPartnersPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [pendingTogglePartner, setPendingTogglePartner] =
+    useState<ReferralPartnerRecord | null>(null);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -268,6 +271,7 @@ export default function ReferralPartnersPage() {
       toast.error('Failed to update partner status');
     } finally {
       setTogglingId(null);
+      setPendingTogglePartner(null);
     }
   };
 
@@ -525,7 +529,7 @@ export default function ReferralPartnersPage() {
                               variant="secondary"
                               size="sm"
                               className="min-h-11"
-                              onClick={() => void handleToggleActive(partner)}
+                              onClick={() => setPendingTogglePartner(partner)}
                               isLoading={togglingId === partner.id}
                               aria-label={
                                 partner.isActive
@@ -697,6 +701,52 @@ export default function ReferralPartnersPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingTogglePartner)}
+        title={
+          pendingTogglePartner?.isActive
+            ? 'Disable Referral Partner?'
+            : 'Enable Referral Partner?'
+        }
+        message={
+          pendingTogglePartner?.isActive
+            ? 'Disabling this partner blocks new attributed referrals on their /inquiry?ref=CODE link while keeping historical leads and commission ledgers intact.'
+            : 'Enabling this partner reactivates B2B attribution and commission tracking for their /inquiry?ref=CODE link.'
+        }
+        details={
+          pendingTogglePartner
+            ? ([
+                { label: 'Partner Name', value: pendingTogglePartner.name },
+                {
+                  label: 'Organization / Code',
+                  value: `${
+                    PARTNER_TYPE_LABELS[pendingTogglePartner.partnerType] ||
+                    pendingTogglePartner.partnerType
+                  } · ${pendingTogglePartner.code}`,
+                },
+                {
+                  label: 'Action',
+                  value: pendingTogglePartner.isActive
+                    ? 'Disable (Pause Partner Attribution)'
+                    : 'Enable (Activate Partner Attribution)',
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={
+          pendingTogglePartner?.isActive ? 'Disable Partner' : 'Enable Partner'
+        }
+        variant={pendingTogglePartner?.isActive ? 'danger' : 'primary'}
+        loading={
+          Boolean(pendingTogglePartner) && togglingId === pendingTogglePartner?.id
+        }
+        onConfirm={() => {
+          if (!pendingTogglePartner) return;
+          void handleToggleActive(pendingTogglePartner);
+        }}
+        onCancel={() => setPendingTogglePartner(null)}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
 import {
@@ -37,6 +38,7 @@ export default function PatientPrivacyPage() {
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [confirmExportOpen, setConfirmExportOpen] = useState(false);
 
   const fetchConsents = useCallback(async () => {
     try {
@@ -82,6 +84,7 @@ export default function PatientPrivacyPage() {
       toast.error('Network error while preparing your privacy data export. Please retry.');
     } finally {
       setDownloading(false);
+      setConfirmExportOpen(false);
     }
   };
 
@@ -92,7 +95,7 @@ export default function PatientPrivacyPage() {
         subtitle="Review signed agreements and download a full copy of your personal and medical records at any time."
         actions={
           <Button
-            onClick={handleDownloadDsar}
+            onClick={() => setConfirmExportOpen(true)}
             isLoading={downloading}
             disabled={downloading}
             size="sm"
@@ -213,6 +216,27 @@ export default function PatientPrivacyPage() {
           Privacy Policy
         </Link>
       </Card>
+
+      <ConfirmDialog
+        open={confirmExportOpen}
+        title="Download Unencrypted PHI Data Export?"
+        message="Important Privacy Notice: The downloaded DSAR file contains unencrypted personal health information (PHI), clinical history, and signed consent records. Store this file securely in an encrypted or private folder and avoid saving it on shared devices."
+        details={[
+          {
+            label: 'Export Type',
+            value: 'Personal Health & Consent DSAR Export (Unencrypted PHI)',
+          },
+          {
+            label: 'Format',
+            value: 'JSON (.json)',
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel="Download Unencrypted JSON"
+        variant="warning"
+        loading={downloading}
+        onConfirm={() => void handleDownloadDsar()}
+        onCancel={() => setConfirmExportOpen(false)}
+      />
     </div>
   );
 }

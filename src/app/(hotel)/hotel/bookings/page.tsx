@@ -23,7 +23,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -98,9 +98,11 @@ export default function HotelBookingsPage() {
   const [editRequests, setEditRequests] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Cancel confirmation state
-  const [cancelTarget, setCancelTarget] = useState<HotelBookingRecord | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // Status / Cancel confirmation state
+  const [pendingStatusConfirm, setPendingStatusConfirm] = useState<{
+    booking: HotelBookingRecord;
+    targetStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
+  } | null>(null);
 
   const searchInputId = useId();
   const checkInInputId = useId();
@@ -161,7 +163,10 @@ export default function HotelBookingsPage() {
     };
   }, [statusFilter, search]);
 
-  const handleStatusTransition = async (bookingId: string, nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED') => {
+  const handleStatusTransition = async (
+    bookingId: string,
+    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED'
+  ) => {
     setBusyBookingId(bookingId);
     try {
       const res = await fetch('/api/v1/hotel/bookings', {
@@ -177,6 +182,8 @@ export default function HotelBookingsPage() {
       toast.success(
         nextStatus === 'CHECKED_IN'
           ? 'Guest checked in. Please submit FRRO Form C within 24 hours.'
+          : nextStatus === 'CANCELLED'
+          ? 'Reservation cancelled'
           : `Booking moved to ${humanizeLabel(nextStatus)}`
       );
       await fetchBookings();
@@ -184,6 +191,7 @@ export default function HotelBookingsPage() {
       toast.error('Network error while updating booking');
     } finally {
       setBusyBookingId(null);
+      setPendingStatusConfirm(null);
     }
   };
 
@@ -225,30 +233,6 @@ export default function HotelBookingsPage() {
       toast.error('Error while saving reservation changes');
     } finally {
       setSavingEdit(false);
-    }
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    setCancelling(true);
-    try {
-      const res = await fetch('/api/v1/hotel/bookings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId: cancelTarget.id, status: 'CANCELLED' }),
-      });
-      const json = await res.json();
-      if (!json.success) {
-        toast.error(json.error?.message || 'Failed to cancel booking');
-        return;
-      }
-      toast.success(`Reservation ${cancelTarget.bookingNo} cancelled`);
-      setCancelTarget(null);
-      await fetchBookings();
-    } catch {
-      toast.error('Error cancelling booking');
-    } finally {
-      setCancelling(false);
     }
   };
 
@@ -421,7 +405,12 @@ export default function HotelBookingsPage() {
                             <Button
                               size="sm"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'CONFIRMED')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CONFIRMED',
+                                })
+                              }
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Confirm</span>
@@ -431,7 +420,12 @@ export default function HotelBookingsPage() {
                             <Button
                               size="sm"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'CHECKED_IN')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CHECKED_IN',
+                                })
+                              }
                             >
                               <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Check In</span>
@@ -442,7 +436,12 @@ export default function HotelBookingsPage() {
                               size="sm"
                               variant="secondary"
                               isLoading={busyBookingId === b.id}
-                              onClick={() => handleStatusTransition(b.id, 'COMPLETED')}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'COMPLETED',
+                                })
+                              }
                             >
                               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Check Out</span>
@@ -464,7 +463,12 @@ export default function HotelBookingsPage() {
                               size="sm"
                               variant="ghost"
                               className="text-danger-700 hover:bg-danger-50"
-                              onClick={() => setCancelTarget(b)}
+                              onClick={() =>
+                                setPendingStatusConfirm({
+                                  booking: b,
+                                  targetStatus: 'CANCELLED',
+                                })
+                              }
                               aria-label={`Cancel reservation ${b.bookingNo}`}
                             >
                               <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
@@ -585,20 +589,81 @@ export default function HotelBookingsPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={Boolean(cancelTarget)}
-        title="Cancel Hotel Reservation"
-        message={
-          cancelTarget
-            ? `Cancel reservation ${cancelTarget.bookingNo} for ${cancelTarget.patient.user.fullName}? Both the patient and case manager will be notified.`
-            : ''
+      {(() => {
+        if (!pendingStatusConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingStatusConfirm(null)}
+            />
+          );
         }
-        confirmLabel="Cancel Reservation"
-        variant="danger"
-        loading={cancelling}
-        onConfirm={handleConfirmCancel}
-        onCancel={() => setCancelTarget(null)}
-      />
+
+        const { booking, targetStatus } = pendingStatusConfirm;
+        const roomDatesLabel = `${booking.roomType} · ${new Date(
+          booking.checkInDate
+        ).toLocaleDateString()} – ${new Date(
+          booking.checkOutDate
+        ).toLocaleDateString()} (${booking.numNights} nights)`;
+
+        const config = {
+          CONFIRMED: {
+            title: 'Confirm Hotel Reservation?',
+            message:
+              'Confirming locks the requested room category and stay dates and notifies the patient and case coordinator.',
+            confirmLabel: 'Confirm Stay',
+            variant: 'primary' as const,
+            targetLabel: 'Confirmed',
+          },
+          CHECKED_IN: {
+            title: 'Check In International Guest?',
+            message:
+              "Checking in an international guest immediately starts the statutory 24-hour BoI e-FRRO Form 'C' reporting clock. Ensure guest passport and visa details are recorded.",
+            confirmLabel: 'Confirm Check-In',
+            variant: 'warning' as const,
+            targetLabel: "Checked In (24h Form 'C' Clock Active)",
+          },
+          COMPLETED: {
+            title: 'Check Out Guest & Complete Stay?',
+            message:
+              'Checking out completes the recovery accommodation stay and finalizes partner payout accounting.',
+            confirmLabel: 'Confirm Check-Out',
+            variant: 'primary' as const,
+            targetLabel: 'Completed',
+          },
+          CANCELLED: {
+            title: 'Cancel Hotel Reservation',
+            message: `Cancel reservation ${booking.bookingNo} for ${booking.patient.user.fullName}? Both the patient and case manager will be notified.`,
+            confirmLabel: 'Cancel Reservation',
+            variant: 'danger' as const,
+            targetLabel: 'Cancelled',
+          },
+        }[targetStatus];
+
+        return (
+          <ConfirmDialog
+            open
+            title={config.title}
+            message={config.message}
+            details={[
+              {
+                label: 'Guest',
+                value: `${booking.patient.user.fullName} · ${booking.bookingNo}`,
+              },
+              { label: 'Room / Dates', value: roomDatesLabel },
+              { label: 'Target Status', value: config.targetLabel },
+            ] satisfies ConfirmDialogDetail[]}
+            confirmLabel={config.confirmLabel}
+            variant={config.variant}
+            loading={busyBookingId === booking.id}
+            onConfirm={() => void handleStatusTransition(booking.id, targetStatus)}
+            onCancel={() => setPendingStatusConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

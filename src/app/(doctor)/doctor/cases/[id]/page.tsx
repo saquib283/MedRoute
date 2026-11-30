@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
@@ -259,6 +259,7 @@ export default function DoctorCaseWorkspacePage({
   const [departureDate, setDepartureDate] = useState('');
   const [fitToFlyFile, setFitToFlyFile] = useState<File | null>(null);
   const [savingFitToFly, setSavingFitToFly] = useState(false);
+  const [confirmFitToFlyOpen, setConfirmFitToFlyOpen] = useState(false);
   const fitToFlyFileInputRef = useRef<HTMLInputElement>(null);
 
   const syncStepDrafts = useCallback((steps: ClinicalStepItem[]) => {
@@ -601,7 +602,7 @@ export default function DoctorCaseWorkspacePage({
     }
   };
 
-  const handleFitToFlySubmit = async (e: React.FormEvent) => {
+  const handleFitToFlySubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const safetyCheck = validateFitToFlySafetyChecklist(isCleared, checklist);
@@ -610,6 +611,10 @@ export default function DoctorCaseWorkspacePage({
       return;
     }
 
+    setConfirmFitToFlyOpen(true);
+  };
+
+  const handleConfirmFitToFly = async () => {
     setSavingFitToFly(true);
     try {
       const formData = new FormData();
@@ -659,6 +664,7 @@ export default function DoctorCaseWorkspacePage({
       toast.apiError(err, 'Network error updating Fit-to-Fly clearance');
     } finally {
       setSavingFitToFly(false);
+      setConfirmFitToFlyOpen(false);
     }
   };
 
@@ -1608,6 +1614,62 @@ export default function DoctorCaseWorkspacePage({
         confirmLabel={treatmentPlan?.publishedAt ? 'Confirm & Publish Revision' : 'Confirm & Publish Plan'}
         variant={treatmentPlan?.consentAcceptedAt ? 'warning' : 'primary'}
         loading={savingPlan}
+      />
+
+      <ConfirmDialog
+        open={confirmFitToFlyOpen}
+        onCancel={() => setConfirmFitToFlyOpen(false)}
+        onConfirm={() => void handleConfirmFitToFly()}
+        title={isCleared ? 'Certify Fit-to-Fly Aviation Clearance?' : 'Record Fit-to-Fly Medical Hold?'}
+        message={
+          isCleared
+            ? 'Certifying Fit-to-Fly records your official medical signoff for commercial air travel and issues a verifiable Fit-to-Fly certificate to the patient and airline coordination desk.'
+            : 'Saving a Fit-to-Fly medical hold suspends commercial air-travel clearance until clinical re-evaluation criteria are met.'
+        }
+        details={([
+          {
+            label: 'Patient / Case Ref',
+            value: `${caseData.patient.user.fullName} · ${caseData.id}`,
+          },
+          {
+            label: 'Decision',
+            value: isCleared
+              ? 'Cleared to Fly (5-Point IATA Verified)'
+              : 'Medical Hold / Re-evaluation Required',
+          },
+          ...(departureDate.trim()
+            ? [
+                {
+                  label: 'Earliest Safe Flight Date',
+                  value: flightNumber.trim()
+                    ? `${departureDate.trim()} (${flightNumber.trim()})`
+                    : departureDate.trim(),
+                },
+              ]
+            : flightNumber.trim()
+            ? [{ label: 'Return Flight', value: flightNumber.trim() }]
+            : []),
+          ...(reEvalDate.trim()
+            ? [{ label: 'Re-evaluation Date', value: reEvalDate.trim() }]
+            : []),
+          ...(restrictions.trim()
+            ? [{ label: 'Oxygen / Cabin Notes', value: restrictions.trim() }]
+            : []),
+          ...(ssrCode !== 'NONE' || requiresMedif
+            ? [
+                {
+                  label: 'Airline SSR / MEDIF',
+                  value: `${
+                    SSR_CODE_OPTIONS.find((opt) => opt.value === ssrCode)?.label ||
+                    ssrCode
+                  }${requiresMedif ? ' · MEDIF Required' : ''}`,
+                },
+              ]
+            : []),
+        ] satisfies ConfirmDialogDetail[])}
+        confirmLabel={isCleared ? 'Certify Fit-to-Fly' : 'Save Medical Hold'}
+        variant={isCleared ? 'warning' : 'danger'}
+        loading={savingFitToFly}
       />
     </div>
   );
