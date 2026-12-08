@@ -1,7 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import { z } from 'zod';
 import { generateInvoiceNumber } from '@/lib/constants';
+import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
 
 const createInvoiceSchema = z.object({
   caseId: z.string(),
@@ -18,11 +20,12 @@ const createInvoiceSchema = z.object({
   })).min(1),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -61,18 +64,23 @@ export async function GET(request: Request) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ success: true, data: { invoices } });
+    const sanitizedInvoices = invoices.map((inv) =>
+      sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, userRole)
+    );
+
+    return NextResponse.json({ success: true, data: { invoices: sanitizedInvoices } });
   } catch (err) {
     console.error('Failed to load invoices:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -91,6 +99,12 @@ export async function POST(request: Request) {
     }
     if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
       return NextResponse.json({ error: 'Not authorized for this case' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot create invoice on a closed case' }, { status: 400 });
+    }
+    if (dueDate && Number.isNaN(new Date(dueDate).getTime())) {
+      return NextResponse.json({ error: 'Invalid dueDate' }, { status: 400 });
     }
 
     // Get system configs for defaults
@@ -164,7 +178,15 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({ success: true, data: { invoice } }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          invoice: sanitizeInvoiceForViewer(invoice as unknown as Record<string, unknown>, userRole),
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Failed to create invoice:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

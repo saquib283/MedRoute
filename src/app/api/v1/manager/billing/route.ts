@@ -166,6 +166,9 @@ export async function POST(request: NextRequest) {
     if (authUser!.role === 'MANAGER' && caseRecord.managerId !== authUser!.userId) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned to you', 403);
     }
+    if (authUser!.role === 'MANAGER' && caseRecord.status === 'CLOSED') {
+      return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot create medical bill for a closed case', 400);
+    }
 
     // Compute total from line items and validate upfront payment bounds before saving uploads
     let calculatedTotal = 0;

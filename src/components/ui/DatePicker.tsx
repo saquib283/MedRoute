@@ -6,7 +6,9 @@
  */
 
 import React, { useState, useRef, useEffect, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 
 export function parseLocalCalendarDate(value: string): Date {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -35,7 +37,7 @@ export function DatePicker({
   label,
   value,
   onChange,
-  placeholder = 'Select date...',
+  placeholder,
   disabled = false,
   includeTime = false,
   showTimePicker,
@@ -45,6 +47,9 @@ export function DatePicker({
   className = '',
   required = false,
 }: DatePickerProps) {
+  const locale = useLocale();
+  const tCommon = useTranslations('common');
+  const resolvedPlaceholder = placeholder ?? tCommon('selectDate');
   const hasTimePicker = showTimePicker !== undefined ? showTimePicker : includeTime;
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -94,12 +99,15 @@ export function DatePicker({
     };
   }, []);
 
-  const MONTH_NAMES = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
+  const localeTag = LOCALE_META[normalizeLocale(locale)].intlTag;
 
-  const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTH_NAMES = Array.from({ length: 12 }, (_, idx) =>
+    new Intl.DateTimeFormat(localeTag, { month: 'long' }).format(new Date(2024, idx, 1))
+  );
+
+  const DAYS_OF_WEEK = Array.from({ length: 7 }, (_, idx) =>
+    new Intl.DateTimeFormat(localeTag, { weekday: 'short' }).format(new Date(2024, 0, 7 + idx))
+  );
 
   // Days calculations
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -163,7 +171,7 @@ export function DatePicker({
     const d = parseLocalCalendarDate(value);
     if (isNaN(d.getTime())) return value;
     if (hasTimePicker) {
-      return d.toLocaleString(undefined, {
+      return d.toLocaleString(localeTag, {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -171,7 +179,7 @@ export function DatePicker({
         minute: '2-digit',
       });
     }
-    return d.toLocaleDateString(undefined, {
+    return d.toLocaleDateString(localeTag, {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -213,7 +221,7 @@ export function DatePicker({
           <div className="flex items-center gap-2 min-w-0">
             <CalendarIcon className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
             <span className={`truncate ${!value ? 'text-surface-500 font-normal' : 'font-normal text-surface-900'}`}>
-              {formatDisplay() || placeholder}
+              {formatDisplay() || resolvedPlaceholder}
             </span>
           </div>
 
@@ -223,7 +231,7 @@ export function DatePicker({
         {value && !disabled && (
           <button
             type="button"
-            aria-label="Clear date"
+            aria-label={tCommon('clearDate')}
             onClick={(e) => {
               e.stopPropagation();
               onChange('');
@@ -241,7 +249,7 @@ export function DatePicker({
             <div className="flex items-center justify-between pb-2 border-b border-surface-100">
               <button
                 type="button"
-                aria-label="Previous month"
+                aria-label={tCommon('previousMonth')}
                 onClick={handlePrevMonth}
                 className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
               >
@@ -254,7 +262,7 @@ export function DatePicker({
 
               <button
                 type="button"
-                aria-label="Next month"
+                aria-label={tCommon('nextMonth')}
                 onClick={handleNextMonth}
                 className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
               >
@@ -295,7 +303,11 @@ export function DatePicker({
                   <button
                     key={day}
                     type="button"
-                    aria-label={`${MONTH_NAMES[viewMonth]} ${day}, ${viewYear}`}
+                    aria-label={new Intl.DateTimeFormat(localeTag, {
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    }).format(new Date(viewYear, viewMonth, day))}
                     onClick={() => handleDaySelect(day)}
                     className={`
                       w-8 h-8 rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
@@ -319,7 +331,7 @@ export function DatePicker({
               <div className="pt-3 border-t border-surface-100 flex items-center justify-between gap-2">
                 <label htmlFor={timeInputId} className="text-[13px] font-semibold text-surface-700 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                  <span>Time{timezoneLabel ? ` (${timezoneLabel})` : ''}:</span>
+                  <span>{tCommon('timeLabel')}{timezoneLabel ? ` (${timezoneLabel})` : ''}:</span>
                 </label>
                 <input
                   id={timeInputId}

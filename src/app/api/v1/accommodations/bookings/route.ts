@@ -21,8 +21,16 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
-    if (authUser.role === 'DOCTOR') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Doctors cannot access hotel bookings', 403);
+    if (authUser.role === 'DOCTOR' || authUser.role === 'HOTEL' || authUser.role === 'HOSPITAL') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        authUser.role === 'HOTEL'
+          ? 'Partner hotels must access bookings via /api/v1/hotel/bookings'
+          : authUser.role === 'HOSPITAL'
+            ? 'Partner hospitals cannot access patient hotel bookings'
+            : 'Doctors cannot access hotel bookings',
+        403
+      );
     }
 
     const where: Prisma.HotelBookingWhereInput = {};
@@ -38,11 +46,6 @@ export async function GET(request: NextRequest) {
         { patient: { assignedManagerId: authUser.userId } },
         { case: { managerId: authUser.userId } },
       ];
-    } else if (authUser.role === 'HOTEL') {
-      if (!authUser.hotelId) {
-        return apiError(ERROR_CODES.FORBIDDEN, 'No partner hotel is linked to your account', 403);
-      }
-      where.hotelId = authUser.hotelId;
     }
 
     const bookings = await prisma.hotelBooking.findMany({
@@ -60,14 +63,14 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (authUser.role === 'PATIENT' || authUser.role === 'HOSPITAL') {
+    if (authUser.role === 'PATIENT') {
       const sanitized = bookings.map((b) =>
         sanitizeBookingForViewer(b as unknown as Record<string, unknown>, authUser.role)
       );
       return apiSuccess({ bookings: sanitized });
     }
 
-    // Calculate revenue metrics (excluding cancelled bookings)
+    // Calculate revenue metrics (excluding cancelled bookings); commission fees are ADMIN-only
     let totalGrossRevenue = 0;
     let totalCommissionEarned = 0;
 
@@ -78,12 +81,16 @@ export async function GET(request: NextRequest) {
       }
     });
 
+    const sanitizedBookings = bookings.map((b) =>
+      sanitizeBookingForViewer(b as unknown as Record<string, unknown>, authUser.role)
+    );
+
     return apiSuccess({
-      bookings,
+      bookings: sanitizedBookings,
       metrics: {
         totalBookings: bookings.length,
         totalGrossRevenue,
-        totalCommissionEarned,
+        ...(authUser.role === 'ADMIN' ? { totalCommissionEarned } : {}),
       },
     });
   } catch (err) {
@@ -245,6 +252,14 @@ export async function PATCH(request: NextRequest) {
   try {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
+
+    if (authUser.role === 'HOTEL') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Partner hotels must manage bookings via /api/v1/hotel/bookings',
+        403
+      );
+    }
 
     let body: Record<string, unknown>;
     try {

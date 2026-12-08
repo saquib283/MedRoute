@@ -6,15 +6,16 @@
  */
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Building2, Check, Plus, Save, Star, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
+import { translateApiError } from '@/lib/i18n/format';
 
 interface HotelProperty {
   id: string;
@@ -49,32 +50,27 @@ const PRESET_AMENITIES = [
 ];
 
 export default function HotelPropertyPage() {
+  const t = useTranslations('portals.hotel.property');
+  const tDash = useTranslations('portals.hotel.dashboard');
+  const tErrors = useTranslations('errors');
+
   const [hotel, setHotel] = useState<HotelProperty | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [nightlyRateUsd, setNightlyRateUsd] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [description, setDescription] = useState('');
   const [amenities, setAmenities] = useState<string[]>([]);
   const [newAmenity, setNewAmenity] = useState('');
   const [imagesText, setImagesText] = useState('');
-  const [isActive, setIsActive] = useState(true);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
-  const [confirmAvailabilityOpen, setConfirmAvailabilityOpen] = useState(false);
 
-  const nameId = useId();
-  const addressId = useId();
-  const rateId = useId();
   const phoneId = useId();
   const emailId = useId();
   const descId = useId();
   const amenityId = useId();
   const imagesId = useId();
-  const activeId = useId();
 
   useEffect(() => {
     let active = true;
@@ -87,34 +83,26 @@ export default function HotelPropertyPage() {
           const loadedAmenities = Array.isArray(h.amenities) ? h.amenities : [];
           const loadedImages = Array.isArray(h.images) ? h.images.join('\n') : '';
           setHotel(h);
-          setName(h.name);
-          setAddress(h.address);
-          setNightlyRateUsd(String(h.nightlyRateUsd));
           setContactPhone(h.contactPhone || '');
           setContactEmail(h.contactEmail || '');
           setDescription(h.description || '');
           setAmenities(loadedAmenities);
           setImagesText(loadedImages);
-          setIsActive(h.isActive);
           setSavedSnapshot(
             JSON.stringify({
-              name: h.name.trim(),
-              address: h.address.trim(),
-              nightlyRateUsd: String(h.nightlyRateUsd),
               contactPhone: (h.contactPhone || '').trim(),
               contactEmail: (h.contactEmail || '').trim(),
               description: (h.description || '').trim(),
               amenities: loadedAmenities,
               imagesText: loadedImages,
-              isActive: h.isActive,
             })
           );
         } else {
-          toast.error(json.error?.message || 'Unable to load hotel property profile');
+          toast.error(translateApiError(json.error, tErrors, t('loadError')));
         }
       })
       .catch(() => {
-        if (active) toast.error('Failed to connect to hotel property service');
+        if (active) toast.error(t('networkError'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -122,7 +110,7 @@ export default function HotelPropertyPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t, tErrors]);
 
   const toggleAmenity = (label: string) => {
     setAmenities((prev) =>
@@ -142,27 +130,13 @@ export default function HotelPropertyPage() {
   const currentSnapshot = useMemo(
     () =>
       JSON.stringify({
-        name: name.trim(),
-        address: address.trim(),
-        nightlyRateUsd,
         contactPhone: contactPhone.trim(),
         contactEmail: contactEmail.trim(),
         description: description.trim(),
         amenities,
         imagesText,
-        isActive,
       }),
-    [
-      name,
-      address,
-      nightlyRateUsd,
-      contactPhone,
-      contactEmail,
-      description,
-      amenities,
-      imagesText,
-      isActive,
-    ]
+    [contactPhone, contactEmail, description, amenities, imagesText]
   );
 
   const isDirty =
@@ -173,7 +147,7 @@ export default function HotelPropertyPage() {
 
   useUnsavedChangesGuard(
     isDirty,
-    'You have unsaved hotel property and tariff edits. Are you sure you want to leave?'
+    t('unsavedWarning')
   );
 
   const executeSave = async () => {
@@ -188,41 +162,32 @@ export default function HotelPropertyPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(),
-          address: address.trim(),
-          nightlyRateUsd: Number(nightlyRateUsd),
           contactPhone: contactPhone.trim() || null,
           contactEmail: contactEmail.trim() || null,
           description: description.trim() || null,
           amenities,
           images,
-          isActive,
         }),
       });
       const json = await res.json();
       if (!json.success) {
-        toast.error(json.error?.message || 'Failed to update hotel property');
+        toast.error(translateApiError(json.error, tErrors, t('saveError')));
         return;
       }
       if (json.data?.hotel) {
         setHotel((prev) => ({ ...(prev ?? ({} as HotelProperty)), ...(json.data.hotel as HotelProperty) }));
       }
       setSavedSnapshot(currentSnapshot);
-      toast.success('Hotel listing and nightly room rate updated');
+      toast.success(t('saveSuccess'));
     } catch {
-      toast.error('Network error while saving hotel profile');
+      toast.error(t('saveNetworkError'));
     } finally {
       setSaving(false);
-      setConfirmAvailabilityOpen(false);
     }
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (hotel && isActive !== hotel.isActive) {
-      setConfirmAvailabilityOpen(true);
-      return;
-    }
     void executeSave();
   };
 
@@ -239,8 +204,8 @@ export default function HotelPropertyPage() {
     return (
       <Card>
         <EmptyState
-          title="Partner property profile not found"
-          description="Verify your account is linked to an active partner hotel."
+          title={t('notFoundTitle')}
+          description={t('notFoundDesc')}
         />
       </Card>
     );
@@ -249,11 +214,11 @@ export default function HotelPropertyPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Property Profile & Nightly Tariff"
-        subtitle="Maintain up-to-date medical recovery rates, accessibility amenities, and reservation desk contacts visible to patients."
+        title={t('title')}
+        subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: 'Partner Hotel Desk', href: '/hotel/dashboard' },
-          { label: 'Property & Rates' },
+          { label: tDash('breadcrumbDesk'), href: '/hotel/dashboard' },
+          { label: t('breadcrumbProperty') },
         ]}
       />
 
@@ -267,26 +232,31 @@ export default function HotelPropertyPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-bold text-surface-900">{hotel.name}</h2>
                 <Badge variant={hotel.isActive ? 'success' : 'default'} dot>
-                  {hotel.isActive ? 'Listed in Patient Directory' : 'Paused from Directory'}
+                  {hotel.isActive ? t('listedBadge') : t('pausedBadge')}
                 </Badge>
               </div>
               <p className="text-xs text-surface-600">
                 {hotel.city}
-                {hotel.nearHospital ? ` · ${hotel.distanceKm} km from ${hotel.nearHospital.name}` : ''}
+                {hotel.nearHospital
+                  ? ` · ${t('distanceFrom', {
+                      distance: hotel.distanceKm,
+                      hospital: hotel.nearHospital.name,
+                    })}`
+                  : ''}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs text-surface-600">
             <div className="inline-flex items-center gap-1 font-semibold text-surface-800">
               <Star className="w-4 h-4 text-warning-600 fill-warning-500" aria-hidden="true" />
-              <span>{hotel.starRating.toFixed(1)} Verified Rating</span>
+              <span>{t('verifiedRating', { rating: hotel.starRating.toFixed(1) })}</span>
             </div>
             <div className="px-3 py-1.5 rounded-md bg-white border border-surface-200 font-medium text-surface-800">
-              Contracted Fee: <span className="font-bold">{hotel.commissionPercent}%</span>
+              {t('contractedFeeLabel')} <span className="font-bold">{hotel.commissionPercent}%</span>
             </div>
             {hotel._count && (
               <div className="px-3 py-1.5 rounded-md bg-white border border-surface-200 font-medium text-surface-800 tabular-nums">
-                {hotel._count.bookings} Historical Stays
+                {t('historicalStays', { count: hotel._count.bookings })}
               </div>
             )}
           </div>
@@ -295,56 +265,28 @@ export default function HotelPropertyPage() {
 
       <Card>
         <form onSubmit={handleSave} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={nameId} className="block text-xs font-medium text-surface-700">
-                Property Display Name *
-              </label>
-              <input
-                id={nameId}
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
+          <div className="rounded-lg bg-surface-50 border border-surface-200 p-4 space-y-3">
+            <p className="text-xs text-surface-600">{t('contractedTermsNotice')}</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('nameLabel')}</p>
+                <p className="font-semibold text-surface-900 mt-0.5">{hotel.name}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('rateLabel')}</p>
+                <p className="font-semibold text-surface-900 tabular-nums mt-0.5">${hotel.nightlyRateUsd} USD</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('addressLabel')}</p>
+                <p className="text-surface-800 mt-0.5">{hotel.address}</p>
+              </div>
             </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor={rateId} className="block text-xs font-medium text-surface-700">
-                Standard Recovery Suite Rate (USD / night) *
-              </label>
-              <input
-                id={rateId}
-                type="number"
-                min={10}
-                step="0.5"
-                required
-                value={nightlyRateUsd}
-                onChange={(e) => setNightlyRateUsd(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor={addressId} className="block text-xs font-medium text-surface-700">
-              Property Address *
-            </label>
-            <input
-              id={addressId}
-              type="text"
-              required
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor={phoneId} className="block text-xs font-medium text-surface-700">
-                24/7 Concierge Desk Phone
+                {t('phoneLabel')}
               </label>
               <input
                 id={phoneId}
@@ -356,7 +298,7 @@ export default function HotelPropertyPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor={emailId} className="block text-xs font-medium text-surface-700">
-                Reservations Email
+                {t('emailLabel')}
               </label>
               <input
                 id={emailId}
@@ -370,7 +312,7 @@ export default function HotelPropertyPage() {
 
           <div className="space-y-1.5">
             <label htmlFor={descId} className="block text-xs font-medium text-surface-700">
-              Medical Recovery &amp; Hospitality Overview
+              {t('overviewLabel')}
             </label>
             <textarea
               id={descId}
@@ -382,7 +324,7 @@ export default function HotelPropertyPage() {
           </div>
 
           <div className="space-y-3 pt-2 border-t border-surface-200">
-            <p className="text-xs font-semibold text-surface-800">Medical &amp; Accessibility Amenities</p>
+            <p className="text-xs font-semibold text-surface-800">{t('amenitiesHeading')}</p>
             <div className="flex flex-wrap gap-2">
               {PRESET_AMENITIES.map((item) => {
                 const selected = amenities.includes(item);
@@ -398,7 +340,7 @@ export default function HotelPropertyPage() {
                     }`}
                   >
                     {selected && <Check className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />}
-                    <span>{item}</span>
+                    <span>{t(`presetAmenities.${item}`)}</span>
                   </button>
                 );
               })}
@@ -417,7 +359,7 @@ export default function HotelPropertyPage() {
                       <button
                         type="button"
                         onClick={() => toggleAmenity(custom)}
-                        aria-label={`Remove ${custom}`}
+                        aria-label={t('removeAmenityAria', { name: custom })}
                         className="text-surface-500 hover:text-surface-900"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -430,12 +372,12 @@ export default function HotelPropertyPage() {
             <div className="flex gap-2 max-w-md">
               <div className="flex-1">
                 <label htmlFor={amenityId} className="sr-only">
-                  Custom Amenity
+                  {t('customAmenitySrLabel')}
                 </label>
                 <input
                   id={amenityId}
                   type="text"
-                  placeholder="Add custom amenity (e.g. Arabic Interpreter)"
+                  placeholder={t('customAmenityPlaceholder')}
                   value={newAmenity}
                   onChange={(e) => setNewAmenity(e.target.value)}
                   onKeyDown={(e) => {
@@ -449,14 +391,14 @@ export default function HotelPropertyPage() {
               </div>
               <Button type="button" variant="secondary" onClick={handleAddCustomAmenity}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Add</span>
+                <span>{t('addBtn')}</span>
               </Button>
             </div>
           </div>
 
           <div className="space-y-1.5 pt-2 border-t border-surface-200">
             <label htmlFor={imagesId} className="block text-xs font-medium text-surface-700">
-              Gallery Image URLs (one HTTPS URL per line)
+              {t('imagesLabel')}
             </label>
             <textarea
               id={imagesId}
@@ -467,55 +409,14 @@ export default function HotelPropertyPage() {
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-surface-200">
-            <label htmlFor={activeId} className="inline-flex items-center gap-2.5 min-h-11 cursor-pointer">
-              <input
-                id={activeId}
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
-              />
-              <span className="text-sm font-medium text-surface-800">
-                Keep hotel active in International Patient Accommodation Directory
-              </span>
-            </label>
-
+          <div className="flex justify-end pt-3 border-t border-surface-200">
             <Button type="submit" isLoading={saving}>
               <Save className="w-4 h-4" aria-hidden="true" />
-              <span>Save Property Profile</span>
+              <span>{t('saveButton')}</span>
             </Button>
           </div>
         </form>
       </Card>
-
-      <ConfirmDialog
-        open={confirmAvailabilityOpen}
-        title={
-          isActive
-            ? 'Reactivate Property in Patient Directory?'
-            : 'Deactivate Property from Patient Directory?'
-        }
-        message={
-          isActive
-            ? 'Activating this hotel restores it as a selectable recovery accommodation option in the patient portal.'
-            : 'Deactivating this hotel pauses it from new international patient bookings in the accommodation directory. Existing confirmed and in-house stays remain unaffected.'
-        }
-        details={[
-          { label: 'Property Name', value: name.trim() || hotel.name },
-          {
-            label: 'New Status',
-            value: isActive
-              ? 'Active (Listed in Patient Directory)'
-              : 'Inactive (Paused from Patient Directory)',
-          },
-        ] satisfies ConfirmDialogDetail[]}
-        confirmLabel={isActive ? 'Confirm & Activate Property' : 'Confirm & Deactivate Property'}
-        variant="danger"
-        loading={saving}
-        onConfirm={() => void executeSave()}
-        onCancel={() => setConfirmAvailabilityOpen(false)}
-      />
     </div>
   );
 }

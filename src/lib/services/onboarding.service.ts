@@ -292,13 +292,17 @@ export async function createCaseForPatient(input: CreateCaseForPatientInput) {
 
     if (
       input.callerRole === 'MANAGER' &&
-      patient.assignedManagerId &&
-      patient.assignedManagerId !== input.actorId
+      (patient.assignedManagerId !== input.actorId ||
+        (explicitManagerId !== undefined && explicitManagerId !== input.actorId))
     ) {
       return {
         ok: false as const,
         code: ERROR_CODES.FORBIDDEN,
-        message: 'Patient is assigned to another coordinator',
+        message: !patient.assignedManagerId
+          ? 'Coordinators cannot claim unassigned patients directly without intake assignment'
+          : patient.assignedManagerId !== input.actorId
+            ? 'Patient is assigned to another coordinator'
+            : 'Only administrators can assign cases to another coordinator',
         status: 403,
       };
     }

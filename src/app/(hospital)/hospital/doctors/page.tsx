@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -34,6 +35,7 @@ interface DoctorItem {
 }
 
 export default function HospitalDoctorsPage() {
+  const t = useTranslations('portals.hospital.doctors');
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,11 +48,11 @@ export default function HospitalDoctorsPage() {
         setDoctors(json.data.doctors);
       }
     } catch {
-      toast.error('Failed to load doctor roster');
+      toast.error(t('loadError'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     queueMicrotask(() => fetchDoctors());
@@ -59,11 +61,11 @@ export default function HospitalDoctorsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Specialist Roster"
-        subtitle="Participating specialists available for international consultations and surgical reviews"
+        title={t('title')}
+        subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: 'Hospital IPS', href: '/hospital/dashboard' },
-          { label: 'Specialist Roster' },
+          { label: t('breadcrumbRoot'), href: '/hospital/dashboard' },
+          { label: t('breadcrumbDoctors') },
         ]}
       />
 
@@ -73,8 +75,8 @@ export default function HospitalDoctorsPage() {
         <Card>
           <EmptyState
             icon={<Stethoscope className="w-6 h-6" />}
-            title="No specialists listed"
-            description="Doctors assigned to this partner hospital will appear here."
+            title={t('emptyTitle')}
+            description={t('emptyDesc')}
           />
         </Card>
       ) : (
@@ -91,12 +93,12 @@ export default function HospitalDoctorsPage() {
                       {formatDoctorDisplayName(doc.fullName)}
                     </h2>
                     <span className="text-xs font-medium text-primary-700 block truncate">
-                      {doc.specialisation?.name || 'Specialist'}
+                      {doc.specialisation?.name || t('defaultSpec')}
                     </span>
                   </div>
                 </div>
                 <Badge variant={doc.isActive ? 'success' : 'default'} size="sm">
-                  {doc.isActive ? 'Active' : 'Inactive'}
+                  {doc.isActive ? t('activeBadge') : t('inactiveBadge')}
                 </Badge>
               </div>
 
@@ -110,21 +112,21 @@ export default function HospitalDoctorsPage() {
                 <div className="flex items-center gap-2">
                   <IndianRupee className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>
-                    Consult Fee:{' '}
+                    {t('consultFeeLabel')}{' '}
                     {doc.consultationFee != null ? (
                       <PriceTag amountInINR={doc.consultationFee} />
                     ) : (
-                      'On request'
+                      t('onRequest')
                     )}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Languages className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>
-                    Languages:{' '}
+                    {t('languagesLabel')}{' '}
                     {doc.languages && doc.languages.length > 0
                       ? doc.languages.join(', ')
-                      : 'Not specified'}
+                      : t('notSpecified')}
                   </span>
                 </div>
               </div>

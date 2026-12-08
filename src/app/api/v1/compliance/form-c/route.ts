@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    if (!['ADMIN', 'MANAGER', 'PATIENT', 'HOTEL'].includes(authUser!.role)) {
+    if (!['ADMIN', 'MANAGER', 'PATIENT'].includes(authUser!.role)) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to Form C compliance records', 403);
     }
 
@@ -29,14 +29,6 @@ export async function GET(request: NextRequest) {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
       where.patientId = patient.id;
-    } else if (authUser!.role === 'HOTEL') {
-      if (!authUser!.hotelId) {
-        return apiError(ERROR_CODES.BAD_REQUEST, 'No hotel assigned to this account', 400);
-      }
-      where.OR = [
-        { hotelId: authUser!.hotelId },
-        { booking: { hotelId: authUser!.hotelId } },
-      ];
     } else if (authUser!.role === 'MANAGER') {
       where.case = {
         OR: [
@@ -101,8 +93,8 @@ export async function POST(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    if (!['ADMIN', 'MANAGER', 'HOTEL'].includes(authUser!.role)) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator, Hotel Desk, or Admin access required', 403);
+    if (!['ADMIN', 'MANAGER'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator or Admin access required (partner hotels use /api/v1/hotel/form-c)', 403);
     }
 
     const body = await request.json();
@@ -122,24 +114,10 @@ export async function POST(request: NextRequest) {
       notes,
     } = body;
 
-    const effectiveHotelId = authUser!.role === 'HOTEL' ? authUser!.hotelId || null : bodyHotelId || null;
-
-    if (authUser!.role === 'HOTEL' && !effectiveHotelId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hotel assigned to this account', 400);
-    }
+    const effectiveHotelId = bodyHotelId || null;
 
     if (!caseId || !hotelName || !guestFullName || !nationality || !passportNumber || !visaNumber || !arrivalDate) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required Form C guest fields', 400);
-    }
-
-    if (authUser!.role === 'HOTEL' && bookingId) {
-      const bookingCheck = await prisma.hotelBooking.findUnique({
-        where: { id: bookingId },
-        select: { hotelId: true, caseId: true },
-      });
-      if (!bookingCheck || bookingCheck.hotelId !== effectiveHotelId) {
-        return apiError(ERROR_CODES.FORBIDDEN, 'Booking does not belong to your hotel', 403);
-      }
     }
 
     const patientCase = await prisma.case.findUnique({
@@ -225,8 +203,8 @@ export async function PUT(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    if (!['ADMIN', 'MANAGER', 'HOTEL'].includes(authUser!.role)) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator, Hotel Desk, or Admin access required', 403);
+    if (!['ADMIN', 'MANAGER'].includes(authUser!.role)) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator or Admin access required (partner hotels use /api/v1/hotel/form-c)', 403);
     }
 
     const body = await request.json();
@@ -249,14 +227,6 @@ export async function PUT(request: NextRequest) {
       },
     });
     if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Form C record not found', 404);
-
-    if (
-      authUser!.role === 'HOTEL' &&
-      existing.hotelId !== authUser!.hotelId &&
-      existing.booking?.hotelId !== authUser!.hotelId
-    ) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only update Form C records for guests staying at your hotel', 403);
-    }
 
     if (
       authUser!.role === 'MANAGER' &&

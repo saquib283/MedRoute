@@ -534,9 +534,14 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
       expect(pubRes.ok).toBe(true);
       expect(publishedPlan).toMatchObject({
         diagnosis: 'Triple Vessel Coronary Artery Disease',
-        estimatedCostUsd: 5400,
+        // Doctor submission preserves existing commercial cost (0 when unset) rather than setting retail pricing
+        estimatedCostUsd: 0,
         consentAcceptedAt: null,
       });
+      if (pubRes.ok) {
+        expect((pubRes.data.treatmentPlan as Record<string, unknown>)?.estimatedCostUsd).toBeUndefined();
+        expect((pubRes.data.treatmentPlan as Record<string, unknown>)?.currency).toBeUndefined();
+      }
 
       // 3. ACCEPT_TREATMENT_PLAN: MANAGER blocked (403), then PATIENT succeeds via PUT /api/v1/cases/[id]/lifecycle -> PLAN_CONFIRMED
       const mgrAcceptBlocked = await acceptCaseTreatmentPlan({
@@ -946,6 +951,7 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
         expect(returnedCase.status).toBe('UNDER_REVIEW');
         expect(republishRes.data.treatmentPlan?.consentAcceptedAt).toBeNull();
         expect(republishRes.data.treatmentPlan?.signerFullName).toBeNull();
+        expect((republishRes.data.treatmentPlan as Record<string, unknown>)?.estimatedCostUsd).toBeUndefined();
         expect(
           returnedCase.clinicalSteps.find((s) => s.actionType === 'VOTE_MDT')?.status
         ).toBe('COMPLETED');

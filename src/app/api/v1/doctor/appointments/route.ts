@@ -12,7 +12,7 @@ import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { z } from 'zod';
 
 const updateAppointmentSchema = z.object({
-  status: z.enum(['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'RESCHEDULED']),
+  status: z.enum(['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'RESCHEDULED']),
   clinicalNotes: z.string().max(10000).optional(),
 });
 
@@ -100,6 +100,14 @@ export async function PUT(request: NextRequest) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid request body', 400);
+    }
+
+    if ((body as { status?: unknown }).status === 'CANCELLED') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Only case coordinators or administrators can cancel appointments',
+        403
+      );
     }
 
     const result = updateAppointmentSchema.safeParse(body);

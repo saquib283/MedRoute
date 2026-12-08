@@ -25,6 +25,8 @@ export type CurrencyCode =
   | 'EUR'
   | 'CAD'
   | 'AUD'
+  | 'UZS'
+  | 'RUB'
   | string;
 
 export type CountryCode =
@@ -50,6 +52,8 @@ export type CountryCode =
   | 'EU'
   | 'CA'
   | 'AU'
+  | 'UZ'
+  | 'RU'
   | string;
 
 export interface CurrencyMeta {

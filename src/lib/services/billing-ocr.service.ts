@@ -139,7 +139,132 @@ function readBalancedParentheses(source: string, openIndex: number): { text: str
   return { text: unescapePdfLiteral(content), endIndex: source.length - 1 };
 }
 
-function extractLinesFromContentStream(streamText: string): string[] {
+function decodeHexToUtf16OrLatin(hexClean: string): string {
+  if (!hexClean) return '';
+  if (hexClean.length % 4 === 0) {
+    let out = '';
+    for (let k = 0; k < hexClean.length; k += 4) {
+      const code = parseInt(hexClean.slice(k, k + 4), 16);
+      if (Number.isFinite(code) && code > 0) {
+        out += String.fromCharCode(code);
+      }
+    }
+    return out;
+  }
+  let out = '';
+  for (let k = 0; k < hexClean.length; k += 2) {
+    const code = parseInt(hexClean.slice(k, k + 2), 16);
+    if (Number.isFinite(code) && code > 0) {
+      out += String.fromCharCode(code);
+    }
+  }
+  return out;
+}
+
+function parseToUnicodeCMap(cmapText: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!cmapText.includes('begincmap') && !cmapText.includes('beginbf')) {
+    return map;
+  }
+
+  const bfCharRegex = /beginbfchar\s*([\s\S]*?)endbfchar/g;
+  let blockMatch: RegExpExecArray | null;
+  while ((blockMatch = bfCharRegex.exec(cmapText)) !== null) {
+    const pairRegex = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+    let pairMatch: RegExpExecArray | null;
+    while ((pairMatch = pairRegex.exec(blockMatch[1])) !== null) {
+      map.set(pairMatch[1].toUpperCase(), decodeHexToUtf16OrLatin(pairMatch[2]));
+    }
+  }
+
+  const bfRangeRegex = /beginbfrange\s*([\s\S]*?)endbfrange/g;
+  while ((blockMatch = bfRangeRegex.exec(cmapText)) !== null) {
+    const rangeRegex = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:\[([\s\S]*?)\]|<([0-9A-Fa-f]+)>)/g;
+    let rMatch: RegExpExecArray | null;
+    while ((rMatch = rangeRegex.exec(blockMatch[1])) !== null) {
+      const startHex = rMatch[1];
+      const start = parseInt(startHex, 16);
+      const end = parseInt(rMatch[2], 16);
+      const width = startHex.length;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end - start > 2048) {
+        continue;
+      }
+      if (rMatch[3]) {
+        const dests = [...rMatch[3].matchAll(/<([0-9A-Fa-f]+)>/g)].map((m) => m[1]);
+        for (let code = start; code <= end; code += 1) {
+          const destHex = dests[code - start];
+          if (destHex) {
+            const key = code.toString(16).toUpperCase().padStart(width, '0');
+            map.set(key, decodeHexToUtf16OrLatin(destHex));
+          }
+        }
+      } else if (rMatch[4]) {
+        const dstStart = parseInt(rMatch[4], 16);
+        const dstWidth = rMatch[4].length;
+        for (let code = start; code <= end; code += 1) {
+          const key = code.toString(16).toUpperCase().padStart(width, '0');
+          const dstHex = (dstStart + (code - start)).toString(16).toUpperCase().padStart(dstWidth, '0');
+          map.set(key, decodeHexToUtf16OrLatin(dstHex));
+        }
+      }
+    }
+  }
+
+  return map;
+}
+
+function decodePdfHexString(
+  hexRaw: string,
+  activeMap: Map<string, string> | null,
+  fallbackMap: Map<string, string> | null
+): string {
+  const clean = hexRaw.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+  if (!clean) return '';
+
+  const mapToUse = activeMap && activeMap.size > 0 ? activeMap : fallbackMap;
+  if (mapToUse && mapToUse.size > 0) {
+    let keyWidth = 4;
+    for (const key of mapToUse.keys()) {
+      keyWidth = key.length;
+      break;
+    }
+    if (clean.length % keyWidth === 0) {
+      let decoded = '';
+      let mappedAny = false;
+      for (let i = 0; i < clean.length; i += keyWidth) {
+        const code = clean.slice(i, i + keyWidth);
+        const ch = mapToUse.get(code);
+        if (ch !== undefined) {
+          decoded += ch;
+          mappedAny = true;
+        }
+      }
+      if (mappedAny) return decoded;
+    }
+  }
+
+  // Fallback for direct printable UTF-16BE BOM or ASCII hex literals
+  if (clean.startsWith('FEFF') && clean.length >= 8 && clean.length % 4 === 0) {
+    return decodeHexToUtf16OrLatin(clean.slice(4));
+  }
+  if (clean.length % 2 === 0) {
+    let ascii = '';
+    for (let i = 0; i < clean.length; i += 2) {
+      const code = parseInt(clean.slice(i, i + 2), 16);
+      if (code >= 0x20 && code <= 0x7e) {
+        ascii += String.fromCharCode(code);
+      }
+    }
+    if (ascii.length >= clean.length / 4) return ascii;
+  }
+  return '';
+}
+
+function extractLinesFromContentStream(
+  streamText: string,
+  fontAliasMaps?: Map<string, Map<string, string>>,
+  fallbackCMap?: Map<string, string>
+): string[] {
   const lines: string[] = [];
   const btRegex = /\bBT\b([\s\S]*?)\bET\b/g;
   const blocks: string[] = [];
@@ -154,6 +279,8 @@ function extractLinesFromContentStream(streamText: string): string[] {
 
   for (const block of blocks) {
     let currentLineTokens: string[] = [];
+    let currentFontAlias: string | null = null;
+    let lastWordName: string | null = null;
     const flushLine = () => {
       const joined = currentLineTokens.join(' ').replace(/\s+/g, ' ').trim();
       if (joined) lines.push(joined);
@@ -180,6 +307,37 @@ function extractLinesFromContentStream(streamText: string): string[] {
         continue;
       }
 
+      // PDF font resource name e.g. /DejaVuSans-7098 12 Tf
+      if (ch === '/') {
+        const nameMatch = block.slice(i).match(/^\/([^\s()[\]<>\/%]+)/);
+        if (nameMatch) {
+          lastWordName = nameMatch[1];
+          i += nameMatch[0].length;
+          continue;
+        }
+      }
+
+      // Hex string literal <...> (not dictionary <<...>>)
+      if (ch === '<' && block[i + 1] !== '<') {
+        const closeIdx = block.indexOf('>', i + 1);
+        const rawHex = closeIdx === -1 ? block.slice(i + 1) : block.slice(i + 1, closeIdx);
+        i = closeIdx === -1 ? len : closeIdx + 1;
+        const activeMap = currentFontAlias ? fontAliasMaps?.get(currentFontAlias) ?? null : null;
+        const text = decodePdfHexString(rawHex, activeMap, fallbackCMap ?? null);
+        const rest = block.slice(i);
+        const opMatch = rest.match(/^\s*(Tj|'|")/);
+        if (opMatch) {
+          if (opMatch[1] === "'" || opMatch[1] === '"') {
+            flushLine();
+          }
+          if (text.trim()) currentLineTokens.push(text.trim());
+          i += opMatch[0].length;
+        } else if (text.trim()) {
+          currentLineTokens.push(text.trim());
+        }
+        continue;
+      }
+
       // String literal (...) followed potentially by Tj, ', or "
       if (ch === '(') {
         const { text, endIndex } = readBalancedParentheses(block, i);
@@ -198,15 +356,22 @@ function extractLinesFromContentStream(streamText: string): string[] {
         continue;
       }
 
-      // Array [...] TJ
+      // Array [...] TJ (literal or hex strings)
       if (ch === '[') {
         let j = i + 1;
         const arrayStrings: string[] = [];
+        const activeMap = currentFontAlias ? fontAliasMaps?.get(currentFontAlias) ?? null : null;
         while (j < len && block[j] !== ']') {
           if (block[j] === '(') {
             const { text, endIndex } = readBalancedParentheses(block, j);
             if (text.trim()) arrayStrings.push(text.trim());
             j = endIndex + 1;
+          } else if (block[j] === '<' && block[j + 1] !== '<') {
+            const closeIdx = block.indexOf('>', j + 1);
+            const rawHex = closeIdx === -1 ? block.slice(j + 1) : block.slice(j + 1, closeIdx);
+            const decoded = decodePdfHexString(rawHex, activeMap, fallbackCMap ?? null);
+            if (decoded.trim()) arrayStrings.push(decoded.trim());
+            j = closeIdx === -1 ? len : closeIdx + 1;
           } else {
             j += 1;
           }
@@ -224,7 +389,7 @@ function extractLinesFromContentStream(streamText: string): string[] {
       }
 
       // Numeric token
-      const numMatch = block.slice(i).match(/^[+-]?(?:\d+\.?\d*|\.\d+)(?=\s|$|\[|\(|\/)/);
+      const numMatch = block.slice(i).match(/^[+-]?(?:\d+\.?\d*|\.\d+)(?=\s|$|\[|\(|\/|<|>)/);
       if (numMatch) {
         recentNumbers.push(parseFloat(numMatch[0]));
         if (recentNumbers.length > 8) recentNumbers.shift();
@@ -246,7 +411,12 @@ function extractLinesFromContentStream(streamText: string): string[] {
         } else if (word === 'T*' || word === 'Tm') {
           flushLine();
           recentNumbers.length = 0;
-        } else if (word === 'Tf' || word === 'TL' || word === 'Tc' || word === 'Tw' || word === 'Tz') {
+        } else if (word === 'Tf') {
+          if (lastWordName) {
+            currentFontAlias = lastWordName;
+          }
+          recentNumbers.length = 0;
+        } else if (word === 'TL' || word === 'Tc' || word === 'Tw' || word === 'Tz') {
           recentNumbers.length = 0;
         }
         continue;
@@ -262,7 +432,8 @@ function extractLinesFromContentStream(streamText: string): string[] {
 }
 
 /**
- * Extract readable text lines from an uncompressed or /FlateDecode PDF buffer.
+ * Extract readable text lines from an uncompressed or /FlateDecode PDF buffer,
+ * including Unicode /ToUnicode CMap hex glyph streams produced by pdf-lib.
  */
 export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
   if (!buffer || buffer.length < 5) {
@@ -270,7 +441,37 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
   }
 
   const rawLatin1 = buffer.toString('latin1');
-  const extractedLines: string[] = [];
+  const rawStreams: Array<{ dictWindow: string; objId: string | null; text: string }> = [];
+
+  // Map indirect object id -> object header slice (for /ToUnicode and /Resources resolution)
+  const objectHeaders = new Map<string, string>();
+  const objHeaderRegex = /(\d+)\s+\d+\s+obj\b/g;
+  let objMatch: RegExpExecArray | null;
+  const objPositions: Array<{ objId: string; start: number }> = [];
+  while ((objMatch = objHeaderRegex.exec(rawLatin1)) !== null) {
+    objPositions.push({ objId: objMatch[1], start: objMatch.index + objMatch[0].length });
+  }
+  for (let idx = 0; idx < objPositions.length; idx += 1) {
+    const { objId, start } = objPositions[idx];
+    const nextLimit = idx + 1 < objPositions.length ? objPositions[idx + 1].start : rawLatin1.length;
+    const endObjIdx = rawLatin1.indexOf('endobj', start);
+    const streamIdx = rawLatin1.indexOf('stream', start);
+    const sliceEnd = Math.min(
+      nextLimit,
+      endObjIdx !== -1 ? endObjIdx : nextLimit,
+      streamIdx !== -1 ? streamIdx : nextLimit
+    );
+    objectHeaders.set(objId, rawLatin1.slice(start, sliceEnd));
+  }
+
+  const findOwningObjId = (offset: number): string | null => {
+    for (let idx = objPositions.length - 1; idx >= 0; idx -= 1) {
+      if (objPositions[idx].start <= offset) {
+        return objPositions[idx].objId;
+      }
+    }
+    return null;
+  };
 
   const streamRegex = /stream(?:\r\n|\n|\r)/g;
   let match: RegExpExecArray | null;
@@ -312,10 +513,58 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
     }
 
     if (contentText) {
-      extractedLines.push(...extractLinesFromContentStream(contentText));
+      rawStreams.push({
+        dictWindow,
+        objId: findOwningObjId(match.index),
+        text: contentText,
+      });
     }
 
     streamRegex.lastIndex = endIdx + 'endstream'.length;
+  }
+
+  // First pass: extract all ToUnicode CMap tables by stream object ID
+  const streamCMaps = new Map<string, Map<string, string>>();
+  const fallbackCMap = new Map<string, string>();
+  for (const s of rawStreams) {
+    if (s.text.includes('begincmap') || s.text.includes('beginbf')) {
+      const parsedMap = parseToUnicodeCMap(s.text);
+      if (parsedMap.size > 0) {
+        if (s.objId) streamCMaps.set(s.objId, parsedMap);
+        for (const [k, v] of parsedMap.entries()) {
+          if (!fallbackCMap.has(k)) fallbackCMap.set(k, v);
+        }
+      }
+    }
+  }
+
+  // Map fontObjId -> CMap and Page Resources fontAlias -> CMap
+  const fontObjToCMap = new Map<string, Map<string, string>>();
+  const fontAliasMaps = new Map<string, Map<string, string>>();
+  for (const [objId, headerText] of objectHeaders.entries()) {
+    const toUniMatch = headerText.match(/\/ToUnicode\s+(\d+)\s+\d+\s+R/);
+    if (toUniMatch) {
+      const cmap = streamCMaps.get(toUniMatch[1]);
+      if (cmap) fontObjToCMap.set(objId, cmap);
+    }
+  }
+  for (const headerText of objectHeaders.values()) {
+    const fontBlockMatch = headerText.match(/\/Font\s*<<([\s\S]*?)>>/);
+    if (fontBlockMatch) {
+      const aliasRegex = /\/([^\s/]+)\s+(\d+)\s+\d+\s+R/g;
+      let aMatch: RegExpExecArray | null;
+      while ((aMatch = aliasRegex.exec(fontBlockMatch[1])) !== null) {
+        const cmap = fontObjToCMap.get(aMatch[2]);
+        if (cmap) fontAliasMaps.set(aMatch[1], cmap);
+      }
+    }
+  }
+
+  // Second pass: decode non-CMap content streams
+  const extractedLines: string[] = [];
+  for (const s of rawStreams) {
+    if (s.text.includes('begincmap')) continue;
+    extractedLines.push(...extractLinesFromContentStream(s.text, fontAliasMaps, fallbackCMap));
   }
 
   return extractedLines;

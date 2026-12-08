@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -15,6 +16,11 @@ import { Select, SelectOption } from '@/components/ui/Select';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { toast } from '@/components/ui/Toast';
 import { DOCUMENT_CATEGORY_LABELS } from '@/lib/constants';
+import {
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 import {
   matchesPatientDocumentCategoryFilter,
   canPatientDeleteDocument,
@@ -51,97 +57,38 @@ interface DocumentItem {
   createdAt: string;
 }
 
-const CATEGORY_FILTERS = [
-  { id: 'ALL', label: 'All Documents' },
-  { id: 'TRAVEL_VERIFICATION', label: 'Visa & Travel' },
-  { id: 'HOSPITAL_OFFICIAL', label: 'Hospital Letters' },
-  { id: 'DIAGNOSTICS', label: 'Diagnostics & Scans' },
-  { id: 'PRESCRIPTION', label: 'Prescriptions' },
-  { id: 'INSURANCE', label: 'Insurance' },
-];
+const CATEGORY_FILTER_IDS = [
+  'ALL',
+  'TRAVEL_VERIFICATION',
+  'HOSPITAL_OFFICIAL',
+  'DIAGNOSTICS',
+  'PRESCRIPTION',
+  'INSURANCE',
+] as const;
 
-const UPLOAD_CATEGORY_OPTIONS: SelectOption[] = [
-  {
-    value: 'PASSPORT',
-    label: 'Passport Copy (Identity Page)',
-    description: 'Valid for at least 6 months with 2 blank pages',
-  },
-  {
-    value: 'VISA',
-    label: 'Approved Medical Visa / e-Visa',
-    description: 'Indian Medical Visa (M-Visa) copy',
-  },
-  {
-    value: 'MEDICAL_REPORT',
-    label: 'Medical Diagnostic Report / Scan',
-    description: 'MRI, CT Scan, Angiography, ECG, or Lab Panel',
-  },
-  {
-    value: 'PRESCRIPTION',
-    label: 'Doctor Prescription',
-    description: 'Current medication schedule',
-  },
-  {
-    value: 'INSURANCE',
-    label: 'Medical Travel Insurance Policy',
-    description: 'International coverage certificate',
-  },
-  {
-    value: 'FRRO_REGISTRATION',
-    label: 'FRRO / Form C Registration',
-    description: 'Bureau of Immigration arrival registration (usually filed by coordinator/hospital)',
-  },
-];
+const UPLOAD_CATEGORY_CODES = [
+  'PASSPORT',
+  'VISA',
+  'MEDICAL_REPORT',
+  'PRESCRIPTION',
+  'INSURANCE',
+  'FRRO_REGISTRATION',
+] as const;
 
 const PRE_TRAVEL_DOCS = [
-  { key: 'PASSPORT', label: 'Passport Copy', role: 'Patient upload', uploadable: true },
-  {
-    key: 'VISA_INVITATION_LETTER',
-    label: 'Visa Invitation Letter (VIL)',
-    role: 'Hospital issued',
-    uploadable: false,
-  },
-  {
-    key: 'PROFORMA_INVOICE',
-    label: 'Treatment Cost Estimate',
-    role: 'Hospital issued',
-    uploadable: false,
-  },
-  {
-    key: 'MEDICAL_REPORT',
-    label: 'Diagnostic Reports',
-    role: 'Patient upload',
-    uploadable: true,
-  },
-  { key: 'VISA', label: 'Medical Visa / e-Visa', role: 'Patient upload', uploadable: true },
-];
+  { key: 'PASSPORT', roleKey: 'patientUpload', uploadable: true },
+  { key: 'VISA_INVITATION_LETTER', roleKey: 'hospitalIssued', uploadable: false },
+  { key: 'PROFORMA_INVOICE', roleKey: 'hospitalIssued', uploadable: false },
+  { key: 'MEDICAL_REPORT', roleKey: 'patientUpload', uploadable: true },
+  { key: 'VISA', roleKey: 'patientUpload', uploadable: true },
+] as const;
 
 const DISCHARGE_RETURN_DOCS = [
-  {
-    key: 'DISCHARGE_SUMMARY',
-    label: 'Hospital Discharge Summary',
-    role: 'Hospital issued',
-    uploadable: false,
-  },
-  {
-    key: 'PRESCRIPTION',
-    label: 'Discharge Prescription',
-    role: 'Patient / Hospital',
-    uploadable: true,
-  },
-  {
-    key: 'FIT_TO_FLY_CERTIFICATE',
-    label: 'Fit-to-Fly Certificate',
-    role: 'Hospital issued',
-    uploadable: false,
-  },
-  {
-    key: 'FRRO_REGISTRATION',
-    label: 'FRRO / Form C Registration',
-    role: 'Coordinator / Hospital',
-    uploadable: true,
-  },
-];
+  { key: 'DISCHARGE_SUMMARY', roleKey: 'hospitalIssued', uploadable: false },
+  { key: 'PRESCRIPTION', roleKey: 'patientOrHospital', uploadable: true },
+  { key: 'FIT_TO_FLY_CERTIFICATE', roleKey: 'hospitalIssued', uploadable: false },
+  { key: 'FRRO_REGISTRATION', roleKey: 'coordinatorOrHospital', uploadable: true },
+] as const;
 
 const DISCHARGE_PHASE_STATUSES = new Set([
   'POST_TREATMENT',
@@ -152,6 +99,26 @@ const DISCHARGE_PHASE_STATUSES = new Set([
 ]);
 
 export default function DocumentVaultPage() {
+  const locale = useLocale();
+  const t = useTranslations('patient.documents');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const categoryFilters = useMemo(
+    () => CATEGORY_FILTER_IDS.map((id) => ({ id, label: t(`filters.${id}`) })),
+    [t]
+  );
+
+  const uploadCategoryOptions: SelectOption[] = useMemo(
+    () =>
+      UPLOAD_CATEGORY_CODES.map((code) => ({
+        value: code,
+        label: t(`uploadOptions.${code}.label`),
+        description: t(`uploadOptions.${code}.desc`),
+      })),
+    [t]
+  );
+
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -191,7 +158,7 @@ export default function DocumentVaultPage() {
       if (docsRes.ok && data.success && data.data) {
         setDocuments(data.data.documents || []);
       } else {
-        setLoadError(data?.error?.message || 'Unable to load your document vault.');
+        setLoadError(data?.error?.message || '__LOAD_FAILED__');
       }
 
       if (casesRes.ok) {
@@ -224,8 +191,7 @@ export default function DocumentVaultPage() {
       }
     } catch (err) {
       console.error('Failed to load documents list', err);
-      setLoadError('Could not connect to the document vault. Please check your connection and retry.');
-      toast.apiError(err, 'Failed to load documents vault', 'Fetch Error');
+      setLoadError('__LOAD_NET__');
     } finally {
       setIsLoading(false);
     }
@@ -315,7 +281,7 @@ export default function DocumentVaultPage() {
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fileToUpload) {
-      toast.error('Please select a file to upload.', 'Validation Error');
+      toast.error(t('validationNoFile'), t('validationErrorTitle'));
       return;
     }
 
@@ -333,17 +299,20 @@ export default function DocumentVaultPage() {
       const data = await res.json();
       if (data.success) {
         toast.success(
-          `'${fileToUpload.name}' uploaded. Your coordinator has been notified for verification.`,
-          'Document Uploaded'
+          t('uploadSuccessToast', { name: fileToUpload.name }),
+          t('uploadSuccessTitle')
         );
         setFileToUpload(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
         void fetchDocuments();
       } else {
-        toast.apiError(data, 'Failed to upload document.', 'Upload Failed');
+        toast.error(
+          translateApiError(data.error, tErrors, t('uploadFailed')),
+          t('uploadFailedTitle')
+        );
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error uploading document.', 'Connection Error');
+    } catch {
+      toast.error(t('uploadNetworkError'), t('connectionErrorTitle'));
     } finally {
       setIsUploading(false);
     }
@@ -358,14 +327,20 @@ export default function DocumentVaultPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`'${deleteTarget.name}' removed from your vault.`, 'Document Removed');
+        toast.success(
+          t('deleteSuccessToast', { name: deleteTarget.name }),
+          t('deleteSuccessTitle')
+        );
         setDocuments((prev) => prev.filter((d) => d.id !== deleteTarget.id));
         setDeleteTarget(null);
       } else {
-        toast.apiError(data, 'Failed to delete document.', 'Delete Failed');
+        toast.error(
+          translateApiError(data.error, tErrors, t('deleteFailed')),
+          t('deleteFailedTitle')
+        );
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error deleting document.', 'Connection Error');
+    } catch {
+      toast.error(t('deleteNetworkError'), t('connectionErrorTitle'));
     } finally {
       setIsDeleting(false);
     }
@@ -408,13 +383,14 @@ export default function DocumentVaultPage() {
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const catLabel = (DOCUMENT_CATEGORY_LABELS[doc.category] || '').toLowerCase();
-        return doc.fileName.toLowerCase().includes(q) || catLabel.includes(q);
+        const catLabel = localizeEnumLabel(doc.category, tEnums, 'label').toLowerCase();
+        const fallbackLabel = (DOCUMENT_CATEGORY_LABELS[doc.category] || '').toLowerCase();
+        return doc.fileName.toLowerCase().includes(q) || catLabel.includes(q) || fallbackLabel.includes(q);
       }
 
       return true;
     });
-  }, [documents, activeCategoryFilter, searchQuery]);
+  }, [documents, activeCategoryFilter, searchQuery, tEnums]);
 
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
@@ -425,13 +401,13 @@ export default function DocumentVaultPage() {
   const renderStatusBadge = (status: string) => {
     switch (status) {
       case 'ISSUED_BY_HOSPITAL':
-        return <Badge variant="info" dot>Hospital Official</Badge>;
+        return <Badge variant="info" dot>{t('statusBadges.ISSUED_BY_HOSPITAL')}</Badge>;
       case 'VERIFIED':
-        return <Badge variant="success" dot>Verified</Badge>;
+        return <Badge variant="success" dot>{t('statusBadges.VERIFIED')}</Badge>;
       case 'REJECTED':
-        return <Badge variant="danger" dot>Re-upload Needed</Badge>;
+        return <Badge variant="danger" dot>{t('statusBadges.REJECTED')}</Badge>;
       default:
-        return <Badge variant="warning" dot>Under Review</Badge>;
+        return <Badge variant="warning" dot>{t('statusBadges.PENDING')}</Badge>;
     }
   };
 
@@ -451,19 +427,24 @@ export default function DocumentVaultPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div className="max-w-2xl">
           <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            Travel &amp; Medical Document Vault
+            {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Upload your passport, diagnostic scans, and prescriptions, and download official Visa Invitation Letters and Fit-to-Fly certificates.
+            {t('subtitle')}
           </p>
         </div>
 
         <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[230px]">
-          <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="font-medium text-surface-600">Travel Clearance</span>
+          <div className="flex items-center justify-between text-xs mb-1.5 gap-3">
+            <span className="font-medium text-surface-600">{t('travelClearanceLabel')}</span>
             <span className="font-semibold text-surface-900 tabular-nums">
-              {readinessMetrics.count} of {readinessMetrics.total} verified
-              {readinessMetrics.pendingCount > 0 ? ` (${readinessMetrics.pendingCount} pending)` : ''}
+              {t('verifiedProgress', {
+                count: readinessMetrics.count,
+                total: readinessMetrics.total,
+              })}
+              {readinessMetrics.pendingCount > 0
+                ? t('pendingSuffix', { pendingCount: readinessMetrics.pendingCount })
+                : ''}
             </span>
           </div>
           <div className="w-full h-1.5 bg-surface-150 rounded-full overflow-hidden">
@@ -484,8 +465,14 @@ export default function DocumentVaultPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Could not load your documents</h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <p className="text-xs text-danger-800 mt-0.5">
+                {loadError === '__LOAD_NET__'
+                  ? t('loadNetworkError')
+                  : loadError === '__LOAD_FAILED__'
+                  ? t('loadErrorFallback')
+                  : translateApiError(loadError, tErrors, t('loadErrorFallback'))}
+              </p>
             </div>
           </div>
           <Button
@@ -495,7 +482,7 @@ export default function DocumentVaultPage() {
             onClick={() => void fetchDocuments()}
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retryBtn')}</span>
           </Button>
         </div>
       )}
@@ -505,13 +492,13 @@ export default function DocumentVaultPage() {
         tabs={[
           {
             id: 'documents',
-            label: 'Medical Documents & Upload',
+            label: t('tabDocuments'),
             icon: <FolderLock className="w-4 h-4" aria-hidden="true" />,
             badge: rejectedDocuments.length > 0 ? rejectedDocuments.length : undefined,
           },
           {
             id: 'travel',
-            label: 'Visa, Attendants & Flights',
+            label: t('tabTravel'),
             icon: <Plane className="w-4 h-4" aria-hidden="true" />,
           },
         ]}
@@ -531,11 +518,10 @@ export default function DocumentVaultPage() {
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <h2 className="text-sm font-semibold">
-                    Action Required: Replace Rejected Document{rejectedDocuments.length > 1 ? 's' : ''}
+                    {t('rejectedBannerTitle', { count: rejectedDocuments.length })}
                   </h2>
                   <p className="text-xs font-normal text-danger-800 mt-0.5">
-                    Your coordinator flagged {rejectedDocuments.length}{' '}
-                    {rejectedDocuments.length === 1 ? 'document' : 'documents'} for re-upload before clearance can proceed.
+                    {t('rejectedBannerDesc', { count: rejectedDocuments.length })}
                   </p>
                 </div>
               </div>
@@ -549,14 +535,14 @@ export default function DocumentVaultPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-semibold text-surface-900">
-                          {DOCUMENT_CATEGORY_LABELS[rej.category] || rej.category}
+                          {localizeEnumLabel(rej.category, tEnums, 'label')}
                         </span>
                         <span className="text-xs text-surface-500 truncate">{rej.fileName}</span>
                       </div>
                       <p className="text-xs font-normal text-danger-800 mt-0.5">
                         {rej.verificationNotes
                           ? rej.verificationNotes
-                          : 'Please upload a clearer, uncropped scan for coordinator review.'}
+                          : t('rejectedDefaultNote')}
                       </p>
                     </div>
 
@@ -567,7 +553,7 @@ export default function DocumentVaultPage() {
                       onClick={() => handleSelectChecklistCategory(rej.category)}
                       className="self-start sm:self-auto shrink-0"
                     >
-                      Replace Document
+                      {t('replaceDocumentBtn')}
                     </Button>
                   </div>
                 ))}
@@ -580,20 +566,16 @@ export default function DocumentVaultPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-surface-900">
-              {checklistTab === 'PRE_TRAVEL'
-                ? 'Pre-Travel & Medical Visa Checklist'
-                : 'Hospital Discharge & Return Travel Pack'}
+              {checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')}
             </h2>
             <span className="text-xs text-surface-500">
-              {checklistTab === 'PRE_TRAVEL'
-                ? 'Required for Indian Medical Visa (M-Visa) & hospital admission'
-                : 'Required for inpatient discharge, FRRO exit compliance, and return flight'}
+              {checklistTab === 'PRE_TRAVEL' ? t('preTravelSubtitle') : t('dischargePackSubtitle')}
             </span>
           </div>
 
           <div
             role="tablist"
-            aria-label="Checklist phase view"
+            aria-label={t('checklistAria')}
             className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start"
           >
             <button
@@ -607,7 +589,7 @@ export default function DocumentVaultPage() {
                   : 'text-surface-600 hover:text-surface-900'
               }`}
             >
-              Pre-Travel &amp; Visa
+              {t('preTravelTabBtn')}
             </button>
             <button
               type="button"
@@ -620,7 +602,7 @@ export default function DocumentVaultPage() {
                   : 'text-surface-600 hover:text-surface-900'
               }`}
             >
-              Discharge &amp; Return Pack
+              {t('dischargeTabBtn')}
             </button>
           </div>
         </div>
@@ -634,6 +616,8 @@ export default function DocumentVaultPage() {
             const isVerified = readinessMetrics.uploadedCategories.has(doc.key);
             const isPending = !isVerified && readinessMetrics.pendingCategories.has(doc.key);
             const canQuickSelect = !isVerified && doc.uploadable;
+            const roleLabel = t(`roles.${doc.roleKey}`);
+            const docLabel = localizeEnumLabel(doc.key, tEnums, 'label');
 
             if (canQuickSelect) {
               return (
@@ -648,7 +632,7 @@ export default function DocumentVaultPage() {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 w-full">
-                    <span className="text-xs text-surface-500">{doc.role}</span>
+                    <span className="text-xs text-surface-500">{roleLabel}</span>
                     {isPending ? (
                       <Clock className="w-3.5 h-3.5 text-info-700 shrink-0" aria-hidden="true" />
                     ) : (
@@ -657,7 +641,7 @@ export default function DocumentVaultPage() {
                   </div>
                   <div>
                     <h3 className="text-xs font-medium text-surface-900 leading-snug">
-                      {DOCUMENT_CATEGORY_LABELS[doc.key] || doc.label}
+                      {docLabel}
                     </h3>
                     <p
                       className={`text-xs font-medium mt-0.5 ${
@@ -665,10 +649,10 @@ export default function DocumentVaultPage() {
                       }`}
                     >
                       {isPending
-                        ? 'Uploaded — Awaiting review'
+                        ? t('awaitingReviewStatus')
                         : doc.key === 'FRRO_REGISTRATION'
-                          ? 'Optional manual upload →'
-                          : 'Select to upload →'}
+                          ? t('optionalManualUpload')
+                          : t('selectToUpload')}
                     </p>
                   </div>
                 </button>
@@ -685,7 +669,7 @@ export default function DocumentVaultPage() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs text-surface-500">{doc.role}</span>
+                  <span className="text-xs text-surface-500">{roleLabel}</span>
                   {isVerified ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
                   ) : (
@@ -695,10 +679,14 @@ export default function DocumentVaultPage() {
 
                 <div>
                   <h3 className="text-xs font-medium text-surface-900 leading-snug">
-                    {DOCUMENT_CATEGORY_LABELS[doc.key] || doc.label}
+                    {docLabel}
                   </h3>
                   <p className="text-xs text-surface-500 mt-0.5">
-                    {isVerified ? 'Verified' : isPending ? 'Uploaded — Awaiting review' : 'Issued by hospital'}
+                    {isVerified
+                      ? t('verifiedStatus')
+                      : isPending
+                      ? t('awaitingReviewStatus')
+                      : t('issuedByHospitalStatus')}
                   </p>
                 </div>
               </div>
@@ -711,9 +699,9 @@ export default function DocumentVaultPage() {
       <div ref={uploadCardRef} id="document-upload-section">
         <Card className="p-5 space-y-5">
           <div>
-            <h2 className="text-sm font-semibold text-surface-900">Upload a Document</h2>
+            <h2 className="text-sm font-semibold text-surface-900">{t('uploadCardTitle')}</h2>
             <p className="text-xs text-surface-500 mt-0.5">
-              Files are encrypted automatically and reviewed by your case coordinator.
+              {t('uploadCardSubtitle')}
             </p>
           </div>
 
@@ -721,16 +709,16 @@ export default function DocumentVaultPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="md:col-span-1">
                 <Select
-                  label="Document Type"
-                  options={UPLOAD_CATEGORY_OPTIONS}
+                  label={t('documentTypeLabel')}
+                  options={uploadCategoryOptions}
                   value={selectedCategory}
                   onChange={setSelectedCategory}
-                  helperText="Choose the matching category for faster verification."
+                  helperText={t('documentTypeHelper')}
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1.5">
-                <span className="text-xs font-medium text-surface-700 block">Document File</span>
+                <span className="text-xs font-medium text-surface-700 block">{t('documentFileLabel')}</span>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -757,7 +745,7 @@ export default function DocumentVaultPage() {
                           {fileToUpload.name}
                         </p>
                         <p className="text-xs text-surface-500 tabular-nums">
-                          {formatFileSize(fileToUpload.size)} • Ready to upload
+                          {t('readyToUpload', { size: formatFileSize(fileToUpload.size) })}
                         </p>
                       </div>
                     </div>
@@ -769,7 +757,7 @@ export default function DocumentVaultPage() {
                         size="sm"
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        Change File
+                        {t('changeFileBtn')}
                       </Button>
                       <Button
                         type="button"
@@ -782,7 +770,7 @@ export default function DocumentVaultPage() {
                         className="text-danger-700 hover:bg-danger-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Remove</span>
+                        <span>{t('removeBtn')}</span>
                       </Button>
                     </div>
                   </div>
@@ -810,10 +798,10 @@ export default function DocumentVaultPage() {
                     </div>
                     <div>
                       <span className="text-xs sm:text-sm font-medium text-surface-900 block">
-                        Browse files or drag &amp; drop here
+                        {t('dropzoneTitle')}
                       </span>
                       <span className="text-xs text-surface-500 mt-0.5 block">
-                        PDF, PNG, or JPG up to 25 MB (export DICOM imaging as PDF or JPEG/PNG)
+                        {t('dropzoneSubtitle')}
                       </span>
                     </div>
                   </button>
@@ -829,7 +817,7 @@ export default function DocumentVaultPage() {
                 disabled={isUploading || !fileToUpload}
               >
                 <FileCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isUploading ? 'Uploading…' : 'Upload for Verification'}</span>
+                <span>{isUploading ? t('uploadingBtn') : t('uploadBtn')}</span>
               </Button>
             </div>
           </form>
@@ -841,10 +829,10 @@ export default function DocumentVaultPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div
             role="group"
-            aria-label="Filter documents by category"
+            aria-label={t('filterAria')}
             className="edge-fade-scroller flex items-center gap-1.5"
           >
-            {CATEGORY_FILTERS.map((cat) => (
+            {categoryFilters.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
@@ -869,8 +857,8 @@ export default function DocumentVaultPage() {
               />
               <input
                 type="search"
-                aria-label="Search vault documents"
-                placeholder="Search documents..."
+                aria-label={t('searchAria')}
+                placeholder={t('searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
@@ -879,12 +867,12 @@ export default function DocumentVaultPage() {
 
             <div
               role="group"
-              aria-label="Document list layout"
+              aria-label={t('layoutAria')}
               className="flex items-center bg-surface-100 p-0.5 rounded-md border border-surface-200 shrink-0"
             >
               <button
                 type="button"
-                aria-label="Grid view"
+                aria-label={t('gridViewAria')}
                 aria-pressed={viewMode === 'grid'}
                 onClick={() => setViewMode('grid')}
                 className={`w-11 h-11 rounded flex items-center justify-center transition-colors ${
@@ -897,7 +885,7 @@ export default function DocumentVaultPage() {
               </button>
               <button
                 type="button"
-                aria-label="Table view"
+                aria-label={t('tableViewAria')}
                 aria-pressed={viewMode === 'table'}
                 onClick={() => setViewMode('table')}
                 className={`w-11 h-11 rounded flex items-center justify-center transition-colors ${
@@ -918,11 +906,9 @@ export default function DocumentVaultPage() {
             <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
               <FolderLock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h3 className="text-sm font-semibold text-surface-900">No documents match this view</h3>
+            <h3 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h3>
             <p className="text-xs text-surface-500 max-w-sm mx-auto">
-              {searchQuery
-                ? 'Try clearing your search filter or switching categories.'
-                : 'Upload your passport or diagnostic scans above to begin travel verification.'}
+              {searchQuery ? t('emptySearchDesc') : t('emptyNoSearchDesc')}
             </p>
           </Card>
         ) : viewMode === 'grid' ? (
@@ -943,7 +929,7 @@ export default function DocumentVaultPage() {
 
                   <div>
                     <span className="text-xs font-medium text-surface-500">
-                      {DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category}
+                      {localizeEnumLabel(doc.category, tEnums, 'label')}
                     </span>
                     <h3
                       className="text-sm font-medium text-surface-900 truncate mt-0.5"
@@ -952,18 +938,13 @@ export default function DocumentVaultPage() {
                       {doc.fileName}
                     </h3>
                     <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-                      {formatFileSize(doc.fileSize)} •{' '}
-                      {new Date(doc.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+                      {formatFileSize(doc.fileSize)} • {formatLocalizedDate(doc.createdAt, locale, 'short')}
                     </p>
                   </div>
 
                   {doc.verificationNotes && (
                     <div className="p-2.5 bg-surface-50 rounded-md border border-surface-200 text-xs text-surface-600">
-                      <span className="font-medium text-surface-800">Note:</span>{' '}
+                      <span className="font-medium text-surface-800">{t('noteLabel')}</span>{' '}
                       {doc.verificationNotes}
                     </div>
                   )}
@@ -977,7 +958,7 @@ export default function DocumentVaultPage() {
                     className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 text-xs font-medium transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Download</span>
+                    <span>{t('downloadBtn')}</span>
                   </a>
 
                   {canPatientDeleteDocument(doc.verificationStatus) && (
@@ -985,7 +966,7 @@ export default function DocumentVaultPage() {
                       type="button"
                       onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
                       className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                      aria-label={`Delete ${doc.fileName}`}
+                      aria-label={t('deleteDocAria', { name: doc.fileName })}
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -999,30 +980,18 @@ export default function DocumentVaultPage() {
             <div
               tabIndex={0}
               role="region"
-              aria-label="Uploaded documents table"
+              aria-label={t('tableAria')}
               className="overflow-x-auto"
             >
               <table className="w-full text-left text-sm">
                 <thead className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
                   <tr>
-                    <th scope="col" className="px-4 py-3">
-                      Document Name
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Category
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Status
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Size
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Uploaded
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      Actions
-                    </th>
+                    <th scope="col" className="px-4 py-3">{t('colDocName')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colCategory')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colStatus')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colSize')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colUploaded')}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{t('colActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
@@ -1038,18 +1007,14 @@ export default function DocumentVaultPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-surface-600">
-                        {DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category}
+                        {localizeEnumLabel(doc.category, tEnums, 'label')}
                       </td>
                       <td className="px-4 py-3.5">{renderStatusBadge(doc.verificationStatus)}</td>
                       <td className="px-4 py-3.5 text-surface-500 tabular-nums">
                         {formatFileSize(doc.fileSize)}
                       </td>
                       <td className="px-4 py-3.5 text-surface-500 tabular-nums">
-                        {new Date(doc.createdAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatLocalizedDate(doc.createdAt, locale, 'short')}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -1058,7 +1023,7 @@ export default function DocumentVaultPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center justify-center w-11 h-11 text-surface-600 hover:text-primary-700 hover:bg-surface-100 rounded-md transition-colors"
-                            aria-label={`Download ${doc.fileName}`}
+                            aria-label={t('downloadDocAria', { name: doc.fileName })}
                           >
                             <Download className="w-4 h-4" aria-hidden="true" />
                           </a>
@@ -1067,7 +1032,7 @@ export default function DocumentVaultPage() {
                               type="button"
                               onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
                               className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                              aria-label={`Delete ${doc.fileName}`}
+                              aria-label={t('deleteDocAria', { name: doc.fileName })}
                             >
                               <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
@@ -1109,14 +1074,14 @@ export default function DocumentVaultPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Remove document from vault?"
+        title={t('deleteConfirmTitle')}
         message={
           deleteTarget
-            ? `'${deleteTarget.name}' will be permanently removed from your document vault.`
+            ? t('deleteConfirmMessage', { name: deleteTarget.name })
             : ''
         }
-        cancelLabel="Keep Document"
-        confirmLabel="Remove Document"
+        cancelLabel={t('keepDocBtn')}
+        confirmLabel={t('removeDocBtn')}
         variant="danger"
         loading={isDeleting}
         onCancel={() => setDeleteTarget(null)}

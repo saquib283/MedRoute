@@ -8,8 +8,10 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { formatLocalizedDate } from '@/lib/i18n/format';
 import {
   AlertTriangle,
   Briefcase,
@@ -48,21 +50,6 @@ interface DashboardData {
   period: string;
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  INQUIRY_RECEIVED: 'Inquiry',
-  UNDER_REVIEW: 'Review',
-  PRE_OP_CLEARANCE: 'Pre-Op',
-  PLAN_CONFIRMED: 'Confirmed',
-  IN_TREATMENT: 'Treatment',
-  ICU_RECOVERY: 'ICU / CCU',
-  WARD_RECOVERY: 'Ward',
-  POST_TREATMENT: 'Post-Tx',
-  OUTPATIENT_RECUPERATION: 'Outpatient',
-  FIT_TO_FLY_CLEARED: 'Fit-to-Fly',
-  REMOTE_REHAB: 'Tele-Rehab',
-  CLOSED: 'Closed',
-};
-
 const STATUS_COLORS: Record<string, { bg: string; text: string; colorVar: string }> = {
   INQUIRY_RECEIVED: { bg: 'bg-info-50', text: 'text-info-700', colorVar: 'var(--color-info-500)' },
   UNDER_REVIEW: { bg: 'bg-warning-50', text: 'text-warning-700', colorVar: 'var(--color-warning-500)' },
@@ -78,12 +65,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string; colorVar: string
   CLOSED: { bg: 'bg-surface-200', text: 'text-surface-700', colorVar: 'var(--color-surface-400)' },
 };
 
-const PERIODS = [
-  { value: '7d', label: '7 Days' },
-  { value: '30d', label: '30 Days' },
-  { value: '90d', label: '90 Days' },
-  { value: 'all', label: 'All Time' },
-];
+const PERIOD_KEYS = ['7d', '30d', '90d', 'all'] as const;
 
 function TrendBadge({ value }: { value: number }) {
   if (value === 0) return <span className="text-xs text-surface-400 font-medium">—</span>;
@@ -102,9 +84,14 @@ function TrendBadge({ value }: { value: number }) {
 }
 
 export default function AdminDashboardPage() {
+  const t = useTranslations('admin.dashboard');
+  const locale = useLocale();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('7d');
+
+  const getShortStatus = (status: string) =>
+    t.has(`shortStatuses.${status}`) ? t(`shortStatuses.${status}`) : status;
 
   useEffect(() => {
     let cancelled = false;
@@ -148,29 +135,29 @@ export default function AdminDashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            Operations Dashboard
+            {t('opsTitle')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
-            Real-time metrics, case flow, hospital assignments, and system audit feed.
+            {t('opsSubtitle')}
           </p>
         </div>
 
         {/* Period Switcher */}
         <div className="flex bg-surface-100 p-1 rounded-md border border-surface-200 self-start sm:self-center">
-          {PERIODS.map((p) => {
-            const isActive = period === p.value;
+          {PERIOD_KEYS.map((p) => {
+            const isActive = period === p;
             return (
               <button
-                key={p.value}
+                key={p}
                 type="button"
-                onClick={() => setPeriod(p.value)}
+                onClick={() => setPeriod(p)}
                 className={`min-h-11 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
                   isActive
                     ? 'bg-white text-surface-900 shadow-2xs border border-surface-200'
                     : 'text-surface-600 hover:text-surface-900'
                 }`}
               >
-                {p.label}
+                {t(`periods.${p}`)}
               </button>
             );
           })}
@@ -182,7 +169,7 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">Active cases</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiActiveCases')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                 {m?.activeCases || 0}
               </p>
@@ -193,14 +180,14 @@ export default function AdminDashboardPage() {
           </div>
           <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-200">
             <TrendBadge value={data?.trends.cases ?? 0} />
-            <span className="text-xs text-surface-500 font-medium">vs previous period</span>
+            <span className="text-xs text-surface-500 font-medium">{t('kpiVsPrevious')}</span>
           </div>
         </Card>
 
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">Pending escalations</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiPendingEscalations')}</p>
               <p
                 className={`text-2xl font-semibold tracking-tight tabular-nums ${
                   pendingEscalations > 0 ? 'text-danger-700' : 'text-surface-900'
@@ -224,7 +211,7 @@ export default function AdminDashboardPage() {
               href="/admin/escalations"
               className="inline-flex items-center min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
             >
-              {pendingEscalations > 0 ? 'Review escalations →' : 'View escalation queue →'}
+              {pendingEscalations > 0 ? t('kpiReviewEscalations') : t('kpiViewEscalations')}
             </Link>
           </div>
         </Card>
@@ -232,7 +219,7 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">Active leads</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiActiveLeads')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                 {m?.openLeads ?? 0}
               </p>
@@ -252,14 +239,14 @@ export default function AdminDashboardPage() {
               href="/admin/leads"
               className="inline-flex items-center min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
             >
-              Open Leads CRM →
+              {t('kpiOpenLeadsCrm')}
             </Link>
             <span
               className={`text-xs font-medium tabular-nums ${
                 slaBreachedCount > 0 ? 'text-danger-700' : 'text-surface-500'
               }`}
             >
-              {slaBreachedCount} SLA breached
+              {t('kpiSlaBreached', { count: slaBreachedCount })}
             </span>
           </div>
         </Card>
@@ -267,7 +254,7 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">Appointments</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiAppointments')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                 {m?.appointmentsThisPeriod || 0}
               </p>
@@ -278,7 +265,7 @@ export default function AdminDashboardPage() {
           </div>
           <div className="flex items-center gap-2 mt-4 pt-3 border-t border-surface-200">
             <TrendBadge value={data?.trends.appointments ?? 0} />
-            <span className="text-xs text-surface-500 font-medium">vs previous period</span>
+            <span className="text-xs text-surface-500 font-medium">{t('kpiVsPrevious')}</span>
           </div>
         </Card>
       </div>
@@ -288,33 +275,33 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
           <div className="inline-flex items-center gap-2">
             <Users className="w-4 h-4 text-surface-500" aria-hidden="true" />
-            <span className="text-xs text-surface-500">Total Users:</span>
+            <span className="text-xs text-surface-500">{t('stripTotalUsers')}</span>
             <span className="font-semibold tabular-nums text-surface-900">
               {m?.totalUsers || 0}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
-            <span className="text-xs text-surface-500">Active Patients:</span>
+            <span className="text-xs text-surface-500">{t('stripActivePatients')}</span>
             <span className="font-semibold tabular-nums text-surface-900">
               {m?.totalPatients || 0}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
             <UserCheck className="w-4 h-4 text-surface-500" aria-hidden="true" />
-            <span className="text-xs text-surface-500">Coordinators:</span>
+            <span className="text-xs text-surface-500">{t('stripCoordinators')}</span>
             <span className="font-semibold tabular-nums text-surface-900">
               {m?.totalManagers || 0}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
             <Stethoscope className="w-4 h-4 text-surface-500" aria-hidden="true" />
-            <span className="text-xs text-surface-500">Doctors:</span>
+            <span className="text-xs text-surface-500">{t('stripDoctors')}</span>
             <span className="font-semibold tabular-nums text-surface-900">
               {m?.totalDoctors || 0}
             </span>
           </div>
           <div className="inline-flex items-center gap-2">
-            <span className="text-xs text-surface-500">SLA Attention:</span>
+            <span className="text-xs text-surface-500">{t('stripSlaAttention')}</span>
             <span
               className={`font-semibold tabular-nums ${
                 slaBreachedCount > 0 ? 'text-danger-700' : 'text-success-700'
@@ -329,7 +316,7 @@ export default function AdminDashboardPage() {
           href="/admin/analytics"
           className="inline-flex items-center min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors shrink-0"
         >
-          Advanced Analytics →
+          {t('advancedAnalyticsBtn')}
         </Link>
       </div>
 
@@ -339,12 +326,12 @@ export default function AdminDashboardPage() {
         <Card padding="lg">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">Case status proportions</h2>
+              <h2 className="text-base font-semibold text-surface-900">{t('caseDistributionTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Platform case status segment breakdown
+                {t('caseDistributionSub')}
               </p>
             </div>
-            <Badge variant="primary">{statusTotal} Cases</Badge>
+            <Badge variant="primary">{t('casesCountBadge', { count: statusTotal })}</Badge>
           </div>
 
           {statusTotal > 0 ? (
@@ -358,7 +345,7 @@ export default function AdminDashboardPage() {
                       key={d.status}
                       className="h-full transition-opacity hover:opacity-90 first:rounded-l-full last:rounded-r-full"
                       style={{ width: `${pct}%`, backgroundColor: color }}
-                      title={`${STATUS_LABELS[d.status] || d.status}: ${d.count} cases (${Math.round(pct)}%)`}
+                      title={t('segmentTooltip', { label: getShortStatus(d.status), count: d.count, pct: Math.round(pct) })}
                     />
                   );
                 })}
@@ -383,7 +370,7 @@ export default function AdminDashboardPage() {
                           style={{ backgroundColor: style.colorVar }}
                         />
                         <span className="text-xs font-medium text-surface-700 truncate">
-                          {STATUS_LABELS[d.status] || d.status}
+                          {getShortStatus(d.status)}
                         </span>
                       </div>
                       <div className="text-right shrink-0 ml-2">
@@ -399,7 +386,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <p className="text-sm text-surface-500 text-center py-10">
-              No active cases registered.
+              {t('noActiveCases')}
             </p>
           )}
         </Card>
@@ -407,9 +394,9 @@ export default function AdminDashboardPage() {
         {/* Coordinator Workload */}
         <Card padding="lg">
           <div className="mb-5">
-            <h2 className="text-base font-semibold text-surface-900">Coordinator workload</h2>
+            <h2 className="text-base font-semibold text-surface-900">{t('workloadTitle')}</h2>
             <p className="text-xs text-surface-500 mt-0.5">
-              Active case distribution across operations coordinators
+              {t('workloadSub')}
             </p>
           </div>
           {data?.managerWorkload && data.managerWorkload.length > 0 ? (
@@ -433,7 +420,7 @@ export default function AdminDashboardPage() {
                           {mw.managerName}
                         </span>
                         <span className="text-surface-900 font-semibold tabular-nums">
-                          {mw.activeCases} active
+                          {t('activeCountLabel', { count: mw.activeCases })}
                         </span>
                       </div>
                       <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden">
@@ -449,7 +436,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <p className="text-sm text-surface-500 text-center py-10">
-              No active coordinator assignments.
+              {t('noCoordinatorAssignments')}
             </p>
           )}
         </Card>
@@ -459,28 +446,28 @@ export default function AdminDashboardPage() {
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">Top hospital partners</h2>
+            <h2 className="text-base font-semibold text-surface-900">{t('topHospitalsTitle')}</h2>
             <p className="text-xs text-surface-500 mt-0.5">
-              Healthcare providers ranked by appointment volume
+              {t('topHospitalsSub')}
             </p>
           </div>
-          <Badge variant="info">Partnerships</Badge>
+          <Badge variant="info">{t('partnershipsBadge')}</Badge>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-surface-200 bg-surface-100">
                 <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  Hospital Name
+                  {t('thHospitalName')}
                 </th>
                 <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  City Location
+                  {t('thCityLocation')}
                 </th>
                 <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  Total Appointments
+                  {t('thTotalAppts')}
                 </th>
                 <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  Active Staff Doctors
+                  {t('thActiveDoctors')}
                 </th>
               </tr>
             </thead>
@@ -499,14 +486,14 @@ export default function AdminDashboardPage() {
                       {h.appointments}
                     </td>
                     <td className="px-5 py-3.5 text-sm text-surface-600 tabular-nums">
-                      {h.doctors} doctors
+                      {t('doctorsCount', { count: h.doctors })}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td colSpan={4} className="px-5 py-10 text-center text-sm text-surface-500">
-                    No partner hospital records.
+                    {t('noPartnerHospitals')}
                   </td>
                 </tr>
               )}
@@ -518,9 +505,9 @@ export default function AdminDashboardPage() {
       {/* Row 4: Recent Activities Timeline */}
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">Operational audit activity</h2>
+          <h2 className="text-base font-semibold text-surface-900">{t('auditTitle')}</h2>
           <p className="text-xs text-surface-500 mt-0.5">
-            Recent administrative modifications and platform actions
+            {t('auditSub')}
           </p>
         </div>
         <div className="p-5 relative">
@@ -555,17 +542,14 @@ export default function AdminDashboardPage() {
                           <span className="font-semibold text-surface-900">
                             {log.actor.fullName}
                           </span>{' '}
-                          <span className="text-surface-500">performed</span>{' '}
+                          <span className="text-surface-500">{t('performedAction')}</span>{' '}
                           <span className="text-surface-800 font-medium bg-surface-100 border border-surface-200 px-1.5 py-0.5 rounded-md text-xs font-mono">
                             {log.action}
                           </span>
                         </p>
                         <span className="text-xs text-surface-500 tabular-nums sm:text-right">
-                          {new Date(log.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}{' '}
-                          • {new Date(log.createdAt).toLocaleDateString()}
+                          {formatLocalizedDate(log.createdAt, locale, 'time')} •{' '}
+                          {formatLocalizedDate(log.createdAt, locale, 'short')}
                         </span>
                       </div>
 
@@ -574,7 +558,7 @@ export default function AdminDashboardPage() {
                           {log.entityType}
                         </Badge>
                         <span className="text-xs text-surface-500 tabular-nums">
-                          Ref: {log.entityId}
+                          {t('refLabel', { id: log.entityId })}
                         </span>
                       </div>
                     </div>
@@ -584,7 +568,7 @@ export default function AdminDashboardPage() {
             </div>
           ) : (
             <div className="py-10 text-center text-sm text-surface-500">
-              No activity logs recorded.
+              {t('noAuditLogs')}
             </div>
           )}
         </div>

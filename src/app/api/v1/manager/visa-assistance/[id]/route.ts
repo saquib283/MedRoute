@@ -1,10 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
+import { maskVisaAssistancePassports } from '@/lib/services/phi.service';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 import { z } from 'zod';
 
 const updateVisaSchema = z.object({
   status: z.enum(['REQUESTED', 'GENERATED', 'SENT', 'EXPIRED']).optional(),
-  invitationLetterUrl: z.string().optional(),
+  invitationLetterUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((val) => isSafeHttpUrl(val), 'Invitation letter URL must use http:// or https://')
+    .optional(),
   frroRegistered: z.boolean().optional(),
   notes: z.string().optional(),
 });
@@ -14,9 +22,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -26,6 +35,7 @@ export async function PUT(
       include: {
         case: {
           select: {
+            status: true,
             managerId: true,
             patient: { select: { assignedManagerId: true } },
           },
@@ -41,6 +51,9 @@ export async function PUT(
       existing.case.patient?.assignedManagerId !== userId
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot update visa assistance for a closed case' }, { status: 400 });
     }
 
     const body = await request.json();
@@ -67,7 +80,14 @@ export async function PUT(
       },
     });
 
-    return NextResponse.json({ success: true, data: { visaAssistance: updated } });
+    return NextResponse.json({
+      success: true,
+      data: {
+        visaAssistance: maskVisaAssistancePassports(
+          updated as unknown as Record<string, unknown>
+        ),
+      },
+    });
   } catch (err) {
     console.error('Failed to update visa assistance:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

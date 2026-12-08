@@ -1,9 +1,9 @@
 /**
  * Afzal Healthcare — Accommodation Partner Hotels API
- * GET /api/v1/accommodations — Fetch list of partner hotels and recovery suites
- * POST /api/v1/accommodations — Admin & Manager add partner hotel listings
- * PUT /api/v1/accommodations — Admin & Manager update partner hotel listings
- * DELETE /api/v1/accommodations — Admin & Manager soft-deactivate partner hotel listings
+ * GET /api/v1/accommodations — Fetch list of partner hotels and recovery suites (commission stripped for non-ADMIN)
+ * POST /api/v1/accommodations — Admin add partner hotel listings
+ * PUT /api/v1/accommodations — Admin update partner hotel listings
+ * DELETE /api/v1/accommodations — Admin soft-deactivate partner hotel listings
  */
 
 import { NextRequest } from 'next/server';
@@ -22,12 +22,18 @@ import {
 export async function GET(request: NextRequest) {
   try {
     const authUser = getAuthUser(request);
+    if (authUser?.role === 'HOTEL') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Partner hotels must manage their own listing via /api/v1/hotel/property',
+        403
+      );
+    }
     const { searchParams } = new URL(request.url);
     const hotelIdParam = searchParams.get('id');
     const city = searchParams.get('city');
     const hospitalId = searchParams.get('hospitalId');
-    const isStaff = authUser?.role === 'ADMIN' || authUser?.role === 'MANAGER';
-    const includeInactive = isStaff && searchParams.get('includeInactive') === 'true';
+    const includeInactive = authUser?.role === 'ADMIN' && searchParams.get('includeInactive') === 'true';
 
     if (hotelIdParam) {
       const hotel = await prisma.hotel.findFirst({

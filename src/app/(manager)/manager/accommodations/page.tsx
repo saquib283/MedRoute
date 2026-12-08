@@ -8,5 +8,5 @@
 import PartnerAccommodationsWorkspace from '@/components/accommodations/PartnerAccommodationsWorkspace';
 
 export default function ManagerAccommodationsPage() {
-  return <PartnerAccommodationsWorkspace />;
+  return <PartnerAccommodationsWorkspace role="MANAGER" />;
 }

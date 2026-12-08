@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import { z } from 'zod';
 
 const createTransferSchema = z.object({
@@ -25,11 +26,12 @@ const updateTransferSchema = z.object({
   notes: z.string().optional(),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -64,11 +66,12 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -78,18 +81,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
     }
 
+    const scheduledDate = new Date(parsed.data.scheduledAt);
+    if (Number.isNaN(scheduledDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid scheduledAt date' }, { status: 400 });
+    }
+
     const { caseId } = parsed.data;
     const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
     if (!caseRecord) return NextResponse.json({ error: 'Case not found' }, { status: 404 });
     if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
+    if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot book transfer for a closed case' }, { status: 400 });
+    }
 
     const transfer = await prisma.transferBooking.create({
       data: {
         caseId: parsed.data.caseId,
         transferType: parsed.data.transferType as 'AIRPORT_PICKUP' | 'AIRPORT_DROP' | 'HOSPITAL_TRANSFER' | 'HOTEL_TRANSFER',
-        scheduledAt: new Date(parsed.data.scheduledAt),
+        scheduledAt: scheduledDate,
         pickupLocation: parsed.data.pickupLocation,
         dropLocation: parsed.data.dropLocation,
         vehicleType: parsed.data.vehicleType,
@@ -109,11 +120,12 @@ export async function POST(request: Request) {
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -126,6 +138,7 @@ export async function PUT(request: Request) {
       include: {
         case: {
           select: {
+            status: true,
             managerId: true,
             patient: { select: { assignedManagerId: true } },
           },
@@ -139,6 +152,9 @@ export async function PUT(request: Request) {
       existing.case.patient?.assignedManagerId !== userId
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot update transfer on a closed case' }, { status: 400 });
     }
 
     const body = await request.json();

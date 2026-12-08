@@ -5,15 +5,15 @@
  * Full journey timeline and details for the patient portal.
  */
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useMemo } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
-import { Timeline } from '@/components/ui/Timeline';
+import { JourneyTimeline, type JourneyTabId } from '@/components/patient/JourneyTimeline';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -22,25 +22,48 @@ import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
-import { humanizeLabel } from '@/lib/labels';
 import {
-  CASE_STATUS_LABELS,
-  FOLLOW_UP_TYPE_LABELS, TRANSFER_TYPE_LABELS
-} from '@/lib/constants';
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 import {
-  Stethoscope, MapPin, Receipt, Phone,
-  CheckCircle2, Clock, Plane, FileText, Heart, Activity,
-  ArrowRight, Shield, AlertCircle, Download
+  Stethoscope, MapPin, Receipt, Phone, MessageSquare,
+  CheckCircle2, Clock, Plane, FileText, Heart, BedDouble,
+  ArrowRight, Shield, AlertCircle, Download, Check,
 } from 'lucide-react';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type JourneyCase = any;
 
+const JOURNEY_STAGE_STEPPER = [
+  { key: 'review', statuses: ['INQUIRY_RECEIVED', 'UNDER_REVIEW'] },
+  { key: 'travel', statuses: ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED'] },
+  { key: 'procedure', statuses: ['IN_TREATMENT'] },
+  { key: 'recovery', statuses: ['ICU_RECOVERY', 'WARD_RECOVERY', 'POST_TREATMENT'] },
+  { key: 'home', statuses: ['OUTPATIENT_RECUPERATION', 'FIT_TO_FLY_CLEARED', 'REMOTE_REHAB', 'CLOSED'] },
+] as const;
+
 export default function PatientJourneyPage() {
-  const { format } = useCurrency();
+  const locale = useLocale();
+  const t = useTranslations('patient.journey');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const { format, convert } = useCurrency();
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('timeline');
+  const [activeTab, setActiveTab] = useState<JourneyTabId>('timeline');
   const [activeCase, setActiveCase] = useState<JourneyCase | null>(null);
+
+  const tabs = useMemo(
+    () => [
+      { id: 'timeline', label: t('tabs.timeline'), icon: <Clock className="w-4 h-4" /> },
+      { id: 'treatment', label: t('tabs.treatment'), icon: <Stethoscope className="w-4 h-4" /> },
+      { id: 'travel', label: t('tabs.travel'), icon: <Plane className="w-4 h-4" /> },
+      { id: 'billing', label: t('tabs.billing'), icon: <Receipt className="w-4 h-4" /> },
+      { id: 'discharge', label: t('tabs.discharge'), icon: <FileText className="w-4 h-4" /> },
+    ],
+    [t]
+  );
 
   useEffect(() => {
     fetch('/api/v1/patient/journey')
@@ -64,13 +87,8 @@ export default function PatientJourneyPage() {
   const [proofResult, setProofResult] = useState<{ verificationCode: string; verificationUrl: string } | null>(null);
   const signerInputId = useId();
 
-  const formatDate = (d: string | null) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-  const formatDateTime = (d: string | null) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-  const toSortTs = (d: string | null | undefined) => {
-    if (!d) return Number.MAX_SAFE_INTEGER;
-    const ms = new Date(d).getTime();
-    return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
-  };
+  const formatDate = (d: string | null) => formatLocalizedDate(d, locale, 'short');
+  const formatDateTime = (d: string | null) => formatLocalizedDate(d, locale, 'dateTime');
 
   const handlePlanResponse = async (planId: string, action: 'ACCEPTED' | 'REJECTED', name?: string) => {
     try {
@@ -87,7 +105,7 @@ export default function PatientJourneyPage() {
       const d = await res.json();
       if (d.success) {
         if (action === 'ACCEPTED') {
-          toast.success('Treatment plan legally accepted and confirmed!');
+          toast.success(t('planAcceptedToast'));
           if (d.data?.verificationCode) {
             setProofResult({
               verificationCode: d.data.verificationCode,
@@ -96,7 +114,7 @@ export default function PatientJourneyPage() {
           }
           setSigningPlan(null);
         } else {
-          toast.success('Treatment plan declined');
+          toast.success(t('planDeclinedToast'));
         }
         // Refresh journey
         const res2 = await fetch('/api/v1/patient/journey');
@@ -105,10 +123,10 @@ export default function PatientJourneyPage() {
           if (d2.data.cases.length > 0) setActiveCase(d2.data.cases[0]);
         }
       } else {
-        toast.error(d.error || 'Action failed');
+        toast.error(translateApiError(d.error, tErrors, t('planActionFailed')));
       }
     } catch {
-      toast.error('Error processing your response');
+      toast.error(t('planResponseError'));
     } finally {
       setIsSubmittingConsent(false);
     }
@@ -116,8 +134,10 @@ export default function PatientJourneyPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
+      <div className="space-y-6">
+        <div className="h-14 rounded-lg bg-surface-150 animate-pulse" />
+        <div className="h-28 rounded-lg bg-surface-150 animate-pulse" />
+        <div className="h-72 rounded-lg bg-surface-150 animate-pulse" />
       </div>
     );
   }
@@ -125,178 +145,141 @@ export default function PatientJourneyPage() {
   if (!activeCase) {
     return (
       <div className="space-y-6 animate-fade-in">
-        <PageHeader title="My Journey" subtitle="Your medical tourism journey at a glance" />
+        <PageHeader title={t('titleEmpty')} subtitle={t('subtitleEmpty')} />
         <EmptyState
           icon={<Heart className="w-8 h-8" />}
-          title="No Active Cases"
-          description="Your medical journey will appear here once a case is created for you."
+          title={t('noCasesTitle')}
+          description={t('noCasesDesc')}
         />
       </div>
     );
   }
 
-  // Build timeline events from all data
-  const buildTimelineEvents = () => {
-    const events: Array<{
-      id: string;
-      title: string;
-      description?: string;
-      date: string;
-      sortTs: number;
-      status: 'completed' | 'active' | 'upcoming' | 'cancelled';
-      meta?: string;
-    }> = [];
+  const totalBilledInr = (activeCase.invoices || []).reduce(
+    (sum: number, inv: JourneyCase) => sum + convert(Number(inv.totalAmount), 'INR', inv.currency || 'USD'),
+    0
+  );
+  const totalPaidInr = (activeCase.invoices || []).reduce(
+    (sum: number, inv: JourneyCase) => sum + convert(Number(inv.paidAmount), 'INR', inv.currency || 'USD'),
+    0
+  );
 
-    // Case creation
-    events.push({
-      id: 'case-created',
-      title: 'Case Opened',
-      description: 'Inquiry received and medical case created',
-      date: formatDate(activeCase.createdAt),
-      sortTs: toSortTs(activeCase.createdAt),
-      status: 'completed' as const,
-    });
+  const primaryPlanCost = activeCase.treatmentPlans?.[0]?.totalEstimatedCost;
+  const formattedEstimate = primaryPlanCost
+    ? format(primaryPlanCost)
+    : activeCase.totalEstimatedCost
+    ? format(activeCase.totalEstimatedCost, undefined, { sourceCurrency: 'USD' })
+    : '—';
 
-    // Treatment plan
-    if (activeCase.treatmentPlans?.length > 0) {
-      const plan = activeCase.treatmentPlans[0];
-      events.push({
-        id: 'plan',
-        title: `Treatment Plan: ${plan.title}`,
-        description: plan.totalEstimatedCost ? `Estimated cost: ${format(plan.totalEstimatedCost)}` : undefined,
-        date: formatDate(plan.createdAt),
-        sortTs: toSortTs(plan.createdAt),
-        status: plan.status === 'ACCEPTED' ? 'completed' as const : plan.status === 'SENT_TO_PATIENT' ? 'active' as const : 'upcoming' as const,
-      });
-    }
+  const stageIdxRaw = JOURNEY_STAGE_STEPPER.findIndex((stage) =>
+    (stage.statuses as readonly string[]).includes(activeCase.status)
+  );
+  const activeStageIndex = stageIdxRaw >= 0 ? stageIdxRaw : 0;
 
-    // Visa
-    if (activeCase.visaAssistances?.length > 0) {
-      const visa = activeCase.visaAssistances[0];
-      events.push({
-        id: 'visa',
-        title: 'Visa Assistance',
-        description: visa.hospital?.name ? `Invitation letter from ${visa.hospital.name}` : 'Medical visa invitation letter',
-        date: formatDate(visa.createdAt),
-        sortTs: toSortTs(visa.createdAt),
-        status: visa.status === 'SENT' ? 'completed' as const : 'active' as const,
-      });
-    }
-
-    // Transfers (sorted by ISO scheduledAt)
-    for (const t of (activeCase.transferBookings || [])) {
-      events.push({
-        id: `transfer-${t.id}`,
-        title: TRANSFER_TYPE_LABELS[t.transferType] || humanizeLabel(t.transferType),
-        description: `${t.pickupLocation} → ${t.dropLocation}`,
-        date: formatDateTime(t.scheduledAt),
-        sortTs: toSortTs(t.scheduledAt),
-        status: t.status === 'COMPLETED' ? 'completed' as const : t.status === 'CANCELLED' ? 'cancelled' as const : new Date(t.scheduledAt) <= new Date() ? 'active' as const : 'upcoming' as const,
-        meta: t.driverName ? `Driver: ${t.driverName}` : undefined,
-      });
-    }
-
-    // Appointments
-    for (const a of (activeCase.appointments || [])) {
-      const docDisplay = a.doctor?.fullName ? ` — ${formatDoctorDisplayName(a.doctor.fullName)}` : '';
-      events.push({
-        id: `apt-${a.id}`,
-        title: `${humanizeLabel(a.appointmentType)}${docDisplay}`,
-        description: a.hospital?.name || undefined,
-        date: formatDateTime(a.scheduledAt),
-        sortTs: toSortTs(a.scheduledAt),
-        status: a.status === 'COMPLETED' ? 'completed' as const : a.status === 'CANCELLED' ? 'cancelled' as const : 'upcoming' as const,
-      });
-    }
-
-    // Discharge
-    if (activeCase.dischargeSummaries?.length > 0) {
-      const ds = activeCase.dischargeSummaries[0];
-      const dsDoc = ds.doctor?.fullName ? ` · ${formatDoctorDisplayName(ds.doctor.fullName)}` : '';
-      events.push({
-        id: 'discharge',
-        title: 'Discharged',
-        description: `Condition: ${humanizeLabel(ds.conditionAtDischarge)}${dsDoc}`,
-        date: formatDate(ds.dischargeDate),
-        sortTs: toSortTs(ds.dischargeDate),
-        status: 'completed' as const,
-        meta: ds.fitToTravel ? 'Cleared to travel' : 'Not yet cleared for travel',
-      });
-    }
-
-    // Follow-ups
-    for (const f of (activeCase.followUps || [])) {
-      events.push({
-        id: `followup-${f.id}`,
-        title: `Follow-up: ${FOLLOW_UP_TYPE_LABELS[f.followUpType] || humanizeLabel(f.followUpType)}`,
-        description: f.doctor?.fullName ? `With ${formatDoctorDisplayName(f.doctor.fullName)}` : undefined,
-        date: formatDateTime(f.scheduledAt),
-        sortTs: toSortTs(f.scheduledAt),
-        status: f.status === 'COMPLETED' ? 'completed' as const : f.status === 'MISSED' ? 'cancelled' as const : 'upcoming' as const,
-      });
-    }
-
-    events.sort((a, b) => a.sortTs - b.sortTs);
-
-    return events;
-  };
-
-  const tabs = [
-    { id: 'timeline', label: 'Timeline', icon: <Clock className="w-4 h-4" /> },
-    { id: 'treatment', label: 'Treatment Plan', icon: <Stethoscope className="w-4 h-4" /> },
-    { id: 'travel', label: 'Visa & Travel', icon: <Plane className="w-4 h-4" /> },
-    { id: 'billing', label: 'My Bills', icon: <Receipt className="w-4 h-4" /> },
-    { id: 'discharge', label: 'Discharge', icon: <FileText className="w-4 h-4" /> },
-  ];
-
-  const totalBilled = activeCase.invoices?.reduce((sum: number, inv: JourneyCase) => sum + Number(inv.totalAmount), 0) || 0;
-  const totalPaid = activeCase.invoices?.reduce((sum: number, inv: JourneyCase) => sum + Number(inv.paidAmount), 0) || 0;
+  const headerSubtitleParts = [
+    activeCase.hospital?.name
+      ? activeCase.hospital.city
+        ? `${activeCase.hospital.name}, ${activeCase.hospital.city}`
+        : activeCase.hospital.name
+      : null,
+    activeCase.primaryDoctor?.fullName
+      ? formatDoctorDisplayName(activeCase.primaryDoctor.fullName)
+      : null,
+  ].filter(Boolean);
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="My Medical Journey"
-        subtitle={`Status: ${CASE_STATUS_LABELS[activeCase.status] || activeCase.status}`}
-        actions={<StatusBadge status={activeCase.status} size="md" />}
+        title={t('title')}
+        subtitle={headerSubtitleParts.length > 0 ? headerSubtitleParts.join(' · ') : t('defaultSubtitle')}
+        actions={
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <StatusBadge status={activeCase.status} size="md" />
+            {activeCase.manager?.fullName && (
+              <Link
+                href="/patient/messages"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                <span>{t('messageCoordinator', { name: activeCase.manager.fullName.split(' ')[0] })}</span>
+              </Link>
+            )}
+          </div>
+        }
       />
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Journey Status"
-          value={CASE_STATUS_LABELS[activeCase.status] || activeCase.status}
-          icon={<Activity className="w-5 h-5" />}
-          variant="primary"
-        />
-        <StatCard
-          title="Estimated Cost"
-          value={activeCase.totalEstimatedCost ? format(activeCase.totalEstimatedCost) : '—'}
-          icon={<Receipt className="w-5 h-5" />}
-        />
-        <StatCard
-          title="Amount Paid"
-          value={format(totalPaid)}
-          subtitle={totalBilled > 0 ? `of ${format(totalBilled)}` : undefined}
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          variant="success"
-        />
-        <StatCard
-          title="Coordinator"
-          value={activeCase.manager?.fullName || 'Assigned soon'}
-          subtitle={activeCase.manager?.email}
-          icon={<Shield className="w-5 h-5" />}
-        />
-      </div>
+      {/* Single Calm Phase Stepper + Essential Figures Strip */}
+      <section
+        aria-label={t('regionSummaryAria')}
+        className="bg-white border border-surface-200 rounded-lg p-5 space-y-4 shadow-2xs"
+      >
+        <ol className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {JOURNEY_STAGE_STEPPER.map((stage, idx) => {
+            const done = activeCase.status === 'CLOSED' || idx < activeStageIndex;
+            const current = activeCase.status !== 'CLOSED' && idx === activeStageIndex;
+            return (
+              <li key={stage.key} className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold border ${
+                    done
+                      ? 'bg-success-50 border-success-400 text-success-700'
+                      : current
+                      ? 'bg-primary-600 border-primary-600 text-white'
+                      : 'bg-surface-50 border-surface-300 text-surface-500'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {done ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <p
+                    className={`text-xs font-semibold truncate ${
+                      current ? 'text-primary-800' : done ? 'text-surface-900' : 'text-surface-500'
+                    }`}
+                  >
+                    {t(`stepper.${stage.key}`)}
+                  </p>
+                  <p className="text-xs text-surface-500">
+                    {done ? t('stepper.done') : current ? t('stepper.current') : t('stepper.later')}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
 
-      <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+        <div className="pt-3.5 border-t border-surface-200 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-surface-600">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="tabular-nums">
+              <span>{t('summary.estimate')} </span>
+              <span className="font-semibold text-surface-900">{formattedEstimate}</span>
+            </div>
+            <div className="tabular-nums">
+              <span>{t('summary.paid')} </span>
+              <span className="font-semibold text-success-700">{format(totalPaidInr)}</span>
+              {totalBilledInr > 0 && (
+                <span className="text-surface-500"> {t('summary.ofTotal', { amount: format(totalBilledInr) })}</span>
+              )}
+            </div>
+          </div>
+          {activeCase.manager?.fullName && (
+            <div>
+              <span>{t('summary.coordinator')} </span>
+              <span className="font-semibold text-surface-900">{activeCase.manager.fullName}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={(next) => setActiveTab(next as JourneyTabId)} />
 
       <div className="mt-1">
         {activeTab === 'timeline' && (
           <TabPanel>
-            <Card className="p-6 bg-white border border-surface-200">
-              <h3 className="text-lg font-bold text-surface-900 mb-6">Your Journey Timeline</h3>
-              <Timeline events={buildTimelineEvents()} />
-            </Card>
+            <JourneyTimeline
+              activeCase={activeCase}
+              onSelectTab={setActiveTab}
+            />
           </TabPanel>
         )}
 
@@ -306,8 +289,8 @@ export default function PatientJourneyPage() {
               {(!activeCase.treatmentPlans || activeCase.treatmentPlans.length === 0) ? (
                 <EmptyState
                   icon={<Stethoscope className="w-8 h-8" />}
-                  title="Treatment Plan Pending"
-                  description="Your coordinator is preparing a treatment plan with cost estimates. You'll be notified when it's ready for review."
+                  title={t('treatmentTab.pendingTitle')}
+                  description={t('treatmentTab.pendingDesc')}
                 />
               ) : (
                 activeCase.treatmentPlans.map((plan: JourneyCase) => (
@@ -315,7 +298,11 @@ export default function PatientJourneyPage() {
                     <div className="flex items-start justify-between">
                       <div>
                         <h3 className="text-lg font-bold text-surface-900">{plan.title}</h3>
-                        <p className="text-sm text-surface-500 mt-1">{plan.estimatedDuration ? `Duration: ${plan.estimatedDuration}` : ''}</p>
+                        <p className="text-sm text-surface-500 mt-1">
+                          {plan.estimatedDuration
+                            ? t('treatmentTab.duration', { duration: plan.estimatedDuration })
+                            : ''}
+                        </p>
                       </div>
                       <div className="flex items-center gap-3">
                         <StatusBadge status={plan.status} size="md" />
@@ -330,10 +317,10 @@ export default function PatientJourneyPage() {
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="text-xs text-surface-500 uppercase border-b border-surface-200">
-                            <th className="text-left pb-2 font-bold">Description</th>
-                            <th className="text-left pb-2 font-bold">Hospital</th>
-                            <th className="text-left pb-2 font-bold">Doctor</th>
-                            <th className="text-right pb-2 font-bold">Cost</th>
+                            <th className="text-left pb-2 font-bold">{t('treatmentTab.descriptionCol')}</th>
+                            <th className="text-left pb-2 font-bold">{t('treatmentTab.hospitalCol')}</th>
+                            <th className="text-left pb-2 font-bold">{t('treatmentTab.doctorCol')}</th>
+                            <th className="text-right pb-2 font-bold">{t('treatmentTab.costCol')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -350,7 +337,9 @@ export default function PatientJourneyPage() {
                         </tbody>
                         <tfoot>
                           <tr className="border-t-2 border-surface-200">
-                            <td colSpan={3} className="pt-3 text-right font-bold text-surface-900 uppercase text-xs tracking-wider">Total Estimated Cost</td>
+                            <td colSpan={3} className="pt-3 text-right font-bold text-surface-900 uppercase text-xs tracking-wider">
+                              {t('treatmentTab.totalEstimatedCost')}
+                            </td>
                             <td className="pt-3 text-right">
                               <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700" />
                             </td>
@@ -364,7 +353,7 @@ export default function PatientJourneyPage() {
                       <div className="border-t border-surface-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-sm text-surface-600">
                           <AlertCircle className="w-4 h-4 shrink-0 text-warning-600" />
-                          <span>Formal review and legally binding acceptance required</span>
+                          <span>{t('treatmentTab.acceptanceRequired')}</span>
                         </div>
                         <div className="flex gap-3">
                           <Button
@@ -373,7 +362,7 @@ export default function PatientJourneyPage() {
                             onClick={() => setDecliningPlanId(plan.id)}
                             className="!text-danger-600 hover:!bg-danger-50"
                           >
-                            Decline Plan
+                            {t('treatmentTab.declinePlan')}
                           </Button>
                           <Button
                             size="sm"
@@ -385,7 +374,7 @@ export default function PatientJourneyPage() {
                             }}
                             className="font-semibold shadow-xs"
                           >
-                            <CheckCircle2 className="w-4 h-4 mr-1.5" /> Sign & Accept Plan
+                            <CheckCircle2 className="w-4 h-4 mr-1.5" /> {t('treatmentTab.signAcceptPlan')}
                           </Button>
                         </div>
                       </div>
@@ -402,12 +391,12 @@ export default function PatientJourneyPage() {
                       <Shield className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-base font-bold text-success-900">Treatment Plan Legally Accepted & Recorded</h4>
+                      <h4 className="text-base font-bold text-success-900">{t('treatmentTab.proofTitle')}</h4>
                       <p className="text-sm text-success-800 mt-1 leading-relaxed max-w-prose">
-                        Your electronic signature and SHA-256 document digest have been permanently logged.
+                        {t('treatmentTab.proofDesc')}
                       </p>
                       <p className="text-sm font-mono font-bold text-primary-700 mt-1.5 tabular-nums">
-                        Proof Code: {proofResult.verificationCode}
+                        {t('treatmentTab.proofCode', { code: proofResult.verificationCode })}
                       </p>
                     </div>
                   </div>
@@ -417,10 +406,10 @@ export default function PatientJourneyPage() {
                       target="_blank"
                       className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-success-700 hover:bg-success-800 text-white font-semibold text-[13px] shadow-2xs transition-colors"
                     >
-                      View Official Certificate
+                      {t('treatmentTab.viewCertificate')}
                     </Link>
                     <Button variant="ghost" size="sm" onClick={() => setProofResult(null)} className="min-h-[44px]">
-                      Dismiss
+                      {t('treatmentTab.dismiss')}
                     </Button>
                   </div>
                 </div>
@@ -430,16 +419,18 @@ export default function PatientJourneyPage() {
               <Modal
                 open={!!signingPlan}
                 onClose={() => setSigningPlan(null)}
-                title="Digital Acceptance & E-Signature"
-                subtitle="Legal confirmation under IT Act § 10A & HIPAA Standards"
+                title={t('treatmentTab.modalTitle')}
+                subtitle={t('treatmentTab.modalSubtitle')}
                 maxWidth="lg"
               >
                 {signingPlan && (
                   <div className="space-y-5">
                     <div className="p-4 bg-surface-50 rounded-lg border border-surface-200 text-sm space-y-1.5">
-                      <p className="font-bold text-surface-900">Plan: {signingPlan.title}</p>
+                      <p className="font-bold text-surface-900">
+                        {t('treatmentTab.planLabel', { title: signingPlan.title })}
+                      </p>
                       <div className="text-surface-600 flex items-center gap-1.5 flex-wrap">
-                        <span>Total Estimated Cost:</span>
+                        <span>{t('treatmentTab.totalEstimatedCostLabel')}</span>
                         <PriceTag amountInINR={signingPlan.totalEstimatedCost} size="sm" showOriginalINR className="text-primary-700" />
                       </div>
                     </div>
@@ -452,9 +443,7 @@ export default function PatientJourneyPage() {
                           onChange={(e) => setConsent1(e.target.checked)}
                           className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
-                        <span>
-                          I acknowledge that <strong>Afzal Healthcare (MediRoute India)</strong> is a medical facilitator and concierge, and clinical responsibility rests solely with the treating hospital.
-                        </span>
+                        <span>{t('treatmentTab.consent1')}</span>
                       </label>
 
                       <label className="flex items-start gap-3 cursor-pointer">
@@ -464,9 +453,7 @@ export default function PatientJourneyPage() {
                           onChange={(e) => setConsent2(e.target.checked)}
                           className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
-                        <span>
-                          I authorize Afzal Healthcare (MediRoute India) to transmit my medical records and diagnostic scans to the hospital medical board for clinical facilitation.
-                        </span>
+                        <span>{t('treatmentTab.consent2')}</span>
                       </label>
 
                       <label className="flex items-start gap-3 cursor-pointer">
@@ -477,29 +464,32 @@ export default function PatientJourneyPage() {
                           className="mt-1.5 rounded text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                         />
                         <span>
-                          I agree to the estimated cost breakdown and understand final billing is determined after in-person hospital diagnostics per the{' '}
-                          <Link href="/terms" target="_blank" className="text-primary-600 underline">Terms of Service</Link>.
+                          {t('treatmentTab.consent3Prefix')}
+                          <Link href="/terms" target="_blank" className="text-primary-600 underline">
+                            {t('treatmentTab.termsLinkText')}
+                          </Link>
+                          {t('treatmentTab.consent3Suffix')}
                         </span>
                       </label>
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t border-surface-100">
                       <label htmlFor={signerInputId} className="block text-[13px] font-semibold text-surface-700">
-                        Signer Full Legal Name <span className="text-danger-600">*</span>
+                        {t('treatmentTab.signerLabel')} <span className="text-danger-600">*</span>
                       </label>
                       <input
                         id={signerInputId}
                         type="text"
                         value={signerFullName}
                         onChange={(e) => setSignerFullName(e.target.value)}
-                        placeholder="Type your full legal name to e-sign"
+                        placeholder={t('treatmentTab.signerPlaceholder')}
                         className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
                       />
                     </div>
 
                     <div className="flex items-center justify-end gap-3 pt-3">
                       <Button variant="ghost" size="sm" onClick={() => setSigningPlan(null)}>
-                        Cancel
+                        {t('treatmentTab.cancelBtn')}
                       </Button>
                       <Button
                         size="sm"
@@ -508,7 +498,7 @@ export default function PatientJourneyPage() {
                         onClick={() => handlePlanResponse(signingPlan.id, 'ACCEPTED', signerFullName)}
                         className="font-bold shadow-sm"
                       >
-                        <CheckCircle2 className="w-4 h-4 mr-1.5" /> Sign & Confirm Acceptance
+                        <CheckCircle2 className="w-4 h-4 mr-1.5" /> {t('treatmentTab.confirmAcceptanceBtn')}
                       </Button>
                     </div>
                   </div>
@@ -524,26 +514,41 @@ export default function PatientJourneyPage() {
               {/* Visa */}
               <div className="space-y-4">
                 <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
-                  <Plane className="w-5 h-5 text-primary-600" /> Visa Status
+                  <Plane className="w-5 h-5 text-primary-600" /> {t('travelTab.visaHeading')}
                 </h3>
                 {(!activeCase.visaAssistances || activeCase.visaAssistances.length === 0) ? (
                   <Card className="p-5 bg-white border border-surface-200">
-                    <EmptyState title="Visa Assistance Pending" description="Your coordinator will arrange the medical invitation letter." />
+                    <EmptyState
+                      title={t('travelTab.visaPendingTitle')}
+                      description={t('travelTab.visaPendingDesc')}
+                    />
                   </Card>
                 ) : (
                   activeCase.visaAssistances.map((v: JourneyCase) => (
                     <Card key={v.id} className="p-5 bg-white border border-surface-200 space-y-3">
                       <div className="flex justify-between items-start gap-2">
                         <h4 className="font-bold text-surface-900">
-                          <GlossaryTerm glossaryKey="VIL" label="Medical Visa Invitation Letter (VIL)" />
+                          <GlossaryTerm glossaryKey="VIL" label={t('travelTab.vilLabel')} />
                         </h4>
                         <StatusBadge status={v.status} size="md" />
                       </div>
                       <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div><span className="text-surface-500 text-xs">Hospital</span><p className="font-semibold">{v.hospital?.name || '—'}</p></div>
-                        <div><span className="text-surface-500 text-xs">Nationality</span><p>{v.nationality}</p></div>
-                        <div><span className="text-surface-500 text-xs">Est. Arrival</span><p>{formatDate(v.estimatedArrival)}</p></div>
-                        <div><span className="text-surface-500 text-xs">Est. Departure</span><p>{formatDate(v.estimatedDeparture)}</p></div>
+                        <div>
+                          <span className="text-surface-500 text-xs">{t('travelTab.hospitalLabel')}</span>
+                          <p className="font-semibold">{v.hospital?.name || '—'}</p>
+                        </div>
+                        <div>
+                          <span className="text-surface-500 text-xs">{t('travelTab.nationalityLabel')}</span>
+                          <p>{v.nationality}</p>
+                        </div>
+                        <div>
+                          <span className="text-surface-500 text-xs">{t('travelTab.estArrivalLabel')}</span>
+                          <p>{formatDate(v.estimatedArrival)}</p>
+                        </div>
+                        <div>
+                          <span className="text-surface-500 text-xs">{t('travelTab.estDepartureLabel')}</span>
+                          <p>{formatDate(v.estimatedDeparture)}</p>
+                        </div>
                       </div>
                       {v.invitationLetterUrl ? (
                         <a
@@ -554,11 +559,11 @@ export default function PatientJourneyPage() {
                           className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 rounded-md text-xs font-medium shadow-2xs transition-colors"
                         >
                           <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Download Invitation Letter</span>
+                          <span>{t('travelTab.downloadVil')}</span>
                         </a>
                       ) : (
                         <p className="text-sm text-surface-600 leading-relaxed">
-                          Official visa invitation PDF will unlock for download once issued by your treating hospital.
+                          {t('travelTab.vilPendingNote')}
                         </p>
                       )}
                     </Card>
@@ -569,32 +574,76 @@ export default function PatientJourneyPage() {
               {/* Transfers */}
               <div className="space-y-4">
                 <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-primary-600" /> My Transfers
+                  <MapPin className="w-5 h-5 text-primary-600" /> {t('travelTab.transfersHeading')}
                 </h3>
                 {(!activeCase.transferBookings || activeCase.transferBookings.length === 0) ? (
                   <Card className="p-5 bg-white border border-surface-200">
-                    <EmptyState title="No Transfers Yet" description="Airport pickups and transfers will appear here." />
+                    <EmptyState
+                      title={t('travelTab.transfersEmptyTitle')}
+                      description={t('travelTab.transfersEmptyDesc')}
+                    />
                   </Card>
                 ) : (
-                  activeCase.transferBookings.map((t: JourneyCase) => (
-                    <Card key={t.id} className="p-4 bg-white border border-surface-200">
+                  activeCase.transferBookings.map((tr: JourneyCase) => (
+                    <Card key={tr.id} className="p-4 bg-white border border-surface-200">
                       <div className="flex justify-between items-start mb-2">
                         <span className="text-xs font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded">
-                          {TRANSFER_TYPE_LABELS[t.transferType] || t.transferType}
+                          {localizeEnumLabel(tr.transferType, tEnums, 'label')}
                         </span>
-                        <StatusBadge status={t.status} />
+                        <StatusBadge status={tr.status} />
                       </div>
                       <div className="flex items-center gap-2 text-sm text-surface-700 mt-2">
-                        <span>{t.pickupLocation}</span>
+                        <span>{tr.pickupLocation}</span>
                         <ArrowRight className="w-3 h-3 text-surface-400" />
-                        <span>{t.dropLocation}</span>
+                        <span>{tr.dropLocation}</span>
                       </div>
                       <div className="flex items-center justify-between mt-2 text-xs text-surface-500">
-                        <span>{formatDateTime(t.scheduledAt)}</span>
-                        {t.driverName && <span>Driver: {t.driverName} · {t.driverPhone}</span>}
+                        <span>{formatDateTime(tr.scheduledAt)}</span>
+                        {tr.driverName && (
+                          <span>
+                            {t('travelTab.driverLabel', {
+                              name: tr.driverName,
+                              phone: tr.driverPhone || '',
+                            })}
+                          </span>
+                        )}
                       </div>
                     </Card>
                   ))
+                )}
+
+                {activeCase.hotelBookings && activeCase.hotelBookings.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-base font-bold text-surface-900 flex items-center gap-2">
+                        <BedDouble className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                        <span>{t('travelTab.hotelHeading')}</span>
+                      </h3>
+                      <Link href="/patient/accommodations" className="text-xs font-semibold text-primary-700 hover:underline">
+                        {t('travelTab.manageStaysLink')}
+                      </Link>
+                    </div>
+                    {activeCase.hotelBookings.map((hb: JourneyCase) => (
+                      <Card key={hb.id} className="p-4 bg-white border border-surface-200">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-sm text-surface-900">
+                              {hb.hotel?.name || t('travelTab.partnerHotelFallback')}
+                            </p>
+                            <p className="text-xs text-surface-600 mt-0.5">
+                              {t('travelTab.hotelStaySummary', {
+                                roomType: hb.roomType,
+                                nights: hb.numNights,
+                                checkIn: formatDate(hb.checkInDate),
+                                checkOut: formatDate(hb.checkOutDate),
+                              })}
+                            </p>
+                          </div>
+                          <StatusBadge status={hb.status} />
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
@@ -605,39 +654,71 @@ export default function PatientJourneyPage() {
           <TabPanel>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <h3 className="text-lg font-bold text-surface-900">Case Invoices &amp; Payments</h3>
+                <h3 className="text-lg font-bold text-surface-900">{t('billsTab.heading')}</h3>
                 <Link
                   href="/patient/billing"
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md bg-white border border-surface-400 hover:bg-surface-100 text-[13px] font-semibold text-primary-700 transition-colors"
                 >
-                  <span>Go to Full Invoices &amp; Pay Balance</span>
+                  <span>{t('billsTab.goToBilling')}</span>
                   <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                 </Link>
               </div>
               {(!activeCase.invoices || activeCase.invoices.length === 0) ? (
-                <EmptyState icon={<Receipt className="w-8 h-8" />} title="No Bills Yet" description="Your hospital invoices will appear here once finalized." />
+                <EmptyState
+                  icon={<Receipt className="w-8 h-8" />}
+                  title={t('billsTab.emptyTitle')}
+                  description={t('billsTab.emptyDesc')}
+                />
               ) : (
                 activeCase.invoices.map((inv: JourneyCase) => (
                   <Card key={inv.id} className="p-5 bg-white border border-surface-200">
                     <div className="flex items-center justify-between mb-3">
                       <div>
                         <p className="font-bold text-surface-900">{inv.invoiceNumber}</p>
-                        <p className="text-xs text-surface-500">{humanizeLabel(inv.invoiceType)}</p>
+                        <p className="text-xs text-surface-500">
+                          {localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
+                        </p>
                       </div>
                       <StatusBadge status={inv.status} size="md" />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-surface-100 pt-3">
-                      <div><span className="text-surface-500 text-xs">Total</span><div className="font-bold text-lg"><PriceTag amountInINR={inv.totalAmount} sourceCurrency={inv.currency || 'USD'} size="lg" /></div></div>
-                      <div><span className="text-surface-500 text-xs">Paid</span><div className="font-bold text-lg text-success-700"><PriceTag amountInINR={inv.paidAmount} sourceCurrency={inv.currency || 'USD'} size="lg" className="text-success-700" /></div></div>
-                      <div><span className="text-surface-500 text-xs">Balance Due</span><div className="font-bold text-lg"><PriceTag amountInINR={inv.balanceDue} sourceCurrency={inv.currency || 'USD'} size="lg" className={Number(inv.balanceDue) > 0 ? '!text-danger-600' : '!text-surface-500'} /></div></div>
+                      <div>
+                        <span className="text-surface-500 text-xs">{t('billsTab.total')}</span>
+                        <div className="font-bold text-lg">
+                          <PriceTag amountInINR={inv.totalAmount} sourceCurrency={inv.currency || 'USD'} size="lg" />
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-surface-500 text-xs">{t('billsTab.paid')}</span>
+                        <div className="font-bold text-lg text-success-700">
+                          <PriceTag amountInINR={inv.paidAmount} sourceCurrency={inv.currency || 'USD'} size="lg" className="text-success-700" />
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-surface-500 text-xs">{t('billsTab.balanceDue')}</span>
+                        <div className="font-bold text-lg">
+                          <PriceTag
+                            amountInINR={inv.balanceDue}
+                            sourceCurrency={inv.currency || 'USD'}
+                            size="lg"
+                            className={Number(inv.balanceDue) > 0 ? '!text-danger-600' : '!text-surface-500'}
+                          />
+                        </div>
+                      </div>
                     </div>
                     {inv.payments && inv.payments.length > 0 && (
                       <div className="border-t border-surface-100 pt-3 mt-3">
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">Payment History</p>
+                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">
+                          {t('billsTab.paymentHistory')}
+                        </p>
                         {inv.payments.map((p: JourneyCase) => (
                           <div key={p.id} className="flex justify-between text-sm py-1.5 border-b border-surface-50 last:border-0">
-                            <span className="text-surface-700">{formatDate(p.paidAt)} · {humanizeLabel(p.paymentMethod)}</span>
-                            <span className="font-bold text-success-700"><PriceTag amountInINR={p.amount} sourceCurrency={inv.currency || 'USD'} size="sm" className="text-success-700" /></span>
+                            <span className="text-surface-700">
+                              {formatDate(p.paidAt)} · {localizeEnumLabel(p.paymentMethod, tEnums, 'label')}
+                            </span>
+                            <span className="font-bold text-success-700">
+                              <PriceTag amountInINR={p.amount} sourceCurrency={inv.currency || 'USD'} size="sm" className="text-success-700" />
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -655,29 +736,41 @@ export default function PatientJourneyPage() {
               {(!activeCase.dischargeSummaries || activeCase.dischargeSummaries.length === 0) ? (
                 <EmptyState
                   icon={<FileText className="w-8 h-8" />}
-                  title="Discharge Summary Not Available"
-                  description="Your discharge summary will be available after treatment is completed."
+                  title={t('dischargeTab.emptyTitle')}
+                  description={t('dischargeTab.emptyDesc')}
                 />
               ) : (
                 activeCase.dischargeSummaries.map((ds: JourneyCase) => (
                   <Card key={ds.id} className="p-6 bg-white border border-surface-200 space-y-4">
                     <div className="flex items-start justify-between">
-                      <h3 className="text-lg font-bold text-surface-900">Discharge Summary</h3>
+                      <h3 className="text-lg font-bold text-surface-900">{t('dischargeTab.heading')}</h3>
                       <StatusBadge status={ds.conditionAtDischarge || 'STABLE'} />
                     </div>
                     <div className="grid grid-cols-2 gap-4 text-sm">
-                      <div><span className="text-surface-500 text-xs">Attending Doctor</span><p className="font-semibold">{ds.doctor?.fullName ? formatDoctorDisplayName(ds.doctor.fullName) : '—'}</p></div>
-                      <div><span className="text-surface-500 text-xs">Discharge Date</span><p className="font-semibold">{formatDate(ds.dischargeDate)}</p></div>
+                      <div>
+                        <span className="text-surface-500 text-xs">{t('dischargeTab.attendingDoctor')}</span>
+                        <p className="font-semibold">
+                          {ds.doctor?.fullName ? formatDoctorDisplayName(ds.doctor.fullName) : '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-surface-500 text-xs">{t('dischargeTab.dischargeDate')}</span>
+                        <p className="font-semibold">{formatDate(ds.dischargeDate)}</p>
+                      </div>
                     </div>
 
                     <div className="border-t border-surface-100 pt-4 space-y-3">
                       <div>
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-1">Diagnosis</p>
+                        <p className="text-xs font-bold text-surface-500 uppercase mb-1">
+                          {t('dischargeTab.diagnosis')}
+                        </p>
                         <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.diagnosis}</p>
                       </div>
                       {ds.procedurePerformed && (
                         <div>
-                          <p className="text-xs font-bold text-surface-500 uppercase mb-1">Procedure Performed</p>
+                          <p className="text-xs font-bold text-surface-500 uppercase mb-1">
+                            {t('dischargeTab.procedure')}
+                          </p>
                           <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.procedurePerformed}</p>
                         </div>
                       )}
@@ -685,7 +778,9 @@ export default function PatientJourneyPage() {
 
                     {ds.dischargeMedications && Array.isArray(ds.dischargeMedications) && ds.dischargeMedications.length > 0 && (
                       <div className="border-t border-surface-100 pt-4">
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">Prescribed Medications</p>
+                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">
+                          {t('dischargeTab.medications')}
+                        </p>
                         <div className="space-y-2">
                           {ds.dischargeMedications.map((med: JourneyCase, i: number) => (
                             <div key={i} className="flex items-center justify-between p-2.5 bg-surface-50 rounded-lg text-sm">
@@ -700,13 +795,17 @@ export default function PatientJourneyPage() {
                     <div className="border-t border-surface-100 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-3 text-base">
                       {ds.dietaryInstructions && (
                         <div className="p-3.5 bg-info-50 rounded-lg border border-info-200">
-                          <p className="text-xs font-semibold text-info-700 mb-1 uppercase">Diet Instructions</p>
+                          <p className="text-xs font-semibold text-info-700 mb-1 uppercase">
+                            {t('dischargeTab.dietInstructions')}
+                          </p>
                           <p className="text-base text-info-900 leading-relaxed max-w-prose">{ds.dietaryInstructions}</p>
                         </div>
                       )}
                       {ds.activityRestrictions && (
                         <div className="p-3.5 bg-warning-50 rounded-lg border border-warning-200">
-                          <p className="text-xs font-semibold text-warning-700 mb-1 uppercase">Activity Restrictions</p>
+                          <p className="text-xs font-semibold text-warning-700 mb-1 uppercase">
+                            {t('dischargeTab.activityRestrictions')}
+                          </p>
                           <p className="text-base text-warning-900 leading-relaxed max-w-prose">{ds.activityRestrictions}</p>
                         </div>
                       )}
@@ -716,7 +815,11 @@ export default function PatientJourneyPage() {
                       <div className="flex items-center gap-2 p-3 bg-success-50 border border-success-200 rounded-lg">
                         <CheckCircle2 className="w-5 h-5 text-success-600" />
                         <span className="text-sm font-bold text-success-700">
-                          Cleared for travel {ds.fitToTravelDate ? `from ${formatDate(ds.fitToTravelDate)}` : ''}
+                          {t('dischargeTab.clearedForTravel', {
+                            date: ds.fitToTravelDate
+                              ? t('dischargeTab.clearedFrom', { date: formatDate(ds.fitToTravelDate) })
+                              : '',
+                          }).trim()}
                         </span>
                       </div>
                     )}
@@ -728,7 +831,7 @@ export default function PatientJourneyPage() {
               {activeCase.followUps && activeCase.followUps.length > 0 && (
                 <div className="space-y-3 mt-6">
                   <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
-                    <Phone className="w-5 h-5 text-primary-600" /> Scheduled Follow-ups
+                    <Phone className="w-5 h-5 text-primary-600" /> {t('dischargeTab.followUpsHeading')}
                   </h3>
                   {activeCase.followUps.map((f: JourneyCase) => (
                     <Card key={f.id} className="p-4 bg-white border border-surface-200">
@@ -738,8 +841,16 @@ export default function PatientJourneyPage() {
                             <Phone className="w-5 h-5" />
                           </div>
                           <div>
-                            <p className="font-bold text-surface-900">{FOLLOW_UP_TYPE_LABELS[f.followUpType] || humanizeLabel(f.followUpType)}</p>
-                            <p className="text-xs text-surface-500">{f.doctor?.fullName ? `With ${formatDoctorDisplayName(f.doctor.fullName)}` : 'Doctor TBD'}</p>
+                            <p className="font-bold text-surface-900">
+                              {localizeEnumLabel(f.followUpType, tEnums, 'label')}
+                            </p>
+                            <p className="text-xs text-surface-500">
+                              {f.doctor?.fullName
+                                ? t('dischargeTab.withDoctor', {
+                                    doctor: formatDoctorDisplayName(f.doctor.fullName),
+                                  })
+                                : t('dischargeTab.doctorTbd')}
+                            </p>
                           </div>
                         </div>
                         <div className="text-end">
@@ -758,10 +869,10 @@ export default function PatientJourneyPage() {
 
       <ConfirmDialog
         open={Boolean(decliningPlanId)}
-        title="Decline this treatment plan?"
-        message="Declining notifies your care coordinator and hospital specialists to revise the plan or cost estimate before scheduling travel."
-        confirmLabel="Yes, Decline Plan"
-        cancelLabel="Keep Reviewing"
+        title={t('treatmentTab.declineConfirmTitle')}
+        message={t('treatmentTab.declineConfirmMessage')}
+        confirmLabel={t('treatmentTab.declineConfirmBtn')}
+        cancelLabel={t('treatmentTab.keepReviewingBtn')}
         variant="warning"
         loading={isSubmittingConsent}
         onCancel={() => setDecliningPlanId(null)}

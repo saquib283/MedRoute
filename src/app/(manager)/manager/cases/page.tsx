@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -14,7 +15,8 @@ import { CaseStatusBadge } from '@/components/ui/Badge';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
-import { CASE_STATUS_ORDER, CASE_STATUS_LABELS, CASE_PHASE_GROUPS } from '@/lib/constants';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { CASE_STATUS_ORDER, CASE_PHASE_GROUPS } from '@/lib/constants';
 import {
   FileText,
   MessageSquare,
@@ -46,6 +48,10 @@ interface Case {
 }
 
 export default function CasesPipeline() {
+  const locale = useLocale();
+  const t = useTranslations('portals.manager.cases');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('ALL');
@@ -152,14 +158,14 @@ export default function CasesPipeline() {
         setCases((prev) =>
           prev.map((c) => (c.id === editingCase.id ? { ...c, ...data.case } : c))
         );
-        toast.success('Case file updated.');
+        toast.success(t('updateSuccess'));
         setEditingCase(null);
       } else {
-        setErrorMsg(data.error || 'Failed to update case file');
+        setErrorMsg(translateApiError(data, tErrors, t('updateFailed')));
       }
     } catch (err) {
       console.error('Failed to update case file:', err);
-      setErrorMsg('Failed to update case file');
+      setErrorMsg(t('updateFailed'));
     } finally {
       setSubmitting(false);
       setPendingSaveConfirm(null);
@@ -186,10 +192,10 @@ export default function CasesPipeline() {
   };
 
   const tabs: { key: string; label: string; statuses: readonly string[] | null }[] = [
-    { key: 'ALL', label: 'All Cases', statuses: null },
+    { key: 'ALL', label: t('allCasesTab'), statuses: null },
     ...CASE_PHASE_GROUPS.map((g) => ({
       key: g.key,
-      label: g.label,
+      label: t(`phases.${g.key}`),
       statuses: g.statuses,
     })),
   ];
@@ -215,7 +221,7 @@ export default function CasesPipeline() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">Loading cases pipeline...</span>
+          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
@@ -225,9 +231,9 @@ export default function CasesPipeline() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Case Files Pipeline</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Review active inquiries, treatment status progress, and coordinate escalations.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -239,10 +245,10 @@ export default function CasesPipeline() {
             />
             <input
               type="search"
-              aria-label="Search patient cases"
+              aria-label={t('searchAria')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search patient, country, ref..."
+              placeholder={t('searchPlaceholder')}
               className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
@@ -257,7 +263,7 @@ export default function CasesPipeline() {
                 : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50'
             }`}
           >
-            Urgent Only
+            {t('urgentOnly')}
           </button>
         </div>
       </div>
@@ -300,7 +306,7 @@ export default function CasesPipeline() {
           {filteredCases.length === 0 ? (
             <Card className="p-10 text-center">
               <p className="text-xs text-surface-500 font-medium">
-                No patient cases match the selected phase or search filter.
+                {t('emptyCases')}
               </p>
             </Card>
           ) : (
@@ -330,24 +336,21 @@ export default function CasesPipeline() {
                       <CaseStatusBadge status={c.status} />
                       {c.isUrgent && (
                         <span className="bg-danger-50 text-danger-800 border border-danger-200 text-xs px-2 py-0.5 rounded font-medium">
-                          Urgent
+                          {t('urgentBadge')}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-surface-500 mt-1">
-                      Nationality: {c.patient.nationality} • DOB:{' '}
-                      {new Date(c.patient.dob).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })}
+                      {t('nationalityDob', {
+                        nationality: c.patient.nationality,
+                        dob: formatLocalizedDate(c.patient.dob, locale, 'short'),
+                      })}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-xs text-surface-500 font-medium">Last Action</p>
+                    <p className="text-xs text-surface-500 font-medium">{t('lastActionLabel')}</p>
                     <p className="text-xs text-surface-700 mt-0.5 font-medium tabular-nums">
-                      {new Date(c.lastUpdatedAt).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {formatLocalizedDate(c.lastUpdatedAt, locale, 'dateTime')}
                     </p>
                   </div>
                 </div>
@@ -364,23 +367,25 @@ export default function CasesPipeline() {
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <div>
-                      <p className="font-semibold">Escalation Tag Notes</p>
+                      <p className="font-semibold">{t('escalationTagNotes')}</p>
                       <p className="mt-0.5">{c.escalationNote}</p>
                     </div>
                   </div>
                 )}
 
                 <div className="flex justify-between items-center mt-4 pt-3 border-t border-surface-200 text-xs gap-2 flex-wrap">
-                  <span className="text-surface-500 font-mono text-xs">Case ID: {c.id}</span>
+                  <span className="text-surface-500 font-mono text-xs">
+                    {t('caseIdPrefix', { id: c.id })}
+                  </span>
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/manager/cases/${c.id}`}
                       className="inline-flex items-center justify-center min-h-11 px-3.5 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
                     >
-                      Open Case Workspace
+                      {t('openCaseWorkspace')}
                     </Link>
                     <Button type="button" size="sm" variant="secondary" onClick={() => selectCaseForEdit(c)}>
-                      Quick Edit
+                      {t('quickEdit')}
                     </Button>
                     <div
                       className="relative"
@@ -390,7 +395,7 @@ export default function CasesPipeline() {
                         type="button"
                         aria-haspopup="menu"
                         aria-expanded={openMenuCaseId === c.id}
-                        aria-label={`More actions for ${c.patient.user.fullName}`}
+                        aria-label={t('moreActionsAria', { name: c.patient.user.fullName })}
                         onClick={() =>
                           setOpenMenuCaseId((prev) => (prev === c.id ? null : c.id))
                         }
@@ -401,7 +406,7 @@ export default function CasesPipeline() {
                       {openMenuCaseId === c.id && (
                         <div
                           role="menu"
-                          aria-label={`Quick jumps for ${c.patient.user.fullName}`}
+                          aria-label={t('quickJumpsAria', { name: c.patient.user.fullName })}
                           className="absolute right-0 bottom-full mb-1.5 z-30 w-52 rounded-lg border border-surface-200 bg-white shadow-lg py-1"
                         >
                           <Link
@@ -411,7 +416,7 @@ export default function CasesPipeline() {
                             className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
                           >
                             <FileText className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                            <span>Treatment Plan</span>
+                            <span>{t('menuTreatmentPlan')}</span>
                           </Link>
                           <Link
                             role="menuitem"
@@ -420,7 +425,7 @@ export default function CasesPipeline() {
                             className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
                           >
                             <Plane className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                            <span>Visa &amp; Travel</span>
+                            <span>{t('menuVisaTravel')}</span>
                           </Link>
                           <Link
                             role="menuitem"
@@ -429,7 +434,7 @@ export default function CasesPipeline() {
                             className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
                           >
                             <Route className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                            <span>Clinical Pathway</span>
+                            <span>{t('menuClinicalPathway')}</span>
                           </Link>
                           <Link
                             role="menuitem"
@@ -438,7 +443,7 @@ export default function CasesPipeline() {
                             className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900"
                           >
                             <Receipt className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                            <span>Billing &amp; Discharge</span>
+                            <span>{t('menuBillingDischarge')}</span>
                           </Link>
                           <Link
                             role="menuitem"
@@ -447,7 +452,7 @@ export default function CasesPipeline() {
                             className="flex items-center gap-2.5 min-h-11 px-3 text-xs font-medium text-surface-700 hover:bg-surface-50 hover:text-surface-900 border-t border-surface-100"
                           >
                             <MessageSquare className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                            <span>Messages</span>
+                            <span>{t('menuMessages')}</span>
                           </Link>
                         </div>
                       )}
@@ -465,13 +470,13 @@ export default function CasesPipeline() {
             <>
               <Card className="p-5 space-y-5">
                 <div className="flex justify-between items-center pb-3 border-b border-surface-200">
-                  <h2 className="font-semibold text-surface-900 text-sm sm:text-base">Modify Case File</h2>
+                  <h2 className="font-semibold text-surface-900 text-sm sm:text-base">{t('modifyTitle')}</h2>
                   <button
                     type="button"
                     onClick={() => setEditingCase(null)}
                     className="min-h-11 px-2 text-surface-500 hover:text-surface-800 text-xs font-medium"
                   >
-                    Clear Selection
+                    {t('clearSelection')}
                   </button>
                 </div>
 
@@ -479,7 +484,7 @@ export default function CasesPipeline() {
                   {/* Patient Name banner */}
                   <div className="bg-surface-50 p-3 rounded-md border border-surface-200 space-y-2.5">
                     <div className="min-w-0">
-                      <p className="text-surface-500 font-medium">Patient</p>
+                      <p className="text-surface-500 font-medium">{t('patientLabel')}</p>
                       <p className="text-sm font-semibold text-surface-900 mt-0.5 truncate">
                         {editingCase.patient.user.fullName}
                       </p>
@@ -489,43 +494,43 @@ export default function CasesPipeline() {
                         href={`/manager/cases/${editingCase.id}`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
                       >
-                        Workspace
+                        {t('linkWorkspace')}
                       </Link>
                       <Link
                         href={`/manager/cases/${editingCase.id}/pathway`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
                       >
-                        Pathway
+                        {t('linkPathway')}
                       </Link>
                       <Link
                         href={`/manager/cases/${editingCase.id}?tab=treatment_plan`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
-                        Plan
+                        {t('linkPlan')}
                       </Link>
                       <Link
                         href={`/manager/cases/${editingCase.id}?tab=visa_travel`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
-                        Visa
+                        {t('linkVisa')}
                       </Link>
                       <Link
                         href={`/manager/cases/${editingCase.id}?tab=discharge_followup`}
                         className="inline-flex items-center justify-center min-h-11 px-3 text-xs font-medium rounded-md bg-white text-surface-700 hover:bg-surface-50 border border-surface-300 transition-colors"
                       >
-                        Billing
+                        {t('linkBilling')}
                       </Link>
                     </div>
                   </div>
 
                   {/* Case Status Dropdown */}
                   <Select
-                    label="Pipeline Stage"
+                    label={t('pipelineStageLabel')}
                     value={targetStatus}
                     onChange={(val) => setTargetStatus(val)}
                     options={CASE_STATUS_ORDER.map((s) => ({
                       value: s,
-                      label: CASE_STATUS_LABELS[s] || s,
+                      label: localizeEnumLabel(s, tEnums, 'status'),
                     }))}
                     required
                   />
@@ -533,13 +538,13 @@ export default function CasesPipeline() {
                   {/* notes */}
                   <div className="space-y-1">
                     <label htmlFor="notes" className="font-medium text-surface-700 block">
-                      Case Assessment Notes
+                      {t('notesLabel')}
                     </label>
                     <textarea
                       id="notes"
                       rows={4}
                       className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
-                      placeholder="Enter diagnostic review, partner response status, flight details, or notes..."
+                      placeholder={t('notesPlaceholder')}
                       value={caseNotes}
                       onChange={(e) => setCaseNotes(e.target.value)}
                     />
@@ -555,20 +560,20 @@ export default function CasesPipeline() {
                       onChange={(e) => setIsUrgent(e.target.checked)}
                     />
                     <span className="font-medium text-surface-800">
-                      Flag case file as urgent
+                      {t('flagUrgentLabel')}
                     </span>
                   </label>
 
                   {/* Escalation Note */}
                   <div className="space-y-1">
                     <label htmlFor="escalation" className="font-medium text-danger-800 block">
-                      Escalation Tag Notes (Optional)
+                      {t('escalationLabel')}
                     </label>
                     <textarea
                       id="escalation"
                       rows={2}
                       className="w-full p-2.5 rounded-md border border-danger-300 bg-danger-50/40 text-danger-900 placeholder:text-danger-700/70 focus:border-danger-500 focus:outline-none"
-                      placeholder="Explain emergency conditions, critical treatment delays..."
+                      placeholder={t('escalationPlaceholder')}
                       value={escalationNote}
                       onChange={(e) => setEscalationNote(e.target.value)}
                     />
@@ -582,7 +587,7 @@ export default function CasesPipeline() {
 
                   <div className="pt-1">
                     <Button className="w-full" type="submit" disabled={submitting}>
-                      {submitting ? 'Saving modifications...' : 'Save Case File'}
+                      {submitting ? t('savingBtn') : t('saveBtn')}
                     </Button>
                   </div>
                 </form>
@@ -600,9 +605,9 @@ export default function CasesPipeline() {
               <svg className="w-9 h-9 text-surface-500 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
               </svg>
-              <h2 className="text-sm font-semibold text-surface-700 mb-1">No Case Selected</h2>
+              <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noCaseTitle')}</h2>
               <p className="text-xs text-surface-500 max-w-xs mx-auto">
-                Select a patient case file from the pipeline list to edit notes, flag urgency levels, or jump to sub-workspaces.
+                {t('noCaseSubtitle')}
               </p>
             </Card>
           )}
@@ -612,39 +617,33 @@ export default function CasesPipeline() {
       <ConfirmDialog
         open={Boolean(pendingSaveConfirm)}
         title={
-          pendingSaveConfirm?.isClosing
-            ? 'Close Patient Case File?'
-            : 'Confirm Escalated Case Save?'
+          pendingSaveConfirm?.isClosing ? t('confirmCloseTitle') : t('confirmEscalateTitle')
         }
         message={
-          pendingSaveConfirm?.isClosing
-            ? 'Closing this case locks coordinator stage transitions and marks the medical journey concluded. Only a Super Admin can reopen a closed case.'
-            : 'Saving an urgent flag or escalation note elevates this case in the Admin Escalations queue for immediate oversight.'
+          pendingSaveConfirm?.isClosing ? t('confirmCloseMsg') : t('confirmEscalateMsg')
         }
         details={
           pendingSaveConfirm
             ? ([
-                { label: 'Case Ref', value: pendingSaveConfirm.caseRecord.id },
+                { label: t('detailCaseRef'), value: pendingSaveConfirm.caseRecord.id },
                 {
-                  label: 'Patient',
+                  label: t('patientLabel'),
                   value: pendingSaveConfirm.caseRecord.patient.user.fullName,
                 },
                 {
-                  label: 'New Status',
-                  value: `${CASE_STATUS_LABELS[targetStatus] || targetStatus}${
-                    isUrgent ? ' · Urgent' : ''
-                  }${escalationNote.trim() ? ' · Escalated' : ''}`,
+                  label: t('detailNewStatus'),
+                  value: `${localizeEnumLabel(targetStatus, tEnums, 'status')}${
+                    isUrgent ? ` · ${t('detailUrgentSuffix')}` : ''
+                  }${escalationNote.trim() ? ` · ${t('detailEscalatedSuffix')}` : ''}`,
                 },
                 ...(escalationNote.trim()
-                  ? [{ label: 'Escalation Note', value: escalationNote.trim() }]
+                  ? [{ label: t('detailEscalationNote'), value: escalationNote.trim() }]
                   : []),
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
         confirmLabel={
-          pendingSaveConfirm?.isClosing
-            ? 'Confirm & Close Case'
-            : 'Confirm & Save Escalation'
+          pendingSaveConfirm?.isClosing ? t('confirmCloseBtn') : t('confirmEscalateBtn')
         }
         variant="danger"
         loading={submitting}

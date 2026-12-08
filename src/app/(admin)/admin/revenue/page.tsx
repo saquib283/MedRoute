@@ -7,6 +7,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { StatCard } from '@/components/ui/StatCard';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -43,6 +44,7 @@ interface InvoiceStatusCount {
 }
 
 export default function RevenueDashboardPage() {
+  const t = useTranslations('admin.revenue');
   const [period, setPeriod] = useState('month');
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<RevenueSummary | null>(null);
@@ -76,27 +78,27 @@ export default function RevenueDashboardPage() {
   }, [period]);
 
   const periodTabs = [
-    { id: 'month', label: 'This Month' },
-    { id: 'year', label: 'This Year' },
-    { id: 'all', label: 'All Time' },
+    { id: 'month', label: t('periodMonth') },
+    { id: 'year', label: t('periodYear') },
+    { id: 'all', label: t('periodAll') },
   ];
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Revenue Dashboard"
-        subtitle="Track commission earnings, billing, and financial performance"
+        title={t('title')}
+        subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: 'Admin', href: '/admin/dashboard' },
-          { label: 'Analytics & Revenue', href: '/admin/analytics' },
-          { label: 'Revenue Reports' },
+          { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
+          { label: t('breadcrumbAnalytics'), href: '/admin/analytics' },
+          { label: t('breadcrumbReports') },
         ]}
         actions={
           <Link
             href="/admin/analytics"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            ← Analytics Overview
+            {t('backAnalyticsBtn')}
           </Link>
         }
       />
@@ -109,34 +111,34 @@ export default function RevenueDashboardPage() {
           <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : !summary ? (
-        <EmptyState title="No Revenue Data" description="Revenue data will appear once invoices are created." />
+        <EmptyState title={t('emptyTitle')} description={t('emptyDesc')} />
       ) : (
         <>
           {/* Primary Stats */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title="Total Afzal Healthcare Revenue"
+              title={t('statTotalRevenue')}
               value={format(summary.totalRevenue, 'INR')}
-              subtitle="Commission earned"
+              subtitle={t('statCommissionSub')}
               icon={<TrendingUp className="w-5 h-5" aria-hidden="true" />}
               variant="success"
             />
             <StatCard
-              title="Total Billed"
+              title={t('statTotalBilled')}
               value={format(summary.totalBilled, 'INR')}
-              subtitle={`${caseStats.total} cases`}
+              subtitle={t('statCasesSub', { count: caseStats.total })}
               icon={<Receipt className="w-5 h-5" aria-hidden="true" />}
               variant="primary"
             />
             <StatCard
-              title="Total Collected"
+              title={t('statTotalCollected')}
               value={format(summary.totalPaid, 'INR')}
               icon={<CreditCard className="w-5 h-5" aria-hidden="true" />}
             />
             <StatCard
-              title="Outstanding"
+              title={t('statOutstanding')}
               value={format(summary.totalOutstanding, 'INR')}
-              subtitle={`${caseStats.active} active cases`}
+              subtitle={t('statActiveSub', { count: caseStats.active })}
               icon={<DollarSign className="w-5 h-5" aria-hidden="true" />}
               variant={summary.totalOutstanding > 0 ? 'warning' : 'default'}
             />
@@ -147,14 +149,14 @@ export default function RevenueDashboardPage() {
             {/* Commission Breakdown */}
             <Card className="p-6 bg-white border border-surface-200">
               <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-primary-600" aria-hidden="true" /> Commission Breakdown
+                <PieChart className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('breakdownHeading')}
               </h3>
               <div className="space-y-4">
                 {[
-                  { label: 'Hospital Commission', value: summary.hospitalCommission, color: 'bg-primary-500', icon: <Building2 className="w-4 h-4" aria-hidden="true" /> },
-                  { label: 'Partner Hotel Commission', value: summary.hotelCommission, color: 'bg-info-500', icon: <Hotel className="w-4 h-4" aria-hidden="true" /> },
-                  { label: 'Facilitation Fees', value: summary.facilitationRevenue, color: 'bg-success-500', icon: <Receipt className="w-4 h-4" aria-hidden="true" /> },
-                  { label: 'Logistics Revenue', value: summary.logisticsRevenue, color: 'bg-warning-500', icon: <ArrowUpRight className="w-4 h-4" aria-hidden="true" /> },
+                  { label: t('hospitalCommission'), value: summary.hospitalCommission, color: 'bg-primary-500', icon: <Building2 className="w-4 h-4" aria-hidden="true" /> },
+                  { label: t('hotelCommission'), value: summary.hotelCommission, color: 'bg-info-500', icon: <Hotel className="w-4 h-4" aria-hidden="true" /> },
+                  { label: t('facilitationFees'), value: summary.facilitationRevenue, color: 'bg-success-500', icon: <Receipt className="w-4 h-4" aria-hidden="true" /> },
+                  { label: t('logisticsRevenue'), value: summary.logisticsRevenue, color: 'bg-warning-500', icon: <ArrowUpRight className="w-4 h-4" aria-hidden="true" /> },
                 ].map((item, idx) => {
                   const pct = summary.totalRevenue > 0 ? (item.value / summary.totalRevenue * 100) : 0;
                   return (
@@ -181,10 +183,10 @@ export default function RevenueDashboardPage() {
             {/* Invoice Status Distribution */}
             <Card className="p-6 bg-white border border-surface-200">
               <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-primary-600" aria-hidden="true" /> Invoice Status
+                <BarChart3 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('invoiceStatusHeading')}
               </h3>
               {invoiceStats.length === 0 ? (
-                <EmptyState title="No invoices" description="Invoice stats will appear here." />
+                <EmptyState title={t('noInvoicesTitle')} description={t('noInvoicesDesc')} />
               ) : (
                 <div className="space-y-3">
                   {invoiceStats.map((stat) => (
@@ -203,19 +205,19 @@ export default function RevenueDashboardPage() {
           {/* Revenue by Hospital */}
           <Card className="p-6 bg-white border border-surface-200">
             <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" /> Revenue by Hospital
+              <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('byHospitalHeading')}
             </h3>
             {revenueByHospital.length === 0 ? (
-              <EmptyState title="No hospital revenue" description="Revenue will appear when treatment invoices are processed." />
+              <EmptyState title={t('noHospitalRevTitle')} description={t('noHospitalRevDesc')} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs text-surface-600 uppercase border-b border-surface-200">
-                      <th className="text-left pb-3 font-semibold">Hospital</th>
-                      <th className="text-right pb-3 font-semibold">Total Billed</th>
-                      <th className="text-right pb-3 font-semibold">Commission Earned</th>
-                      <th className="text-right pb-3 font-semibold">Margin</th>
+                      <th className="text-left pb-3 font-semibold">{t('colHospital')}</th>
+                      <th className="text-right pb-3 font-semibold">{t('colTotalBilled')}</th>
+                      <th className="text-right pb-3 font-semibold">{t('colCommissionEarned')}</th>
+                      <th className="text-right pb-3 font-semibold">{t('colMargin')}</th>
                     </tr>
                   </thead>
                   <tbody>

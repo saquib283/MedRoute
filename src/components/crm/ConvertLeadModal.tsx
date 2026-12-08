@@ -8,6 +8,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -15,7 +16,7 @@ import { Select, type SelectOption } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from '@/components/ui/Toast';
 import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
-import { humanizeStatus } from '@/lib/labels';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   formatDoctorDisplayName,
   isPassportValidForMedicalVisa,
@@ -40,17 +41,7 @@ export interface ConvertLeadModalProps {
   preselectedPatientId?: string;
 }
 
-const BLOOD_GROUP_OPTIONS: SelectOption[] = [
-  { value: '', label: 'Unknown / Not Provided' },
-  { value: 'A+', label: 'A+' },
-  { value: 'A-', label: 'A-' },
-  { value: 'B+', label: 'B+' },
-  { value: 'B-', label: 'B-' },
-  { value: 'AB+', label: 'AB+' },
-  { value: 'AB-', label: 'AB-' },
-  { value: 'O+', label: 'O+' },
-  { value: 'O-', label: 'O-' },
-];
+const BLOOD_GROUP_CODES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 
 function ConvertLeadModalBody({
   onClose,
@@ -63,6 +54,18 @@ function ConvertLeadModalBody({
   preselectedPatientId,
 }: Omit<ConvertLeadModalProps, 'open'>) {
   const router = useRouter();
+  const t = useTranslations('clinical.crm');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const bloodGroupOptions: SelectOption[] = useMemo(
+    () => [
+      { value: '', label: t('convertModal.bloodUnknown') },
+      ...BLOOD_GROUP_CODES.map((code) => ({ value: code, label: code })),
+    ],
+    [t]
+  );
+
   const [mode, setMode] = useState<'NEW_PATIENT' | 'EXISTING_PATIENT'>(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -99,14 +102,14 @@ function ConvertLeadModalBody({
 
   const hospitalOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Assign Hospital Later (Inquiry Received)' },
+      { value: '', label: t('convertModal.hospitalLater') },
       ...hospitals.map((h) => ({
         value: h.id,
         label: h.name,
         description: [h.city, h.accreditation].filter(Boolean).join(' · ') || undefined,
       })),
     ],
-    [hospitals]
+    [hospitals, t]
   );
 
   const filteredDoctors = useMemo(() => {
@@ -116,25 +119,25 @@ function ConvertLeadModalBody({
 
   const doctorOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Assign Specialist Later' },
+      { value: '', label: t('convertModal.doctorLater') },
       ...filteredDoctors.map((d) => ({
         value: d.id,
         label: formatDoctorDisplayName(d.fullName),
         description: [d.specialisation?.name, d.qualification].filter(Boolean).join(' · ') || undefined,
       })),
     ],
-    [filteredDoctors]
+    [filteredDoctors, t]
   );
 
   const specialtyOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Standard 7-Stage MVT Pathway' },
+      { value: '', label: t('convertModal.standardPathway') },
       ...MVT_SPECIALTY_OPTIONS.map((opt) => ({
         value: opt.value,
-        label: opt.label,
+        label: t(`specialties.${opt.value}`),
       })),
     ],
-    []
+    [t]
   );
 
   const handleHospitalChange = (nextHospitalId: string) => {
@@ -154,19 +157,19 @@ function ConvertLeadModalBody({
 
     if (mode === 'NEW_PATIENT') {
       if (!email.trim()) {
-        setFormError('Patient email is required to provision portal access.');
+        setFormError(t('convertModal.emailRequiredError'));
         return;
       }
       if (passportNo.trim().length < 5) {
-        setFormError('Passport number must be at least 5 characters.');
+        setFormError(t('convertModal.passportLengthError'));
         return;
       }
       if (!dob) {
-        setFormError('Date of birth is required.');
+        setFormError(t('convertModal.dobRequiredError'));
         return;
       }
     } else if (!existingPatientId.trim()) {
-      setFormError('Select or enter an existing patient record.');
+      setFormError(t('convertModal.existingPatientRequiredError'));
       return;
     }
 
@@ -204,9 +207,13 @@ function ConvertLeadModalBody({
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        const msg = json?.error?.message || 'Unable to convert lead. Please review inputs.';
+        const msg = translateApiError(
+          json,
+          tErrors,
+          t('convertModal.convertFailedFallback')
+        );
         setFormError(msg);
-        toast.apiError(json, msg, 'Conversion Failed');
+        toast.error(msg, t('convertModal.convertFailedTitle'));
         return;
       }
 
@@ -214,8 +221,8 @@ function ConvertLeadModalBody({
       const tempPwd = json.data?.generatedTemporaryPassword as string | undefined;
       if (tempPwd) {
         toast.success(
-          `Lead ${lead.referenceNo} converted. Copy the generated temporary portal password below.`,
-          'Conversion Complete'
+          t('convertModal.convertedWithPwd', { ref: lead.referenceNo }),
+          t('convertModal.conversionCompleteTitle')
         );
         setCreatedCredentials({
           caseId,
@@ -226,14 +233,18 @@ function ConvertLeadModalBody({
       }
 
       toast.success(
-        `Lead ${lead.referenceNo} converted to Case #${caseId.slice(0, 8)}.`,
-        'Conversion Complete'
+        t('convertModal.convertedToCase', {
+          ref: lead.referenceNo,
+          caseShort: caseId.slice(0, 8),
+        }),
+        t('convertModal.conversionCompleteTitle')
       );
       onClose();
       router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${caseId}`);
     } catch (err) {
-      toast.apiError(err, 'Network error converting lead.', 'Connection Error');
-      setFormError('Network error converting lead.');
+      const msg = translateApiError(err, tErrors, t('convertModal.convertNetError'));
+      toast.error(msg, t('convertModal.connectionErrorTitle'));
+      setFormError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -246,23 +257,27 @@ function ConvertLeadModalBody({
           <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-success-900">
-              Patient Account &amp; Clinical Case Created
+              {t('convertModal.createdHeading')}
             </p>
             <p className="text-xs text-success-800 mt-0.5">
-              Share these one-time portal credentials securely with the patient. This password cannot be retrieved again after closing.
+              {t('convertModal.createdSubtitle')}
             </p>
           </div>
         </div>
 
         <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2.5 text-xs">
           <div>
-            <span className="font-medium text-surface-500 block">Login Email</span>
+            <span className="font-medium text-surface-500 block">
+              {t('convertModal.loginEmailLabel')}
+            </span>
             <span className="font-mono font-semibold text-surface-900 select-all">
               {createdCredentials.email}
             </span>
           </div>
           <div>
-            <span className="font-medium text-surface-500 block">Temporary Password</span>
+            <span className="font-medium text-surface-500 block">
+              {t('convertModal.tempPwdLabel')}
+            </span>
             <span className="font-mono font-bold text-primary-700 text-sm select-all">
               {createdCredentials.tempPassword}
             </span>
@@ -274,14 +289,17 @@ function ConvertLeadModalBody({
             type="button"
             variant="secondary"
             onClick={() => {
-              const text = `MediRoute India Patient Portal\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.tempPassword}`;
+              const text = t('convertModal.clipboardTemplate', {
+                email: createdCredentials.email,
+                password: createdCredentials.tempPassword,
+              });
               void navigator.clipboard?.writeText(text);
               setCopiedCreds(true);
-              toast.success('Credentials copied to clipboard');
+              toast.success(t('convertModal.credentialsCopiedToast'));
             }}
           >
             {copiedCreds ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copiedCreds ? 'Copied' : 'Copy Credentials'}
+            {copiedCreds ? t('convertModal.copied') : t('convertModal.copyCredentials')}
           </Button>
           <Button
             type="button"
@@ -291,7 +309,7 @@ function ConvertLeadModalBody({
               router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${targetId}`);
             }}
           >
-            Open Case Workspace
+            {t('convertModal.openCaseWorkspace')}
           </Button>
         </div>
       </div>
@@ -303,13 +321,17 @@ function ConvertLeadModalBody({
       {/* Patient summary banner */}
       <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-surface-500">Lead Reference · {lead.referenceNo}</p>
+          <p className="text-xs font-medium text-surface-500">
+            {t('convertModal.leadRefBanner', { ref: lead.referenceNo })}
+          </p>
           <p className="text-sm font-semibold text-surface-900 mt-0.5">
             {lead.fullName} · {lead.nationality}
           </p>
         </div>
         <Badge variant={hospitalId && primaryDoctorId ? 'primary' : 'info'}>
-          {hospitalId && primaryDoctorId ? 'Starts as Under Review' : 'Starts as Inquiry Received'}
+          {hospitalId && primaryDoctorId
+            ? t('convertModal.startsUnderReview')
+            : t('convertModal.startsInquiry')}
         </Badge>
       </div>
 
@@ -325,7 +347,7 @@ function ConvertLeadModalBody({
           }`}
         >
           <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>New Patient &amp; Case</span>
+          <span>{t('convertModal.tabNewPatient')}</span>
         </button>
         <button
           type="button"
@@ -338,7 +360,7 @@ function ConvertLeadModalBody({
         >
           <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            Existing Patient
+            {t('convertModal.tabExistingPatient')}
             {duplicatePatients.length > 0 ? ` (${duplicatePatients.length})` : ''}
           </span>
         </button>
@@ -348,38 +370,38 @@ function ConvertLeadModalBody({
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
-              label="Portal Email Address"
+              label={t('convertModal.portalEmailLabel')}
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="patient@example.com"
+              placeholder={t('convertModal.emailPlaceholder')}
             />
             <Input
-              label="Phone / WhatsApp"
+              label={t('convertModal.phoneLabel')}
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="+968 9123 4567"
+              placeholder={t('convertModal.phonePlaceholder')}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Input
-              label="Passport Number"
+              label={t('convertModal.passportNoLabel')}
               required
               value={passportNo}
               onChange={(e) => setPassportNo(e.target.value)}
-              placeholder="Encrypted via AES-256-GCM"
+              placeholder={t('convertModal.passportNoPlaceholder')}
             />
             <Input
-              label="Passport Expiry"
+              label={t('convertModal.passportExpiryLabel')}
               type="date"
               value={passportExpiry}
               onChange={(e) => setPassportExpiry(e.target.value)}
             />
             <Input
-              label="Date of Birth"
+              label={t('convertModal.dobLabel')}
               type="date"
               required
               value={dob}
@@ -391,19 +413,19 @@ function ConvertLeadModalBody({
             <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="font-medium">Passport Expiry Below 6 Months</p>
+                <p className="font-medium">{t('convertModal.passportWarningTitle')}</p>
                 <p className="mt-0.5 text-warning-800">
-                  Indian e-Medical (MED) visa issuance requires at least 6 months (180 days) of remaining passport validity. Remind the patient to renew before VIL issuance.
+                  {t('convertModal.passportWarningDesc')}
                 </p>
               </div>
             </div>
           )}
 
           <Select
-            label="Blood Group (Optional)"
+            label={t('convertModal.bloodGroupLabel')}
             value={bloodGroup}
             onChange={setBloodGroup}
-            options={BLOOD_GROUP_OPTIONS}
+            options={bloodGroupOptions}
           />
         </div>
       ) : (
@@ -411,7 +433,7 @@ function ConvertLeadModalBody({
           {duplicatePatients.length > 0 ? (
             <div className="space-y-2">
               <p className="text-xs font-medium text-surface-700">
-                Matched Returning Patient Records
+                {t('convertModal.matchedRecordsLabel')}
               </p>
               {duplicatePatients.map((pat) => {
                 const selected = existingPatientId === pat.id;
@@ -429,13 +451,13 @@ function ConvertLeadModalBody({
                     <div className="min-w-0">
                       <p className="text-xs font-semibold truncate">{pat.fullName}</p>
                       <p className="text-xs text-surface-500 mt-0.5">
-                        {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} · Matched by{' '}
-                        {pat.matchedBy.join(' & ')}
+                        {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
+                        {t('convertModal.matchedBy', { fields: pat.matchedBy.join(' & ') })}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <Badge variant="default" size="sm">
-                        {humanizeStatus(pat.status)}
+                        {localizeEnumLabel(pat.status, tEnums, 'status')}
                       </Badge>
                       {selected && (
                         <CheckCircle2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
@@ -447,16 +469,16 @@ function ConvertLeadModalBody({
             </div>
           ) : (
             <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
-              No automatic email/phone duplicates found. Enter an existing Patient ID below to attach a new clinical episode.
+              {t('convertModal.noDuplicatesNote')}
             </div>
           )}
 
           <Input
-            label="Existing Patient ID"
+            label={t('convertModal.existingPatientIdLabel')}
             required
             value={existingPatientId}
             onChange={(e) => setExistingPatientId(e.target.value)}
-            placeholder="Paste existing Patient ID"
+            placeholder={t('convertModal.existingPatientIdPlaceholder')}
           />
         </div>
       )}
@@ -464,19 +486,19 @@ function ConvertLeadModalBody({
       {/* Clinical Routing & Notes */}
       <div className="pt-4 border-t border-surface-200 space-y-3.5">
         <p className="text-xs font-semibold text-surface-800">
-          Clinical Pathway &amp; Hospital Routing
+          {t('convertModal.routingSectionTitle')}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Select
-            label="Target Partner Hospital"
+            label={t('convertModal.targetHospitalLabel')}
             value={hospitalId}
             onChange={handleHospitalChange}
             options={hospitalOptions}
             searchable
           />
           <Select
-            label="Attending Specialist"
+            label={t('convertModal.attendingSpecialistLabel')}
             value={primaryDoctorId}
             onChange={setPrimaryDoctorId}
             options={doctorOptions}
@@ -485,7 +507,7 @@ function ConvertLeadModalBody({
         </div>
 
         <Select
-          label="Clinical Pathway Preset"
+          label={t('convertModal.pathwayPresetLabel')}
           value={specialtyId}
           onChange={setSpecialtyId}
           options={specialtyOptions}
@@ -493,14 +515,14 @@ function ConvertLeadModalBody({
 
         <div className="space-y-1.5">
           <label htmlFor="convert-notes" className="block text-xs font-medium text-surface-700">
-            Conversion Handover Notes (Optional)
+            {t('convertModal.handoverNotesLabel')}
           </label>
           <textarea
             id="convert-notes"
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Summarize pre-conversion discussions, uploaded reports, or special travel needs..."
+            placeholder={t('convertModal.handoverNotesPlaceholder')}
             className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
           />
         </div>
@@ -517,10 +539,12 @@ function ConvertLeadModalBody({
 
       <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
         <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
-          Cancel
+          {t('convertModal.cancel')}
         </Button>
         <Button type="submit" isLoading={submitting}>
-          {mode === 'NEW_PATIENT' ? 'Create Patient & Open Case' : 'Create Case on Existing Patient'}
+          {mode === 'NEW_PATIENT'
+            ? t('convertModal.submitNew')
+            : t('convertModal.submitExisting')}
         </Button>
       </div>
     </form>
@@ -528,6 +552,7 @@ function ConvertLeadModalBody({
 }
 
 export function ConvertLeadModal(props: ConvertLeadModalProps) {
+  const t = useTranslations('clinical.crm.convertModal');
   const modalKey = `${props.lead.id}-${props.initialMode || 'NEW_PATIENT'}-${
     props.preselectedPatientId || ''
   }-${props.open ? 'open' : 'closed'}`;
@@ -536,8 +561,8 @@ export function ConvertLeadModal(props: ConvertLeadModalProps) {
     <Modal
       open={props.open}
       onClose={props.onClose}
-      title="Convert Lead to Patient & Case"
-      subtitle="Atomically provisions the 7-stage MVT clinical pathway and preserves B2B attribution."
+      title={t('title')}
+      subtitle={t('subtitle')}
       maxWidthClass="max-w-2xl"
       preventClose={false}
     >

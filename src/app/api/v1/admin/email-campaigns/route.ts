@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       prisma.emailCampaign.findMany({
         where,
         include: {
-          template: { select: { name: true, subject: true, category: true } },
+          template: { select: { name: true, locale: true, subject: true, category: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,

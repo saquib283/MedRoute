@@ -11,8 +11,8 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    if (authUser!.role !== 'ADMIN' && authUser!.role !== 'MANAGER') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Manager access required', 403);
+    if (authUser!.role !== 'ADMIN') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required to view partner commission rules', 403);
     }
 
     const rules = await prisma.commissionRule.findMany({

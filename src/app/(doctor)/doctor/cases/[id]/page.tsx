@@ -9,20 +9,22 @@
 
 import { use, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
-import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
-import { humanizeLabel, humanizeRole, humanizeStatus } from '@/lib/labels';
+import {
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 import {
   FOLLOW_UP_MILESTONES,
-  FOLLOW_UP_MILESTONE_LABELS,
   SSR_ASSISTANCE_CODES,
-  SSR_ASSISTANCE_LABELS,
 } from '@/lib/constants';
 import {
   validateFitToFlySafetyChecklist,
@@ -88,33 +90,13 @@ const DEFAULT_IATA_CHECKLIST: FitToFlyChecklistPayload = {
   dvtProphylaxisPlan: false,
 };
 
-const IATA_CHECKLIST_ITEMS: Array<{
-  key: keyof FitToFlyChecklistPayload;
-  label: string;
-}> = [
-  { key: 'woundStable', label: 'Wound stable & free of active drainage' },
-  {
-    key: 'noTrappedGasRisk',
-    label: 'No trapped gas expansion risk at 8,000 ft cabin pressure',
-  },
-  {
-    key: 'cardioRespiratoryStable',
-    label: 'Cardiorespiratory & hemodynamic stability',
-  },
-  {
-    key: 'hemoglobinCleared',
-    label: 'Hemoglobin >= 8.5 g/dL & oxygenation adequate',
-  },
-  {
-    key: 'dvtProphylaxisPlan',
-    label: 'DVT thromboembolism prophylaxis prescribed',
-  },
+const IATA_CHECKLIST_KEYS: Array<keyof FitToFlyChecklistPayload> = [
+  'woundStable',
+  'noTrappedGasRisk',
+  'cardioRespiratoryStable',
+  'hemoglobinCleared',
+  'dvtProphylaxisPlan',
 ];
-
-const SSR_CODE_OPTIONS = SSR_ASSISTANCE_CODES.map((code) => ({
-  value: code,
-  label: SSR_ASSISTANCE_LABELS[code] || code,
-}));
 
 interface CertificateDocItem {
   id: string;
@@ -131,14 +113,11 @@ interface CaseDetail {
   patient: {
     id: string;
     nationality: string;
-    passportNo: string;
     bloodGroup: string | null;
     medicalCondition: string | null;
     urgencyLevel: string;
     user: {
       fullName: string;
-      email: string;
-      phone: string | null;
     };
     medicalProfile?: {
       allergies?: unknown[];
@@ -157,30 +136,25 @@ interface StepDraft {
   doctorNotes: string;
 }
 
-const STEP_STATUS_OPTIONS = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'ACTION_REQUIRED', label: 'Action Required' },
-];
+const STEP_STATUS_VALUES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'ACTION_REQUIRED'] as const;
 
-const DECISION_BRANCH_OPTIONS = [
-  { value: '', label: 'None / Standard' },
-  { value: 'APPROVED_FOR_SURGERY', label: 'MDT Board Cleared' },
-  { value: 'FIT_FOR_ANESTHESIA', label: 'PAC Anesthesia Fit' },
-  { value: 'UNCOMPLICATED_PROCEDURE', label: 'Intervention Successful' },
-  { value: 'STABLE_STEARN_HEMODYNAMICS', label: 'Hemodynamics Stable' },
-  { value: 'NORMAL_RECOVERY_TRACK', label: 'Standard Recovery Track' },
-  { value: 'FIT_TO_FLY_GRANTED', label: 'Fit-to-Fly Certified' },
-];
+const DECISION_BRANCH_VALUES = [
+  { value: '', key: 'standard' },
+  { value: 'APPROVED_FOR_SURGERY', key: 'APPROVED_FOR_SURGERY' },
+  { value: 'FIT_FOR_ANESTHESIA', key: 'FIT_FOR_ANESTHESIA' },
+  { value: 'UNCOMPLICATED_PROCEDURE', key: 'UNCOMPLICATED_PROCEDURE' },
+  { value: 'STABLE_STEARN_HEMODYNAMICS', key: 'STABLE_STEARN_HEMODYNAMICS' },
+  { value: 'NORMAL_RECOVERY_TRACK', key: 'NORMAL_RECOVERY_TRACK' },
+  { value: 'FIT_TO_FLY_GRANTED', key: 'FIT_TO_FLY_GRANTED' },
+] as const;
 
-const DOCTOR_ISSUE_CATEGORIES = [
-  { value: 'FIT_TO_FLY_CERTIFICATE', label: 'Fit-to-Fly Certificate' },
-  { value: 'DISCHARGE_SUMMARY', label: 'Hospital Discharge Summary' },
-  { value: 'MEDICAL_OPINION', label: 'Hospital Medical Opinion' },
-  { value: 'PRESCRIPTION', label: 'Doctor Prescription' },
-  { value: 'MEDICAL_REPORT', label: 'Medical Diagnostic Report' },
-];
+const DOCTOR_ISSUE_CATEGORY_VALUES = [
+  'FIT_TO_FLY_CERTIFICATE',
+  'DISCHARGE_SUMMARY',
+  'MEDICAL_OPINION',
+  'PRESCRIPTION',
+  'MEDICAL_REPORT',
+] as const;
 
 function formatProfileItem(item: unknown): string {
   if (typeof item === 'string') return item;
@@ -202,20 +176,59 @@ function normalizeList(items: unknown[] | undefined | null): string[] {
   return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
 }
 
-function maskPassportDisplay(passportNo?: string | null): string {
-  const trimmed = (passportNo || '').trim();
-  if (!trimmed) return '—';
-  if (trimmed.startsWith('*')) return trimmed;
-  if (trimmed.length <= 4) return '****';
-  return `${'*'.repeat(trimmed.length - 4)}${trimmed.slice(-4)}`;
-}
-
 export default function DoctorCaseWorkspacePage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id: caseId } = use(params);
+  const t = useTranslations('portals.doctor');
+  const tClinical = useTranslations('clinical');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+  const tRef = useRef(t);
+  const tErrorsRef = useRef(tErrors);
+  useEffect(() => {
+    tRef.current = t;
+    tErrorsRef.current = tErrors;
+  }, [t, tErrors]);
+
+  const ssrCodeOptions = useMemo(
+    () =>
+      SSR_ASSISTANCE_CODES.map((code) => ({
+        value: code,
+        label: tClinical(`travelConcierge.ssrOptions.${code}`),
+      })),
+    [tClinical]
+  );
+
+  const stepStatusOptions = useMemo(
+    () =>
+      STEP_STATUS_VALUES.map((value) => ({
+        value,
+        label: t(`caseWorkspace.stepStatuses.${value}`),
+      })),
+    [t]
+  );
+
+  const decisionBranchOptions = useMemo(
+    () =>
+      DECISION_BRANCH_VALUES.map(({ value, key }) => ({
+        value,
+        label: t(`caseWorkspace.decisionBranches.${key}`),
+      })),
+    [t]
+  );
+
+  const doctorIssueCategories = useMemo(
+    () =>
+      DOCTOR_ISSUE_CATEGORY_VALUES.map((value) => ({
+        value,
+        label: t(`caseWorkspace.issueCategories.${value}`),
+      })),
+    [t]
+  );
 
   const [caseData, setCaseData] = useState<CaseDetail | null>(null);
   const [fitToFly, setFitToFly] = useState<FitToFlyClearanceItem | null>(null);
@@ -224,7 +237,10 @@ export default function DoctorCaseWorkspacePage({
   const [travelLogistics, setTravelLogistics] = useState<TravelLogisticsPayload | null>(null);
   const [followUps, setFollowUps] = useState<FollowUpMilestone[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorState, setLoadErrorState] = useState<{
+    raw?: unknown;
+    fallbackKey: 'loadFailed' | 'networkError';
+  } | null>(null);
 
   // Step milestone drafts keyed by step.id
   const [stepDrafts, setStepDrafts] = useState<Record<string, StepDraft>>({});
@@ -239,8 +255,6 @@ export default function DoctorCaseWorkspacePage({
   const [planSpecialty, setPlanSpecialty] = useState('');
   const [planHospitalLos, setPlanHospitalLos] = useState('3');
   const [planRecoveryLos, setPlanRecoveryLos] = useState('7');
-  const [planEstimatedCost, setPlanEstimatedCost] = useState('');
-  const [planDepositCost, setPlanDepositCost] = useState('');
   const [planOpinionNotes, setPlanOpinionNotes] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
 
@@ -318,16 +332,6 @@ export default function DoctorCaseWorkspacePage({
       setPlanSpecialty(plan?.specialty || '');
       setPlanHospitalLos(String(plan?.hospitalLosDays ?? 3));
       setPlanRecoveryLos(String(plan?.recoveryStayDays ?? 7));
-      setPlanEstimatedCost(
-        plan?.estimatedCostUsd !== undefined && plan?.estimatedCostUsd !== null
-          ? String(plan.estimatedCostUsd)
-          : ''
-      );
-      setPlanDepositCost(
-        plan?.depositRequiredUsd !== undefined && plan?.depositRequiredUsd !== null
-          ? String(plan.depositRequiredUsd)
-          : ''
-      );
       setPlanOpinionNotes(plan?.doctorOpinionNotes || '');
       if (!plan?.publishedAt && (caseStatus === 'INQUIRY_RECEIVED' || caseStatus === 'UNDER_REVIEW')) {
         setShowPlanEditor(true);
@@ -349,7 +353,7 @@ export default function DoctorCaseWorkspacePage({
       const isCancelled = opts?.isCancelled;
       try {
         if (!silent) {
-          setLoadError(null);
+          setLoadErrorState(null);
           setLoading(true);
         }
         const [pathwayRes, ftfRes, lifecycleRes] = await Promise.all([
@@ -365,11 +369,17 @@ export default function DoctorCaseWorkspacePage({
         if (isCancelled?.()) return;
 
         if (!pathwayRes.ok || !pathwayJson.success) {
-          const message = pathwayJson?.error?.message || 'Failed to load clinical case';
           if (silent) {
-            toast.error(message, 'Refresh Failed');
+            toast.error(
+              translateApiError(
+                pathwayJson,
+                tErrorsRef.current,
+                tRef.current('caseWorkspace.loadFailed')
+              ),
+              tRef.current('caseWorkspace.refreshFailedTitle')
+            );
           } else {
-            setLoadError(message);
+            setLoadErrorState({ raw: pathwayJson, fallbackKey: 'loadFailed' });
           }
           return;
         }
@@ -407,9 +417,16 @@ export default function DoctorCaseWorkspacePage({
         console.error('Failed to load doctor case workspace:', err);
         if (!isCancelled?.()) {
           if (silent) {
-            toast.apiError(err, 'Failed to refresh clinical case workspace');
+            toast.error(
+              translateApiError(
+                err,
+                tErrorsRef.current,
+                tRef.current('caseWorkspace.refreshFailed')
+              ),
+              tRef.current('caseWorkspace.refreshFailedTitle')
+            );
           } else {
-            setLoadError('Network error loading clinical case workspace');
+            setLoadErrorState({ raw: err, fallbackKey: 'networkError' });
           }
         }
       } finally {
@@ -470,7 +487,9 @@ export default function DoctorCaseWorkspacePage({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to save milestone');
+        toast.error(
+          translateApiError(json, tErrors, t('caseWorkspace.milestoneSaveFailed'))
+        );
         return;
       }
 
@@ -495,9 +514,14 @@ export default function DoctorCaseWorkspacePage({
           },
         }));
       }
-      toast.success('Clinical milestone updated.', 'Milestone Saved');
+      toast.success(
+        t('caseWorkspace.milestoneSaved'),
+        t('caseWorkspace.milestoneSavedTitle')
+      );
     } catch (err) {
-      toast.apiError(err, 'Network error saving milestone');
+      toast.error(
+        translateApiError(err, tErrors, t('caseWorkspace.milestoneNetworkError'))
+      );
     } finally {
       setSavingStepId(null);
     }
@@ -506,26 +530,16 @@ export default function DoctorCaseWorkspacePage({
   const handleRequestPublishPlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!planDiagnosis.trim() || !planProcedure.trim()) {
-      toast.error('Diagnosis and proposed procedure are required.', 'Validation Error');
-      return;
-    }
-    const parsedCost = Number(planEstimatedCost);
-    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
-      toast.error('Enter a valid all-in cost estimate in USD.', 'Validation Error');
-      return;
-    }
-    const parsedDeposit = planDepositCost.trim() ? Number(planDepositCost) : null;
-    if (parsedDeposit !== null && (!Number.isFinite(parsedDeposit) || parsedDeposit < 0)) {
-      toast.error('Enter a valid deposit amount in USD.', 'Validation Error');
+      toast.error(
+        t('caseWorkspace.validationDiagnosisReq'),
+        t('caseWorkspace.validationTitle')
+      );
       return;
     }
     setConfirmPublishOpen(true);
   };
 
   const handleConfirmPublishTreatmentPlan = async () => {
-    const parsedCost = Number(planEstimatedCost);
-    const parsedDeposit = planDepositCost.trim() ? Number(planDepositCost) : null;
-
     setSavingPlan(true);
     try {
       const res = await fetch(`/api/v1/cases/${caseId}/lifecycle`, {
@@ -538,9 +552,6 @@ export default function DoctorCaseWorkspacePage({
           specialty: planSpecialty.trim() || null,
           hospitalLosDays: Number(planHospitalLos) || 0,
           recoveryStayDays: Number(planRecoveryLos) || 0,
-          estimatedCostUsd: parsedCost,
-          depositRequiredUsd: parsedDeposit,
-          currency: treatmentPlan?.currency ?? 'USD',
           inclusions: treatmentPlan?.inclusions ?? [],
           exclusions: treatmentPlan?.exclusions ?? [],
           doctorOpinionNotes: planOpinionNotes.trim() || null,
@@ -548,19 +559,23 @@ export default function DoctorCaseWorkspacePage({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to publish treatment plan');
+        toast.error(
+          translateApiError(json, tErrors, t('caseWorkspace.planSaveFailed'))
+        );
         return;
       }
 
       toast.success(
-        'Clinical opinion and treatment plan published for patient review.',
-        'Treatment Plan Published'
+        t('caseWorkspace.planPublishedToast'),
+        t('caseWorkspace.planPublishedTitle')
       );
       setConfirmPublishOpen(false);
       setShowPlanEditor(false);
       await loadCaseWorkspace({ silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error publishing treatment plan');
+      toast.error(
+        translateApiError(err, tErrors, t('caseWorkspace.planNetworkError'))
+      );
     } finally {
       setSavingPlan(false);
     }
@@ -569,7 +584,10 @@ export default function DoctorCaseWorkspacePage({
   const handleSaveFollowUpFeedback = async (milestone: FollowUpMilestone['milestone']) => {
     const feedback = (followUpDrafts[milestone] || '').trim();
     if (!feedback) {
-      toast.error('Please enter clinical guidance before submitting review.', 'Feedback Required');
+      toast.error(
+        t('caseWorkspace.feedbackRequired'),
+        t('caseWorkspace.feedbackRequiredTitle')
+      );
       return;
     }
 
@@ -586,17 +604,24 @@ export default function DoctorCaseWorkspacePage({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to save follow-up review');
+        toast.error(
+          translateApiError(json, tErrors, t('caseWorkspace.followUpSaveFailed'))
+        );
         return;
       }
 
+      const milestoneLabel = FOLLOW_UP_MILESTONES.includes(milestone)
+        ? t(`caseWorkspace.followUpMilestones.${milestone}`)
+        : milestone;
       toast.success(
-        `${FOLLOW_UP_MILESTONE_LABELS[milestone] || milestone} review saved.`,
-        'Follow-Up Reviewed'
+        t('caseWorkspace.followUpSaved', { milestone: milestoneLabel }),
+        t('caseWorkspace.followUpSavedTitle')
       );
       await loadCaseWorkspace({ silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error saving follow-up review');
+      toast.error(
+        translateApiError(err, tErrors, t('caseWorkspace.followUpNetworkError'))
+      );
     } finally {
       setSavingFollowUpMilestone(null);
     }
@@ -607,7 +632,10 @@ export default function DoctorCaseWorkspacePage({
 
     const safetyCheck = validateFitToFlySafetyChecklist(isCleared, checklist);
     if (!safetyCheck.ok) {
-      toast.error(safetyCheck.message, 'IATA Safety Checklist Required');
+      toast.error(
+        t('caseWorkspace.iataSafetyRequiredMsg'),
+        t('caseWorkspace.iataSafetyRequiredTitle')
+      );
       return;
     }
 
@@ -641,7 +669,9 @@ export default function DoctorCaseWorkspacePage({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to update Fit-to-Fly clearance');
+        toast.error(
+          translateApiError(json, tErrors, t('caseWorkspace.ftfSaveFailed'))
+        );
         return;
       }
 
@@ -654,14 +684,16 @@ export default function DoctorCaseWorkspacePage({
 
       toast.success(
         isCleared
-          ? 'Fit-to-Fly clearance certified and PDF certificate issued.'
-          : 'Fit-to-Fly hold / re-evaluation recorded.',
-        'Fit-to-Fly Updated'
+          ? t('caseWorkspace.ftfClearedToast')
+          : t('caseWorkspace.ftfHoldToast'),
+        t('caseWorkspace.ftfUpdatedTitle')
       );
 
       await loadCaseWorkspace({ silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error updating Fit-to-Fly clearance');
+      toast.error(
+        translateApiError(err, tErrors, t('caseWorkspace.ftfNetworkError'))
+      );
     } finally {
       setSavingFitToFly(false);
       setConfirmFitToFlyOpen(false);
@@ -674,28 +706,34 @@ export default function DoctorCaseWorkspacePage({
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-medium text-surface-500">
-            Loading clinical case workspace...
+            {t('caseWorkspace.loading')}
           </span>
         </div>
       </div>
     );
   }
 
-  if (loadError || !caseData) {
+  if (loadErrorState || !caseData) {
     return (
       <Card className="p-5 space-y-4 border-danger-200 bg-danger-50/50">
         <p className="text-sm font-medium text-danger-800">
-          {loadError || 'Case not found'}
+          {loadErrorState
+            ? translateApiError(
+                loadErrorState.raw,
+                tErrors,
+                t(`caseWorkspace.${loadErrorState.fallbackKey}`)
+              )
+            : t('caseWorkspace.caseNotFound')}
         </p>
         <div className="flex items-center gap-3">
           <Link
             href="/doctor/dashboard"
             className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Dashboard
+            <ArrowLeft className="w-4 h-4" /> {t('caseWorkspace.backDashboard')}
           </Link>
           <Button size="sm" onClick={() => void loadCaseWorkspace()} className="min-h-[44px]">
-            Retry
+            {t('caseWorkspace.retry')}
           </Button>
         </div>
       </Card>
@@ -716,14 +754,14 @@ export default function DoctorCaseWorkspacePage({
           className="min-h-9 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to clinical overview
+          {t('caseWorkspace.backOverview')}
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
           <CaseStatusBadge status={caseData.status} />
           {caseData.isUrgent && (
             <Badge variant="danger">
-              <AlertTriangle className="w-3.5 h-3.5" /> Urgent Case
+              <AlertTriangle className="w-3.5 h-3.5" /> {t('caseWorkspace.urgentCase')}
             </Badge>
           )}
         </div>
@@ -737,13 +775,12 @@ export default function DoctorCaseWorkspacePage({
               {caseData.patient.user.fullName}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-0.5">
-              {caseData.patient.nationality} • Passport:{' '}
-              <span className="font-mono tabular-nums">{maskPassportDisplay(caseData.patient.passportNo)}</span> • Case{' '}
+              {caseData.patient.nationality} • {t('caseWorkspace.caseLabel')}{' '}
               <span className="font-mono text-surface-700">{caseData.id}</span>
             </p>
             {caseData.patient.medicalCondition && (
               <p className="text-xs font-medium text-surface-700 mt-1">
-                Presenting condition: {caseData.patient.medicalCondition}
+                {t('caseWorkspace.presentingCondition', { condition: caseData.patient.medicalCondition })}
               </p>
             )}
           </div>
@@ -752,7 +789,7 @@ export default function DoctorCaseWorkspacePage({
             <UrgencyBadge level={caseData.patient.urgencyLevel} />
             {caseData.patient.bloodGroup && (
               <Badge variant="info">
-                <Droplets className="w-3.5 h-3.5" /> Blood group: {caseData.patient.bloodGroup}
+                <Droplets className="w-3.5 h-3.5" /> {t('caseWorkspace.bloodGroupLabel', { group: caseData.patient.bloodGroup })}
               </Badge>
             )}
           </div>
@@ -771,32 +808,32 @@ export default function DoctorCaseWorkspacePage({
               <AlertTriangle
                 className={`w-4 h-4 ${allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'}`}
               />
-              Allergy alert
+              {t('caseWorkspace.allergyAlert')}
             </p>
             {allergies.length > 0 ? (
               <p className="font-medium text-danger-800">{allergies.join(', ')}</p>
             ) : (
-              <p className="text-surface-500">No allergies reported</p>
+              <p className="text-surface-500">{t('caseWorkspace.noAllergies')}</p>
             )}
           </div>
 
           <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
             <p className="font-semibold text-surface-700 flex items-center gap-1.5 mb-1">
               <Pill className="w-4 h-4 text-surface-500" />
-              Active medications
+              {t('caseWorkspace.activeMedications')}
             </p>
             <p className="text-surface-700">
-              {medications.length > 0 ? medications.join(', ') : 'None listed'}
+              {medications.length > 0 ? medications.join(', ') : t('caseWorkspace.noneListed')}
             </p>
           </div>
 
           <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
             <p className="font-semibold text-surface-700 flex items-center gap-1.5 mb-1">
               <HeartPulse className="w-4 h-4 text-surface-500" />
-              Chronic conditions
+              {t('caseWorkspace.chronicConditions')}
             </p>
             <p className="text-surface-700">
-              {chronicConditions.length > 0 ? chronicConditions.join(', ') : 'None listed'}
+              {chronicConditions.length > 0 ? chronicConditions.join(', ') : t('caseWorkspace.noneListed')}
             </p>
           </div>
         </div>
@@ -811,20 +848,20 @@ export default function DoctorCaseWorkspacePage({
               <div>
                 <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
                   <Layers className="w-4 h-4 text-primary-600" />
-                  Clinical pathway milestone sign-offs
+                  {t('caseWorkspace.milestonesTitle')}
                 </h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Sign off physician-owned milestones, record decision branches, and add clinical notes.
+                  {t('caseWorkspace.milestonesSubtitle')}
                 </p>
               </div>
               <span className="text-xs font-medium text-surface-500 tabular-nums">
-                {caseData.clinicalSteps.length} steps
+                {t('caseWorkspace.stepsCount', { count: caseData.clinicalSteps.length })}
               </span>
             </div>
 
             {stageGroups.length === 0 ? (
               <div className="p-8 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-                No clinical pathway stages have been configured for this case yet.
+                {t('caseWorkspace.noSteps')}
               </div>
             ) : (
               <div className="space-y-4">
@@ -853,7 +890,7 @@ export default function DoctorCaseWorkspacePage({
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="px-2 py-0.5 rounded text-xs font-medium bg-white text-surface-700 border border-surface-200 tabular-nums shrink-0">
-                            Stage {stage.stageOrder}
+                            {t('caseWorkspace.stageLabel', { order: stage.stageOrder })}
                           </span>
                           <h3 className="text-sm font-semibold text-surface-900 truncate">
                             {stage.stageName}
@@ -861,7 +898,7 @@ export default function DoctorCaseWorkspacePage({
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-xs font-medium text-surface-600 tabular-nums">
-                            {completedInStage}/{stage.steps.length} done
+                            {t('caseWorkspace.stageProgress', { done: completedInStage, total: stage.steps.length })}
                           </span>
                           {isStageOpen ? (
                             <ChevronUp className="w-4 h-4 text-surface-500" aria-hidden="true" />
@@ -895,20 +932,22 @@ export default function DoctorCaseWorkspacePage({
                                         {step.title}
                                       </span>
                                       <Badge variant="default" size="sm">
-                                        {humanizeLabel(step.category)}
+                                        {localizeEnumLabel(step.category, tEnums, 'label')}
                                       </Badge>
                                       {step.requiredRole && (
                                         <Badge
                                           variant={step.requiredRole === 'DOCTOR' ? 'primary' : 'default'}
                                           size="sm"
                                         >
-                                          {humanizeRole(step.requiredRole)}
+                                          {localizeEnumLabel(step.requiredRole, tEnums, 'role')}
                                         </Badge>
                                       )}
                                     </div>
                                     {step.completedAt && (
                                       <p className="text-xs text-success-700 font-medium tabular-nums">
-                                        Completed: {new Date(step.completedAt).toLocaleString()}
+                                        {t('caseWorkspace.completedAt', {
+                                          date: formatLocalizedDate(step.completedAt, locale, 'dateTime'),
+                                        })}
                                       </p>
                                     )}
                                   </div>
@@ -925,7 +964,7 @@ export default function DoctorCaseWorkspacePage({
                                     }
                                     dot
                                   >
-                                    {humanizeStatus(step.status)}
+                                    {localizeEnumLabel(step.status, tEnums, 'status')}
                                   </Badge>
                                 </div>
 
@@ -933,7 +972,7 @@ export default function DoctorCaseWorkspacePage({
                                   <div className="space-y-3 pt-3 border-t border-surface-200">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                       <Select
-                                        label="Milestone status"
+                                        label={t('caseWorkspace.milestoneStatusLabel')}
                                         value={draft.status}
                                         onChange={(val) =>
                                           setStepDrafts((prev) => ({
@@ -941,12 +980,12 @@ export default function DoctorCaseWorkspacePage({
                                             [step.id]: { ...draft, status: val },
                                           }))
                                         }
-                                        options={STEP_STATUS_OPTIONS}
+                                        options={stepStatusOptions}
                                         disabled={isSavingThis}
                                       />
 
                                       <Select
-                                        label="Clinical decision branch"
+                                        label={t('caseWorkspace.decisionBranchLabel')}
                                         value={draft.decisionBranch}
                                         onChange={(val) =>
                                           setStepDrafts((prev) => ({
@@ -954,14 +993,14 @@ export default function DoctorCaseWorkspacePage({
                                             [step.id]: { ...draft, decisionBranch: val },
                                           }))
                                         }
-                                        options={DECISION_BRANCH_OPTIONS}
+                                        options={decisionBranchOptions}
                                         disabled={isSavingThis}
                                       />
                                     </div>
 
                                     <div className="space-y-1">
                                       <label htmlFor={`step-notes-${step.id}`} className="block text-[13px] font-medium text-surface-700">
-                                        Doctor clinical notes
+                                        {t('caseWorkspace.doctorNotesLabel')}
                                       </label>
                                       <textarea
                                         id={`step-notes-${step.id}`}
@@ -973,7 +1012,7 @@ export default function DoctorCaseWorkspacePage({
                                             [step.id]: { ...draft, doctorNotes: e.target.value },
                                           }))
                                         }
-                                        placeholder="Add clinical assessment, operative observations, or clearance remarks..."
+                                        placeholder={t('caseWorkspace.doctorNotesPlaceholder')}
                                         className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
                                       />
                                     </div>
@@ -986,7 +1025,7 @@ export default function DoctorCaseWorkspacePage({
                                         onClick={() => void handleSaveMilestone(step.id)}
                                       >
                                         <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                                        Save Milestone
+                                        {t('caseWorkspace.saveMilestone')}
                                       </Button>
                                     </div>
                                   </div>
@@ -995,8 +1034,12 @@ export default function DoctorCaseWorkspacePage({
                                     <span className="inline-flex items-center gap-1.5">
                                       <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                                       {isClosed
-                                        ? 'Case is closed — read-only'
-                                        : `Managed by ${humanizeRole(step.requiredRole) || 'assigned staff'}`}
+                                        ? t('caseWorkspace.caseClosedReadOnly')
+                                        : t('caseWorkspace.managedByRole', {
+                                            role: step.requiredRole
+                                              ? localizeEnumLabel(step.requiredRole, tEnums, 'role')
+                                              : t('caseWorkspace.assignedStaffFallback'),
+                                          })}
                                     </span>
                                     {step.doctorNotes && (
                                       <span className="text-surface-700">{step.doctorNotes}</span>
@@ -1021,24 +1064,24 @@ export default function DoctorCaseWorkspacePage({
               <div>
                 <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
                   <ClipboardList className="w-4 h-4 text-primary-600" />
-                  Pre-travel treatment plan &amp; clinical opinion
+                  {t('caseWorkspace.planTitle')}
                 </h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Publish proposed diagnosis, surgical plan, length of stay, and clinical opinion for patient consent.
+                  {t('caseWorkspace.planSubtitle')}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 {treatmentPlan?.consentAcceptedAt ? (
                   <Badge variant="success" size="sm">
-                    Patient Consent Confirmed
+                    {t('caseWorkspace.consentConfirmed')}
                   </Badge>
                 ) : treatmentPlan?.publishedAt ? (
                   <Badge variant="info" size="sm">
-                    Awaiting Patient Consent
+                    {t('caseWorkspace.awaitingConsent')}
                   </Badge>
                 ) : (
                   <Badge variant="warning" size="sm">
-                    Pending Clinical Opinion
+                    {t('caseWorkspace.pendingOpinion')}
                   </Badge>
                 )}
                 {!isClosed && (
@@ -1048,7 +1091,13 @@ export default function DoctorCaseWorkspacePage({
                     variant="secondary"
                     onClick={() => setShowPlanEditor((prev) => !prev)}
                   >
-                    <span>{showPlanEditor ? 'Hide Form' : treatmentPlan?.publishedAt ? 'Revise Plan' : 'Draft Plan'}</span>
+                    <span>
+                      {showPlanEditor
+                        ? t('caseWorkspace.hideForm')
+                        : treatmentPlan?.publishedAt
+                        ? t('caseWorkspace.revisePlan')
+                        : t('caseWorkspace.draftPlan')}
+                    </span>
                     {showPlanEditor ? (
                       <ChevronUp className="w-3.5 h-3.5" />
                     ) : (
@@ -1063,28 +1112,26 @@ export default function DoctorCaseWorkspacePage({
               <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-2.5 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <span className="text-xs text-surface-500 block">Diagnosis</span>
+                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.diagnosisLabel')}</span>
                     <span className="font-semibold text-surface-900">{treatmentPlan.diagnosis}</span>
                   </div>
                   <div>
-                    <span className="text-xs text-surface-500 block">Proposed Procedure</span>
+                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.procedureLabel')}</span>
                     <span className="font-semibold text-surface-900">{treatmentPlan.procedureName}</span>
                   </div>
                   <div className="tabular-nums">
-                    <span className="text-xs text-surface-500 block">Stay &amp; All-In Estimate</span>
+                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.stayEstimateLabel')}</span>
                     <span className="font-semibold text-surface-900">
-                      {treatmentPlan.hospitalLosDays}d inpatient + {treatmentPlan.recoveryStayDays}d recovery •{' '}
-                      <PriceTag
-                        amountInINR={Number(treatmentPlan.estimatedCostUsd || 0)}
-                        sourceCurrency={treatmentPlan.currency || 'USD'}
-                        showCode
-                      />
+                      {t('caseWorkspace.staySummary', {
+                        hospital: treatmentPlan.hospitalLosDays,
+                        recovery: treatmentPlan.recoveryStayDays,
+                      })}
                     </span>
                   </div>
                 </div>
                 {treatmentPlan.doctorOpinionNotes && (
                   <p className="text-sm leading-relaxed text-surface-700 pt-2 border-t border-surface-200">
-                    <span className="font-medium text-surface-900">Specialist Opinion:</span>{' '}
+                    <span className="font-medium text-surface-900">{t('caseWorkspace.specialistOpinionLabel')}</span>{' '}
                     {treatmentPlan.doctorOpinionNotes}
                   </p>
                 )}
@@ -1100,14 +1147,14 @@ export default function DoctorCaseWorkspacePage({
                   >
                     <AlertTriangle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                     <p className="font-medium">
-                      Publishing a revised treatment plan resets the patient&apos;s confirmed consent and requires patient re-approval.
+                      {t('caseWorkspace.revisionWarning')}
                     </p>
                   </div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label htmlFor="doc-plan-diagnosis" className="block text-[13px] font-medium text-surface-700">
-                      Primary clinical diagnosis
+                      {t('caseWorkspace.primaryDiagnosisField')}
                     </label>
                     <input
                       id="doc-plan-diagnosis"
@@ -1115,13 +1162,13 @@ export default function DoctorCaseWorkspacePage({
                       required
                       value={planDiagnosis}
                       onChange={(e) => setPlanDiagnosis(e.target.value)}
-                      placeholder="e.g., Double-vessel coronary artery disease"
+                      placeholder={t('caseWorkspace.primaryDiagnosisPlaceholder')}
                       className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="doc-plan-procedure" className="block text-[13px] font-medium text-surface-700">
-                      Proposed procedure
+                      {t('caseWorkspace.proposedProcedureField')}
                     </label>
                     <input
                       id="doc-plan-procedure"
@@ -1129,16 +1176,16 @@ export default function DoctorCaseWorkspacePage({
                       required
                       value={planProcedure}
                       onChange={(e) => setPlanProcedure(e.target.value)}
-                      placeholder="e.g., Percutaneous Coronary Intervention (PCI)"
+                      placeholder={t('caseWorkspace.proposedProcedurePlaceholder')}
                       className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label htmlFor="doc-plan-hlos" className="block text-[13px] font-medium text-surface-700">
-                      Hospital LOS (days)
+                      {t('caseWorkspace.hospitalLosField')}
                     </label>
                     <input
                       id="doc-plan-hlos"
@@ -1152,7 +1199,7 @@ export default function DoctorCaseWorkspacePage({
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="doc-plan-rlos" className="block text-[13px] font-medium text-surface-700">
-                      Recovery stay (days)
+                      {t('caseWorkspace.recoveryStayField')}
                     </label>
                     <input
                       id="doc-plan-rlos"
@@ -1164,49 +1211,18 @@ export default function DoctorCaseWorkspacePage({
                       className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label htmlFor="doc-plan-cost" className="block text-[13px] font-medium text-surface-700">
-                      Est. all-in cost (USD)
-                    </label>
-                    <input
-                      id="doc-plan-cost"
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      required
-                      value={planEstimatedCost}
-                      onChange={(e) => setPlanEstimatedCost(e.target.value)}
-                      placeholder="4850"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="doc-plan-deposit" className="block text-[13px] font-medium text-surface-700">
-                      Deposit req. (USD)
-                    </label>
-                    <input
-                      id="doc-plan-deposit"
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={planDepositCost}
-                      onChange={(e) => setPlanDepositCost(e.target.value)}
-                      placeholder="2000"
-                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none"
-                    />
-                  </div>
                 </div>
 
                 <div className="space-y-1">
                   <label htmlFor="doc-plan-opinion" className="block text-[13px] font-medium text-surface-700">
-                    Specialist clinical opinion &amp; pre-travel notes
+                    {t('caseWorkspace.opinionNotesField')}
                   </label>
                   <textarea
                     id="doc-plan-opinion"
                     rows={3}
                     value={planOpinionNotes}
                     onChange={(e) => setPlanOpinionNotes(e.target.value)}
-                    placeholder="Summarize angiography/imaging interpretation, surgical candidacy, and pre-travel medication instructions..."
+                    placeholder={t('caseWorkspace.opinionNotesPlaceholder')}
                     className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none"
                   />
                 </div>
@@ -1214,7 +1230,7 @@ export default function DoctorCaseWorkspacePage({
                 <div className="flex justify-end">
                   <Button type="submit" size="sm" isLoading={savingPlan}>
                     <Save className="w-3.5 h-3.5" />
-                    Publish Treatment Plan
+                    {t('caseWorkspace.publishPlanBtn')}
                   </Button>
                 </div>
               </form>
@@ -1227,10 +1243,10 @@ export default function DoctorCaseWorkspacePage({
               <div>
                 <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-primary-600" />
-                  Post-return remote follow-ups (Day-7 / Day-30 / Day-90)
+                  {t('caseWorkspace.followUpTitle')}
                 </h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Review patient-submitted pain scores, wound status, and record specialist guidance.
+                  {t('caseWorkspace.followUpSubtitle')}
                 </p>
               </div>
             </div>
@@ -1246,7 +1262,9 @@ export default function DoctorCaseWorkspacePage({
                     })
                   )
               ).map((item) => {
-                const label = FOLLOW_UP_MILESTONE_LABELS[item.milestone] || item.milestone;
+                const label = FOLLOW_UP_MILESTONES.includes(item.milestone)
+                  ? t(`caseWorkspace.followUpMilestones.${item.milestone}`)
+                  : item.milestone;
                 const isSavingThis = savingFollowUpMilestone === item.milestone;
                 return (
                   <div
@@ -1258,7 +1276,10 @@ export default function DoctorCaseWorkspacePage({
                         <div>
                           <p className="font-semibold text-surface-900">{label}</p>
                           <p className="text-xs text-surface-500 tabular-nums mt-0.5">
-                            Due: {item.dueAt ? new Date(item.dueAt).toLocaleDateString() : 'Upon Fit-to-Fly'}
+                            {t('caseWorkspace.duePrefix')}{' '}
+                            {item.dueAt
+                              ? formatLocalizedDate(item.dueAt, locale, 'short')
+                              : t('caseWorkspace.uponFitToFly')}
                           </p>
                         </div>
                         <Badge
@@ -1271,21 +1292,23 @@ export default function DoctorCaseWorkspacePage({
                           }
                           size="sm"
                         >
-                          {humanizeStatus(item.status)}
+                          {localizeEnumLabel(item.status, tEnums, 'status')}
                         </Badge>
                       </div>
 
                       {item.painScore !== undefined && (
                         <p className="text-surface-700 tabular-nums">
-                          <span className="font-medium text-surface-900">Pain:</span> {item.painScore}/10
-                          {item.woundStatus ? ` • Wound: ${humanizeLabel(item.woundStatus)}` : ''}
+                          <span className="font-medium text-surface-900">{t('caseWorkspace.painLabel')}</span> {item.painScore}/10
+                          {item.woundStatus
+                            ? ` • ${t('caseWorkspace.woundLabel')} ${localizeEnumLabel(item.woundStatus, tEnums, 'label')}`
+                            : ''}
                         </p>
                       )}
 
                       {item.patientNotes && (
                         <div className="p-2.5 rounded-md bg-white border border-surface-200 text-sm text-surface-700 leading-relaxed">
                           <span className="text-[13px] font-medium text-surface-900 block mb-0.5">
-                            Patient Report
+                            {t('caseWorkspace.patientReport')}
                           </span>
                           {item.patientNotes}
                         </div>
@@ -1298,7 +1321,7 @@ export default function DoctorCaseWorkspacePage({
                           htmlFor={`followup-feedback-${item.milestone}`}
                           className="block text-[13px] font-medium text-surface-700"
                         >
-                          Specialist feedback
+                          {t('caseWorkspace.specialistFeedbackLabel')}
                         </label>
                         <textarea
                           id={`followup-feedback-${item.milestone}`}
@@ -1310,7 +1333,7 @@ export default function DoctorCaseWorkspacePage({
                               [item.milestone]: e.target.value,
                             }))
                           }
-                          placeholder="Record tele-rehab guidance or medication taper..."
+                          placeholder={t('caseWorkspace.feedbackPlaceholder')}
                           className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                         />
                         <Button
@@ -1322,7 +1345,7 @@ export default function DoctorCaseWorkspacePage({
                           onClick={() => void handleSaveFollowUpFeedback(item.milestone)}
                         >
                           <Save className="w-3.5 h-3.5" />
-                          Save Review
+                          {t('caseWorkspace.saveReview')}
                         </Button>
                       </div>
                     )}
@@ -1341,19 +1364,19 @@ export default function DoctorCaseWorkspacePage({
               <div>
                 <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
                   <Plane className="w-4 h-4 text-primary-600" />
-                  Fit-to-Fly &amp; IATA MEDIF clearance
+                  {t('caseWorkspace.ftfTitle')}
                 </h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Verify 5-point IATA physiological safety criteria and airline SSR assistance
+                  {t('caseWorkspace.ftfSubtitle')}
                 </p>
               </div>
               {fitToFly?.isCleared ? (
                 <Badge variant="success" size="sm">
-                  <CheckCircle2 className="w-3 h-3" /> Cleared
+                  <CheckCircle2 className="w-3 h-3" /> {t('caseWorkspace.clearedBadge')}
                 </Badge>
               ) : (
                 <Badge variant="warning" size="sm">
-                  Pending / Hold
+                  {t('caseWorkspace.pendingHoldBadge')}
                 </Badge>
               )}
             </div>
@@ -1361,27 +1384,37 @@ export default function DoctorCaseWorkspacePage({
             {fitToFly && (
               <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm space-y-1.5">
                 <p className="font-semibold text-surface-800">
-                  Status: {fitToFly.isCleared ? 'Cleared for Air Travel' : 'Not Cleared / Re-evaluation'}
+                  {t('caseWorkspace.statusPrefix')}{' '}
+                  {fitToFly.isCleared
+                    ? t('caseWorkspace.statusCleared')
+                    : t('caseWorkspace.statusNotCleared')}
                 </p>
                 {fitToFly.clearedBy && (
-                  <p className="text-surface-600">Signed by: {fitToFly.clearedBy}</p>
+                  <p className="text-surface-600">{t('caseWorkspace.signedBy', { name: fitToFly.clearedBy })}</p>
                 )}
                 {fitToFly.clearanceDate && (
                   <p className="text-xs text-surface-600 tabular-nums">
-                    Cleared on: {new Date(fitToFly.clearanceDate).toLocaleDateString()}
+                    {t('caseWorkspace.clearedOn', {
+                      date: formatLocalizedDate(fitToFly.clearanceDate, locale, 'short'),
+                    })}
                   </p>
                 )}
                 {(fitToFly.ssrCode || fitToFly.requiresMedif || fitToFly.flightNumber) && (
                   <p className="text-surface-700 tabular-nums">
-                    SSR: <span className="font-medium">{fitToFly.ssrCode || 'NONE'}</span>
+                    {t('caseWorkspace.ssrLabel')} <span className="font-medium">{fitToFly.ssrCode || 'NONE'}</span>
                     {' • '}
-                    MEDIF: <span className="font-medium">{fitToFly.requiresMedif ? 'Required' : 'Not Required'}</span>
-                    {fitToFly.flightNumber ? ` • Flight: ${fitToFly.flightNumber}` : ''}
+                    {t('caseWorkspace.medifLabel')}{' '}
+                    <span className="font-medium">
+                      {fitToFly.requiresMedif
+                        ? t('caseWorkspace.medifRequired')
+                        : t('caseWorkspace.medifNotRequired')}
+                    </span>
+                    {fitToFly.flightNumber ? ` • ${t('caseWorkspace.flightLabel', { flight: fitToFly.flightNumber })}` : ''}
                   </p>
                 )}
                 {fitToFly.restrictions && (
                   <p className="text-surface-700 leading-relaxed">
-                    <span className="font-medium">Restrictions:</span> {fitToFly.restrictions}
+                    <span className="font-medium">{t('caseWorkspace.restrictionsPrefix')}</span> {fitToFly.restrictions}
                   </p>
                 )}
                 {fitToFly?.isCleared && certificateDoc?.fileUrl && (
@@ -1393,7 +1426,7 @@ export default function DoctorCaseWorkspacePage({
                       className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-primary-700 bg-white border border-primary-200 hover:bg-primary-50 transition-colors"
                     >
                       <Download className="w-4 h-4" />
-                      Download Fit-to-Fly Certificate
+                      {t('caseWorkspace.downloadCert')}
                     </a>
                   </div>
                 )}
@@ -1402,7 +1435,9 @@ export default function DoctorCaseWorkspacePage({
 
             <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-sm">
               <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium text-surface-700">Clearance decision</span>
+                <span className="block text-[13px] font-medium text-surface-700">
+                  {t('caseWorkspace.clearanceDecision')}
+                </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1414,7 +1449,7 @@ export default function DoctorCaseWorkspacePage({
                         : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
                     }`}
                   >
-                    Cleared to Fly
+                    {t('caseWorkspace.clearedToFlyBtn')}
                   </button>
                   <button
                     type="button"
@@ -1426,7 +1461,7 @@ export default function DoctorCaseWorkspacePage({
                         : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
                     }`}
                   >
-                    Hold / Re-evaluate
+                    {t('caseWorkspace.holdReEvalBtn')}
                   </button>
                 </div>
               </div>
@@ -1434,42 +1469,42 @@ export default function DoctorCaseWorkspacePage({
               {/* 5-Point IATA Physiological Flight-Safety Checklist */}
               <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-2">
                 <p className="text-[13px] font-semibold text-surface-800">
-                  5-point IATA physiological flight-safety checklist
+                  {t('caseWorkspace.iataChecklistTitle')}
                 </p>
                 <div className="space-y-1.5">
-                  {IATA_CHECKLIST_ITEMS.map((item) => (
+                  {IATA_CHECKLIST_KEYS.map((key) => (
                     <label
-                      key={item.key}
+                      key={key}
                       className="flex items-start gap-2.5 min-h-11 py-2 cursor-pointer text-surface-700 leading-relaxed"
                     >
                       <input
                         type="checkbox"
                         disabled={isClosed || savingFitToFly}
-                        checked={checklist[item.key]}
+                        checked={checklist[key]}
                         onChange={(e) =>
                           setChecklist((prev) => ({
                             ...prev,
-                            [item.key]: e.target.checked,
+                            [key]: e.target.checked,
                           }))
                         }
                         className="mt-1 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
                       />
-                      <span>{item.label}</span>
+                      <span>{t(`caseWorkspace.iataChecklist.${key}`)}</span>
                     </label>
                   ))}
                 </div>
                 {isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok && (
                   <p className="text-warning-800 bg-warning-50 border border-warning-200 rounded-md p-2.5 text-sm font-medium">
-                    Confirm all 5 physiological criteria above before certifying Fit-to-Fly clearance.
+                    {t('caseWorkspace.iataChecklistWarning')}
                   </p>
                 )}
               </div>
 
               <Select
-                label="Airline SSR assistance code"
+                label={t('caseWorkspace.airlineSsrField')}
                 value={ssrCode}
                 onChange={setSsrCode}
-                options={SSR_CODE_OPTIONS}
+                options={ssrCodeOptions}
                 disabled={isClosed || savingFitToFly}
               />
 
@@ -1482,14 +1517,14 @@ export default function DoctorCaseWorkspacePage({
                   className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
                 />
                 <span className="font-medium text-surface-800">
-                  IATA MEDIF Required — 48–72h airline desk clearance
+                  {t('caseWorkspace.medifCheckbox')}
                 </span>
               </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label htmlFor="ftf-flight-no" className="block text-[13px] font-medium text-surface-700">
-                    Return flight number
+                    {t('caseWorkspace.returnFlightField')}
                   </label>
                   <input
                     id="ftf-flight-no"
@@ -1497,13 +1532,13 @@ export default function DoctorCaseWorkspacePage({
                     disabled={isClosed || savingFitToFly}
                     value={flightNumber}
                     onChange={(e) => setFlightNumber(e.target.value)}
-                    placeholder="e.g., EK511"
+                    placeholder={t('caseWorkspace.returnFlightPlaceholder')}
                     className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="ftf-departure-date" className="block text-[13px] font-medium text-surface-700">
-                    Departure date
+                    {t('caseWorkspace.departureDateField')}
                   </label>
                   <input
                     id="ftf-departure-date"
@@ -1518,7 +1553,7 @@ export default function DoctorCaseWorkspacePage({
 
               <div className="space-y-1">
                 <label htmlFor="ftf-restrictions" className="block text-[13px] font-medium text-surface-700">
-                  Clinical travel restrictions / instructions
+                  {t('caseWorkspace.restrictionsField')}
                 </label>
                 <textarea
                   id="ftf-restrictions"
@@ -1526,14 +1561,14 @@ export default function DoctorCaseWorkspacePage({
                   disabled={isClosed || savingFitToFly}
                   value={restrictions}
                   onChange={(e) => setRestrictions(e.target.value)}
-                  placeholder="e.g., Wheelchair assistance at airport, DVT compression stockings, continue dual antiplatelet therapy..."
+                  placeholder={t('caseWorkspace.restrictionsPlaceholder')}
                   className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
               </div>
 
               <div className="space-y-1">
                 <label htmlFor="ftf-reeval-date" className="block text-[13px] font-medium text-surface-700">
-                  Re-evaluation date (optional)
+                  {t('caseWorkspace.reEvalDateField')}
                 </label>
                 <input
                   id="ftf-reeval-date"
@@ -1547,7 +1582,7 @@ export default function DoctorCaseWorkspacePage({
 
               <div className="space-y-1">
                 <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">
-                  Signed certificate attachment (optional PDF/JPG/PNG)
+                  {t('caseWorkspace.attachmentField')}
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
                   <input
@@ -1568,13 +1603,13 @@ export default function DoctorCaseWorkspacePage({
                       }}
                       className="min-h-11 inline-flex items-center gap-1 text-xs font-medium text-surface-600 hover:text-danger-700"
                     >
-                      <X className="w-3.5 h-3.5" /> Clear file
+                      <X className="w-3.5 h-3.5" /> {t('caseWorkspace.clearFile')}
                     </button>
                   )}
                 </div>
                 <p className="text-xs text-surface-500 flex items-center gap-1">
                   <Upload className="w-3 h-3 shrink-0" />
-                  Leave blank to auto-generate official Fit-to-Fly PDF certificate when cleared.
+                  {t('caseWorkspace.autoGenerateHint')}
                 </p>
               </div>
 
@@ -1585,7 +1620,9 @@ export default function DoctorCaseWorkspacePage({
                 isLoading={savingFitToFly}
                 disabled={isClosed || (isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok)}
               >
-                {isCleared ? 'Certify Fit-to-Fly & Issue PDF' : 'Save Fit-to-Fly Hold'}
+                {isCleared
+                  ? t('caseWorkspace.certifyPdfBtn')
+                  : t('caseWorkspace.saveHoldBtn')}
               </Button>
             </form>
           </Card>
@@ -1595,7 +1632,7 @@ export default function DoctorCaseWorkspacePage({
             key={caseId}
             caseId={caseId}
             canVerify={false}
-            issueCategories={DOCTOR_ISSUE_CATEGORIES}
+            issueCategories={doctorIssueCategories}
             onDocumentIssued={() => void loadCaseWorkspace({ silent: true })}
           />
         </div>
@@ -1605,13 +1642,21 @@ export default function DoctorCaseWorkspacePage({
         open={confirmPublishOpen}
         onCancel={() => setConfirmPublishOpen(false)}
         onConfirm={() => void handleConfirmPublishTreatmentPlan()}
-        title={treatmentPlan?.publishedAt ? 'Publish Revised Treatment Plan?' : 'Publish Treatment Plan to Patient?'}
+        title={
+          treatmentPlan?.publishedAt
+            ? t('caseWorkspace.confirmPublishTitleEdit')
+            : t('caseWorkspace.confirmPublishTitleNew')
+        }
         message={
           treatmentPlan?.consentAcceptedAt
-            ? 'Publishing a revised treatment plan will reset the patient’s confirmed e-consent and notify them to review and re-sign before travel clearance proceeds.'
-            : 'Once published, this clinical diagnosis, procedure, and all-in estimate become immediately visible in the patient portal for review and consent.'
+            ? t('caseWorkspace.confirmPublishMsgReset')
+            : t('caseWorkspace.confirmPublishMsgNew')
         }
-        confirmLabel={treatmentPlan?.publishedAt ? 'Confirm & Publish Revision' : 'Confirm & Publish Plan'}
+        confirmLabel={
+          treatmentPlan?.publishedAt
+            ? t('caseWorkspace.confirmPublishBtnEdit')
+            : t('caseWorkspace.confirmPublishBtnNew')
+        }
         variant={treatmentPlan?.consentAcceptedAt ? 'warning' : 'primary'}
         loading={savingPlan}
       />
@@ -1620,54 +1665,67 @@ export default function DoctorCaseWorkspacePage({
         open={confirmFitToFlyOpen}
         onCancel={() => setConfirmFitToFlyOpen(false)}
         onConfirm={() => void handleConfirmFitToFly()}
-        title={isCleared ? 'Certify Fit-to-Fly Aviation Clearance?' : 'Record Fit-to-Fly Medical Hold?'}
+        title={
+          isCleared
+            ? t('caseWorkspace.confirmFtfTitleClear')
+            : t('caseWorkspace.confirmFtfTitleHold')
+        }
         message={
           isCleared
-            ? 'Certifying Fit-to-Fly records your official medical signoff for commercial air travel and issues a verifiable Fit-to-Fly certificate to the patient and airline coordination desk.'
-            : 'Saving a Fit-to-Fly medical hold suspends commercial air-travel clearance until clinical re-evaluation criteria are met.'
+            ? t('caseWorkspace.confirmFtfMsgClear')
+            : t('caseWorkspace.confirmFtfMsgHold')
         }
         details={([
           {
-            label: 'Patient / Case Ref',
+            label: t('caseWorkspace.detailPatientCase'),
             value: `${caseData.patient.user.fullName} · ${caseData.id}`,
           },
           {
-            label: 'Decision',
+            label: t('caseWorkspace.detailDecision'),
             value: isCleared
-              ? 'Cleared to Fly (5-Point IATA Verified)'
-              : 'Medical Hold / Re-evaluation Required',
+              ? t('caseWorkspace.detailClearedValue')
+              : t('caseWorkspace.detailHoldValue'),
           },
           ...(departureDate.trim()
             ? [
                 {
-                  label: 'Earliest Safe Flight Date',
+                  label: t('caseWorkspace.detailEarliestFlight'),
                   value: flightNumber.trim()
-                    ? `${departureDate.trim()} (${flightNumber.trim()})`
-                    : departureDate.trim(),
+                    ? `${formatLocalizedDate(departureDate.trim(), locale, 'short')} (${flightNumber.trim()})`
+                    : formatLocalizedDate(departureDate.trim(), locale, 'short'),
                 },
               ]
             : flightNumber.trim()
-            ? [{ label: 'Return Flight', value: flightNumber.trim() }]
+            ? [{ label: t('caseWorkspace.detailReturnFlight'), value: flightNumber.trim() }]
             : []),
           ...(reEvalDate.trim()
-            ? [{ label: 'Re-evaluation Date', value: reEvalDate.trim() }]
+            ? [
+                {
+                  label: t('caseWorkspace.detailReEvalDate'),
+                  value: formatLocalizedDate(reEvalDate.trim(), locale, 'short'),
+                },
+              ]
             : []),
           ...(restrictions.trim()
-            ? [{ label: 'Oxygen / Cabin Notes', value: restrictions.trim() }]
+            ? [{ label: t('caseWorkspace.detailCabinNotes'), value: restrictions.trim() }]
             : []),
           ...(ssrCode !== 'NONE' || requiresMedif
             ? [
                 {
-                  label: 'Airline SSR / MEDIF',
+                  label: t('caseWorkspace.detailAirlineSsr'),
                   value: `${
-                    SSR_CODE_OPTIONS.find((opt) => opt.value === ssrCode)?.label ||
+                    ssrCodeOptions.find((opt) => opt.value === ssrCode)?.label ||
                     ssrCode
-                  }${requiresMedif ? ' · MEDIF Required' : ''}`,
+                  }${requiresMedif ? ` · ${t('caseWorkspace.detailMedifSuffix')}` : ''}`,
                 },
               ]
             : []),
         ] satisfies ConfirmDialogDetail[])}
-        confirmLabel={isCleared ? 'Certify Fit-to-Fly' : 'Save Medical Hold'}
+        confirmLabel={
+          isCleared
+            ? t('caseWorkspace.confirmFtfBtnClear')
+            : t('caseWorkspace.confirmFtfBtnHold')
+        }
         variant={isCleared ? 'warning' : 'danger'}
         loading={savingFitToFly}
       />

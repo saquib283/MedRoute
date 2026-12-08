@@ -1,0 +1,94 @@
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { humanizeLabel, humanizeRole, humanizeStatus } from '@/lib/labels';
+
+export interface SafeTranslator {
+  (key: string): string;
+  has: (key: string) => boolean;
+}
+
+/**
+ * Format a date/timestamp using the user's active UI locale (en-US / uz-Latn-UZ / ru-RU).
+ */
+export function formatLocalizedDate(
+  value: string | Date | null | undefined,
+  localeRaw: string | null | undefined,
+  style: 'short' | 'dateTime' | 'time' = 'short'
+): string {
+  if (!value) return '—';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  const locale = normalizeLocale(localeRaw);
+  const tag = LOCALE_META[locale].intlTag;
+
+  if (style === 'time') {
+    return new Intl.DateTimeFormat(tag, {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  }
+
+  if (style === 'dateTime') {
+    return new Intl.DateTimeFormat(tag, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  }
+
+  return new Intl.DateTimeFormat(tag, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+/**
+ * Resolve localized status / role / domain label from `enums` dictionary,
+ * falling back cleanly to humanizeStatus / humanizeRole / humanizeLabel.
+ */
+export function localizeEnumLabel(
+  value: string | null | undefined,
+  tEnums: SafeTranslator,
+  kind: 'status' | 'role' | 'label' = 'label'
+): string {
+  if (!value) return '—';
+  if (tEnums.has(value)) {
+    return tEnums(value);
+  }
+  if (kind === 'role') return humanizeRole(value);
+  if (kind === 'status') return humanizeStatus(value);
+  return humanizeLabel(value);
+}
+
+/**
+ * Translate API error payload `{ code, message }` or thrown unknown error to localized message using `errors` namespace.
+ */
+export function translateApiError(
+  errorObj: unknown,
+  tErrors: SafeTranslator,
+  fallback = 'Something went wrong. Please try again.'
+): string {
+  if (!errorObj) return fallback;
+  if (typeof errorObj === 'string') {
+    return tErrors.has(errorObj) ? tErrors(errorObj) : errorObj;
+  }
+  if (errorObj instanceof Error) {
+    if (errorObj.message && tErrors.has(errorObj.message)) {
+      return tErrors(errorObj.message);
+    }
+    return errorObj.message || (tErrors.has('INTERNAL_ERROR') ? tErrors('INTERNAL_ERROR') : fallback);
+  }
+  if (typeof errorObj === 'object') {
+    const record = errorObj as { code?: unknown; message?: unknown };
+    if (typeof record.code === 'string' && tErrors.has(record.code)) {
+      return tErrors(record.code);
+    }
+    if (typeof record.message === 'string' && record.message) {
+      return record.message;
+    }
+  }
+  return tErrors.has('INTERNAL_ERROR') ? tErrors('INTERNAL_ERROR') : fallback;
+}

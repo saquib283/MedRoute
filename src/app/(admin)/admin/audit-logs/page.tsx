@@ -7,13 +7,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
-import { humanizeLabel, humanizeRole } from '@/lib/labels';
+import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
 
 interface AuditLog {
   id: string;
@@ -28,9 +29,12 @@ interface AuditLog {
 }
 
 const ACTION_OPTIONS = ['CREATE', 'UPDATE', 'DELETE', 'DEACTIVATE', 'ACTIVATE', 'RESET_PASSWORD', 'STATUS_CHANGE', 'REASSIGN', 'RESOLVE_ESCALATION'];
+const KNOWN_ACTIONS = new Set(ACTION_OPTIONS);
 const ENTITY_OPTIONS = ['User', 'Patient', 'Case', 'Appointment', 'Hospital', 'Doctor', 'Specialisation'];
+const KNOWN_ENTITIES = new Set(ENTITY_OPTIONS);
 
 function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) {
+  const t = useTranslations('admin.auditLogs');
   const isObject = (val: unknown): val is Record<string, unknown> =>
     Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 
@@ -77,9 +81,9 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
   return (
     <div className="border border-surface-200 rounded-md overflow-hidden text-xs bg-white divide-y divide-surface-200 w-full">
       <div className="px-3 py-2 bg-surface-100 font-semibold text-surface-600 uppercase tracking-wide text-xs grid grid-cols-3 gap-4">
-        <span>Field</span>
-        <span>Before</span>
-        <span>After</span>
+        <span>{t('diffField')}</span>
+        <span>{t('diffBefore')}</span>
+        <span>{t('diffAfter')}</span>
       </div>
       {changes.map((c) => {
         if (c.type === 'unchanged') return null;
@@ -108,13 +112,17 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
         );
       })}
       {changes.every(c => c.type === 'unchanged') && (
-        <div className="p-3 text-center text-surface-500">No changes detected.</div>
+        <div className="p-3 text-center text-surface-500">{t('diffNoChanges')}</div>
       )}
     </div>
   );
 }
 
 export default function AdminAuditLogsPage() {
+  const locale = useLocale();
+  const t = useTranslations('admin.auditLogs');
+  const tEnums = useTranslations('enums');
+
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [entityFilter, setEntityFilter] = useState('');
@@ -159,7 +167,7 @@ export default function AdminAuditLogsPage() {
     if (entityFilter) params.set('entityType', entityFilter);
     if (actionFilter) params.set('action', actionFilter);
     window.open(`/api/v1/admin/audit-logs/export?${params}`, '_blank');
-    toast.success('Export started — check your downloads.');
+    toast.success(t('exportStartedToast'));
   };
 
   const clearFilters = () => {
@@ -172,22 +180,27 @@ export default function AdminAuditLogsPage() {
 
   const hasFilters = entityFilter || actionFilter || actorSearch || dateFrom || dateTo;
 
+  const getActionLabel = (a: string) =>
+    KNOWN_ACTIONS.has(a) ? t(`actions.${a}`) : localizeEnumLabel(a, tEnums, 'label');
+  const getEntityLabel = (e: string) =>
+    KNOWN_ENTITIES.has(e) ? t(`entities.${e}`) : e;
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Audit Logs</h1>
-          <p className="text-xs sm:text-sm text-surface-600 mt-1">Chronological record of all administrative actions on the platform.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-600 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/compliance"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            ← Statutory Compliance
+            {t('backComplianceBtn')}
           </Link>
           {isSuperAdmin && (
-            <Button variant="secondary" onClick={handleExport} className="min-h-11">↓ Export CSV</Button>
+            <Button variant="secondary" onClick={handleExport} className="min-h-11">{t('exportCsvBtn')}</Button>
           )}
         </div>
       </div>
@@ -196,8 +209,8 @@ export default function AdminAuditLogsPage() {
         <div className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
-            aria-label="Search audit logs by actor name"
-            placeholder="Search by actor name..."
+            aria-label={t('searchAria')}
+            placeholder={t('searchPlaceholder')}
             value={actorSearch}
             onChange={(e) => setActorSearch(e.target.value)}
             className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -206,32 +219,32 @@ export default function AdminAuditLogsPage() {
             value={entityFilter}
             onChange={setEntityFilter}
             options={[
-              { value: '', label: 'All Entities' },
-              ...ENTITY_OPTIONS.map((e) => ({ value: e, label: e }))
+              { value: '', label: t('allEntities') },
+              ...ENTITY_OPTIONS.map((e) => ({ value: e, label: getEntityLabel(e) }))
             ]}
-            placeholder="All Entities"
+            placeholder={t('allEntities')}
             className="w-full sm:w-48"
           />
           <Select
             value={actionFilter}
             onChange={setActionFilter}
             options={[
-              { value: '', label: 'All Actions' },
-              ...ACTION_OPTIONS.map((a) => ({ value: a, label: a }))
+              { value: '', label: t('allActions') },
+              ...ACTION_OPTIONS.map((a) => ({ value: a, label: getActionLabel(a) }))
             ]}
-            placeholder="All Actions"
+            placeholder={t('allActions')}
             className="w-full sm:w-48"
           />
         </div>
         <div className="flex flex-col sm:flex-row gap-3 items-center">
           <div className="w-full sm:w-48">
-            <DatePicker label="From Date" value={dateFrom} onChange={setDateFrom} placeholder="Start date" />
+            <DatePicker label={t('fromDateLabel')} value={dateFrom} onChange={setDateFrom} placeholder={t('fromDatePlaceholder')} />
           </div>
           <div className="w-full sm:w-48">
-            <DatePicker label="To Date" value={dateTo} onChange={setDateTo} placeholder="End date" />
+            <DatePicker label={t('toDateLabel')} value={dateTo} onChange={setDateTo} placeholder={t('toDatePlaceholder')} />
           </div>
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-surface-500 sm:mt-5">Clear Filters</Button>
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="text-surface-500 sm:mt-5">{t('clearFiltersBtn')}</Button>
           )}
         </div>
       </Card>
@@ -243,7 +256,7 @@ export default function AdminAuditLogsPage() {
           <div className="divide-y divide-surface-200">
             {logs.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-surface-500">
-                No audit log entries found. {hasFilters ? 'Try adjusting your filters.' : 'Actions will be recorded here as users interact with the platform.'}
+                {t('emptyText')} {hasFilters ? t('emptyFilteredHint') : t('emptyDefaultHint')}
               </div>
             ) : (
               logs.map((log) => (
@@ -259,20 +272,21 @@ export default function AdminAuditLogsPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-surface-800">
                         <span className="font-medium text-surface-900">{log.actor.fullName}</span>{' '}
-                        <Badge variant="default" size="sm" className="mx-1">{humanizeLabel(log.action)}</Badge>{' '}
-                        <span className="font-medium text-surface-700">{log.entityType}</span>{' '}
+                        <Badge variant="default" size="sm" className="mx-1">{getActionLabel(log.action)}</Badge>{' '}
+                        <span className="font-medium text-surface-700">{getEntityLabel(log.entityType)}</span>{' '}
                         <span className="text-surface-500 text-xs tabular-nums">({log.entityId.substring(0, 8)}…)</span>
                       </p>
                       <p className="text-xs text-surface-500 tabular-nums mt-0.5">
-                        {new Date(log.createdAt).toLocaleString()} {log.ipAddress && `• IP: ${log.ipAddress}`}
+                        {formatLocalizedDate(log.createdAt, locale, 'dateTime')}{' '}
+                        {log.ipAddress && `· ${t('ipPrefix', { ip: log.ipAddress })}`}
                       </p>
                     </div>
-                    <Badge variant="default" size="sm">{humanizeRole(log.actor.role)}</Badge>
+                    <Badge variant="default" size="sm">{localizeEnumLabel(log.actor.role, tEnums, 'role')}</Badge>
                     <svg className={`w-4 h-4 text-surface-400 transition-transform ${expandedId === log.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                   </button>
                   {expandedId === log.id && (
                     <div className="px-5 pb-5">
-                      <p className="text-xs font-medium text-surface-500 mb-2">Change details</p>
+                      <p className="text-xs font-medium text-surface-500 mb-2">{t('changeDetailsLabel')}</p>
                       <AuditLogDiff oldVal={log.oldValue} newVal={log.newValue} />
                     </div>
                   )}
@@ -283,10 +297,16 @@ export default function AdminAuditLogsPage() {
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
-            <span className="text-surface-500 tabular-nums">Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)</span>
+            <span className="text-surface-500 tabular-nums">
+              {t('paginationSummary', {
+                page: pagination.page,
+                totalPages: pagination.totalPages,
+                total: pagination.total,
+              })}
+            </span>
             <div className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchLogs(pagination.page - 1)}>Previous</Button>
-              <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchLogs(pagination.page + 1)}>Next</Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchLogs(pagination.page - 1)}>{t('previousBtn')}</Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchLogs(pagination.page + 1)}>{t('nextBtn')}</Button>
             </div>
           </div>
         )}

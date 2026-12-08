@@ -9,6 +9,7 @@ import {
   HOTEL_GUEST_BOOKING_INCLUDE,
   resolveScopedHotelContext,
   roundUsd,
+  sanitizeHotelBookingForPartner,
 } from '@/lib/hotel/hotel-scope';
 
 export async function GET(request: NextRequest) {
@@ -71,7 +72,9 @@ export async function GET(request: NextRequest) {
         nightlyRateUsd: Number(hotel.nightlyRateUsd),
         commissionPercent: Number(hotel.commissionPercent),
       },
-      bookings,
+      bookings: bookings.map((b) =>
+        sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>)
+      ),
       metrics: {
         totalBookings: bookings.length,
         grossRevenueUsd: roundUsd(grossRevenueUsd),

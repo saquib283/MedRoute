@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useId } from 'react';
+import { useTranslations } from 'next-intl';
 import { HelpCircle } from 'lucide-react';
 import { MEDICAL_GLOSSARY } from '@/lib/labels';
 
@@ -16,6 +17,7 @@ interface GlossaryTermProps {
 }
 
 export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTermProps) {
+  const tGlossary = useTranslations('patient.glossary');
   const [open, setOpen] = useState(false);
   const tipId = useId();
   const entry = MEDICAL_GLOSSARY[glossaryKey];
@@ -24,7 +26,13 @@ export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTer
     return <span>{label || String(glossaryKey)}</span>;
   }
 
-  const displayLabel = label || entry.term;
+  const keyStr = String(glossaryKey);
+  const translatedTerm = tGlossary.has(`${keyStr}.term`) ? tGlossary(`${keyStr}.term`) : entry.term;
+  const translatedPlain = tGlossary.has(`${keyStr}.plain`)
+    ? tGlossary(`${keyStr}.plain`)
+    : entry.plainEnglish;
+
+  const displayLabel = label || translatedTerm;
 
   return (
     <span className={`inline-flex items-center gap-1 relative ${className}`}>
@@ -47,8 +55,8 @@ export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTer
           role="note"
           className="absolute bottom-full start-0 mb-1.5 z-40 w-72 max-w-[85vw] p-3 rounded-lg bg-surface-900 text-white text-xs font-normal leading-relaxed shadow-md"
         >
-          <span className="font-semibold block text-primary-200 mb-0.5">{entry.term}</span>
-          <span>{entry.plainEnglish}</span>
+          <span className="font-semibold block text-primary-200 mb-0.5">{translatedTerm}</span>
+          <span>{translatedPlain}</span>
         </span>
       )}
     </span>

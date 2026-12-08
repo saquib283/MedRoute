@@ -7,6 +7,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import logoImg from '../../../../public/assets/logo.png';
@@ -63,6 +66,9 @@ export default function VerificationPage({
   const [lookupInput, setLookupInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<VerificationData | null>(null);
+  const locale = useLocale();
+  const tVerify = useTranslations('auth.verify');
+  const tEnums = useTranslations('enums');
   const [error, setError] = useState('');
 
   const verifyCode = useCallback((targetCode: string) => {
@@ -79,13 +85,13 @@ export default function VerificationPage({
             json.error?.message ||
               (typeof json.error === 'string'
                 ? json.error
-                : 'Certificate not found. Invalid verification code.')
+                : '__CERT_NOT_FOUND__')
           );
         }
       })
       .catch(() => {
         setData(null);
-        setError('Error contacting verification registry.');
+        setError('__REGISTRY_ERROR__');
       })
       .finally(() => setLoading(false));
   }, []);
@@ -129,9 +135,10 @@ export default function VerificationPage({
             />
           </Link>
           <div className="flex items-center gap-3">
+            <LanguageSwitcher variant="compact" />
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Official Verification Registry</span>
+              <span>{tVerify('officialRegistry')}</span>
             </div>
           </div>
         </div>
@@ -142,7 +149,7 @@ export default function VerificationPage({
         {loading ? (
           <Card className="p-12 text-center bg-white border border-surface-200">
             <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-sm font-semibold text-surface-600">Verifying digital certificate authenticity...</p>
+            <p className="text-sm font-semibold text-surface-600">{tVerify('verifyingLoader')}</p>
             <p className="text-xs text-surface-500 font-mono mt-1">{code}</p>
           </Card>
         ) : error || !data ? (
@@ -151,9 +158,15 @@ export default function VerificationPage({
               <div className="w-12 h-12 rounded-full bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h1 className="text-xl font-bold text-surface-900">Certificate Verification Failed</h1>
-              <p className="text-sm text-surface-600 mt-1 max-w-md mx-auto">{error}</p>
-              <p className="text-xs text-surface-500 font-mono mt-2">Code checked: {code}</p>
+              <h1 className="text-xl font-bold text-surface-900">{tVerify('failedHeading')}</h1>
+              <p className="text-sm text-surface-600 mt-1 max-w-md mx-auto">
+                {error === '__CERT_NOT_FOUND__'
+                  ? tVerify('certNotFound')
+                  : error === '__REGISTRY_ERROR__'
+                  ? tVerify('registryError')
+                  : error}
+              </p>
+              <p className="text-xs text-surface-500 font-mono mt-2">{tVerify('codeChecked', { code })}</p>
             </div>
 
             <form
@@ -162,15 +175,15 @@ export default function VerificationPage({
             >
               <div className="flex-1">
                 <Input
-                  label="Verify Another Proof Code"
-                  placeholder="e.g. MR-PROOF-2026-N8K3X"
+                  label={tVerify('verifyAnotherLabel')}
+                  placeholder={tVerify('searchPlaceholder')}
                   value={lookupInput}
                   onChange={(e) => setLookupInput(e.target.value)}
                   icon={<Search className="w-4 h-4" />}
                 />
               </div>
               <Button type="submit" size="sm" className="shrink-0">
-                Verify Code
+                {tVerify('verifyCodeBtn')}
               </Button>
             </form>
 
@@ -182,13 +195,13 @@ export default function VerificationPage({
                 onClick={() => verifyCode(code)}
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Retry Lookup</span>
+                <span>{tVerify('retryLookup')}</span>
               </Button>
               <Link
                 href="/"
                 className="inline-flex items-center justify-center min-h-11 px-4 rounded-md bg-white border border-surface-400 text-xs font-medium text-surface-700 hover:bg-surface-50 transition-colors"
               >
-                Return to Home
+                {tVerify('returnHome')}
               </Link>
             </div>
           </Card>
@@ -201,19 +214,19 @@ export default function VerificationPage({
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
                     <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-                    <span>Verified Record</span>
+                    <span>{tVerify('verifiedBadge')}</span>
                   </div>
                   <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-                    Certificate of Digital Proof
+                    {tVerify('certificateTitle')}
                   </h1>
                   <p className="text-xs text-surface-500">
-                    Issued under the Information Technology Act (India, § 10A) &amp; HIPAA Security Standards
+                    {tVerify('legalNotice')}
                   </p>
                 </div>
 
                 <div className="text-left sm:text-right shrink-0">
                   <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block">
-                    Verification Code
+                    {tVerify('verificationCodeLabel')}
                   </span>
                   <span className="text-base font-mono font-bold text-primary-700 tabular-nums">
                     {data.verificationCode}
@@ -225,32 +238,25 @@ export default function VerificationPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50/80 p-4 rounded-xl border border-surface-200/80">
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-0.5">
-                    Authorized Signer
+                    {tVerify('signerLabel')}
                   </span>
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
                     <span className="font-bold text-surface-900">{data.signerFullName}</span>
                   </div>
                   <span className="text-xs text-surface-500 ps-6 block font-mono">
-                    {data.signerEmailMasked} ({humanizeRole(data.signerRole)})
+                    {data.signerEmailMasked} ({localizeEnumLabel(data.signerRole, tEnums, 'role')})
                   </span>
                 </div>
 
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-0.5">
-                    Signing Timestamp
+                    {tVerify('signedAtLabel')}
                   </span>
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-primary-600" aria-hidden="true" />
                     <span className="font-bold text-surface-900 tabular-nums">
-                      {new Date(data.signedAt).toLocaleDateString('en-US', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        timeZoneName: 'short',
-                      })}
+                      {formatLocalizedDate(data.signedAt, locale, 'dateTime')}
                     </span>
                   </div>
                   <span className="text-xs text-surface-500 ps-6 block tabular-nums">
@@ -260,10 +266,10 @@ export default function VerificationPage({
 
                 <div className="sm:col-span-2 pt-2 border-t border-surface-200/60">
                   <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-1">
-                    Agreement Type
+                    {tVerify('consentTypeLabel')}
                   </span>
                   <span className="font-semibold text-primary-900 text-xs px-2.5 py-1 rounded bg-primary-50 border border-primary-200/60 inline-block">
-                    {humanizeLabel(data.consentType)}
+                    {localizeEnumLabel(data.consentType, tEnums, 'label')}
                   </span>
                 </div>
               </div>
@@ -271,7 +277,7 @@ export default function VerificationPage({
               {/* Statement Body */}
               <div className="space-y-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block">
-                  Attested Legal Statement
+                  {tVerify('legalStatementLabel')}
                 </span>
                 <div className="p-4 rounded-xl bg-surface-50 border border-surface-200 text-xs sm:text-sm text-surface-700 leading-relaxed font-serif italic max-w-prose">
                   &ldquo;{data.statement}&rdquo;
@@ -283,10 +289,10 @@ export default function VerificationPage({
                 <div className="flex items-center justify-between text-surface-300">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <Hash className="w-3.5 h-3.5 text-primary-300" aria-hidden="true" />
-                    <span>Cryptographic Document Integrity Digest (SHA-256)</span>
+                    <span>{tVerify('digestHeading')}</span>
                   </div>
                   <span className="text-xs text-success-300 font-semibold uppercase">
-                    Tamper Evident
+                    {tVerify('tamperEvident')}
                   </span>
                 </div>
                 <p className="font-mono text-xs text-primary-200 break-all select-all pt-1">
@@ -303,15 +309,8 @@ export default function VerificationPage({
                 <div className="flex items-center gap-1 tabular-nums">
                   <Globe2 className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                   <span>
-                    Verified at:{' '}
-                    {new Date(data.verifiedAt).toLocaleString('en-US', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      timeZoneName: 'short',
-                    })}
+                    {tVerify('verifiedAtLabel')}{' '}
+                    {formatLocalizedDate(data.verifiedAt, locale, 'dateTime')}
                   </span>
                 </div>
               </div>
@@ -323,11 +322,11 @@ export default function VerificationPage({
                 href="/"
                 className="inline-flex items-center justify-center min-h-11 px-4 rounded-md text-xs font-medium text-surface-700 hover:bg-surface-200/70 transition-colors"
               >
-                Back to Portal
+                {tVerify('backToPortal')}
               </Link>
               <Button onClick={handlePrint} variant="secondary" size="sm">
                 <Printer className="w-4 h-4" aria-hidden="true" />
-                <span>Print Official Certificate</span>
+                <span>{tVerify('printCertificate')}</span>
               </Button>
             </div>
           </div>

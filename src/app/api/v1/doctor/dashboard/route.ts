@@ -9,8 +9,7 @@ import { requireAuth } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import {
-  formatPatientForViewer,
-  formatTravelLogisticsForViewer,
+  sanitizeCaseForDoctor,
 } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
@@ -124,17 +123,9 @@ export async function GET(request: NextRequest) {
       orderBy: [{ isUrgent: 'desc' }, { lastUpdatedAt: 'desc' }],
     });
 
-    const pendingClinicalCases = rawPendingClinicalCases.map((c) => ({
-      ...c,
-      ...('travelLogistics' in c && c.travelLogistics !== undefined
-        ? {
-            travelLogistics: formatTravelLogisticsForViewer(c.travelLogistics, {
-              maskPassport: true,
-            }),
-          }
-        : {}),
-      patient: formatPatientForViewer(c.patient, { maskPassport: true }),
-    }));
+    const pendingClinicalCases = rawPendingClinicalCases.map((c) =>
+      sanitizeCaseForDoctor(c as unknown as Record<string, unknown>)
+    );
 
     return apiSuccess({
       doctorProfile,

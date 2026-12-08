@@ -10,8 +10,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ChevronDown, ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { CurrencySelector } from '@/components/ui/CurrencySelector';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import logoImg from '../../public/assets/logo.png';
 
@@ -79,6 +81,7 @@ export function PortalShell({
   children,
 }: PortalShellProps) {
   const pathname = usePathname();
+  const tCommon = useTranslations('common');
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const closeDrawerRef = useRef<HTMLButtonElement>(null);
@@ -316,7 +319,7 @@ export function PortalShell({
           className="w-full min-h-[44px] flex items-center justify-start gap-2.5 px-2.5 rounded-md text-sm font-medium text-surface-700 bg-white border border-surface-200 hover:bg-surface-100 hover:text-surface-900 transition-colors"
         >
           <LogOut className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
-          <span>Sign out</span>
+          <span>{tCommon('signOut')}</span>
         </button>
       </div>
     </div>
@@ -334,7 +337,7 @@ export function PortalShell({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${portalName} navigation menu`}
+          aria-label={tCommon('navigationMenu', { portal: portalName })}
           className="fixed inset-0 z-50 lg:hidden flex no-print"
         >
           <div
@@ -348,7 +351,7 @@ export function PortalShell({
                 ref={closeDrawerRef}
                 type="button"
                 onClick={closeMobileDrawer}
-                aria-label="Close navigation menu"
+                aria-label={tCommon('closeMenu')}
                 className="inline-flex items-center justify-center w-11 h-11 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -370,7 +373,7 @@ export function PortalShell({
                 ref={menuTriggerRef}
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                aria-label="Open navigation menu"
+                aria-label={tCommon('openMenu')}
                 aria-expanded={mobileOpen}
                 className="lg:hidden inline-flex items-center justify-center w-11 h-11 -ms-2 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100 shrink-0"
               >
@@ -414,6 +417,7 @@ export function PortalShell({
                   {roleBadge}
                 </span>
               )}
+              <LanguageSwitcher variant="compact" />
               {showCurrencySelector && <CurrencySelector variant="compact" />}
               {showNotifications && <NotificationBell />}
               {headerActions}

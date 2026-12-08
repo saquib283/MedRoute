@@ -13,6 +13,8 @@ import {
   ALLOWED_EXTENSIONS,
   ALLOWED_MIME_TYPES,
   SYSTEM_LIMITS,
+  isClinicalDocumentCategory,
+  isHospitalAllowedDocumentCategory,
 } from '@/lib/constants';
 import type { AuthUser } from '@/lib/api/auth-helper';
 import { apiError } from '@/lib/api/response';
@@ -39,6 +41,7 @@ export interface PatientDocumentAccessContext {
   caseManagerIds: string[];
   doctorUserIds: string[];
   caseHospitalIds?: string[];
+  documentCategory?: string;
 }
 
 /**
@@ -205,8 +208,14 @@ export function canUserAccessPatientDocument(
         ctx.caseManagerIds.includes(authUser.userId)
       );
     case 'DOCTOR':
+      if (ctx.documentCategory && !isClinicalDocumentCategory(ctx.documentCategory)) {
+        return false;
+      }
       return ctx.doctorUserIds.includes(authUser.userId);
     case 'HOSPITAL':
+      if (ctx.documentCategory && !isHospitalAllowedDocumentCategory(ctx.documentCategory)) {
+        return false;
+      }
       return Boolean(authUser.hospitalId && ctx.caseHospitalIds?.includes(authUser.hospitalId));
     default:
       return false;
@@ -352,10 +361,19 @@ export async function streamDocumentById(
     caseManagerIds,
     doctorUserIds,
     caseHospitalIds,
+    documentCategory: document.category,
   });
 
   if (!authorized) {
-    return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
+    return apiError(
+      ERROR_CODES.FORBIDDEN,
+      authUser.role === 'DOCTOR' && !isClinicalDocumentCategory(document.category)
+        ? 'Doctors may only access clinical documents'
+        : authUser.role === 'HOSPITAL' && !isHospitalAllowedDocumentCategory(document.category)
+          ? 'Hospital IPS desks cannot access commercial or restricted documents'
+          : 'Unauthorized access to document',
+      403
+    );
   }
 
   const diskFilename = resolveDiskFilename(document.storageKey, document.fileUrl);

@@ -8,16 +8,13 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
-import {
-  LEAD_LOST_REASON_LABELS,
-  LEAD_SOURCE_LABELS,
-  LEAD_STATUS_LABELS,
-} from '@/lib/constants';
+import { localizeEnumLabel } from '@/lib/i18n/format';
 import {
   AlertTriangle,
   BarChart3,
@@ -124,13 +121,6 @@ interface AnalyticsData {
   };
 }
 
-const APPT_TYPE_LABELS: Record<string, string> = {
-  CONSULTATION: 'Consultation',
-  PRE_OP_ASSESSMENT: 'Pre-op Assessment',
-  SURGERY: 'Surgery',
-  POST_OP_REVIEW: 'Post-op Review',
-};
-
 const APPT_TYPE_COLORS: Record<string, string> = {
   CONSULTATION: 'var(--color-primary-500)',
   PRE_OP_ASSESSMENT: 'var(--color-warning-500)',
@@ -139,11 +129,16 @@ const APPT_TYPE_COLORS: Record<string, string> = {
 };
 
 export default function AnalyticsPage() {
+  const t = useTranslations('admin.analytics');
+  const tEnums = useTranslations('enums');
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'finance' | 'leads' | 'network'>('overview');
   const { currentCurrency, currencyMeta, getInverseRate } = useCurrency();
+
+  const getApptTypeLabel = (type: string) =>
+    t.has(`apptTypes.${type}`) ? t(`apptTypes.${type}`) : localizeEnumLabel(type, tEnums, 'label');
 
   useEffect(() => {
     let cancelled = false;
@@ -187,9 +182,9 @@ export default function AnalyticsPage() {
         <div className="w-12 h-12 rounded-md bg-danger-50 text-danger-600 border border-danger-200 flex items-center justify-center mx-auto mb-4">
           <Lock className="w-6 h-6" aria-hidden="true" />
         </div>
-        <h2 className="text-base font-semibold text-surface-900">Access denied</h2>
+        <h2 className="text-base font-semibold text-surface-900">{t('accessDeniedTitle')}</h2>
         <p className="text-sm text-surface-500 mt-1.5">
-          Only administrators can access advanced analytics.
+          {t('accessDeniedDesc')}
         </p>
       </div>
     );
@@ -219,22 +214,22 @@ export default function AnalyticsPage() {
   const analyticsTabs = [
     {
       id: 'overview',
-      label: 'Overview',
+      label: t('tabOverview'),
       icon: <BarChart3 className="w-4 h-4" aria-hidden="true" />,
     },
     {
       id: 'finance',
-      label: 'Finance & Forex',
+      label: t('tabFinance'),
       icon: <DollarSign className="w-4 h-4" aria-hidden="true" />,
     },
     {
       id: 'leads',
-      label: 'Leads & Partners',
+      label: t('tabLeads'),
       icon: <Users className="w-4 h-4" aria-hidden="true" />,
     },
     {
       id: 'network',
-      label: 'Clinical Network',
+      label: t('tabNetwork'),
       icon: <Building2 className="w-4 h-4" aria-hidden="true" />,
     },
   ];
@@ -245,10 +240,10 @@ export default function AnalyticsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            Advanced Analytics
+            {t('title')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
-            Platform insights, trends, financial settlement, and operational intelligence.
+            {t('subtitle')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -256,13 +251,13 @@ export default function AnalyticsPage() {
             href="/admin/revenue"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            Revenue Reports
+            {t('revenueReportsLink')}
           </Link>
           <Link
             href="/admin/billing"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            Billing &amp; Commissions
+            {t('billingCommLink')}
           </Link>
         </div>
       </div>
@@ -283,12 +278,12 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">Registered Patients</p>
+                  <p className="text-xs font-medium text-surface-500">{t('kpiPatientsTitle')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                     {p.totalPatients}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
-                    {p.totalUsers} total active users
+                    {t('kpiPatientsSub', { count: p.totalUsers })}
                   </p>
                 </div>
                 <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -300,12 +295,12 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">Clinical Cases</p>
+                  <p className="text-xs font-medium text-surface-500">{t('kpiCasesTitle')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                     {p.totalCases}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
-                    {data.caseLifecycle.closedCases} closed ({data.caseLifecycle.completionRate}%)
+                    {t('kpiCasesSub', { closed: data.caseLifecycle.closedCases, rate: data.caseLifecycle.completionRate })}
                   </p>
                 </div>
                 <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -317,12 +312,12 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">Appointments</p>
+                  <p className="text-xs font-medium text-surface-500">{t('kpiApptsTitle')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                     {p.totalAppointments}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
-                    {rev.completedAppointments} completed consultations
+                    {t('kpiApptsSub', { completed: rev.completedAppointments })}
                   </p>
                 </div>
                 <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -334,13 +329,16 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">Care Network &amp; Outreach</p>
+                  <p className="text-xs font-medium text-surface-500">{t('kpiNetworkTitle')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
                     {p.totalHospitals}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
-                    {p.totalDoctors} doctors · {p.totalCampaigns} campaigns · {p.totalTemplates}{' '}
-                    templates
+                    {t('kpiNetworkSub', {
+                      doctors: p.totalDoctors,
+                      campaigns: p.totalCampaigns,
+                      templates: p.totalTemplates,
+                    })}
                   </p>
                 </div>
                 <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -353,9 +351,9 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <Card padding="lg" className="lg:col-span-2">
               <h2 className="text-base font-semibold text-surface-900 mb-0.5">
-                Monthly user registrations
+                {t('monthlyRegsTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mb-5">Last 12 months</p>
+              <p className="text-xs text-surface-500 mb-5">{t('monthlyRegsSub')}</p>
               <div className="flex items-end gap-1.5 h-40">
                 {data.monthlyRegistrations.map((m) => {
                   const pct = Math.max((m.total / maxMonthly) * 100, 4);
@@ -364,7 +362,13 @@ export default function AnalyticsPage() {
                     <div
                       key={m.month}
                       className="flex-1 flex flex-col items-center gap-1 group"
-                      title={`${m.month}: ${m.total} registrations (${m.patients}P / ${m.managers}M / ${m.doctors}D)`}
+                      title={t('monthlyTooltip', {
+                        month: m.month,
+                        total: m.total,
+                        patients: m.patients,
+                        managers: m.managers,
+                        doctors: m.doctors,
+                      })}
                     >
                       <span className="text-xs font-medium tabular-nums text-surface-600 opacity-0 group-hover:opacity-100 transition-opacity">
                         {m.total}
@@ -383,7 +387,7 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="lg">
-              <h2 className="text-base font-semibold text-surface-900 mb-5">Appointment types</h2>
+              <h2 className="text-base font-semibold text-surface-900 mb-5">{t('apptTypesTitle')}</h2>
               <div className="space-y-4">
                 {data.appointmentTypeBreakdown.map((a) => {
                   const pct = Math.round((a.count / totalApptTypes) * 100);
@@ -391,7 +395,7 @@ export default function AnalyticsPage() {
                     <div key={a.type} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-surface-700">
-                          {APPT_TYPE_LABELS[a.type] || a.type}
+                          {getApptTypeLabel(a.type)}
                         </span>
                         <span className="text-surface-500 tabular-nums">
                           {a.count} ({pct}%)
@@ -412,7 +416,7 @@ export default function AnalyticsPage() {
                 })}
                 {data.appointmentTypeBreakdown.length === 0 && (
                   <p className="text-sm text-surface-500 text-center py-4">
-                    No appointment data yet.
+                    {t('noApptData')}
                   </p>
                 )}
               </div>
@@ -422,9 +426,9 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card padding="lg">
               <h2 className="text-base font-semibold text-surface-900 mb-0.5">
-                Patient nationality distribution
+                {t('nationalityTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mb-5">Top 15 countries of origin</p>
+              <p className="text-xs text-surface-500 mb-5">{t('nationalitySub')}</p>
               <div className="space-y-2.5">
                 {data.nationalityDistribution.map((n, i) => {
                   const pct = Math.round((n.count / maxNationality) * 100);
@@ -452,7 +456,7 @@ export default function AnalyticsPage() {
                 })}
                 {data.nationalityDistribution.length === 0 && (
                   <p className="text-sm text-surface-500 text-center py-4">
-                    No patient nationality data yet.
+                    {t('noNationalityData')}
                   </p>
                 )}
               </div>
@@ -460,31 +464,31 @@ export default function AnalyticsPage() {
 
             <Card padding="lg">
               <h2 className="text-base font-semibold text-surface-900 mb-5">
-                Case lifecycle metrics
+                {t('lifecycleTitle')}
               </h2>
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">Total cases</p>
+                  <p className="text-xs font-medium text-surface-500">{t('totalCasesLabel')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.totalCases}
                   </p>
                 </div>
                 <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">Closed cases</p>
+                  <p className="text-xs font-medium text-surface-500">{t('closedCasesLabel')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.closedCases}
                   </p>
                 </div>
                 <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">Completion rate</p>
+                  <p className="text-xs font-medium text-surface-500">{t('completionRateLabel')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.completionRate}%
                   </p>
                 </div>
                 <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">Average duration</p>
+                  <p className="text-xs font-medium text-surface-500">{t('avgDurationLabel')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
-                    {data.caseLifecycle.avgDurationDays}d
+                    {t('avgDurationDays', { days: data.caseLifecycle.avgDurationDays })}
                   </p>
                 </div>
               </div>
@@ -498,7 +502,7 @@ export default function AnalyticsPage() {
         <TabPanel className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card padding="md">
-              <p className="text-xs font-medium text-surface-500">Total invoiced</p>
+              <p className="text-xs font-medium text-surface-500">{t('finTotalInvoiced')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalInvoiced}
@@ -506,11 +510,11 @@ export default function AnalyticsPage() {
                   size="inherit"
                 />
               </p>
-              <p className="text-xs text-surface-500 mt-1">Active medical bills</p>
+              <p className="text-xs text-surface-500 mt-1">{t('finActiveMedicalBills')}</p>
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-success-700">Collected</p>
+              <p className="text-xs font-medium text-success-700">{t('finCollected')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalCollected}
@@ -520,12 +524,12 @@ export default function AnalyticsPage() {
                 />
               </p>
               <p className="text-xs text-surface-500 mt-1 tabular-nums">
-                {collectionPct}% collection rate
+                {t('finCollectionRate', { pct: collectionPct })}
               </p>
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-warning-700">Outstanding</p>
+              <p className="text-xs font-medium text-warning-700">{t('finOutstanding')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-warning-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalOutstanding}
@@ -534,11 +538,11 @@ export default function AnalyticsPage() {
                   className="text-warning-800"
                 />
               </p>
-              <p className="text-xs text-surface-500 mt-1">Pending patient settlement</p>
+              <p className="text-xs text-surface-500 mt-1">{t('finPendingSettlement')}</p>
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-primary-700">Est. hospital commission</p>
+              <p className="text-xs font-medium text-primary-700">{t('finEstCommission')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.estimatedHospitalCommission}
@@ -548,8 +552,7 @@ export default function AnalyticsPage() {
                 />
               </p>
               <p className="text-xs text-surface-500 mt-1 tabular-nums">
-                {rev.activeCommissionOverrides} active override
-                {rev.activeCommissionOverrides === 1 ? '' : 's'}
+                {t('finActiveOverridesCount', { count: rev.activeCommissionOverrides })}
               </p>
             </Card>
           </div>
@@ -559,23 +562,21 @@ export default function AnalyticsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-surface-900">
-                    Financial &amp; commission intelligence
+                    {t('finIntelligenceTitle')}
                   </h2>
                   <p className="text-xs text-surface-500 mt-0.5">
-                    Non-cancelled MedicalBill settlement totals &amp; date-bound hospital commission
-                    estimates
+                    {t('finIntelligenceSub')}
                   </p>
                 </div>
                 <Badge variant="warning" size="sm">
-                  {rev.activeCommissionOverrides} Active Override
-                  {rev.activeCommissionOverrides === 1 ? '' : 's'}
+                  {t('finActiveOverridesBadge', { count: rev.activeCommissionOverrides })}
                 </Badge>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-surface-600">
-                    Medical billing collection rate
+                    {t('finCollectionRateLabel')}
                   </span>
                   <span className="font-semibold tabular-nums text-surface-900">
                     {collectionPct}%
@@ -591,23 +592,23 @@ export default function AnalyticsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-surface-200">
                 <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">Display currency</p>
+                  <p className="text-xs text-surface-500 font-medium">{t('finDisplayCurrency')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
                     {currencyMeta.flag} {currentCurrency} ({currencyMeta.name})
                   </p>
                 </div>
                 <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">Live FX reference</p>
+                  <p className="text-xs text-surface-500 font-medium">{t('finLiveFxRef')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
                     {currentCurrency === 'INR'
-                      ? 'Base currency (1.00 INR)'
-                      : `1 ${currentCurrency} ≈ ₹${inverseInrRate.toFixed(2)} INR`}
+                      ? t('finBaseCurrencyVal')
+                      : t('finInverseFxVal', { code: currentCurrency, rate: inverseInrRate.toFixed(2) })}
                   </p>
                 </div>
                 <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">Average base commission</p>
+                  <p className="text-xs text-surface-500 font-medium">{t('finAvgBaseComm')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
-                    {rev.avgCommissionRate}% ({rev.completedAppointments} completed appts)
+                    {t('finAvgBaseCommVal', { rate: rev.avgCommissionRate, count: rev.completedAppointments })}
                   </p>
                 </div>
               </div>
@@ -615,21 +616,21 @@ export default function AnalyticsPage() {
 
             <Card padding="lg" className="flex flex-col justify-between space-y-4">
               <div>
-                <h2 className="text-base font-semibold text-surface-900">Partner hotel revenue</h2>
+                <h2 className="text-base font-semibold text-surface-900">{t('hotelRevTitle')}</h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Confirmed, checked-in, and completed accommodations
+                  {t('hotelRevSub')}
                 </p>
               </div>
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <span className="text-xs font-medium text-surface-600">Active bookings</span>
+                  <span className="text-xs font-medium text-surface-600">{t('hotelActiveBookings')}</span>
                   <span className="text-lg font-semibold tracking-tight tabular-nums text-surface-900">
                     {rev.accommodations.activeBookings}
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <span className="text-xs font-medium text-surface-600">Gross volume</span>
+                  <span className="text-xs font-medium text-surface-600">{t('hotelGrossVolume')}</span>
                   <span className="text-lg font-semibold tracking-tight tabular-nums text-surface-900">
                     <PriceTag
                       amountInINR={rev.accommodations.grossRevenueUsd}
@@ -639,7 +640,7 @@ export default function AnalyticsPage() {
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-md bg-primary-50 border border-primary-200">
-                  <span className="text-xs font-medium text-primary-700">Partner commission</span>
+                  <span className="text-xs font-medium text-primary-700">{t('hotelPartnerCommission')}</span>
                   <span className="text-lg font-semibold tracking-tight tabular-nums text-primary-800">
                     <PriceTag
                       amountInINR={rev.accommodations.partnerCommissionUsd}
@@ -655,7 +656,7 @@ export default function AnalyticsPage() {
                 href="/admin/settings/currency"
                 className="inline-flex items-center justify-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
               >
-                Manage Exchange Rates →
+                {t('manageFxRatesBtn')}
               </Link>
             </Card>
           </div>
@@ -668,7 +669,7 @@ export default function AnalyticsPage() {
           {!funnel ? (
             <Card padding="lg" className="text-center py-12">
               <p className="text-sm text-surface-500">
-                No CRM funnel or referral partner telemetry available yet.
+                {t('noFunnelData')}
               </p>
             </Card>
           ) : (
@@ -676,11 +677,10 @@ export default function AnalyticsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-surface-900">
-                    Leads Acquisition &amp; Conversion Funnel
+                    {t('funnelTitle')}
                   </h2>
                   <p className="text-xs text-surface-500 mt-0.5">
-                    Pre-conversion inquiry velocity, speed-to-lead SLA compliance, and B2B referral
-                    partner ROI
+                    {t('funnelSub')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -688,13 +688,13 @@ export default function AnalyticsPage() {
                     href="/admin/leads"
                     className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                   >
-                    Open Leads CRM
+                    {t('openLeadsCrmLink')}
                   </Link>
                   <Link
                     href="/admin/referral-partners"
                     className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                   >
-                    Manage B2B Partners
+                    {t('manageB2bLink')}
                   </Link>
                 </div>
               </div>
@@ -704,12 +704,12 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">Total leads</p>
+                      <p className="text-xs font-medium text-surface-500">{t('kpiTotalLeads')}</p>
                       <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                         {funnel.totalLeads}
                       </p>
                       <p className="text-xs text-surface-500 mt-1 tabular-nums">
-                        {funnel.activeLeads} active · {funnel.lostLeads} lost
+                        {t('kpiTotalLeadsSub', { active: funnel.activeLeads, lost: funnel.lostLeads })}
                       </p>
                     </div>
                     <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -721,12 +721,12 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">Converted leads</p>
+                      <p className="text-xs font-medium text-surface-500">{t('kpiConvertedLeads')}</p>
                       <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-700 mt-1">
                         {funnel.convertedLeads}
                       </p>
                       <p className="text-xs text-surface-500 mt-1 tabular-nums">
-                        {funnel.conversionRatePercent}% conversion rate
+                        {t('kpiConvertedSub', { rate: funnel.conversionRatePercent })}
                       </p>
                     </div>
                     <div className="w-9 h-9 rounded-md bg-success-50 text-success-700 border border-success-200 flex items-center justify-center shrink-0">
@@ -738,11 +738,11 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">Avg first response</p>
+                      <p className="text-xs font-medium text-surface-500">{t('kpiAvgFirstResponse')}</p>
                       <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
-                        {funnel.avgFirstResponseMinutes}m
+                        {t('kpiAvgResponseMin', { min: funnel.avgFirstResponseMinutes })}
                       </p>
-                      <p className="text-xs text-surface-500 mt-1">Speed-to-lead average</p>
+                      <p className="text-xs text-surface-500 mt-1">{t('kpiSpeedToLeadSub')}</p>
                     </div>
                     <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
                       <Clock className="w-4 h-4" aria-hidden="true" />
@@ -753,7 +753,7 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">SLA compliance</p>
+                      <p className="text-xs font-medium text-surface-500">{t('kpiSlaCompliance')}</p>
                       <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-700 mt-1">
                         {funnel.slaCompliancePercent}%
                       </p>
@@ -764,8 +764,7 @@ export default function AnalyticsPage() {
                             : 'text-surface-500'
                         }`}
                       >
-                        {funnel.slaBreachCount} SLA breach
-                        {funnel.slaBreachCount === 1 ? '' : 'es'}
+                        {t('kpiSlaBreaches', { count: funnel.slaBreachCount })}
                       </p>
                     </div>
                     <div
@@ -788,10 +787,10 @@ export default function AnalyticsPage() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card padding="lg" className="lg:col-span-2">
                   <h3 className="text-base font-semibold text-surface-900 mb-0.5">
-                    Pipeline stage distribution
+                    {t('stageDistTitle')}
                   </h3>
                   <p className="text-xs text-surface-500 mb-4">
-                    Lead progression across all 9 clinical triage &amp; conversion stages
+                    {t('stageDistSub')}
                   </p>
                   <div className="space-y-3">
                     {funnel.stageCounts.map((stage) => {
@@ -806,7 +805,7 @@ export default function AnalyticsPage() {
                         <div key={stage.status} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-medium text-surface-700">
-                              {LEAD_STATUS_LABELS[stage.status] || stage.status}
+                              {localizeEnumLabel(stage.status, tEnums, 'status')}
                             </span>
                             <span className="font-semibold tabular-nums text-surface-900">
                               {stage.count}
@@ -827,15 +826,15 @@ export default function AnalyticsPage() {
                 <Card padding="lg" className="space-y-6">
                   <div>
                     <h3 className="text-base font-semibold text-surface-900 mb-0.5">
-                      Source attribution
+                      {t('sourceAttrTitle')}
                     </h3>
                     <p className="text-xs text-surface-500 mb-3">
-                      Inquiries &amp; conversions by channel
+                      {t('sourceAttrSub')}
                     </p>
                     <div className="space-y-2.5">
                       {funnel.sourceBreakdown.length === 0 ? (
                         <p className="text-xs text-surface-500 py-3">
-                          No lead sources recorded yet.
+                          {t('noLeadSources')}
                         </p>
                       ) : (
                         funnel.sourceBreakdown.map((src) => {
@@ -844,13 +843,13 @@ export default function AnalyticsPage() {
                             <div key={src.source} className="space-y-1">
                               <div className="flex items-center justify-between text-xs">
                                 <span className="font-medium text-surface-700">
-                                  {LEAD_SOURCE_LABELS[src.source] || src.source}
+                                  {localizeEnumLabel(src.source, tEnums, 'label')}
                                 </span>
                                 <span className="tabular-nums text-surface-600">
                                   <span className="font-semibold text-surface-900">
                                     {src.count}
                                   </span>{' '}
-                                  ({src.convertedCount} conv.)
+                                  {t('sourceConvertedSuffix', { count: src.convertedCount })}
                                 </span>
                               </div>
                               <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden">
@@ -868,10 +867,10 @@ export default function AnalyticsPage() {
 
                   <div className="border-t border-surface-200 pt-4">
                     <h3 className="text-xs font-semibold text-surface-800 mb-2">
-                      Lost reason diagnostics
+                      {t('lostReasonsTitle')}
                     </h3>
                     {funnel.lostReasonBreakdown.length === 0 ? (
-                      <p className="text-xs text-surface-500">No lost leads recorded.</p>
+                      <p className="text-xs text-surface-500">{t('noLostLeads')}</p>
                     ) : (
                       <div className="space-y-2">
                         {funnel.lostReasonBreakdown.map((item) => (
@@ -880,7 +879,7 @@ export default function AnalyticsPage() {
                             className="flex items-center justify-between p-2 rounded-md bg-surface-100 border border-surface-200 text-xs"
                           >
                             <span className="text-surface-700 font-medium truncate pr-2">
-                              {LEAD_LOST_REASON_LABELS[item.reason] || item.reason}
+                              {localizeEnumLabel(item.reason, tEnums, 'label')}
                             </span>
                             <span className="font-semibold tabular-nums text-surface-900 shrink-0">
                               {item.count}
@@ -897,42 +896,41 @@ export default function AnalyticsPage() {
                 <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-3">
                   <div>
                     <h3 className="text-base font-semibold text-surface-900">
-                      B2B Referral Partner ROI
+                      {t('b2bRoiTitle')}
                     </h3>
                     <p className="text-xs text-surface-500 mt-0.5">
-                      Attributed leads, patient conversions, MedicalBill revenue, and estimated
-                      partner commissions
+                      {t('b2bRoiSub')}
                     </p>
                   </div>
-                  <Badge variant="primary">B2B Attribution</Badge>
+                  <Badge variant="primary">{t('b2bBadge')}</Badge>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-surface-200 bg-surface-100">
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Partner
+                          {t('thPartner')}
                         </th>
                         <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Country
+                          {t('thCountry')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Comm. %
+                          {t('thCommPct')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Leads
+                          {t('thLeads')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Converted
+                          {t('thConverted')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Cases
+                          {t('thCases')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Attributed Revenue
+                          {t('thAttrRevenue')}
                         </th>
                         <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          Est. Commission
+                          {t('thEstComm')}
                         </th>
                       </tr>
                     </thead>
@@ -943,7 +941,7 @@ export default function AnalyticsPage() {
                             colSpan={8}
                             className="px-5 py-8 text-center text-sm text-surface-500"
                           >
-                            No B2B referral partner performance data yet.
+                            {t('noPartnerPerfData')}
                           </td>
                         </tr>
                       ) : (
@@ -1010,7 +1008,7 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">Partner hospitals</p>
+                  <p className="text-xs font-medium text-surface-500">{t('netPartnerHospitals')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {p.totalHospitals}
                   </p>
@@ -1024,7 +1022,7 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">Attending doctors</p>
+                  <p className="text-xs font-medium text-surface-500">{t('netAttendingDoctors')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {p.totalDoctors}
                   </p>
@@ -1038,7 +1036,7 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">Avg base commission</p>
+                  <p className="text-xs font-medium text-surface-500">{t('netAvgBaseComm')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                     {rev.avgCommissionRate}%
                   </p>
@@ -1052,7 +1050,7 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">Active overrides</p>
+                  <p className="text-xs font-medium text-surface-500">{t('netActiveOverrides')}</p>
                   <p className="text-2xl font-semibold tracking-tight tabular-nums text-warning-800 mt-1">
                     {rev.activeCommissionOverrides}
                   </p>
@@ -1068,9 +1066,9 @@ export default function AnalyticsPage() {
             {/* Hospital Utilization Table */}
             <Card padding="none" className="overflow-hidden">
               <div className="px-5 py-4 border-b border-surface-200">
-                <h2 className="text-base font-semibold text-surface-900">Hospital utilization</h2>
+                <h2 className="text-base font-semibold text-surface-900">{t('hospUtilTitle')}</h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Top 10 partner hospitals by appointment volume and effective commission rate
+                  {t('hospUtilSub')}
                 </p>
               </div>
               <div className="overflow-x-auto">
@@ -1078,19 +1076,19 @@ export default function AnalyticsPage() {
                   <thead>
                     <tr className="border-b border-surface-200 bg-surface-100">
                       <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        Hospital
+                        {t('thHospital')}
                       </th>
                       <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        City
+                        {t('thCity')}
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        Doctors
+                        {t('thDoctors')}
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        Comm.
+                        {t('thComm')}
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        Appts
+                        {t('thAppts')}
                       </th>
                     </tr>
                   </thead>
@@ -1101,7 +1099,7 @@ export default function AnalyticsPage() {
                           colSpan={5}
                           className="px-5 py-8 text-center text-sm text-surface-500"
                         >
-                          No hospital data yet.
+                          {t('noHospitalData')}
                         </td>
                       </tr>
                     ) : (
@@ -1134,7 +1132,7 @@ export default function AnalyticsPage() {
                               <span>{displayRate}%</span>
                               {h.hasActiveOverride && (
                                 <span className="block text-xs text-warning-700 font-medium">
-                                  Override (base {h.commissionRate}%)
+                                  {t('overrideBaseNote', { rate: h.commissionRate })}
                                 </span>
                               )}
                             </td>
@@ -1154,9 +1152,9 @@ export default function AnalyticsPage() {
             <Card padding="none" className="overflow-hidden">
               <div className="px-5 py-4 border-b border-surface-200">
                 <h2 className="text-base font-semibold text-surface-900">
-                  Doctor consultation leaderboard
+                  {t('docLeaderboardTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">Top 10 by total appointments</p>
+                <p className="text-xs text-surface-500 mt-0.5">{t('docLeaderboardSub')}</p>
               </div>
               <div className="divide-y divide-surface-200">
                 {data.doctorLeaderboard.map((d, i) => {
@@ -1190,7 +1188,7 @@ export default function AnalyticsPage() {
                 })}
                 {data.doctorLeaderboard.length === 0 && (
                   <div className="px-5 py-8 text-center text-sm text-surface-500">
-                    No doctor data yet.
+                    {t('noDoctorData')}
                   </div>
                 )}
               </div>

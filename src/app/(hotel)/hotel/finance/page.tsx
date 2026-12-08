@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   BadgeIndianRupee,
   Download,
@@ -22,6 +23,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 
 interface LedgerBooking {
   id: string;
@@ -43,7 +45,6 @@ interface LedgerBooking {
 interface SettlementRow {
   id: string;
   settlementNumber: string;
-  invoiceId: string;
   grossAmount: number;
   commissionRate: number;
   commissionAmount: number;
@@ -53,11 +54,6 @@ interface SettlementRow {
   paymentReference: string | null;
   paidAt: string | null;
   notes: string | null;
-  invoice?: {
-    id: string;
-    invoiceNumber: string;
-    status: string;
-  } | null;
 }
 
 interface FinancePayload {
@@ -89,6 +85,10 @@ function csvEscape(value: string | number | null | undefined): string {
 }
 
 export default function HotelFinancePage() {
+  const locale = useLocale();
+  const t = useTranslations('portals.hotel.finance');
+  const tDash = useTranslations('portals.hotel.dashboard');
+  const tErrors = useTranslations('errors');
   const [data, setData] = useState<FinancePayload | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -101,11 +101,11 @@ export default function HotelFinancePage() {
         if (json.success && json.data) {
           setData(json.data as FinancePayload);
         } else {
-          toast.error(json.error?.message || 'Unable to load hotel financial ledger');
+          toast.error(translateApiError(json.error, tErrors, t('loadError')));
         }
       })
       .catch(() => {
-        if (active) toast.error('Failed to connect to hotel finance endpoint');
+        if (active) toast.error(t('networkError'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -113,22 +113,22 @@ export default function HotelFinancePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t, tErrors]);
 
   const handleExportCsv = () => {
     if (!data) return;
     const headers = [
-      'Booking No',
-      'Guest Name',
-      'Nationality',
-      'Room Suite',
-      'Check-In',
-      'Check-Out',
-      'Nights',
-      'Status',
-      'Gross USD',
-      'Commission USD',
-      'Net Hotel Payout USD',
+      t('csvHeaders.bookingNo'),
+      t('csvHeaders.guestName'),
+      t('csvHeaders.nationality'),
+      t('csvHeaders.roomSuite'),
+      t('csvHeaders.checkIn'),
+      t('csvHeaders.checkOut'),
+      t('csvHeaders.nights'),
+      t('csvHeaders.status'),
+      t('csvHeaders.grossUsd'),
+      t('csvHeaders.commissionUsd'),
+      t('csvHeaders.netUsd'),
     ];
     const rows = data.bookings.map((b) => [
       csvEscape(b.bookingNo),
@@ -144,7 +144,7 @@ export default function HotelFinancePage() {
       csvEscape(b.netPartnerPayoutUsd.toFixed(2)),
     ]);
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -152,7 +152,7 @@ export default function HotelFinancePage() {
     a.download = `hotel-settlement-ledger-${data.hotel.id}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('Hotel commission ledger CSV exported');
+    toast.success(t('exportSuccessToast'));
   };
 
   if (loading) {
@@ -172,8 +172,8 @@ export default function HotelFinancePage() {
     return (
       <Card>
         <EmptyState
-          title="Financial ledger unavailable"
-          description="Verify your account is linked to an active partner hotel."
+          title={t('unavailableTitle')}
+          description={t('unavailableDesc')}
         />
       </Card>
     );
@@ -184,45 +184,45 @@ export default function HotelFinancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Commission & Settlement Ledger"
-        subtitle={`${hotel.name} · Contracted platform facilitation fee ${hotel.commissionPercent}%`}
+        title={t('title')}
+        subtitle={t('subtitle', { hotel: hotel.name, rate: hotel.commissionPercent })}
         breadcrumbs={[
-          { label: 'Partner Hotel Desk', href: '/hotel/dashboard' },
-          { label: 'Billing & Settlements' },
+          { label: tDash('breadcrumbDesk'), href: '/hotel/dashboard' },
+          { label: t('breadcrumbFinance') },
         ]}
         actions={
           <Button variant="secondary" onClick={handleExportCsv} disabled={bookings.length === 0}>
             <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Export CSV Ledger</span>
+            <span>{t('exportCsvBtn')}</span>
           </Button>
         }
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Gross Room Tariff"
+          title={t('grossTariff')}
           value={<PriceTag amountInINR={summary.totalGrossUsd} sourceCurrency="USD" size="inherit" />}
-          subtitle={`${summary.totalBookings} total reservations (${summary.activeStayCount} active)`}
+          subtitle={t('grossSub', { total: summary.totalBookings, active: summary.activeStayCount })}
           icon={<Wallet className="w-5 h-5" aria-hidden="true" />}
         />
         <StatCard
-          title="Platform Fee"
+          title={t('platformFee')}
           value={<PriceTag amountInINR={summary.totalCommissionUsd} sourceCurrency="USD" size="inherit" />}
-          subtitle={`Contracted ${hotel.commissionPercent}% partner rate`}
+          subtitle={t('feeSub', { rate: hotel.commissionPercent })}
           icon={<Percent className="w-5 h-5" aria-hidden="true" />}
           variant="warning"
         />
         <StatCard
-          title="Net Hotel Earnings"
+          title={t('netEarnings')}
           value={<PriceTag amountInINR={summary.totalNetPayoutUsd} sourceCurrency="USD" size="inherit" />}
-          subtitle="Gross tariff minus facilitation fee"
+          subtitle={t('netSub')}
           icon={<FileSpreadsheet className="w-5 h-5" aria-hidden="true" />}
           variant="primary"
         />
         <StatCard
-          title="Disbursed Vouchers"
+          title={t('disbursedVouchers')}
           value={<PriceTag amountInINR={summary.totalSettledInr} sourceCurrency="INR" size="inherit" />}
-          subtitle={`${summary.settlementCount} INR bank voucher${summary.settlementCount === 1 ? '' : 's'}`}
+          subtitle={t('vouchersSub', { count: summary.settlementCount })}
           icon={<Landmark className="w-5 h-5" aria-hidden="true" />}
           variant="success"
         />
@@ -231,27 +231,27 @@ export default function HotelFinancePage() {
       <Card padding="none">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-surface-900">Stay-by-Stay Tariff &amp; Commission Ledger</h2>
-            <p className="text-xs text-surface-500">Cancelled stays are excluded from gross and net payout totals</p>
+            <h2 className="text-base font-bold text-surface-900">{t('ledgerTitle')}</h2>
+            <p className="text-xs text-surface-500">{t('ledgerSubtitle')}</p>
           </div>
         </div>
         {bookings.length === 0 ? (
           <EmptyState
-            title="No stay ledger entries yet"
-            description="Patient hotel bookings will populate commission splits automatically."
+            title={t('ledgerEmptyTitle')}
+            description={t('ledgerEmptyDesc')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-surface-50 border-b border-surface-200 text-xs uppercase tracking-wider text-surface-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Booking</th>
-                  <th className="px-4 py-3 font-semibold">Guest</th>
-                  <th className="px-4 py-3 font-semibold">Stay &amp; Nights</th>
-                  <th className="px-4 py-3 font-semibold text-right">Gross Tariff</th>
-                  <th className="px-4 py-3 font-semibold text-right">Afzal Fee</th>
-                  <th className="px-4 py-3 font-semibold text-right">Net Hotel Payout</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">{t('colBooking')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colGuest')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colStayNights')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colGrossTariff')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colAfzalFee')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colNetPayout')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colStatus')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -267,9 +267,9 @@ export default function HotelFinancePage() {
                     </td>
                     <td className="px-4 py-3.5 tabular-nums whitespace-nowrap">
                       <p className="text-xs text-surface-800">
-                        {new Date(b.checkInDate).toLocaleDateString()} – {new Date(b.checkOutDate).toLocaleDateString()}
+                        {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
                       </p>
-                      <p className="text-xs text-surface-500">{b.numNights} nights</p>
+                      <p className="text-xs text-surface-500">{t('nightsCount', { count: b.numNights })}</p>
                     </td>
                     <td className="px-4 py-3.5 text-right tabular-nums whitespace-nowrap">
                       <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
@@ -293,27 +293,26 @@ export default function HotelFinancePage() {
 
       <Card padding="none">
         <div className="px-5 py-4 border-b border-surface-200">
-          <h2 className="text-base font-bold text-surface-900">Partner Settlement Vouchers (INR Wire Remittances)</h2>
-          <p className="text-xs text-surface-500">Approved and remitted partner payouts reconciled against master patient invoices</p>
+          <h2 className="text-base font-bold text-surface-900">{t('vouchersTitle')}</h2>
+          <p className="text-xs text-surface-500">{t('vouchersSubtitle')}</p>
         </div>
         {settlements.length === 0 ? (
           <EmptyState
             icon={<BadgeIndianRupee className="w-6 h-6" aria-hidden="true" />}
-            title="No settlement vouchers issued yet"
-            description="Consolidated INR remittance vouchers appear here once processed by Afzal Finance."
+            title={t('vouchersEmptyTitle')}
+            description={t('vouchersEmptyDesc')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-surface-50 border-b border-surface-200 text-xs uppercase tracking-wider text-surface-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Voucher No</th>
-                  <th className="px-4 py-3 font-semibold">Invoice Ref</th>
-                  <th className="px-4 py-3 font-semibold text-right">Gross INR</th>
-                  <th className="px-4 py-3 font-semibold text-right">Commission</th>
-                  <th className="px-4 py-3 font-semibold text-right">Net Payable INR</th>
-                  <th className="px-4 py-3 font-semibold">UTR / Reference</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">{t('colVoucherNo')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colGrossInr')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colCommission')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colNetPayableInr')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colUtrRef')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colStatus')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -321,9 +320,6 @@ export default function HotelFinancePage() {
                   <tr key={s.id} className="hover:bg-surface-50/70 transition-colors">
                     <td className="px-4 py-3.5 font-mono text-xs font-bold text-surface-900">
                       {s.settlementNumber}
-                    </td>
-                    <td className="px-4 py-3.5 font-mono text-xs text-surface-600">
-                      {s.invoice?.invoiceNumber || s.invoiceId}
                     </td>
                     <td className="px-4 py-3.5 text-right tabular-nums">
                       <PriceTag amountInINR={s.grossAmount} sourceCurrency="INR" size="xs" />
@@ -335,9 +331,9 @@ export default function HotelFinancePage() {
                       <PriceTag amountInINR={s.netPayable} sourceCurrency="INR" size="sm" />
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-mono text-xs text-surface-800">{s.paymentReference || 'Pending UTR'}</p>
+                      <p className="font-mono text-xs text-surface-800">{s.paymentReference || t('pendingUtr')}</p>
                       {s.paidAt && (
-                        <p className="text-xs text-surface-500">{new Date(s.paidAt).toLocaleDateString()}</p>
+                        <p className="text-xs text-surface-500">{formatLocalizedDate(s.paidAt, locale, 'short')}</p>
                       )}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">

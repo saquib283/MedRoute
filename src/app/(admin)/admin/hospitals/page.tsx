@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -14,6 +15,7 @@ import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 
 interface Hospital {
   id: string;
@@ -29,6 +31,10 @@ interface Hospital {
 }
 
 export default function AdminHospitalsPage() {
+  const t = useTranslations('admin.hospitals');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -46,6 +52,7 @@ export default function AdminHospitalsPage() {
   const hospContactId = useId();
   const hospCommId = useId();
   const hospDeptId = useId();
+  const hospActiveId = useId();
 
   // Overrides State
   interface HospitalOverrideItem {
@@ -107,11 +114,11 @@ export default function AdminHospitalsPage() {
         setOverrides(data.data.overrides);
       }
     } catch {
-      toast.error('Failed to load commission overrides');
+      toast.error(t('loadOverridesFailed'));
     } finally {
       setLoadingOverrides(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!selectedHospitalId) return;
@@ -124,11 +131,11 @@ export default function AdminHospitalsPage() {
   const handleAddOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedHospitalId) {
-      toast.error('Please select a hospital');
+      toast.error(t('selectHospitalError'));
       return;
     }
     if (!overrideForm.rate || !overrideForm.startDate || !overrideForm.endDate) {
-      toast.error('Please fill in all override fields');
+      toast.error(t('fillOverrideError'));
       return;
     }
     setSavingOverride(true);
@@ -146,14 +153,14 @@ export default function AdminHospitalsPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success('Commission override applied successfully');
+        toast.success(t('overrideApplied'));
         setOverrideForm({ rate: '', startDate: '', endDate: '', notes: '' });
         fetchOverrides(selectedHospitalId);
       } else {
-        toast.error(data.error?.message || 'Failed to apply override');
+        toast.error(translateApiError(data.error, tErrors, t('overrideApplyFailed')));
       }
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setSavingOverride(false);
     }
@@ -170,14 +177,14 @@ export default function AdminHospitalsPage() {
       const res = await fetch(`/api/v1/admin/hospitals/overrides?id=${overrideDeleteConfirm.id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
-        toast.success('Override removed successfully');
+        toast.success(t('overrideRemoved'));
         setOverrideDeleteConfirm({ open: false, id: '' });
         fetchOverrides(selectedHospitalId);
       } else {
-        toast.error(data.error?.message || 'Failed to delete override');
+        toast.error(translateApiError(data.error, tErrors, t('overrideDeleteFailed')));
       }
     } catch {
-      toast.error('Failed to delete override');
+      toast.error(t('overrideDeleteFailed'));
     } finally {
       setDeletingOverride(false);
     }
@@ -197,11 +204,11 @@ export default function AdminHospitalsPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load hospitals');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [search, cityFilter]);
+  }, [search, cityFilter, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -268,15 +275,15 @@ export default function AdminHospitalsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to save hospital');
+        toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
         return;
       }
-      toast.success(editing ? 'Hospital updated successfully' : 'Hospital created successfully');
+      toast.success(editing ? t('updatedSuccess') : t('createdSuccess'));
       setShowModal(false);
       fetchHospitals();
     } catch (err) {
       console.error(err);
-      toast.error('An error occurred while saving.');
+      toast.error(t('saveError'));
     } finally {
       setSaving(false);
     }
@@ -290,14 +297,14 @@ export default function AdminHospitalsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to deactivate hospital');
+        toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
         return;
       }
-      toast.success('Hospital deactivated successfully');
+      toast.success(t('deactivatedSuccess'));
       setDeactivateConfirm({ open: false, id: '', name: '' });
       fetchHospitals();
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setDeactivating(false);
     }
@@ -307,10 +314,10 @@ export default function AdminHospitalsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Hospitals</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage hospital partners, commissions, and scheduled rate overrides.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
-        <Button onClick={openCreate}>+ Add Hospital</Button>
+        <Button onClick={openCreate}>{t('addHospitalBtn')}</Button>
       </div>
 
       {/* Tabs */}
@@ -324,7 +331,7 @@ export default function AdminHospitalsPage() {
               : 'border-transparent text-surface-500 hover:text-surface-900'
           }`}
         >
-          Hospitals Directory
+          {t('tabDirectory')}
         </button>
         <button
           type="button"
@@ -335,7 +342,7 @@ export default function AdminHospitalsPage() {
               : 'border-transparent text-surface-500 hover:text-surface-900'
           }`}
         >
-          Commission Overrides
+          {t('tabOverrides')}
         </button>
       </div>
 
@@ -345,22 +352,22 @@ export default function AdminHospitalsPage() {
           <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
-              aria-label="Search by hospital name"
-              placeholder="Search by hospital name..."
+              aria-label={t('searchAria')}
+              placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
             <input
               type="text"
-              aria-label="Filter by city"
-              placeholder="Filter by city..."
+              aria-label={t('cityAria')}
+              placeholder={t('cityPlaceholder')}
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
               className="min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
             <Button variant="secondary" size="sm" onClick={() => fetchHospitals()}>
-              Search
+              {t('searchBtn')}
             </Button>
           </Card>
 
@@ -371,7 +378,7 @@ export default function AdminHospitalsPage() {
               </div>
             ) : hospitals.length === 0 ? (
               <div className="col-span-full border border-dashed border-surface-300 rounded-lg p-12 text-center text-sm text-surface-500 bg-white">
-                No hospitals found.
+                {t('empty')}
               </div>
             ) : (
               hospitals.map((h) => (
@@ -379,31 +386,31 @@ export default function AdminHospitalsPage() {
                   <div className="flex justify-between items-start gap-2 mb-1.5">
                     <h3 className="font-semibold text-surface-900 text-sm sm:text-base">{h.name}</h3>
                     <Badge variant={h.isActive ? 'success' : 'danger'} dot>
-                      {h.isActive ? 'Active' : 'Inactive'}
+                      {h.isActive ? t('statusActive') : t('statusInactive')}
                     </Badge>
                   </div>
                   <p className="text-xs text-surface-500 mb-3">
-                    {h.city} • {h.accreditation || 'No accreditation'}
+                    {h.city} • {h.accreditation || t('noAccreditation')}
                   </p>
                   <div className="text-xs text-surface-600 bg-surface-100 p-3 rounded-md border border-surface-200 space-y-1 mb-4">
                     <p className="tabular-nums">
-                      <span className="font-medium text-surface-700">Doctors:</span> {h._count.doctors} • <span className="font-medium text-surface-700">Appointments:</span>{' '}
+                      <span className="font-medium text-surface-700">{t('doctorsLabel')}</span> {h._count.doctors} • <span className="font-medium text-surface-700">{t('appointmentsLabel')}</span>{' '}
                       {h._count.appointments}
                     </p>
                     {h.commissionRate && (
                       <p className="tabular-nums">
-                        <span className="font-medium text-surface-700">Commission:</span> {Number(h.commissionRate)}%
+                        <span className="font-medium text-surface-700">{t('commissionLabel')}</span> {Number(h.commissionRate)}%
                       </p>
                     )}
                     {Array.isArray(h.departments) && h.departments.length > 0 && (
                       <p>
-                        <span className="font-medium text-surface-700">Departments:</span> {h.departments.join(', ')}
+                        <span className="font-medium text-surface-700">{t('departmentsLabel')}</span> {h.departments.join(', ')}
                       </p>
                     )}
                   </div>
                   <div className="mt-auto pt-3 border-t border-surface-200 flex gap-2">
                     <Button variant="secondary" size="sm" className="flex-1" onClick={() => openEdit(h)}>
-                      Edit
+                      {t('editBtn')}
                     </Button>
                     {h.isActive && (
                       <Button
@@ -412,7 +419,7 @@ export default function AdminHospitalsPage() {
                         className="text-danger-600 hover:text-danger-700"
                         onClick={() => setDeactivateConfirm({ open: true, id: h.id, name: h.name })}
                       >
-                        Deactivate
+                        {t('deactivateBtn')}
                       </Button>
                     )}
                   </div>
@@ -426,14 +433,14 @@ export default function AdminHospitalsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-1 space-y-6">
             <Card padding="lg" className="space-y-4">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Configure rate override</h3>
+              <h3 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('overrideHeading')}</h3>
 
               <Select
-                label="Select Hospital"
+                label={t('selectHospitalLabel')}
                 value={selectedHospitalId}
                 onChange={setSelectedHospitalId}
                 options={[
-                  { value: '', label: 'Choose hospital...' },
+                  { value: '', label: t('chooseHospital') },
                   ...hospitals.map((h) => ({
                     value: h.id,
                     label: `${h.name} (${h.city})`
@@ -445,13 +452,13 @@ export default function AdminHospitalsPage() {
               {selectedHospitalId && (
                 <form onSubmit={handleAddOverride} className="space-y-4 animate-fade-in">
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideRateId} className="block text-xs font-medium text-surface-700">Override Commission Rate (%)</label>
+                    <label htmlFor={overrideRateId} className="block text-xs font-medium text-surface-700">{t('overrideRateLabel')}</label>
                     <input
                       id={overrideRateId}
                       type="number"
                       step="0.01"
                       required
-                      placeholder="e.g. 12.5"
+                      placeholder={t('overrideRatePlaceholder')}
                       value={overrideForm.rate}
                       onChange={(e) => setOverrideForm({ ...overrideForm, rate: e.target.value })}
                       className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -459,26 +466,26 @@ export default function AdminHospitalsPage() {
                   </div>
 
                   <DatePicker
-                    label="Override Start Date"
+                    label={t('overrideStartLabel')}
                     value={overrideForm.startDate}
                     onChange={(startDate) => setOverrideForm({ ...overrideForm, startDate })}
-                    placeholder="Pick start date"
+                    placeholder={t('pickStartDate')}
                     required
                   />
 
                   <DatePicker
-                    label="Override End Date"
+                    label={t('overrideEndLabel')}
                     value={overrideForm.endDate}
                     onChange={(endDate) => setOverrideForm({ ...overrideForm, endDate })}
-                    placeholder="Pick end date"
+                    placeholder={t('pickEndDate')}
                     required
                   />
 
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideNotesId} className="block text-xs font-medium text-surface-700">Override Reason / Notes</label>
+                    <label htmlFor={overrideNotesId} className="block text-xs font-medium text-surface-700">{t('overrideNotesLabel')}</label>
                     <textarea
                       id={overrideNotesId}
-                      placeholder="e.g., Promotional wellness package rate."
+                      placeholder={t('overrideNotesPlaceholder')}
                       value={overrideForm.notes}
                       onChange={(e) => setOverrideForm({ ...overrideForm, notes: e.target.value })}
                       className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 min-h-[80px]"
@@ -486,7 +493,7 @@ export default function AdminHospitalsPage() {
                   </div>
 
                   <Button type="submit" isLoading={savingOverride} className="w-full justify-center">
-                    Apply Commission Override
+                    {t('applyOverrideBtn')}
                   </Button>
                 </form>
               )}
@@ -496,35 +503,35 @@ export default function AdminHospitalsPage() {
           <div className="lg:col-span-2">
             <Card padding="none" className="overflow-hidden">
               <div className="px-5 py-4 border-b border-surface-200">
-                <h3 className="text-sm sm:text-base font-semibold text-surface-900">Active &amp; scheduled overrides</h3>
+                <h3 className="text-sm sm:text-base font-semibold text-surface-900">{t('overridesTableTitle')}</h3>
               </div>
 
               {!selectedHospitalId ? (
-                <p className="text-sm text-surface-500 text-center py-12 px-5">Please select a hospital from the left panel to manage overrides.</p>
+                <p className="text-sm text-surface-500 text-center py-12 px-5">{t('selectLeftPrompt')}</p>
               ) : loadingOverrides ? (
                 <div className="flex items-center justify-center py-12">
                   <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : overrides.length === 0 ? (
-                <p className="text-sm text-surface-500 text-center py-12 px-5">No commission overrides configured for this hospital.</p>
+                <p className="text-sm text-surface-500 text-center py-12 px-5">{t('noOverrides')}</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead>
                       <tr className="border-b border-surface-200 bg-surface-100">
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Rate (%)</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Start Date</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">End Date</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Notes</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">Action</th>
+                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thRate')}</th>
+                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStartDate')}</th>
+                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thEndDate')}</th>
+                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thNotes')}</th>
+                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('thAction')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-surface-200">
                       {overrides.map((o) => (
                         <tr key={o.id} className="hover:bg-surface-100/60">
                           <td className="px-5 py-3 font-mono font-semibold tabular-nums text-primary-700">{Number(o.rate)}%</td>
-                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{new Date(o.startDate).toLocaleDateString()}</td>
-                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{new Date(o.endDate).toLocaleDateString()}</td>
+                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{formatLocalizedDate(o.startDate, locale, 'short')}</td>
+                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{formatLocalizedDate(o.endDate, locale, 'short')}</td>
                           <td className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</td>
                           <td className="px-5 py-3 text-right">
                             <button
@@ -532,7 +539,7 @@ export default function AdminHospitalsPage() {
                               onClick={() => handleDeleteOverride(o.id)}
                               className="min-h-11 px-2.5 text-xs text-danger-700 hover:bg-danger-50 rounded-md font-medium transition-colors"
                             >
-                              Remove
+                              {t('removeBtn')}
                             </button>
                           </td>
                         </tr>
@@ -549,12 +556,12 @@ export default function AdminHospitalsPage() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? 'Edit Hospital' : 'Add Hospital'}
+        title={editing ? t('editModalTitle') : t('addModalTitle')}
         maxWidth="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={hospNameId} className="block text-xs font-medium text-surface-700">Name</label>
+            <label htmlFor={hospNameId} className="block text-xs font-medium text-surface-700">{t('labelName')}</label>
             <input
               id={hospNameId}
               type="text"
@@ -566,7 +573,7 @@ export default function AdminHospitalsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospCityId} className="block text-xs font-medium text-surface-700">City</label>
+              <label htmlFor={hospCityId} className="block text-xs font-medium text-surface-700">{t('labelCity')}</label>
               <input
                 id={hospCityId}
                 type="text"
@@ -577,7 +584,7 @@ export default function AdminHospitalsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospAccredId} className="block text-xs font-medium text-surface-700">Accreditation</label>
+              <label htmlFor={hospAccredId} className="block text-xs font-medium text-surface-700">{t('labelAccreditation')}</label>
               <input
                 id={hospAccredId}
                 type="text"
@@ -588,7 +595,7 @@ export default function AdminHospitalsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospAddrId} className="block text-xs font-medium text-surface-700">Address</label>
+            <label htmlFor={hospAddrId} className="block text-xs font-medium text-surface-700">{t('labelAddress')}</label>
             <textarea
               id={hospAddrId}
               rows={2}
@@ -600,7 +607,7 @@ export default function AdminHospitalsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospContactId} className="block text-xs font-medium text-surface-700">Contact Person</label>
+              <label htmlFor={hospContactId} className="block text-xs font-medium text-surface-700">{t('labelContactPerson')}</label>
               <input
                 id={hospContactId}
                 type="text"
@@ -610,7 +617,7 @@ export default function AdminHospitalsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospCommId} className="block text-xs font-medium text-surface-700">Commission %</label>
+              <label htmlFor={hospCommId} className="block text-xs font-medium text-surface-700">{t('labelCommissionPct')}</label>
               <input
                 id={hospCommId}
                 type="number"
@@ -622,34 +629,34 @@ export default function AdminHospitalsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospDeptId} className="block text-xs font-medium text-surface-700">Departments (comma-separated)</label>
+            <label htmlFor={hospDeptId} className="block text-xs font-medium text-surface-700">{t('labelDepartments')}</label>
             <input
               id={hospDeptId}
               type="text"
               value={form.departments}
               onChange={(e) => setForm({ ...form, departments: e.target.value })}
               className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              placeholder="Cardiology, Neurology, Orthopaedics"
+              placeholder={t('departmentsPlaceholder')}
             />
           </div>
           {editing && (
-            <label htmlFor="hospActive" className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+            <label htmlFor={hospActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
               <input
                 type="checkbox"
-                id="hospActive"
+                id={hospActiveId}
                 checked={form.isActive}
                 onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 className="w-4 h-4 rounded accent-primary-600"
               />
-              <span className="text-sm font-medium text-surface-700">Active</span>
+              <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
             </label>
           )}
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? 'Save' : 'Create'}
+              {editing ? t('saveBtn') : t('createBtn')}
             </Button>
           </div>
         </form>
@@ -658,9 +665,9 @@ export default function AdminHospitalsPage() {
       {/* Confirm Deactivation */}
       <ConfirmDialog
         open={deactivateConfirm.open}
-        title="Deactivate Hospital"
-        message={`Are you sure you want to deactivate "${deactivateConfirm.name}"? Active cases and schedules may be affected.`}
-        confirmLabel="Deactivate"
+        title={t('deactivateConfirmTitle')}
+        message={t('deactivateConfirmMsg', { name: deactivateConfirm.name })}
+        confirmLabel={t('deactivateConfirmLabel')}
         variant="danger"
         loading={deactivating}
         onConfirm={handleDeactivate}
@@ -670,9 +677,9 @@ export default function AdminHospitalsPage() {
       {/* Confirm Commission Override Removal */}
       <ConfirmDialog
         open={overrideDeleteConfirm.open}
-        title="Remove Commission Override"
-        message="Are you sure you want to cancel and remove this commission override?"
-        confirmLabel="Remove Override"
+        title={t('removeOverrideTitle')}
+        message={t('removeOverrideMsg')}
+        confirmLabel={t('removeOverrideBtn')}
         variant="danger"
         loading={deletingOverride}
         onConfirm={executeDeleteOverride}

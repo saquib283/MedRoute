@@ -209,6 +209,24 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
     symbolPosition: 'prefix',
     spaceAfterSymbol: false,
   },
+  UZS: {
+    code: 'UZS',
+    name: 'Uzbekistani Som',
+    symbol: 'soʻm',
+    flag: '🇺🇿',
+    decimals: 0,
+    symbolPosition: 'suffix',
+    spaceAfterSymbol: true,
+  },
+  RUB: {
+    code: 'RUB',
+    name: 'Russian Ruble',
+    symbol: '₽',
+    flag: '🇷🇺',
+    decimals: 0,
+    symbolPosition: 'suffix',
+    spaceAfterSymbol: true,
+  },
 };
 
 /**
@@ -216,6 +234,8 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
  */
 export const COUNTRIES: Record<CountryCode, CountryMeta> = {
   IN: { code: 'IN', name: 'India', flag: '🇮🇳', defaultCurrency: 'INR', phoneCode: '+91' },
+  UZ: { code: 'UZ', name: 'Uzbekistan', flag: '🇺🇿', defaultCurrency: 'UZS', phoneCode: '+998' },
+  RU: { code: 'RU', name: 'Russia', flag: '🇷🇺', defaultCurrency: 'RUB', phoneCode: '+7' },
   AE: { code: 'AE', name: 'United Arab Emirates', flag: '🇦🇪', defaultCurrency: 'AED', phoneCode: '+971' },
   SA: { code: 'SA', name: 'Saudi Arabia', flag: '🇸🇦', defaultCurrency: 'SAR', phoneCode: '+966' },
   OM: { code: 'OM', name: 'Oman', flag: '🇴🇲', defaultCurrency: 'OMR', phoneCode: '+968' },
@@ -267,6 +287,8 @@ export const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
   EUR: 0.0108,       // 1 EUR ~ 92.60 INR
   CAD: 0.0162,       // 1 CAD ~ 61.70 INR
   AUD: 0.0180,       // 1 AUD ~ 55.55 INR
+  UZS: 148.5,        // 1 INR ~ 148.5 UZS
+  RUB: 1.15,         // 1 INR ~ 1.15 RUB
 };
 
 export function getCurrencyMeta(code: string): CurrencyMeta {
@@ -330,6 +352,10 @@ export function getCountryForNationality(nationality: string): CountryMeta | nul
     canadian: 'CA',
     australia: 'AU',
     australian: 'AU',
+    uzbekistan: 'UZ',
+    uzbek: 'UZ',
+    russia: 'RU',
+    russian: 'RU',
     india: 'IN',
     indian: 'IN',
   };

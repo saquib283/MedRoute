@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { toast } from '@/components/ui/Toast';
@@ -26,16 +28,19 @@ const SHOW_DEMO_ACCOUNTS =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === 'true';
 
 const DEMO_ACCOUNTS = [
-  { role: 'Patient', email: 'patient@afzalhealthcare.in', pass: 'Patient@123', icon: User },
-  { role: 'Manager', email: 'manager@afzalhealthcare.in', pass: 'Manager@123', icon: Briefcase },
-  { role: 'Doctor', email: 'doctor@afzalhealthcare.in', pass: 'Doctor@123', icon: Stethoscope },
-  { role: 'Hospital', email: 'fortis.ips@mediroute.in', pass: 'Hospital@123', icon: Building2 },
-  { role: 'Hotel', email: 'taj.concierge@afzalhealthcare.in', pass: 'Hotel@123', icon: HotelIcon },
-  { role: 'Admin', email: 'admin@afzalhealthcare.in', pass: 'Admin@123', icon: ShieldCheck },
+  { roleKey: 'PATIENT', email: 'patient@afzalhealthcare.in', pass: 'Patient@123', icon: User },
+  { roleKey: 'MANAGER', email: 'manager@afzalhealthcare.in', pass: 'Manager@123', icon: Briefcase },
+  { roleKey: 'DOCTOR', email: 'doctor@afzalhealthcare.in', pass: 'Doctor@123', icon: Stethoscope },
+  { roleKey: 'HOSPITAL', email: 'fortis.ips@mediroute.in', pass: 'Hospital@123', icon: Building2 },
+  { roleKey: 'HOTEL', email: 'taj.concierge@afzalhealthcare.in', pass: 'Hotel@123', icon: HotelIcon },
+  { roleKey: 'ADMIN', email: 'admin@afzalhealthcare.in', pass: 'Admin@123', icon: ShieldCheck },
 ];
 
 export default function LoginPage() {
   const router = useRouter();
+  const t = useTranslations('auth.login');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +55,7 @@ export default function LoginPage() {
   const [isFetchingSecret, setIsFetchingSecret] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedUri, setCopiedUri] = useState(false);
-  const [reasonNotice, setReasonNotice] = useState('');
+  const [reasonNotice, setReasonNotice] = useState<'maintenanceNotice' | 'timeoutNotice' | 'expiredNotice' | ''>('');
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -65,15 +70,11 @@ export default function LoginPage() {
       }
       const reason = new URLSearchParams(window.location.search).get('reason');
       if (reason === 'maintenance') {
-        setReasonNotice(
-          'System is currently undergoing scheduled maintenance. Only administrators may sign in at this time.'
-        );
+        setReasonNotice('maintenanceNotice');
       } else if (reason === 'timeout') {
-        setReasonNotice(
-          'You were automatically signed out due to session inactivity (HIPAA § 164.312). Please sign in again.'
-        );
+        setReasonNotice('timeoutNotice');
       } else if (reason === 'expired') {
-        setReasonNotice('Your session has expired. Please sign in again to continue.');
+        setReasonNotice('expiredNotice');
       }
     }, 0);
     return () => clearTimeout(timer);
@@ -100,9 +101,13 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!data.success) {
-        const errMsg = data.error?.message || 'Invalid email or password.';
+        const errMsg = translateApiError(
+          data.error,
+          tErrors,
+          tErrors('INVALID_CREDENTIALS')
+        );
         setError(errMsg);
-        toast.apiError(data, 'Invalid email or password.', 'Authentication Failed');
+        toast.error(errMsg);
         return;
       }
 
@@ -151,7 +156,7 @@ export default function LoginPage() {
         // Ignore storage write errors
       }
     } catch {
-      const msg = 'Network error during sign in. Please check your connection and try again.';
+      const msg = tErrors('NETWORK_ERROR');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -173,14 +178,14 @@ export default function LoginPage() {
         setTotpSecret(data.data.secret);
         setTotpUri(data.data.totpUri || '');
       } else {
-        setError(data.error?.message || 'Failed to initialize 2FA secret.');
+        setError(translateApiError(data.error, tErrors, tErrors('INTERNAL_ERROR')));
       }
     } catch {
-      setError('Network error initializing 2FA setup.');
+      setError(tErrors('NETWORK_ERROR'));
     } finally {
       setIsFetchingSecret(false);
     }
-  }, [tempSessionId]);
+  }, [tempSessionId, tErrors]);
 
   useEffect(() => {
     if (step === '2fa-setup' && tempSessionId) {
@@ -206,7 +211,7 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (!data.success) {
-        setError(data.error?.message || '2FA verification code is invalid.');
+        setError(translateApiError(data.error, tErrors, tErrors('TOTP_INVALID')));
         return;
       }
 
@@ -234,7 +239,7 @@ export default function LoginPage() {
           router.push('/login');
       }
     } catch {
-      setError('Network error during 2FA verification.');
+      setError(tErrors('NETWORK_ERROR'));
     } finally {
       setIsLoading(false);
     }
@@ -246,9 +251,9 @@ export default function LoginPage() {
       {step === 'credentials' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Sign in</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h2>
             <p className="text-sm text-surface-500">
-              Access patient care cases, clinical schedules, and medical records.
+              {t('subtitle')}
             </p>
           </div>
 
@@ -256,9 +261,9 @@ export default function LoginPage() {
           {SHOW_DEMO_ACCOUNTS && (
             <details className="bg-surface-50 rounded-lg border border-surface-200 group">
               <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-[13px] font-medium text-surface-700 select-none">
-                <span>Developer &amp; Demo Role Accounts</span>
-                <span className="text-primary-700 font-semibold group-open:hidden">Show</span>
-                <span className="text-surface-500 font-medium hidden group-open:inline">Hide</span>
+                <span>{t('demoAccountsHeading')}</span>
+                <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
+                <span className="text-surface-500 font-medium hidden group-open:inline">{t('hide')}</span>
               </summary>
               <div className="px-3 pb-3 pt-1 border-t border-surface-200/70 space-y-2">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
@@ -267,7 +272,7 @@ export default function LoginPage() {
                     const isSelected = email === acc.email;
                     return (
                       <button
-                        key={acc.role}
+                        key={acc.roleKey}
                         type="button"
                         onClick={() => fillDemoAccount(acc.email, acc.pass)}
                         className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-[13px] font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
@@ -277,7 +282,7 @@ export default function LoginPage() {
                         }`}
                       >
                         <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{acc.role}</span>
+                        <span className="truncate">{localizeEnumLabel(acc.roleKey, tEnums, 'role')}</span>
                       </button>
                     );
                   })}
@@ -293,7 +298,7 @@ export default function LoginPage() {
                 className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{reasonNotice}</span>
+                <span>{t(reasonNotice)}</span>
               </div>
             )}
 
@@ -308,9 +313,9 @@ export default function LoginPage() {
             )}
 
             <Input
-              label="Email address"
+              label={t('emailLabel')}
               type="email"
-              placeholder="name@afzalhealthcare.in"
+              placeholder={t('emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -320,9 +325,9 @@ export default function LoginPage() {
 
             <div className="relative">
               <Input
-                label="Password"
+                label={t('passwordLabel')}
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Enter your password"
+                placeholder={t('passwordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -334,7 +339,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute end-0 bottom-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
               >
                 {showPassword ? (
                   <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -352,24 +357,24 @@ export default function LoginPage() {
                   onChange={(e) => setRememberEmail(e.target.checked)}
                   className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0"
                 />
-                <span>Remember email on this device</span>
+                <span>{t('rememberEmail')}</span>
               </label>
               <Link
                 href="/forgot-password"
                 className="min-h-11 inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
               >
-                Forgot password?
+                {t('forgotPassword')}
               </Link>
             </div>
 
             <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-              Sign In
+              {t('signInButton')}
             </Button>
 
             <p className="text-sm text-center text-surface-600 pt-1">
-              New international patient?{' '}
+              {t('newPatientPrompt')}{' '}
               <Link href="/register" className="font-medium text-primary-700 hover:text-primary-800 transition-colors">
-                Create an account
+                {t('createAccount')}
               </Link>
             </p>
 
@@ -379,9 +384,9 @@ export default function LoginPage() {
                 className="min-h-11 flex items-center justify-between gap-2 text-[13px] font-medium text-surface-700 hover:text-primary-700 transition-colors"
               >
                 <span className="leading-relaxed">
-                  Exploring treatment options or don&apos;t have your passport yet?{' '}
+                  {t('inquiryPrompt')}{' '}
                   <span className="text-primary-700 font-semibold">
-                    Request a Free Medical Opinion &amp; Cost Estimate &rarr;
+                    {t('inquiryCta')}
                   </span>
                 </span>
               </Link>
@@ -398,9 +403,9 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Two-factor authentication</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaTitle')}</h2>
             <p className="text-sm text-surface-500 mt-1">
-              Enter the 6-digit verification code from your authenticator application.
+              {t('twoFaSubtitle')}
             </p>
           </div>
 
@@ -414,7 +419,7 @@ export default function LoginPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="totp-verify-input" className="block text-[13px] font-medium text-surface-700">
-                6-digit verification code
+                {t('twoFaCodeLabel')}
               </label>
               <input
                 id="totp-verify-input"
@@ -431,7 +436,7 @@ export default function LoginPage() {
             </div>
 
             <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-              Verify Code &amp; Sign In
+              {t('twoFaVerifyButton')}
             </Button>
 
             <button
@@ -443,7 +448,7 @@ export default function LoginPage() {
               }}
               className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
+              <ArrowLeft className="w-3.5 h-3.5" /> {t('backToSignIn')}
             </button>
           </form>
         </div>
@@ -457,16 +462,16 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Two-factor setup required</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaSetupTitle')}</h2>
             <p className="text-sm text-surface-500 mt-1 leading-relaxed">
-              Per HIPAA § 164.312(d), two-factor authentication is required for your role. Add the secret key below to your authenticator app.
+              {t('twoFaSetupSubtitle')}
             </p>
           </div>
 
           {isFetchingSecret ? (
             <div className="flex flex-col items-center justify-center py-6 gap-2">
               <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm text-surface-500 font-medium">Generating secure 2FA secret...</p>
+              <p className="text-sm text-surface-500 font-medium">{t('generatingSecret')}</p>
             </div>
           ) : (
             <form onSubmit={handle2FAVerify} className="space-y-4">
@@ -479,9 +484,9 @@ export default function LoginPage() {
 
               {totpSecret && (
                 <div className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-surface-700">2FA secret key</label>
+                  <label className="block text-[13px] font-medium text-surface-700">{t('secretKeyLabel')}</label>
                   <p className="text-[13px] text-surface-500">
-                    Open your authenticator app (Google Authenticator, Authy, or Microsoft Authenticator) and enter this setup key manually:
+                    {t('secretKeyHint')}
                   </p>
                   <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between font-mono text-[13px] tracking-wider text-surface-800">
                     <span className="select-all break-all pe-2">{totpSecret.replace(/(.{4})/g, '$1 ').trim()}</span>
@@ -494,7 +499,7 @@ export default function LoginPage() {
                       }}
                       className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
-                      {copied ? 'Copied' : 'Copy'}
+                      {copied ? t('copied') : t('copy')}
                     </button>
                   </div>
                 </div>
@@ -502,13 +507,13 @@ export default function LoginPage() {
 
               {totpUri && (
                 <div className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-surface-700">Authenticator setup URI</label>
+                  <label className="block text-[13px] font-medium text-surface-700">{t('setupUriLabel')}</label>
                   <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between gap-2 text-[13px]">
                     <a
                       href={totpUri}
                       className="font-mono text-primary-700 hover:text-primary-800 underline break-all"
                     >
-                      Open in Authenticator App
+                      {t('openAuthenticator')}
                     </a>
                     <button
                       type="button"
@@ -519,7 +524,7 @@ export default function LoginPage() {
                       }}
                       className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
                     >
-                      {copiedUri ? 'Copied' : 'Copy URI'}
+                      {copiedUri ? t('copied') : t('copyUri')}
                     </button>
                   </div>
                 </div>
@@ -527,7 +532,7 @@ export default function LoginPage() {
 
               <div className="space-y-1.5">
                 <label htmlFor="totp-setup-input" className="block text-[13px] font-medium text-surface-700">
-                  Verify 6-digit code
+                  {t('verifySetupCodeLabel')}
                 </label>
                 <input
                   id="totp-setup-input"
@@ -544,7 +549,7 @@ export default function LoginPage() {
               </div>
 
               <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-                Verify &amp; Enable 2FA
+                {t('verifyAndEnable2Fa')}
               </Button>
 
               <button
@@ -556,7 +561,7 @@ export default function LoginPage() {
                 }}
                 className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Return to sign in
+                <ArrowLeft className="w-3.5 h-3.5" /> {t('backToSignIn')}
               </button>
             </form>
           )}

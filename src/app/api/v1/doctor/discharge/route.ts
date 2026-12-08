@@ -35,7 +35,9 @@ export async function GET(request: Request) {
     }
 
     const doctor = await prisma.doctor.findUnique({ where: { userId } });
-    if (!doctor) return NextResponse.json({ error: 'Doctor profile not found' }, { status: 404 });
+    if (!doctor || !doctor.isActive) {
+      return NextResponse.json({ error: 'Active doctor profile not found' }, { status: 404 });
+    }
 
     const { searchParams } = new URL(request.url);
     const caseId = searchParams.get('caseId');
@@ -53,7 +55,7 @@ export async function GET(request: Request) {
             patient: {
               select: {
                 id: true,
-                user: { select: { fullName: true, email: true } },
+                user: { select: { fullName: true } },
               },
             },
           },
@@ -86,7 +88,9 @@ export async function POST(request: Request) {
     let doctorId: string;
     if (userRole === 'DOCTOR') {
       const doctor = await prisma.doctor.findUnique({ where: { userId } });
-      if (!doctor) return NextResponse.json({ error: 'Doctor profile not found' }, { status: 404 });
+      if (!doctor || !doctor.isActive) {
+        return NextResponse.json({ error: 'Active doctor profile not found' }, { status: 404 });
+      }
       doctorId = doctor.id;
     } else {
       // Admin can specify doctorId via query

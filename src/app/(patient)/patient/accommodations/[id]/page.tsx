@@ -6,9 +6,11 @@
  * and direct HotelBooking reservation creation.
  */
 
-import { useState, useEffect, use, useId } from 'react';
+import { useState, useEffect, use, useId, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -16,7 +18,6 @@ import { Select } from '@/components/ui/Select';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { humanizeStatus } from '@/lib/labels';
 import {
   getDefaultStayDates,
   previewHotelStayCost,
@@ -60,14 +61,22 @@ interface CaseShort {
   status: string;
 }
 
-const ROOM_OPTIONS = [
-  { value: 'Deluxe Medical Suite with Recliner', label: 'Deluxe Medical Suite with Recliner' },
-  { value: 'Executive Attendant Family Suite', label: 'Executive Attendant Family Suite' },
-  { value: 'Standard Recovery Room', label: 'Standard Recovery Room' },
-];
-
 export default function HotelDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('patient.accommodations');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const roomOptions = useMemo(
+    () => [
+      { value: 'Deluxe Medical Suite with Recliner', label: t('roomTypes.deluxe.value') },
+      { value: 'Executive Attendant Family Suite', label: t('roomTypes.executive.value') },
+      { value: 'Standard Recovery Room', label: t('roomTypes.standard.value') },
+    ],
+    [t]
+  );
+
   const resolvedParams = use(params);
   const hotelId = resolvedParams.id;
 
@@ -104,7 +113,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
         if (hotelData.success && hotelData.data?.hotel) {
           setHotel(hotelData.data.hotel);
         } else {
-          toast.error('Partner hotel property not found');
+          toast.error(t('notFoundToast'));
         }
 
         if (casesData.success && Array.isArray(casesData.data?.cases)) {
@@ -115,14 +124,14 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
         }
       } catch (err) {
         console.error('Failed to fetch hotel details:', err);
-        toast.error('Network error loading hotel details');
+        toast.error(t('loadDetailNetworkError'));
       } finally {
         setLoading(false);
       }
     }
 
     void loadHotelDetails();
-  }, [hotelId]);
+  }, [hotelId, t]);
 
   const baseRate = Number(hotel?.nightlyRateUsd || 0);
   const stayPreview = hotel
@@ -132,7 +141,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const handleBookingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!hotel || !stayPreview.valid) {
-      toast.error(stayPreview.error || 'Please choose valid check-in and check-out dates.');
+      toast.error(stayPreview.error || t('selectValidDatesError'));
       return;
     }
     setConfirmBookingOpen(true);
@@ -160,15 +169,17 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
       const data = await res.json();
       if (data.success) {
         toast.success(
-          `Voucher ${data.data.booking.bookingNo} confirmed at ${hotel.name}.`,
-          'Hotel Stay Reserved'
+          t('confirmSuccessToast', {
+            bookingNo: data.data.booking.bookingNo,
+            hotel: hotel.name,
+          })
         );
         router.push('/patient/accommodations');
       } else {
-        toast.apiError(data, 'Failed to complete hotel reservation');
+        toast.error(translateApiError(data?.error, tErrors, t('bookingError')));
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error completing reservation');
+    } catch {
+      toast.error(t('bookingNetworkError'));
     } finally {
       setSubmitting(false);
       setConfirmBookingOpen(false);
@@ -179,7 +190,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
         <div className="w-8 h-8 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm font-medium text-surface-700">Loading partner hotel details…</p>
+        <p className="text-sm font-medium text-surface-700">{t('loadingDetails')}</p>
       </div>
     );
   }
@@ -188,15 +199,15 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
     return (
       <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
         <Building2 className="w-12 h-12 text-surface-400 mx-auto" />
-        <h2 className="text-xl font-bold text-surface-900">Partner Hotel Not Found</h2>
+        <h2 className="text-xl font-bold text-surface-900">{t('notFoundTitle')}</h2>
         <p className="text-sm text-surface-600">
-          The requested hotel listing does not exist or is currently unavailable.
+          {t('notFoundDesc')}
         </p>
         <Link
           href="/patient/accommodations"
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to Partner Hotels
+          <ArrowLeft className="w-4 h-4" /> {t('backToHotels')}
         </Link>
       </div>
     );
@@ -214,7 +225,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
             href="/patient/accommodations"
             className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-primary-700 hover:underline"
           >
-            <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> Back to Partner Hotels
+            <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> {t('backToHotels')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold text-surface-900 tracking-tight">{hotel.name}</h1>
@@ -227,7 +238,10 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
             <span>{hotel.address}, {hotel.city}</span>
             <span>·</span>
             <span className="font-semibold text-primary-700">
-              {hotel.distanceKm} km from {hotel.nearHospital?.name || 'treating hospital'}
+              {t('kmFromTarget', {
+                km: hotel.distanceKm,
+                hospital: hotel.nearHospital?.name || t('treatingHospitalFallback'),
+              })}
             </span>
           </p>
         </div>
@@ -267,11 +281,11 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           ) : (
             <div className="flex flex-col items-center gap-2 text-surface-500">
               <Building2 className="w-12 h-12" />
-              <span className="text-sm">Partner recovery hotel</span>
+              <span className="text-sm">{t('partnerHotelTag')}</span>
             </div>
           )}
           <div className="absolute top-3 left-3 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-success-400" /> Accredited Recovery Hotel
+            <ShieldCheck className="w-3.5 h-3.5 text-success-400" /> {t('accreditedBadge')}
           </div>
         </div>
 
@@ -287,7 +301,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                 }`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={imgUrl} alt={`View ${idx + 1}`} className="w-full h-full object-cover" />
+                <img src={imgUrl} alt={`${hotel.name} #${idx + 1}`} className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -300,28 +314,31 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           <Card className="space-y-4">
             <div className="border-b border-surface-200 pb-3">
               <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-primary-700" /> Partner Hotel Overview
+                <Building2 className="w-4 h-4 text-primary-700" /> {t('overviewHeading')}
               </h2>
             </div>
             <p className="text-base text-surface-700 leading-relaxed max-w-prose">
-              {hotel.description || 'Partner hotel offering step-free recovery suites, dedicated medical concierge support, and seamless hospital transfers.'}
+              {hotel.description || t('defaultDescription')}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
                 <HeartHandshake className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-sm">Recovery-Ready Hospitality</h3>
-                  <p className="text-sm text-surface-600 mt-0.5 leading-relaxed">Step-free suites, clinical dietary coordination, and FRRO Form &apos;C&apos; desk support.</p>
+                  <h3 className="font-semibold text-surface-900 text-sm">{t('hospitalityTitle')}</h3>
+                  <p className="text-sm text-surface-600 mt-0.5 leading-relaxed">{t('hospitalityDesc')}</p>
                 </div>
               </div>
 
               <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
                 <Car className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-sm">Hospital Shuttle Proximity</h3>
+                  <h3 className="font-semibold text-surface-900 text-sm">{t('shuttleTitle')}</h3>
                   <p className="text-sm text-surface-600 mt-0.5 leading-relaxed">
-                    {hotel.distanceKm} km from {hotel.nearHospital?.name || 'partner hospital center'}.
+                    {t('shuttleDesc', {
+                      km: hotel.distanceKm,
+                      hospital: hotel.nearHospital?.name || t('treatingHospitalFallback'),
+                    })}
                   </p>
                 </div>
               </div>
@@ -332,7 +349,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
             <Card className="space-y-4">
               <div className="border-b border-surface-200 pb-3">
                 <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-primary-700" /> Patient &amp; Companion Amenities
+                  <ShieldCheck className="w-4 h-4 text-primary-700" /> {t('amenitiesHeading')}
                 </h2>
               </div>
 
@@ -350,30 +367,30 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           <Card className="space-y-4">
             <div className="border-b border-surface-200 pb-3">
               <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-                <BedDouble className="w-4 h-4 text-primary-700" /> Suite Categories
+                <BedDouble className="w-4 h-4 text-primary-700" /> {t('suiteCategoriesHeading')}
               </h2>
             </div>
 
             <div className="space-y-3">
               <div className="p-4 border border-surface-200 rounded-lg bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-sm">Deluxe Medical Suite with Recliner</h3>
-                  <p className="text-sm text-surface-600 mt-0.5">Step-free bathroom, motorized recliner, and companion sofa bed.</p>
+                  <h3 className="font-semibold text-surface-900 text-sm">{t('deluxeSuiteTitle')}</h3>
+                  <p className="text-sm text-surface-600 mt-0.5">{t('deluxeSuiteDesc')}</p>
                 </div>
                 <div className="sm:text-end shrink-0">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="md" showCode />
-                  <p className="text-xs text-surface-500">per night</p>
+                  <p className="text-xs text-surface-500">{t('perNightWord')}</p>
                 </div>
               </div>
 
               <div className="p-4 border border-surface-200 rounded-lg bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold text-surface-900 text-sm">Executive Attendant Family Suite</h3>
-                  <p className="text-sm text-surface-600 mt-0.5">Separate companion living room and custom therapeutic meal service.</p>
+                  <h3 className="font-semibold text-surface-900 text-sm">{t('execSuiteTitle')}</h3>
+                  <p className="text-sm text-surface-600 mt-0.5">{t('execSuiteDesc')}</p>
                 </div>
                 <div className="sm:text-end shrink-0">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="md" showCode />
-                  <p className="text-xs text-surface-500">contracted flat rate</p>
+                  <p className="text-xs text-surface-500">{t('flatRateWord')}</p>
                 </div>
               </div>
             </div>
@@ -384,39 +401,42 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           <Card className="p-6 border-primary-200 shadow-sm bg-white space-y-5">
             <div className="flex justify-between items-baseline border-b border-surface-200 pb-4">
               <div>
-                <span className="text-xs uppercase font-semibold text-surface-600 tracking-wider">Nightly Rate</span>
+                <span className="text-xs uppercase font-semibold text-surface-600 tracking-wider">{t('nightlyRate')}</span>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="xl" showCode showOriginalINR />
-                  <span className="text-sm text-surface-500 font-medium">/ night</span>
+                  <span className="text-sm text-surface-500 font-medium">{t('perNight')}</span>
                 </div>
               </div>
-              <Badge variant="success" dot>Partner Hotel</Badge>
+              <Badge variant="success" dot>{t('partnerHotelBadge')}</Badge>
             </div>
 
             <form onSubmit={handleBookingSubmit} className="space-y-4 text-sm">
               {cases.length > 0 && (
                 <Select
-                  label="Linked Medical Case"
+                  label={t('linkedCaseLabel')}
                   value={selectedCaseId}
                   onChange={setSelectedCaseId}
                   options={cases.map((c) => ({
                     value: c.id,
-                    label: `Case ${c.id.slice(-8)} (${humanizeStatus(c.status)})`,
+                    label: t('caseOption', {
+                      id: c.id.slice(-8),
+                      status: localizeEnumLabel(c.status, tEnums, 'status'),
+                    }),
                   }))}
                 />
               )}
 
               <Select
-                label="Room Category"
+                label={t('roomCategoryLabel')}
                 value={selectedRoomType}
                 onChange={setSelectedRoomType}
-                options={ROOM_OPTIONS}
+                options={roomOptions}
                 required
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label htmlFor={checkInId} className="block text-[13px] font-medium text-surface-700">Check-In Date</label>
+                  <label htmlFor={checkInId} className="block text-[13px] font-medium text-surface-700">{t('checkInLabel')}</label>
                   <input
                     id={checkInId}
                     type="date"
@@ -427,7 +447,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor={checkOutId} className="block text-[13px] font-medium text-surface-700">Check-Out Date</label>
+                  <label htmlFor={checkOutId} className="block text-[13px] font-medium text-surface-700">{t('checkOutLabel')}</label>
                   <input
                     id={checkOutId}
                     type="date"
@@ -440,7 +460,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={guestsId} className="block text-[13px] font-medium text-surface-700">Guests (Patient + Companions)</label>
+                <label htmlFor={guestsId} className="block text-[13px] font-medium text-surface-700">{t('guestsLabel')}</label>
                 <input
                   id={guestsId}
                   type="number"
@@ -454,13 +474,13 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={notesId} className="block text-[13px] font-medium text-surface-700">Accessibility or Dietary Notes</label>
+                <label htmlFor={notesId} className="block text-[13px] font-medium text-surface-700">{t('notesLabel')}</label>
                 <textarea
                   id={notesId}
                   rows={2}
                   value={specialRequests}
                   onChange={(e) => setSpecialRequests(e.target.value)}
-                  placeholder="Optional: ground-floor suite, wheelchair ramp, Halal/low-sodium meals..."
+                  placeholder={t('notesPlaceholder')}
                   className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600"
                 />
               </div>
@@ -468,27 +488,27 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               {stayPreview.valid ? (
                 <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg space-y-2 text-sm">
                   <div className="flex justify-between text-surface-700 font-medium">
-                    <span>{stayPreview.numNights} {stayPreview.numNights === 1 ? 'night' : 'nights'}</span>
+                    <span>{t('estimatedStay', { nights: stayPreview.numNights })}</span>
                     <PriceTag amountInINR={stayPreview.totalUsd} sourceCurrency="USD" size="sm" showCode />
                   </div>
                   <div className="border-t border-primary-200 pt-2 flex justify-between font-bold text-primary-950 text-sm">
-                    <span>Confirmed Stay Total</span>
+                    <span>{t('confirmedStayTotal')}</span>
                     <PriceTag amountInINR={stayPreview.totalUsd} sourceCurrency="USD" size="sm" showCode showOriginalINR />
                   </div>
                 </div>
               ) : (
                 <p className="text-sm text-danger-700 bg-danger-50 border border-danger-200 rounded-md px-3 py-2">
-                  {stayPreview.error || 'Select valid stay dates.'}
+                  {stayPreview.error || t('selectValidDatesError')}
                 </p>
               )}
 
               <Button type="submit" fullWidth size="md" isLoading={submitting} disabled={!stayPreview.valid}>
-                Confirm Hotel Stay
+                {t('confirmHotelStayBtn')}
               </Button>
             </form>
 
             <div className="pt-2 text-center text-sm text-surface-600 font-medium flex items-center justify-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" /> Free cancellation prior to check-in.
+              <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" /> {t('freeCancelNote')}
             </div>
           </Card>
         </div>
@@ -496,27 +516,23 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
 
       <ConfirmDialog
         open={confirmBookingOpen}
-        title="Confirm Recovery Hotel Reservation?"
-        message="Confirming reserves this recovery suite at the partner hotel desk and links your accommodation voucher to your medical care case. Free cancellation applies prior to check-in."
+        title={t('confirmBookingTitle')}
+        message={t('confirmBookingMsg')}
         details={[
-          { label: 'Hotel Name', value: `${hotel.name} (${hotel.city})` },
+          { label: t('confirmHotelName'), value: `${hotel.name} (${hotel.city})` },
           {
-            label: 'Check-In → Check-Out',
-            value: `${checkInDate} → ${checkOutDate} (${stayPreview.numNights} ${
-              stayPreview.numNights === 1 ? 'night' : 'nights'
-            })`,
+            label: t('confirmCheckInOut'),
+            value: `${formatLocalizedDate(checkInDate, locale, 'short')} → ${formatLocalizedDate(checkOutDate, locale, 'short')} (${t('estimatedStay', { nights: stayPreview.numNights })})`,
           },
           {
-            label: 'Guests / Estimated Total',
-            value: `${Number(numGuests) || 2} guest${
-              Number(numGuests) === 1 ? '' : 's'
-            } · USD ${stayPreview.totalUsd.toLocaleString('en-US', {
+            label: t('confirmGuestsTotal'),
+            value: `${Number(numGuests) || 2} · USD ${stayPreview.totalUsd.toLocaleString('en-US', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })} (${selectedRoomType})`,
           },
         ] satisfies ConfirmDialogDetail[]}
-        confirmLabel="Confirm Reservation"
+        confirmLabel={t('confirmReservationBtn')}
         variant="primary"
         loading={submitting}
         onConfirm={() => void executeBookingSubmit()}

@@ -9,6 +9,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle } from 'lucide-react';
 
 const DEFAULT_TIMEOUT_MINUTES = 15;
@@ -23,6 +24,7 @@ function clampTimeoutMinutes(value: unknown): number {
 export function SessionTimeoutProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const tSession = useTranslations('common.session');
   const [timeoutMinutes, setTimeoutMinutes] = useState(DEFAULT_TIMEOUT_MINUTES);
   const [showWarning, setShowWarning] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(120);
@@ -209,9 +211,9 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
               <AlertTriangle className="w-5 h-5 text-warning-600" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-surface-900">Session Inactivity Warning</h3>
+              <h3 className="text-sm font-semibold text-surface-900">{tSession('timeoutTitle')}</h3>
               <p className="text-xs text-surface-600 mt-1">
-                Your session will expire in <span className="font-mono font-semibold text-warning-700 tabular-nums">{remainingSeconds}s</span> due to inactivity (HIPAA § 164.312).
+                {tSession('timeoutMessage', { seconds: remainingSeconds })}
               </p>
               <div className="mt-3 flex gap-2">
                 <button
@@ -219,14 +221,14 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
                   onClick={handleStayLoggedIn}
                   className="min-h-11 px-3 py-1.5 bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs rounded-md transition-colors"
                 >
-                  Stay signed in
+                  {tSession('staySignedIn')}
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
                   className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 border border-surface-300 text-surface-700 font-medium text-xs rounded-md transition-colors"
                 >
-                  Sign out
+                  {tSession('signOutNow')}
                 </button>
               </div>
             </div>

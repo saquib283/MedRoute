@@ -15,7 +15,7 @@
 
 /* ─── Clinical Design System — Restrained Institutional Palette ──── */
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), var(--font-arabic), var(--font-bengali), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-cyrillic), var(--font-arabic), var(--font-bengali), "Plus Jakarta Sans", "Noto Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
   --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
 }

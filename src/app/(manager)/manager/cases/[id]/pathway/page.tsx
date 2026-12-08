@@ -6,6 +6,7 @@
  */
 
 import { use } from 'react';
+import { useTranslations } from 'next-intl';
 import { PathwayBuilderEditor } from '@/components/clinical/PathwayBuilderEditor';
 
 export default function ManagerCasePathwayPage({
@@ -14,11 +15,13 @@ export default function ManagerCasePathwayPage({
   params: Promise<{ id: string }>;
 }) {
   const { id: caseId } = use(params);
+  const t = useTranslations('portals.manager.cases');
   return (
     <PathwayBuilderEditor
       caseId={caseId}
       backHref="/manager/cases"
-      backLabel="Back to Cases"
+      backLabel={t('backToCases')}
+      role="MANAGER"
     />
   );
 }

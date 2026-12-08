@@ -6,6 +6,7 @@ import {
   validateUploadBuffer,
   removeStoredFile,
 } from '@/lib/services/document-storage.service';
+import { extractTextFromPdfBuffer } from '@/lib/services/billing-ocr.service';
 
 jest.mock('@/lib/prisma', () => ({
   __esModule: true,
@@ -112,8 +113,8 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     }
   });
 
-  it('generates a valid %PDF-1.4 buffer passing magic-byte validation', () => {
-    const pdfBuf = generateClinicalCertificatePdf({
+  it('generates a valid Unicode %PDF-1.7 buffer passing magic-byte validation', async () => {
+    const pdfBuf = await generateClinicalCertificatePdf({
       title: 'Official Visa Invitation Letter (VIL)',
       category: 'VISA_INVITATION_LETTER',
       patientName: 'Tariq Al-Said (Oman) \\ Ref #1',
@@ -128,10 +129,14 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     });
 
     const pdfText = pdfBuf.toString('ascii');
-    expect(pdfBuf.subarray(0, 8).toString('ascii')).toContain('%PDF-1.4');
+    expect(pdfBuf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdfText).toContain('xref');
     expect(pdfText).toContain('startxref');
     expect(pdfText).toContain('%%EOF');
+
+    const extracted = extractTextFromPdfBuffer(pdfBuf).join('\n');
+    expect(extracted).toContain('Official Visa Invitation Letter (VIL)');
+    expect(extracted).toContain('Apollo Hospital');
 
     const check = validateUploadBuffer(pdfBuf, 'vil.pdf', 'application/pdf');
     expect(check.valid).toBe(true);
@@ -614,9 +619,9 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     expect(vilRes.ok).toBe(true);
     expect(createdStorageKeys.length).toBeGreaterThanOrEqual(1);
     const vilKey = createdStorageKeys[createdStorageKeys.length - 1];
-    const vilPdfText = fs
-      .readFileSync(path.join(process.cwd(), 'storage', 'uploads', vilKey))
-      .toString('ascii');
+    const vilPdfText = extractTextFromPdfBuffer(
+      fs.readFileSync(path.join(process.cwd(), 'storage', 'uploads', vilKey))
+    ).join('\n');
 
     expect(vilPdfText).toContain('Fortis Escorts Heart Institute');
     expect(vilPdfText).toContain('NABH, JCI');
@@ -637,9 +642,9 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     });
     expect(frroRes.ok).toBe(true);
     const frroKey = createdStorageKeys[createdStorageKeys.length - 1];
-    const frroPdfText = fs
-      .readFileSync(path.join(process.cwd(), 'storage', 'uploads', frroKey))
-      .toString('ascii');
+    const frroPdfText = extractTextFromPdfBuffer(
+      fs.readFileSync(path.join(process.cwd(), 'storage', 'uploads', frroKey))
+    ).join('\n');
     expect(frroPdfText).toContain('A12345678');
     expect(frroPdfText).toContain('FRRO-DEL-2026-991');
   });
@@ -687,9 +692,9 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     });
     expect(docIssued.ok).toBe(true);
     const dsKey = createdStorageKeys[createdStorageKeys.length - 1];
-    const dsPdfText = fs
-      .readFileSync(path.join(process.cwd(), 'storage', 'uploads', dsKey))
-      .toString('ascii');
+    const dsPdfText = extractTextFromPdfBuffer(
+      fs.readFileSync(path.join(process.cwd(), 'storage', 'uploads', dsKey))
+    ).join('\n');
     expect(dsPdfText).toContain('Discharge Medications');
     expect(dsPdfText).toContain('Wound Care');
     expect(dsPdfText).toContain('Red-Flag');
@@ -806,9 +811,9 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     );
 
     const ftfPdfKey = createdStorageKeys[createdStorageKeys.length - 1];
-    const ftfPdfText = fs
-      .readFileSync(path.join(process.cwd(), 'storage', 'uploads', ftfPdfKey))
-      .toString('ascii');
+    const ftfPdfText = extractTextFromPdfBuffer(
+      fs.readFileSync(path.join(process.cwd(), 'storage', 'uploads', ftfPdfKey))
+    ).join('\n');
     expect(ftfPdfText).toContain('WCHR');
     expect(ftfPdfText).toContain('EK-511');
     expect(ftfPdfText).toContain('MEDIF');

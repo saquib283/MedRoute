@@ -7,6 +7,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -105,6 +107,33 @@ function getSafeImageUrl(url: string | undefined): string | null {
 }
 
 export default function PatientAccommodationsPage() {
+  const locale = useLocale();
+  const t = useTranslations('patient.accommodations');
+  const tActions = useTranslations('common.actions');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const roomTypeOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: 'Deluxe Medical Suite with Recliner',
+        label: t('roomTypes.deluxe.value'),
+        description: t('roomTypes.deluxe.desc'),
+      },
+      {
+        value: 'Executive Attendant Family Suite',
+        label: t('roomTypes.executive.value'),
+        description: t('roomTypes.executive.desc'),
+      },
+      {
+        value: 'Standard Recovery Room',
+        label: t('roomTypes.standard.value'),
+        description: t('roomTypes.standard.desc'),
+      },
+    ],
+    [t]
+  );
+
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -145,14 +174,13 @@ export default function PatientAccommodationsPage() {
       if (bookingsData.success) setMyBookings(bookingsData.data.bookings || []);
     } catch (err) {
       console.error('Failed to load accommodations marketplace', err);
-      setLoadError(
-        'Could not load recovery stays and reservations. Please check your connection and try again.'
-      );
-      toast.apiError(err, 'Failed to load hotels', 'Marketplace Error');
+      const msg = t('loadError');
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -202,17 +230,19 @@ export default function PatientAccommodationsPage() {
       const data = await res.json();
       if (data.success) {
         toast.success(
-          `Voucher ${data.data.booking.bookingNo} confirmed at ${selectedHotel.name}.`,
-          'Recovery Stay Reserved'
+          t('confirmSuccessToast', {
+            bookingNo: data.data.booking.bookingNo,
+            hotel: selectedHotel.name,
+          })
         );
         setIsBookingModalOpen(false);
         setSpecialRequests('');
         void fetchData();
       } else {
-        toast.apiError(data, 'Failed to reserve hotel stay', 'Booking Error');
+        toast.error(translateApiError(data?.error, tErrors, t('bookingError')));
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error completing booking', 'Connection Error');
+    } catch {
+      toast.error(t('bookingNetworkError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -230,14 +260,14 @@ export default function PatientAccommodationsPage() {
 
       const data = await res.json();
       if (data.success) {
-        toast.success('Your hotel reservation has been cancelled.', 'Reservation Cancelled');
+        toast.success(t('cancelSuccessToast'));
         setCancelTargetBooking(null);
         void fetchData();
       } else {
-        toast.apiError(data, 'Failed to cancel reservation', 'Cancellation Error');
+        toast.error(translateApiError(data?.error, tErrors, t('cancelError')));
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error cancelling reservation', 'Connection Error');
+    } catch {
+      toast.error(t('cancelNetworkError'));
     } finally {
       setIsCancelling(false);
     }
@@ -265,10 +295,10 @@ export default function PatientAccommodationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            Recovery Stays &amp; Partner Hotels
+            {t('title')}
           </h1>
           <p className="text-sm text-surface-600 mt-1 max-w-prose leading-relaxed">
-            Accredited partner hotels and step-free recovery suites inspected for post-procedure comfort near your treating hospital.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -276,7 +306,7 @@ export default function PatientAccommodationsPage() {
           <div className="inline-flex items-center gap-2 bg-white px-3.5 py-2 rounded-md border border-surface-200 self-start sm:self-auto shadow-2xs">
             <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
             <span className="text-xs font-medium text-surface-800 tabular-nums">
-              {myBookings.length} Active Voucher{myBookings.length === 1 ? '' : 's'}
+              {t('activeVouchers', { count: myBookings.length })}
             </span>
           </div>
         )}
@@ -291,13 +321,13 @@ export default function PatientAccommodationsPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Unable to load recovery stays</h2>
+              <h2 className="text-sm font-semibold">{t('loadErrorTitle')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
             </div>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={() => void fetchData()}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retry')}</span>
           </Button>
         </div>
       )}
@@ -306,7 +336,7 @@ export default function PatientAccommodationsPage() {
       {myBookings.length > 0 && (
         <section aria-labelledby="reserved-vouchers-heading" className="space-y-3">
           <h2 id="reserved-vouchers-heading" className="text-sm font-semibold text-surface-900">
-            Your Stay Vouchers
+            {t('yourVouchers')}
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -325,7 +355,7 @@ export default function PatientAccommodationsPage() {
                       {b.bookingNo}
                     </span>
                     <Badge variant={isCancelled ? 'danger' : 'success'} dot>
-                      {BOOKING_STATUS_LABELS[b.status] || b.status}
+                      {localizeEnumLabel(b.status, tEnums, 'status')}
                     </Badge>
                   </div>
 
@@ -340,23 +370,14 @@ export default function PatientAccommodationsPage() {
 
                   <div className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-surface-100">
                     <div>
-                      <span className="text-surface-500 block">Check-In &amp; Check-Out</span>
+                      <span className="text-surface-500 block">{t('checkInOut')}</span>
                       <span className="font-medium text-surface-900 tabular-nums mt-0.5 block">
-                        {new Date(b.checkInDate).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                        })}{' '}
-                        –{' '}
-                        {new Date(b.checkOutDate).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
                       </span>
                     </div>
                     <div>
                       <span className="text-surface-500 block">
-                        Total ({b.numNights} {b.numNights === 1 ? 'night' : 'nights'})
+                        {t('totalStay', { nights: b.numNights })}
                       </span>
                       <div className="mt-0.5">
                         <PriceTag
@@ -378,7 +399,7 @@ export default function PatientAccommodationsPage() {
                           className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 transition-colors tabular-nums"
                         >
                           <Phone className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                          <span>Front Desk: {frontDeskPhone}</span>
+                          <span>{t('frontDesk', { phone: frontDeskPhone })}</span>
                         </a>
                       ) : (
                         <span />
@@ -392,7 +413,7 @@ export default function PatientAccommodationsPage() {
                           onClick={() => setCancelTargetBooking(b)}
                           className="text-danger-700 hover:bg-danger-50 border-danger-200"
                         >
-                          Cancel Reservation
+                          {t('cancelReservation')}
                         </Button>
                       )}
                     </div>
@@ -408,14 +429,14 @@ export default function PatientAccommodationsPage() {
       {!loadError && (
         <section aria-labelledby="partner-hotels-heading" className="space-y-3.5">
           <h2 id="partner-hotels-heading" className="text-sm font-semibold text-surface-900">
-            Nearby Partner Hotels ({hotels.length})
+            {t('nearbyHotels', { count: hotels.length })}
           </h2>
 
           {hotels.length === 0 ? (
             <Card className="p-10 text-center space-y-2">
-              <h3 className="text-sm font-semibold text-surface-900">No partner hotels listed yet</h3>
+              <h3 className="text-sm font-semibold text-surface-900">{t('noHotelsTitle')}</h3>
               <p className="text-xs text-surface-600 max-w-sm mx-auto">
-                Message your care coordinator for curated partner hotel recommendations near your hospital.
+                {t('noHotelsDesc')}
               </p>
             </Card>
           ) : (
@@ -445,7 +466,7 @@ export default function PatientAccommodationsPage() {
                         </div>
                         <div className="absolute bottom-2.5 start-2.5 bg-white/95 text-surface-800 px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1 border border-surface-200">
                           <MapPin className="w-3 h-3 text-primary-600" aria-hidden="true" />
-                          <span>{hotel.distanceKm} km from hospital</span>
+                          <span>{t('distanceFromHospital', { km: hotel.distanceKm })}</span>
                         </div>
                       </div>
 
@@ -486,14 +507,14 @@ export default function PatientAccommodationsPage() {
 
                     <div className="px-4 py-3.5 border-t border-surface-100 flex items-center justify-between gap-3 bg-surface-50">
                       <div>
-                        <span className="text-xs text-surface-500 block">Nightly rate</span>
+                        <span className="text-xs text-surface-500 block">{t('nightlyRate')}</span>
                         <div className="flex items-baseline gap-1 mt-0.5">
                           <PriceTag
                             amountInINR={Number(hotel.nightlyRateUsd)}
                             sourceCurrency="USD"
                             size="md"
                           />
-                          <span className="text-xs text-surface-500 font-normal">/ night</span>
+                          <span className="text-xs text-surface-500 font-normal">{t('perNight')}</span>
                         </div>
                       </div>
 
@@ -502,10 +523,10 @@ export default function PatientAccommodationsPage() {
                           href={`/patient/accommodations/${hotel.id}`}
                           className="inline-flex items-center justify-center min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
                         >
-                          Details
+                          {t('detailsBtn')}
                         </Link>
                         <Button type="button" size="sm" onClick={() => handleOpenBookingModal(hotel)} className="min-h-11">
-                          <span>Reserve</span>
+                          <span>{t('reserveBtn')}</span>
                           <ChevronRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                         </Button>
                       </div>
@@ -523,10 +544,10 @@ export default function PatientAccommodationsPage() {
         open={isBookingModalOpen && Boolean(selectedHotel)}
         onClose={() => setIsBookingModalOpen(false)}
         preventClose={isSubmitting}
-        title={selectedHotel ? `Reserve ${selectedHotel.name}` : 'Reserve Recovery Stay'}
+        title={selectedHotel ? t('modalReserveTitle', { hotel: selectedHotel.name }) : t('modalReserveDefault')}
         subtitle={
           selectedHotel
-            ? `${selectedHotel.address} • ${selectedHotel.distanceKm} km from hospital`
+            ? t('modalSubtitle', { address: selectedHotel.address, km: selectedHotel.distanceKm })
             : undefined
         }
         icon={<Building2 className="w-4 h-4" />}
@@ -537,7 +558,7 @@ export default function PatientAccommodationsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label htmlFor="hotel-checkin-date" className="text-xs font-medium text-surface-700 block">
-                  Check-In Date
+                  {t('checkInLabel')}
                 </label>
                 <input
                   id="hotel-checkin-date"
@@ -551,7 +572,7 @@ export default function PatientAccommodationsPage() {
 
               <div className="space-y-1.5">
                 <label htmlFor="hotel-checkout-date" className="text-xs font-medium text-surface-700 block">
-                  Check-Out Date
+                  {t('checkOutLabel')}
                 </label>
                 <input
                   id="hotel-checkout-date"
@@ -569,14 +590,14 @@ export default function PatientAccommodationsPage() {
                 role="alert"
                 className="text-xs font-medium text-danger-800 bg-danger-50 border border-danger-200 rounded-md px-3 py-2"
               >
-                {stayPreview.error || 'Check-out date must be after check-in date.'}
+                {stayPreview.error || t('invalidDatesFallback')}
               </p>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select
-                label="Suite Type"
-                options={ROOM_TYPE_OPTIONS}
+                label={t('suiteTypeLabel')}
+                options={roomTypeOptions}
                 value={roomType}
                 onChange={setRoomType}
                 required
@@ -584,7 +605,7 @@ export default function PatientAccommodationsPage() {
 
               <div className="space-y-1.5">
                 <label htmlFor="hotel-num-guests" className="text-xs font-medium text-surface-700 block">
-                  Guests (Patient + Companions)
+                  {t('guestsLabel')}
                 </label>
                 <input
                   id="hotel-num-guests"
@@ -604,14 +625,14 @@ export default function PatientAccommodationsPage() {
                 htmlFor="hotel-special-requests"
                 className="text-xs font-medium text-surface-700 block"
               >
-                Accessibility, Mobility, or Dietary Notes (Optional)
+                {t('notesLabel')}
               </label>
               <textarea
                 id="hotel-special-requests"
                 rows={3}
                 value={specialRequests}
                 onChange={(e) => setSpecialRequests(e.target.value)}
-                placeholder="Optional: e.g. ground-floor room, wheelchair ramp, low-sodium or halal meals..."
+                placeholder={t('notesPlaceholder')}
                 className="w-full p-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
@@ -619,8 +640,7 @@ export default function PatientAccommodationsPage() {
             <div className="px-4 py-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <span className="text-xs text-surface-500 block tabular-nums">
-                  Estimated stay ({stayPreview.numNights}{' '}
-                  {stayPreview.numNights === 1 ? 'night' : 'nights'})
+                  {t('estimatedStay', { nights: stayPreview.numNights })}
                 </span>
                 <div className="mt-0.5">
                   <PriceTag
@@ -634,7 +654,7 @@ export default function PatientAccommodationsPage() {
               </div>
 
               <span className="text-xs font-medium text-surface-700 bg-white px-2.5 py-1 rounded border border-surface-200">
-                Pay at check-in • Instant voucher
+                {t('payAtCheckInBadge')}
               </span>
             </div>
 
@@ -646,7 +666,7 @@ export default function PatientAccommodationsPage() {
                 onClick={() => setIsBookingModalOpen(false)}
                 disabled={isSubmitting}
               >
-                Cancel
+                {tActions('cancel')}
               </Button>
               <Button
                 type="submit"
@@ -654,7 +674,7 @@ export default function PatientAccommodationsPage() {
                 isLoading={isSubmitting}
                 disabled={isSubmitting || !stayPreview.valid}
               >
-                {isSubmitting ? 'Reserving…' : 'Confirm Reservation'}
+                {isSubmitting ? t('reserving') : t('confirmReservationBtn')}
               </Button>
             </div>
           </form>
@@ -663,14 +683,17 @@ export default function PatientAccommodationsPage() {
 
       <ConfirmDialog
         open={Boolean(cancelTargetBooking)}
-        title="Cancel hotel reservation?"
+        title={t('cancelDialogTitle')}
         message={
           cancelTargetBooking
-            ? `This will cancel voucher ${cancelTargetBooking.bookingNo} at ${cancelTargetBooking.hotel?.name}. You can book another partner stay at any time.`
+            ? t('cancelDialogMsg', {
+                bookingNo: cancelTargetBooking.bookingNo,
+                hotel: cancelTargetBooking.hotel?.name || '',
+              })
             : ''
         }
-        cancelLabel="Keep Reservation"
-        confirmLabel="Cancel Reservation"
+        cancelLabel={t('keepReservationBtn')}
+        confirmLabel={t('cancelReservation')}
         variant="danger"
         loading={isCancelling}
         onCancel={() => setCancelTargetBooking(null)}

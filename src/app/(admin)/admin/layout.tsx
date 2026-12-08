@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 import {
@@ -30,6 +31,7 @@ import {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations('admin.layout');
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState('');
@@ -57,7 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             return;
           }
           if (!cancelled) {
-            setUserName(data.data?.user?.fullName || 'Administrator');
+            setUserName(data.data?.user?.fullName || '');
             setUserEmail(data.data?.user?.email || '');
             setUserRole(role);
             setAlertBannerText(data.data?.alertBannerText || '');
@@ -127,36 +129,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     () => [
       {
         id: 'operations',
-        label: 'Operations',
+        label: t('groups.operations'),
         collapsible: true,
         defaultOpen: true,
         items: [
           {
             href: '/admin/dashboard',
             icon: <LayoutDashboard className="w-4 h-4" />,
-            label: 'Dashboard',
+            label: t('items.dashboard'),
           },
           {
             href: '/admin/leads',
             icon: <UserPlus className="w-4 h-4" />,
-            label: 'Leads CRM',
+            label: t('items.leads'),
             badge: leadsBadgeCount > 0 ? leadsBadgeCount : undefined,
             badgeTone: leadsHasSlaAlert ? 'danger' : 'primary',
           },
           {
             href: '/admin/cases',
             icon: <Briefcase className="w-4 h-4" />,
-            label: 'All Cases',
+            label: t('items.cases'),
           },
           {
             href: '/admin/appointments',
             icon: <Calendar className="w-4 h-4" />,
-            label: 'All Appointments',
+            label: t('items.appointments'),
           },
           {
             href: '/admin/escalations',
             icon: <AlertTriangle className="w-4 h-4" />,
-            label: 'Escalations',
+            label: t('items.escalations'),
             badge: escalationCount > 0 ? escalationCount : undefined,
             badgeTone: 'danger',
           },
@@ -164,67 +166,67 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       },
       {
         id: 'people',
-        label: 'People',
+        label: t('groups.people'),
         collapsible: true,
         defaultOpen: false,
         items: [
-          { href: '/admin/users', icon: <Users className="w-4 h-4" />, label: 'Users & Roles' },
-          { href: '/admin/patients', icon: <UserCheck className="w-4 h-4" />, label: 'Patients' },
+          { href: '/admin/users', icon: <Users className="w-4 h-4" />, label: t('items.users') },
+          { href: '/admin/patients', icon: <UserCheck className="w-4 h-4" />, label: t('items.patients') },
         ],
       },
       {
         id: 'network',
-        label: 'Partners & Stays',
+        label: t('groups.network'),
         collapsible: true,
         defaultOpen: false,
         items: [
-          { href: '/admin/hospitals', icon: <Building2 className="w-4 h-4" />, label: 'Hospitals' },
+          { href: '/admin/hospitals', icon: <Building2 className="w-4 h-4" />, label: t('items.hospitals') },
           {
             href: '/admin/doctors',
             icon: <Stethoscope className="w-4 h-4" />,
-            label: 'Doctors',
+            label: t('items.doctors'),
             matchPrefixes: ['/admin/doctors', '/admin/specialisations'],
           },
-          { href: '/admin/referral-partners', icon: <Handshake className="w-4 h-4" />, label: 'Referral Partners' },
-          { href: '/admin/accommodations', icon: <Hotel className="w-4 h-4" />, label: 'Partner Hotels' },
+          { href: '/admin/referral-partners', icon: <Handshake className="w-4 h-4" />, label: t('items.referralPartners') },
+          { href: '/admin/accommodations', icon: <Hotel className="w-4 h-4" />, label: t('items.accommodations') },
         ],
       },
       {
         id: 'finance',
-        label: 'Finance & Reports',
+        label: t('groups.finance'),
         collapsible: true,
         defaultOpen: false,
         items: [
           {
             href: '/admin/analytics',
             icon: <BarChart3 className="w-4 h-4" />,
-            label: 'Analytics & Revenue',
+            label: t('items.analytics'),
             matchPrefixes: ['/admin/analytics', '/admin/revenue'],
           },
           {
             href: '/admin/billing',
             icon: <Receipt className="w-4 h-4" />,
-            label: 'Billing & Commissions',
+            label: t('items.billing'),
             matchPrefixes: ['/admin/billing'],
           },
         ],
       },
       {
         id: 'governance',
-        label: 'Governance & Setup',
+        label: t('groups.governance'),
         collapsible: true,
         defaultOpen: false,
         items: [
           {
             href: '/admin/compliance',
             icon: <ShieldCheck className="w-4 h-4" />,
-            label: 'Compliance & Audit',
+            label: t('items.compliance'),
             matchPrefixes: ['/admin/compliance', '/admin/audit-logs'],
           },
           {
             href: '/admin/settings',
             icon: <Settings className="w-4 h-4" />,
-            label: 'System Settings',
+            label: t('items.settings'),
             matchPrefixes: [
               '/admin/settings',
               '/admin/notifications',
@@ -235,52 +237,52 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         ],
       },
     ],
-    [escalationCount, leadsBadgeCount, leadsHasSlaAlert]
+    [escalationCount, leadsBadgeCount, leadsHasSlaAlert, t]
   );
 
   const activeBreadcrumbLabel = useMemo(() => {
     if (pathname.startsWith('/admin/cases/') && pathname.endsWith('/pathway')) {
-      return 'Clinical Pathway';
+      return t('breadcrumbs.clinicalPathway');
     }
     if (pathname.startsWith('/admin/cases/')) {
-      return 'Case Workspace';
+      return t('breadcrumbs.caseWorkspace');
     }
     if (pathname.startsWith('/admin/leads/')) {
-      return 'Lead Dossier';
+      return t('breadcrumbs.leadDossier');
     }
     if (pathname.startsWith('/admin/billing/create')) {
-      return 'Create Hospital Invoice';
+      return t('breadcrumbs.createInvoice');
     }
     if (pathname.startsWith('/admin/specialisations')) {
-      return 'Specialisations';
+      return t('breadcrumbs.specialisations');
     }
     if (pathname.startsWith('/admin/revenue')) {
-      return 'Revenue Reports';
+      return t('breadcrumbs.revenueReports');
     }
     if (pathname.startsWith('/admin/audit-logs')) {
-      return 'Audit Logs';
+      return t('breadcrumbs.auditLogs');
     }
     if (pathname.startsWith('/admin/settings/currency')) {
-      return 'Exchange Rates';
+      return t('breadcrumbs.exchangeRates');
     }
     if (pathname.startsWith('/admin/notifications')) {
-      return 'Notifications';
+      return t('breadcrumbs.notifications');
     }
     if (pathname.startsWith('/admin/email-campaigns')) {
-      return 'Email Campaigns';
+      return t('breadcrumbs.emailCampaigns');
     }
     if (pathname.startsWith('/admin/email-templates')) {
-      return 'Email Templates';
+      return t('breadcrumbs.emailTemplates');
     }
     return undefined;
-  }, [pathname]);
+  }, [pathname, t]);
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-100">
         <div className="flex items-center gap-2.5 text-xs text-surface-600">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Verifying administrator session…</span>
+          <span>{t('verifyingSession')}</span>
         </div>
       </div>
     );
@@ -288,17 +290,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <PortalShell
-      portalName="Admin"
-      portalHomeLabel="Admin Console"
+      portalName={t('portalName')}
+      portalHomeLabel={t('portalHomeLabel')}
       homeHref="/admin/dashboard"
       sections={sections}
       user={{
-        fullName: userName,
+        fullName: userName || t('adminFallback'),
         email: userEmail,
-        roleLabel: 'Administrator',
+        roleLabel: t('roleLabel'),
       }}
       activeBreadcrumbLabel={activeBreadcrumbLabel}
-      roleBadge="Administrator"
+      roleBadge={t('roleLabel')}
       showCurrencySelector
       showNotifications
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}

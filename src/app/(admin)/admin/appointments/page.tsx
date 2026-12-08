@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -14,7 +15,8 @@ import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { APPOINTMENT_TYPE_LABELS, APPOINTMENT_STATUS_LABELS } from '@/lib/constants';
+import { APPOINTMENT_TYPE_LABELS } from '@/lib/constants';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 
 interface Appointment {
@@ -45,6 +47,16 @@ const STATUS_BADGE: Record<string, 'primary' | 'success' | 'warning' | 'danger' 
 };
 
 export default function AdminAppointmentsPage() {
+  const t = useTranslations('admin.appointments');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+
+  const getStatusLabel = (status: string) =>
+    t.has(`statuses.${status}`) ? t(`statuses.${status}`) : localizeEnumLabel(status, tEnums, 'status');
+  const getTypeLabel = (type: string) =>
+    t.has(`types.${type}`) ? t(`types.${type}`) : localizeEnumLabel(type, tEnums, 'label');
+
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +81,7 @@ export default function AdminAppointmentsPage() {
   // Reschedule dialog
   const [rescheduleModal, setRescheduleModal] = useState({ open: false, id: '', dateStr: '' });
   const cancelReasonId = useId();
+  const clinicalNotesId = useId();
 
   const fetchAppointments = useCallback(async (page = 1) => {
     setLoading(true);
@@ -132,10 +145,10 @@ export default function AdminAppointmentsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to update appointment');
+        toast.error(translateApiError(data.error, tErrors, t('updateFailed')));
         return;
       }
-      toast.success(status ? `Appointment marked ${APPOINTMENT_STATUS_LABELS[status] || status}` : 'Clinical notes saved');
+      toast.success(status ? t('markedStatusToast', { status: getStatusLabel(status) }) : t('notesSavedToast'));
       setSelectedAppt((prev) =>
         prev
           ? {
@@ -147,7 +160,7 @@ export default function AdminAppointmentsPage() {
       );
       fetchAppointments(pagination.page);
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setActionLoading(false);
       setPendingQuickConfirm(null);
@@ -157,7 +170,7 @@ export default function AdminAppointmentsPage() {
   const handleCancel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelModal.reason.trim()) {
-      toast.error('Cancellation reason is required');
+      toast.error(t('reasonRequired'));
       return;
     }
     setActionLoading(true);
@@ -173,15 +186,15 @@ export default function AdminAppointmentsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to cancel appointment');
+        toast.error(translateApiError(data.error, tErrors, t('cancelFailed')));
         return;
       }
-      toast.success('Appointment cancelled successfully');
+      toast.success(t('cancelSuccess'));
       setCancelModal({ open: false, id: '', reason: '' });
       setSelectedAppt(null);
       fetchAppointments(pagination.page);
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setActionLoading(false);
       setPendingQuickConfirm(null);
@@ -191,7 +204,7 @@ export default function AdminAppointmentsPage() {
   const handleReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rescheduleModal.dateStr) {
-      toast.error('New date and time are required');
+      toast.error(t('dateTimeRequired'));
       return;
     }
     setActionLoading(true);
@@ -207,15 +220,15 @@ export default function AdminAppointmentsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to reschedule appointment');
+        toast.error(translateApiError(data.error, tErrors, t('rescheduleFailed')));
         return;
       }
-      toast.success('Appointment rescheduled successfully');
+      toast.success(t('rescheduleSuccess'));
       setRescheduleModal({ open: false, id: '', dateStr: '' });
       setSelectedAppt(null);
       fetchAppointments(pagination.page);
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setActionLoading(false);
       setPendingQuickConfirm(null);
@@ -226,8 +239,8 @@ export default function AdminAppointmentsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">All Appointments</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Platform-wide overview and scheduling control of doctor appointments.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Button
           variant="secondary"
@@ -239,10 +252,10 @@ export default function AdminAppointmentsPage() {
             if (hospitalFilter) params.set('hospitalId', hospitalFilter);
             const qs = params.toString();
             window.open(`/api/v1/admin/export/appointments${qs ? `?${qs}` : ''}`, '_blank');
-            toast.success('Export started — check your downloads.');
+            toast.success(t('exportStarted'));
           }}
         >
-          ↓ Export CSV
+          ↓ {t('exportCsvBtn')}
         </Button>
       </div>
 
@@ -250,8 +263,8 @@ export default function AdminAppointmentsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
-          aria-label="Search appointments by patient or doctor name"
-          placeholder="Search patient or doctor name..."
+          aria-label={t('searchAria')}
+          placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -260,34 +273,34 @@ export default function AdminAppointmentsPage() {
           value={statusFilter}
           onChange={setStatusFilter}
           options={[
-            { value: '', label: 'All Statuses' },
-            ...STATUS_OPTIONS.map((s) => ({ value: s, label: APPOINTMENT_STATUS_LABELS[s] || s }))
+            { value: '', label: t('allStatuses') },
+            ...STATUS_OPTIONS.map((s) => ({ value: s, label: getStatusLabel(s) }))
           ]}
-          placeholder="All Statuses"
+          placeholder={t('allStatuses')}
           className="w-full sm:w-48"
         />
         <Select
           value={typeFilter}
           onChange={setTypeFilter}
           options={[
-            { value: '', label: 'All Types' },
-            ...Object.entries(APPOINTMENT_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v }))
+            { value: '', label: t('allTypes') },
+            ...Object.keys(APPOINTMENT_TYPE_LABELS).map((k) => ({ value: k, label: getTypeLabel(k) }))
           ]}
-          placeholder="All Types"
+          placeholder={t('allTypes')}
           className="w-full sm:w-48"
         />
         <Select
           value={hospitalFilter}
           onChange={setHospitalFilter}
           options={[
-            { value: '', label: 'All Hospitals' },
+            { value: '', label: t('allHospitals') },
             ...hospitals.map((h) => ({ value: h.id, label: h.name }))
           ]}
-          placeholder="All Hospitals"
+          placeholder={t('allHospitals')}
           className="w-full sm:w-48"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchAppointments()}>
-          Search
+          {t('searchBtn')}
         </Button>
       </Card>
 
@@ -302,19 +315,19 @@ export default function AdminAppointmentsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Patient</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Doctor &amp; Hospital</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Date &amp; Time</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Type</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPatient')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thDoctorHospital')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thDateTime')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thType')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
                 {appointments.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-5 py-12 text-center text-surface-500">
-                      No appointments found.
+                      {t('empty')}
                     </td>
                   </tr>
                 ) : (
@@ -328,19 +341,19 @@ export default function AdminAppointmentsPage() {
                         </p>
                       </td>
                       <td className="px-5 py-3.5 text-surface-600 tabular-nums">
-                        {new Date(a.scheduledAt).toLocaleString()}
+                        {formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}
                       </td>
                       <td className="px-5 py-3.5 text-surface-600">
-                        {APPOINTMENT_TYPE_LABELS[a.appointmentType] || a.appointmentType}
+                        {getTypeLabel(a.appointmentType)}
                       </td>
                       <td className="px-5 py-3.5">
                         <Badge variant={STATUS_BADGE[a.status] || 'default'}>
-                          {APPOINTMENT_STATUS_LABELS[a.status] || a.status}
+                          {getStatusLabel(a.status)}
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <Button variant="ghost" size="sm" onClick={() => openDetailModal(a)}>
-                          Manage
+                          {t('manageBtn')}
                         </Button>
                       </td>
                     </tr>
@@ -353,7 +366,7 @@ export default function AdminAppointmentsPage() {
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
             <span className="text-surface-500 tabular-nums">
-              Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+              {t('pageOf', { page: pagination.page, totalPages: pagination.totalPages, total: pagination.total })}
             </span>
             <div className="flex gap-2">
               <Button
@@ -362,7 +375,7 @@ export default function AdminAppointmentsPage() {
                 disabled={pagination.page <= 1}
                 onClick={() => fetchAppointments(pagination.page - 1)}
               >
-                Previous
+                {t('previousBtn')}
               </Button>
               <Button
                 variant="secondary"
@@ -370,7 +383,7 @@ export default function AdminAppointmentsPage() {
                 disabled={pagination.page >= pagination.totalPages}
                 onClick={() => fetchAppointments(pagination.page + 1)}
               >
-                Next
+                {t('nextBtn')}
               </Button>
             </div>
           </div>
@@ -385,57 +398,57 @@ export default function AdminAppointmentsPage() {
           setSelectedAppt(null);
         }}
         preventClose={actionLoading || Boolean(pendingQuickConfirm)}
-        title="Appointment Details"
+        title={t('detailTitle')}
         maxWidth="md"
       >
         {selectedAppt && (
           <div className="space-y-5">
             <div className="space-y-3">
               <div>
-                <p className="text-xs font-medium text-surface-500">Patient</p>
+                <p className="text-xs font-medium text-surface-500">{t('labelPatient')}</p>
                 <p className="text-sm font-medium text-surface-900">{selectedAppt.patient.user.fullName}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-surface-500">Doctor</p>
+                <p className="text-xs font-medium text-surface-500">{t('labelDoctor')}</p>
                 <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(selectedAppt.doctor.fullName)}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-surface-500">Hospital</p>
+                <p className="text-xs font-medium text-surface-500">{t('labelHospital')}</p>
                 <p className="text-sm text-surface-700">
                   {selectedAppt.hospital.name} ({selectedAppt.hospital.city})
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium text-surface-500">Scheduled time</p>
-                <p className="text-sm text-surface-700 tabular-nums">{new Date(selectedAppt.scheduledAt).toLocaleString()}</p>
+                <p className="text-xs font-medium text-surface-500">{t('labelScheduledTime')}</p>
+                <p className="text-sm text-surface-700 tabular-nums">{formatLocalizedDate(selectedAppt.scheduledAt, locale, 'dateTime')}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-surface-500">Type &amp; status</p>
+                <p className="text-xs font-medium text-surface-500">{t('labelTypeStatus')}</p>
                 <div className="flex items-center gap-2 mt-1">
-                  <Badge variant="default">{APPOINTMENT_TYPE_LABELS[selectedAppt.appointmentType] || selectedAppt.appointmentType}</Badge>
+                  <Badge variant="default">{getTypeLabel(selectedAppt.appointmentType)}</Badge>
                   <Badge variant={STATUS_BADGE[selectedAppt.status] || 'default'}>
-                    {APPOINTMENT_STATUS_LABELS[selectedAppt.status] || selectedAppt.status}
+                    {getStatusLabel(selectedAppt.status)}
                   </Badge>
                 </div>
               </div>
 
               {selectedAppt.cancellationReason && (
                 <div>
-                  <p className="text-xs font-medium text-danger-600 mb-1">Cancellation reason</p>
+                  <p className="text-xs font-medium text-danger-600 mb-1">{t('labelCancellationReason')}</p>
                   <p className="text-sm text-danger-700 bg-danger-50 p-3 rounded-md border border-danger-200">{selectedAppt.cancellationReason}</p>
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="admin-clinical-notes" className="block text-xs font-medium text-surface-700">
-                  Clinical notes
+                <label htmlFor={clinicalNotesId} className="block text-xs font-medium text-surface-700">
+                  {t('labelClinicalNotes')}
                 </label>
                 <textarea
-                  id="admin-clinical-notes"
+                  id={clinicalNotesId}
                   rows={3}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
-                  placeholder="Record clinical notes or visit summary..."
+                  placeholder={t('notesPlaceholder')}
                   className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
                 <div className="flex justify-end">
@@ -446,7 +459,7 @@ export default function AdminAppointmentsPage() {
                     isLoading={actionLoading}
                     onClick={() => handleUpdateDetails()}
                   >
-                    Save Notes
+                    {t('saveNotesBtn')}
                   </Button>
                 </div>
               </div>
@@ -468,7 +481,7 @@ export default function AdminAppointmentsPage() {
                         })
                       }
                     >
-                      Confirm
+                      {t('confirmBtn')}
                     </Button>
                   )}
                   {selectedAppt.status !== 'IN_PROGRESS' && (
@@ -479,7 +492,7 @@ export default function AdminAppointmentsPage() {
                       isLoading={actionLoading}
                       onClick={() => handleUpdateDetails('IN_PROGRESS')}
                     >
-                      Mark In Progress
+                      {t('markInProgressBtn')}
                     </Button>
                   )}
                   <Button
@@ -494,7 +507,7 @@ export default function AdminAppointmentsPage() {
                       })
                     }
                   >
-                    Mark Completed
+                    {t('markCompletedBtn')}
                   </Button>
                 </div>
 
@@ -508,7 +521,7 @@ export default function AdminAppointmentsPage() {
                       setCancelModal({ open: true, id: apptId, reason: '' });
                     }}
                   >
-                    Cancel Appointment
+                    {t('cancelAppointmentBtn')}
                   </Button>
                   <Button
                     variant="primary"
@@ -524,7 +537,7 @@ export default function AdminAppointmentsPage() {
                       });
                     }}
                   >
-                    Reschedule
+                    {t('rescheduleBtn')}
                   </Button>
                 </div>
               </div>
@@ -537,14 +550,14 @@ export default function AdminAppointmentsPage() {
       <Modal
         open={cancelModal.open}
         onClose={() => setCancelModal({ open: false, id: '', reason: '' })}
-        title="Cancel Appointment"
-        subtitle="Please provide a reason for cancelling this appointment."
+        title={t('cancelTitle')}
+        subtitle={t('cancelSubtitle')}
         maxWidth="sm"
       >
         <form onSubmit={handleCancel} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={cancelReasonId} className="block text-xs font-medium text-surface-700">
-              Cancellation Reason *
+              {t('cancelReasonLabel')}
             </label>
             <textarea
               id={cancelReasonId}
@@ -552,7 +565,7 @@ export default function AdminAppointmentsPage() {
               onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })}
               required
               rows={3}
-              placeholder="Reason for cancellation..."
+              placeholder={t('cancelReasonPlaceholder')}
               className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
@@ -563,10 +576,10 @@ export default function AdminAppointmentsPage() {
               className="flex-1"
               onClick={() => setCancelModal({ open: false, id: '', reason: '' })}
             >
-              Go Back
+              {t('goBackBtn')}
             </Button>
             <Button type="submit" className="flex-1" variant="danger" isLoading={actionLoading}>
-              Confirm Cancel
+              {t('confirmCancelBtn')}
             </Button>
           </div>
         </form>
@@ -576,18 +589,18 @@ export default function AdminAppointmentsPage() {
       <Modal
         open={rescheduleModal.open}
         onClose={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
-        title="Reschedule Appointment"
-        subtitle="Select the new date and time (IST) for this appointment."
+        title={t('rescheduleTitle')}
+        subtitle={t('rescheduleSubtitle')}
         maxWidth="sm"
       >
         <form onSubmit={handleReschedule} className="space-y-4">
           <DatePicker
-            label="New Date & Time"
-            timezoneLabel="IST (Asia/Kolkata)"
+            label={t('newDateTimeLabel')}
+            timezoneLabel={t('timezoneIst')}
             value={rescheduleModal.dateStr}
             onChange={(dateStr) => setRescheduleModal({ ...rescheduleModal, dateStr })}
             showTimePicker={true}
-            placeholder="Select date & time"
+            placeholder={t('selectDateTimePlaceholder')}
             required
           />
           <div className="flex gap-3 pt-2">
@@ -597,10 +610,10 @@ export default function AdminAppointmentsPage() {
               className="flex-1"
               onClick={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
             >
-              Cancel
+              {t('cancelModalBtn')}
             </Button>
             <Button type="submit" className="flex-1" variant="primary" isLoading={actionLoading}>
-              Reschedule
+              {t('rescheduleSubmitBtn')}
             </Button>
           </div>
         </form>
@@ -610,47 +623,49 @@ export default function AdminAppointmentsPage() {
         open={Boolean(pendingQuickConfirm)}
         title={
           pendingQuickConfirm?.targetStatus === 'CONFIRMED'
-            ? 'Confirm Clinical Appointment?'
-            : 'Complete Clinical Appointment?'
+            ? t('confirmApptTitle')
+            : t('completeApptTitle')
         }
         message={
           pendingQuickConfirm?.targetStatus === 'CONFIRMED'
-            ? 'Confirming locks the scheduled encounter slot and notifies the patient and attending specialist.'
-            : 'Completing this appointment closes active scheduling for this clinical encounter.'
+            ? t('confirmApptMsg')
+            : t('completeApptMsg')
         }
         details={
           pendingQuickConfirm
             ? ([
                 {
-                  label: 'Patient',
+                  label: t('labelPatient'),
                   value: pendingQuickConfirm.appt.patient.user.fullName,
                 },
                 {
-                  label: 'Doctor',
+                  label: t('labelDoctor'),
                   value: formatDoctorDisplayName(
                     pendingQuickConfirm.appt.doctor.fullName
                   ),
                 },
                 {
-                  label: 'Scheduled Time',
-                  value: new Date(
-                    pendingQuickConfirm.appt.scheduledAt
-                  ).toLocaleString(),
+                  label: t('labelScheduledTime'),
+                  value: formatLocalizedDate(
+                    pendingQuickConfirm.appt.scheduledAt,
+                    locale,
+                    'dateTime'
+                  ),
                 },
                 {
-                  label: 'Action',
+                  label: t('detailAction'),
                   value:
                     pendingQuickConfirm.targetStatus === 'CONFIRMED'
-                      ? 'Confirm appointment'
-                      : 'Complete appointment',
+                      ? t('actionConfirmLabel')
+                      : t('actionCompleteLabel'),
                 },
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
         confirmLabel={
           pendingQuickConfirm?.targetStatus === 'CONFIRMED'
-            ? 'Confirm Appointment'
-            : 'Mark Completed'
+            ? t('confirmApptBtn')
+            : t('markCompletedBtn')
         }
         variant={
           pendingQuickConfirm?.targetStatus === 'COMPLETED' ? 'warning' : 'primary'

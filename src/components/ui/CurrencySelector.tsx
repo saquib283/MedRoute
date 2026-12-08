@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { CurrencyCode } from '@/lib/currency/types';
 import { ChevronDown, Check, Search } from 'lucide-react';
@@ -21,6 +22,7 @@ export function CurrencySelector({
   className = '',
   showFlag = true,
 }: CurrencySelectorProps) {
+  const tCommon = useTranslations('common');
   const {
     currentCurrency,
     currencyMeta,
@@ -78,8 +80,8 @@ export function CurrencySelector({
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           className="flex items-center gap-1.5 min-h-[44px] px-2.5 py-1.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-700 hover:text-surface-900 transition-colors text-xs font-semibold shadow-xs cursor-pointer"
-          aria-label="Change currency"
-          title={`Viewing in ${currencyMeta.name} (${currencyMeta.code})`}
+          aria-label={tCommon('changeCurrency')}
+          title={tCommon('viewingInCurrency', { name: currencyMeta.name, code: currencyMeta.code })}
         >
           {showFlag && <span className="text-sm" aria-hidden="true">{currencyMeta.flag}</span>}
           <span className="font-bold text-surface-900">{currencyMeta.code}</span>
@@ -92,7 +94,7 @@ export function CurrencySelector({
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          aria-label="Change currency"
+          aria-label={tCommon('changeCurrency')}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           className="flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-full bg-surface-100 hover:bg-surface-200 text-surface-700 text-xs font-bold transition-colors cursor-pointer"
@@ -107,7 +109,7 @@ export function CurrencySelector({
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          aria-label={`Viewing currency: ${currencyMeta.code}. Click to change currency`}
+          aria-label={tCommon('viewingInCurrency', { name: currencyMeta.name, code: currencyMeta.code })}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
           className="flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-md border border-surface-200 bg-white hover:bg-surface-50 text-xs font-bold text-surface-700 hover:text-primary-700 transition-colors cursor-pointer"
@@ -146,10 +148,10 @@ export function CurrencySelector({
               <Search className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-surface-500" aria-hidden="true" />
               <input
                 type="text"
-                aria-label="Search currency or country"
+                aria-label={tCommon('searchCurrency')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search currency or country..."
+                placeholder={tCommon('searchCurrency')}
                 autoFocus
                 className="w-full ps-8 pe-3 py-1.5 min-h-[36px] text-xs rounded-md bg-surface-50 border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:bg-white focus:border-primary-600 focus:outline-none transition-colors"
               />
@@ -157,12 +159,12 @@ export function CurrencySelector({
           </div>
 
           {/* Currency List */}
-          <div className="max-h-64 overflow-y-auto p-1 space-y-0.5" role="listbox" aria-label="Supported currencies">
+          <div className="max-h-64 overflow-y-auto p-1 space-y-0.5" role="listbox" aria-label={tCommon('supportedCurrencies')}>
             <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-surface-500">
-              Select Currency
+              {tCommon('selectCurrency')}
             </div>
             {currencyList.length === 0 ? (
-              <p className="text-xs text-surface-500 text-center py-3">No currencies found</p>
+              <p className="text-xs text-surface-500 text-center py-3">{tCommon('noCurrenciesFound')}</p>
             ) : (
               currencyList.map((c) => {
                 const isSelected = c.code === currentCurrency;
@@ -198,7 +200,7 @@ export function CurrencySelector({
                       ) : c.code !== 'INR' ? (
                         <span className="text-xs text-surface-500 font-mono tabular-nums">1 {c.code} ≈ ₹{inverse}</span>
                       ) : (
-                        <span className="text-xs text-surface-500 font-mono">Base</span>
+                        <span className="text-xs text-surface-500 font-mono">{tCommon('baseRateLabel')}</span>
                       )}
                     </div>
                   </button>
@@ -209,8 +211,8 @@ export function CurrencySelector({
 
           {/* Quick Footer */}
           <div className="px-3 py-1.5 bg-surface-50 text-xs text-surface-600 flex items-center justify-between">
-            <span>Base currency: INR</span>
-            <span>Reference rates</span>
+            <span>{tCommon('baseCurrencyInr')}</span>
+            <span>{tCommon('referenceRates')}</span>
           </div>
         </div>
       )}

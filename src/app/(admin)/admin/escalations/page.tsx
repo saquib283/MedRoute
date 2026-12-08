@@ -7,12 +7,13 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { CASE_STATUS_LABELS } from '@/lib/constants';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 
 interface Escalation {
   id: string;
@@ -25,6 +26,11 @@ interface Escalation {
 }
 
 export default function AdminEscalationsPage() {
+  const locale = useLocale();
+  const t = useTranslations('admin.escalations');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
   const [escalations, setEscalations] = useState<Escalation[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
@@ -73,27 +79,27 @@ export default function AdminEscalationsPage() {
         body: JSON.stringify({ id: resolveConfirm.id, clearEscalation: true }),
       });
       const data = await res.json();
-      if (!data.success) { toast.error(data.error?.message || 'Failed'); return; }
-      toast.success('Escalation resolved');
+      if (!data.success) { toast.error(translateApiError(data, tErrors, t('resolveFailed'))); return; }
+      toast.success(t('resolveSuccess'));
       setResolveConfirm({ open: false, id: '', name: '' });
       fetchEscalations(pagination.page);
-    } catch { toast.error('Failed to resolve.'); } finally { setResolving(false); }
+    } catch { toast.error(t('resolveFailed')); } finally { setResolving(false); }
   };
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Escalation Queue</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Cases escalated by coordinators that require administrative intervention.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
       </div>
 
       <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center gap-3">
         <input
           type="text"
-          aria-label="Filter escalations by patient, coordinator, or note"
-          placeholder="Search patient, coordinator, or escalation note..."
+          aria-label={t('searchAria')}
+          placeholder={t('searchPlaceholder')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -105,7 +111,7 @@ export default function AdminEscalationsPage() {
             onChange={(e) => setUrgentOnly(e.target.checked)}
             className="w-4 h-4 rounded accent-primary-600"
           />
-          <span>Urgent Cases Only</span>
+          <span>{t('urgentOnly')}</span>
         </label>
       </Card>
 
@@ -118,12 +124,12 @@ export default function AdminEscalationsPage() {
               <svg className="w-5 h-5 text-success-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
             </div>
             <p className="text-sm font-semibold text-surface-900">
-              {escalations.length === 0 ? 'No pending escalations' : 'No matching escalations'}
+              {escalations.length === 0 ? t('emptyTitle') : t('emptyFilteredTitle')}
             </p>
             <p className="text-xs text-surface-500 mt-1">
               {escalations.length === 0
-                ? 'All escalated cases have been resolved.'
-                : 'Try adjusting your search query or urgent filter.'}
+                ? t('emptyDesc')
+                : t('emptyFilteredDesc')}
             </p>
           </div>
         ) : (
@@ -134,13 +140,18 @@ export default function AdminEscalationsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <p className="text-sm font-semibold text-surface-900">{e.patient.user.fullName}</p>
-                      {e.isUrgent && <Badge variant="danger" dot>Urgent</Badge>}
-                      <Badge variant="default">{CASE_STATUS_LABELS[e.status] || e.status}</Badge>
+                      {e.isUrgent && <Badge variant="danger" dot>{t('urgentBadge')}</Badge>}
+                      <Badge variant="default">{localizeEnumLabel(e.status, tEnums, 'status')}</Badge>
                     </div>
-                    <p className="text-xs text-surface-500 tabular-nums">Coordinator: {e.manager?.fullName || 'Unassigned'} • {new Date(e.createdAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {t('coordinatorMeta', {
+                        name: e.manager?.fullName || t('unassigned'),
+                        date: formatLocalizedDate(e.createdAt, locale, 'short'),
+                      })}
+                    </p>
                     {e.escalationNote && (
                       <div className="mt-2.5 p-3 bg-warning-50 border border-warning-200 rounded-md">
-                        <p className="text-xs font-medium text-warning-700 mb-0.5">Escalation note</p>
+                        <p className="text-xs font-medium text-warning-700 mb-0.5">{t('escalationNoteLabel')}</p>
                         <p className="text-sm text-warning-800">{e.escalationNote}</p>
                       </div>
                     )}
@@ -150,14 +161,14 @@ export default function AdminEscalationsPage() {
                       href={`/admin/cases/${e.id}`}
                       className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-white border border-surface-400 hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                     >
-                      Open Case
+                      {t('openCaseBtn')}
                     </Link>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => setResolveConfirm({ open: true, id: e.id, name: e.patient.user.fullName })}
                     >
-                      Resolve
+                      {t('resolveBtn')}
                     </Button>
                   </div>
                 </div>
@@ -167,10 +178,12 @@ export default function AdminEscalationsPage() {
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
-            <span className="text-surface-500 tabular-nums">Page {pagination.page} of {pagination.totalPages}</span>
+            <span className="text-surface-500 tabular-nums">
+              {t('pageOf', { page: pagination.page, totalPages: pagination.totalPages })}
+            </span>
             <div className="flex gap-2">
-              <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchEscalations(pagination.page - 1)}>Previous</Button>
-              <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchEscalations(pagination.page + 1)}>Next</Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchEscalations(pagination.page - 1)}>{t('previousBtn')}</Button>
+              <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchEscalations(pagination.page + 1)}>{t('nextBtn')}</Button>
             </div>
           </div>
         )}
@@ -178,9 +191,9 @@ export default function AdminEscalationsPage() {
 
       <ConfirmDialog
         open={resolveConfirm.open}
-        title="Resolve Escalation"
-        message={`Mark the escalation for "${resolveConfirm.name}" as resolved? This will clear the escalation note.`}
-        confirmLabel="Resolve"
+        title={t('confirmTitle')}
+        message={t('confirmMessage', { name: resolveConfirm.name })}
+        confirmLabel={t('confirmLabel')}
         variant="warning"
         loading={resolving}
         onConfirm={handleResolve}

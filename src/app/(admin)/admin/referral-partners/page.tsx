@@ -7,6 +7,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -15,6 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
+import { translateApiError } from '@/lib/i18n/format';
 import {
   REFERRAL_PARTNER_TYPES,
   type ReferralPartnerTypeValue,
@@ -67,13 +69,14 @@ interface PartnerFormState {
   notes: string;
 }
 
-const PARTNER_TYPE_LABELS: Record<string, string> = {
-  FACILITATOR_AGENCY: 'Facilitator Agency',
-  REFERRING_PHYSICIAN: 'Referring Physician',
-  EMBASSY_MINISTRY: 'Embassy / Ministry',
-  CORPORATE_INSURER: 'Corporate / Insurer',
-};
+export default function ReferralPartnersPage() {
+  const t = useTranslations('admin.referralPartners');
+  const tErrors = useTranslations('errors');
 
+  const getPartnerTypeLabel = (pt: string) =>
+    t.has(`partnerTypes.${pt}`) ? t(`partnerTypes.${pt}`) : pt;
+
+  const notesInputId = useId();
 const PARTNER_TYPE_BADGE: Record<string, 'primary' | 'info' | 'warning' | 'default'> = {
   FACILITATOR_AGENCY: 'primary',
   REFERRING_PHYSICIAN: 'info',
@@ -94,8 +97,6 @@ const EMPTY_FORM: PartnerFormState = {
   notes: '',
 };
 
-export default function ReferralPartnersPage() {
-  const notesInputId = useId();
   const [partners, setPartners] = useState<ReferralPartnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -121,18 +122,18 @@ export default function ReferralPartnersPage() {
       if (json.success) {
         setPartners(json.data?.partners ?? []);
       } else {
-        toast.error(json.error?.message || 'Failed to load referral partners');
+        toast.error(translateApiError(json.error, tErrors, t('loadFailed')));
       }
     } catch (err) {
       if (isCancelled?.()) return;
       console.error('Failed to fetch referral partners:', err);
-      toast.error('Failed to load referral partners');
+      toast.error(t('loadFailed'));
     } finally {
       if (!isCancelled?.()) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [t, tErrors]);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,20 +229,20 @@ export default function ReferralPartnersPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(json.error?.message || 'Failed to save referral partner');
+        toast.error(translateApiError(json.error, tErrors, t('saveFailed')));
         return;
       }
 
       toast.success(
         editingPartner
-          ? `Updated partner ${basePayload.name}`
-          : `Created partner ${basePayload.name}`
+          ? t('updatedSuccess', { name: basePayload.name })
+          : t('createdSuccess', { name: basePayload.name })
       );
       setModalOpen(false);
       await loadPartners();
     } catch (err) {
       console.error('Save partner error:', err);
-      toast.error('Failed to save referral partner');
+      toast.error(t('saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -260,15 +261,17 @@ export default function ReferralPartnersPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(json.error?.message || 'Failed to update partner status');
+        toast.error(translateApiError(json.error, tErrors, t('statusUpdateFailed')));
         return;
       }
       toast.success(
-        `${partner.name} ${!partner.isActive ? 'activated' : 'deactivated'}`
+        !partner.isActive
+          ? t('activatedToast', { name: partner.name })
+          : t('deactivatedToast', { name: partner.name })
       );
       await loadPartners();
     } catch {
-      toast.error('Failed to update partner status');
+      toast.error(t('statusUpdateFailed'));
     } finally {
       setTogglingId(null);
       setPendingTogglePartner(null);
@@ -281,12 +284,12 @@ export default function ReferralPartnersPage() {
     try {
       await navigator.clipboard.writeText(referralUrl);
       setCopiedCode(code);
-      toast.success(`Copied referral link: /inquiry?ref=${code}`);
+      toast.success(t('copiedToast', { code }));
       setTimeout(() => {
         setCopiedCode((prev) => (prev === code ? null : prev));
       }, 2000);
     } catch {
-      toast.error('Unable to copy link to clipboard');
+      toast.error(t('copyFailed'));
     }
   };
 
@@ -296,20 +299,20 @@ export default function ReferralPartnersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            B2B Referral Partners
+            {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">
-            Manage international facilitator agencies, referring physicians, embassies, and attribution links.
+            {t('subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => void loadPartners()} className="min-h-11">
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            Refresh
+            {t('refreshBtn')}
           </Button>
           <Button onClick={openCreateModal} className="min-h-11">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            New Partner
+            {t('newPartnerBtn')}
           </Button>
         </div>
       </div>
@@ -317,25 +320,25 @@ export default function ReferralPartnersPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">Total partners</p>
+          <p className="text-xs font-medium text-surface-600">{t('kpiTotal')}</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
             {summaryStats.total}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">Active partners</p>
+          <p className="text-xs font-medium text-surface-600">{t('kpiActive')}</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-700 mt-1">
             {summaryStats.active}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">Attributed leads</p>
+          <p className="text-xs font-medium text-surface-600">{t('kpiLeads')}</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
             {summaryStats.leads}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">Converted cases</p>
+          <p className="text-xs font-medium text-surface-600">{t('kpiCases')}</p>
           <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-700 mt-1">
             {summaryStats.cases}
           </p>
@@ -353,8 +356,8 @@ export default function ReferralPartnersPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search partner name, code, country, or contact..."
-            aria-label="Search referral partners"
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchAria')}
             className="w-full min-h-11 pl-9 pr-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
           />
         </div>
@@ -363,10 +366,10 @@ export default function ReferralPartnersPage() {
           value={typeFilter}
           onChange={setTypeFilter}
           options={[
-            { value: '', label: 'All Partner Types' },
-            ...REFERRAL_PARTNER_TYPES.map((t) => ({
-              value: t,
-              label: PARTNER_TYPE_LABELS[t] || t,
+            { value: '', label: t('allTypes') },
+            ...REFERRAL_PARTNER_TYPES.map((ptype) => ({
+              value: ptype,
+              label: getPartnerTypeLabel(ptype),
             })),
           ]}
           className="w-full md:w-56"
@@ -386,7 +389,7 @@ export default function ReferralPartnersPage() {
                     : 'text-surface-600 hover:text-surface-900 border border-transparent'
                 }`}
               >
-                {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : 'Inactive'}
+                {tab === 'ALL' ? t('tabAll') : tab === 'ACTIVE' ? t('tabActive') : t('tabInactive')}
               </button>
             );
           })}
@@ -405,25 +408,25 @@ export default function ReferralPartnersPage() {
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
                   <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Partner &amp; Contact
+                    {t('thPartnerContact')}
                   </th>
                   <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Type &amp; Country
+                    {t('thTypeCountry')}
                   </th>
                   <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Attribution Link
+                    {t('thAttributionLink')}
                   </th>
                   <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Commission
+                    {t('thCommission')}
                   </th>
                   <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Leads / Cases
+                    {t('thLeadsCases')}
                   </th>
                   <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Status
+                    {t('thStatus')}
                   </th>
                   <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Actions
+                    {t('thActions')}
                   </th>
                 </tr>
               </thead>
@@ -431,9 +434,7 @@ export default function ReferralPartnersPage() {
                 {filteredPartners.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-5 py-12 text-center text-surface-500">
-                      {partners.length === 0
-                        ? 'No referral partners registered yet. Add your first B2B partner.'
-                        : 'No referral partners match your current filters.'}
+                      {partners.length === 0 ? t('emptyNone') : t('emptyFiltered')}
                     </td>
                   </tr>
                 ) : (
@@ -468,7 +469,7 @@ export default function ReferralPartnersPage() {
 
                         <td className="px-5 py-3.5 align-top">
                           <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'}>
-                            {PARTNER_TYPE_LABELS[partner.partnerType] || partner.partnerType}
+                            {getPartnerTypeLabel(partner.partnerType)}
                           </Badge>
                           <div className="flex items-center gap-1 text-xs text-surface-600 mt-1.5">
                             <Globe className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />
@@ -485,12 +486,12 @@ export default function ReferralPartnersPage() {
                               type="button"
                               onClick={() => void handleCopyReferralLink(partner.code)}
                               className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
-                              title={`Copy /inquiry?ref=${partner.code}`}
+                              title={t('copyTooltip', { code: partner.code })}
                             >
                               {isCopied ? (
                                 <>
                                   <Check className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-                                  <span className="text-success-700">Copied link</span>
+                                  <span className="text-success-700">{t('copiedLink')}</span>
                                 </>
                               ) : (
                                 <>
@@ -510,16 +511,16 @@ export default function ReferralPartnersPage() {
 
                         <td className="px-5 py-3.5 align-top text-right">
                           <div className="text-sm font-semibold tabular-nums text-surface-900">
-                            {leadsCount} <span className="text-xs font-normal text-surface-500">leads</span>
+                            {leadsCount} <span className="text-xs font-normal text-surface-500">{t('leadsWord')}</span>
                           </div>
                           <div className="text-xs font-medium tabular-nums text-primary-700 mt-0.5">
-                            {casesCount} {casesCount === 1 ? 'case' : 'cases'}
+                            {casesCount} {casesCount === 1 ? t('caseSingular') : t('casePlural')}
                           </div>
                         </td>
 
                         <td className="px-5 py-3.5 align-top">
                           <Badge variant={partner.isActive ? 'success' : 'default'} dot>
-                            {partner.isActive ? 'Active' : 'Inactive'}
+                            {partner.isActive ? t('statusActive') : t('statusInactive')}
                           </Badge>
                         </td>
 
@@ -533,19 +534,19 @@ export default function ReferralPartnersPage() {
                               isLoading={togglingId === partner.id}
                               aria-label={
                                 partner.isActive
-                                  ? `Deactivate ${partner.name}`
-                                  : `Activate ${partner.name}`
+                                  ? t('deactivateAria', { name: partner.name })
+                                  : t('activateAria', { name: partner.name })
                               }
                             >
                               {partner.isActive ? (
                                 <>
                                   <ToggleRight className="w-4 h-4 text-success-600" aria-hidden="true" />
-                                  Disable
+                                  {t('disableBtn')}
                                 </>
                               ) : (
                                 <>
                                   <ToggleLeft className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                                  Enable
+                                  {t('enableBtn')}
                                 </>
                               )}
                             </Button>
@@ -555,10 +556,10 @@ export default function ReferralPartnersPage() {
                               size="sm"
                               className="min-h-11"
                               onClick={() => openEditModal(partner)}
-                              aria-label={`Edit ${partner.name}`}
+                              aria-label={t('editAria', { name: partner.name })}
                             >
                               <Pencil className="w-4 h-4" aria-hidden="true" />
-                              Edit
+                              {t('editBtn')}
                             </Button>
                           </div>
                         </td>
@@ -576,24 +577,24 @@ export default function ReferralPartnersPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingPartner ? 'Edit Referral Partner' : 'Register Referral Partner'}
-        subtitle="Partners receive unique /inquiry?ref=CODE attribution links for B2B lead tracking and commission ROI."
+        title={editingPartner ? t('editModalTitle') : t('createModalTitle')}
+        subtitle={t('modalSubtitle')}
         icon={<Handshake className="w-4 h-4" />}
         maxWidthClass="max-w-xl"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Partner Organization / Physician Name"
+              label={t('labelOrgName')}
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g., Gulf MedConnect Muscat"
+              placeholder={t('placeholderOrgName')}
               icon={<Building2 className="w-4 h-4" />}
             />
 
             <Input
-              label="Attribution Code"
+              label={t('labelCode')}
               required
               minLength={3}
               maxLength={40}
@@ -604,34 +605,34 @@ export default function ReferralPartnersPage() {
                   code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
                 })
               }
-              placeholder="e.g., GULF-MUSCAT"
-              helperText="Used in /inquiry?ref=CODE links"
+              placeholder={t('placeholderCode')}
+              helperText={t('codeHelper')}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
-              label="Partner Type"
+              label={t('labelType')}
               required
               value={form.partnerType}
               onChange={(val) => setForm({ ...form, partnerType: val })}
-              options={REFERRAL_PARTNER_TYPES.map((t) => ({
-                value: t,
-                label: PARTNER_TYPE_LABELS[t] || t,
+              options={REFERRAL_PARTNER_TYPES.map((ptype) => ({
+                value: ptype,
+                label: getPartnerTypeLabel(ptype),
               }))}
               className="sm:col-span-1"
             />
 
             <Input
-              label="Country"
+              label={t('labelCountry')}
               required
               value={form.country}
               onChange={(e) => setForm({ ...form, country: e.target.value })}
-              placeholder="e.g., Oman"
+              placeholder={t('placeholderCountry')}
             />
 
             <Input
-              label="Commission (%)"
+              label={t('labelCommissionPct')}
               type="number"
               min={0}
               max={50}
@@ -645,36 +646,36 @@ export default function ReferralPartnersPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="Primary Contact Name"
+              label={t('labelContactName')}
               value={form.contactName}
               onChange={(e) => setForm({ ...form, contactName: e.target.value })}
-              placeholder="e.g., Dr. Tariq Al-Lawati"
+              placeholder={t('placeholderContactName')}
             />
             <Input
-              label="Contact Email"
+              label={t('labelContactEmail')}
               type="email"
               value={form.contactEmail}
               onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
-              placeholder="referrals@partner.org"
+              placeholder={t('placeholderContactEmail')}
             />
             <Input
-              label="Contact Phone"
+              label={t('labelContactPhone')}
               value={form.contactPhone}
               onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
-              placeholder="+96891234567"
+              placeholder={t('placeholderContactPhone')}
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor={notesInputId} className="block text-xs font-medium text-surface-700">
-              Agreement Notes
+              {t('labelNotes')}
             </label>
             <textarea
               id={notesInputId}
               rows={3}
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              placeholder="Contractual SLA terms, preferred specialties, or billing notes..."
+              placeholder={t('placeholderNotes')}
               className="w-full px-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
@@ -687,16 +688,16 @@ export default function ReferralPartnersPage() {
               className="w-4 h-4 accent-primary-600 rounded"
             />
             <span className="text-xs font-medium text-surface-800">
-              Active partner (accepting attributed inquiries via /inquiry?ref=CODE)
+              {t('activeCheckbox')}
             </span>
           </label>
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-surface-200">
             <Button type="button" variant="secondary" className="min-h-11" onClick={() => setModalOpen(false)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" className="min-h-11" isLoading={saving}>
-              {editingPartner ? 'Save Changes' : 'Create Partner'}
+              {editingPartner ? t('saveChangesBtn') : t('createPartnerBtn')}
             </Button>
           </div>
         </form>
@@ -706,36 +707,33 @@ export default function ReferralPartnersPage() {
         open={Boolean(pendingTogglePartner)}
         title={
           pendingTogglePartner?.isActive
-            ? 'Disable Referral Partner?'
-            : 'Enable Referral Partner?'
+            ? t('confirmDisableTitle')
+            : t('confirmEnableTitle')
         }
         message={
           pendingTogglePartner?.isActive
-            ? 'Disabling this partner blocks new attributed referrals on their /inquiry?ref=CODE link while keeping historical leads and commission ledgers intact.'
-            : 'Enabling this partner reactivates B2B attribution and commission tracking for their /inquiry?ref=CODE link.'
+            ? t('confirmDisableMsg')
+            : t('confirmEnableMsg')
         }
         details={
           pendingTogglePartner
             ? ([
-                { label: 'Partner Name', value: pendingTogglePartner.name },
+                { label: t('detailPartnerName'), value: pendingTogglePartner.name },
                 {
-                  label: 'Organization / Code',
-                  value: `${
-                    PARTNER_TYPE_LABELS[pendingTogglePartner.partnerType] ||
-                    pendingTogglePartner.partnerType
-                  } · ${pendingTogglePartner.code}`,
+                  label: t('detailOrgCode'),
+                  value: `${getPartnerTypeLabel(pendingTogglePartner.partnerType)} · ${pendingTogglePartner.code}`,
                 },
                 {
-                  label: 'Action',
+                  label: t('detailAction'),
                   value: pendingTogglePartner.isActive
-                    ? 'Disable (Pause Partner Attribution)'
-                    : 'Enable (Activate Partner Attribution)',
+                    ? t('actionDisableVal')
+                    : t('actionEnableVal'),
                 },
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
         confirmLabel={
-          pendingTogglePartner?.isActive ? 'Disable Partner' : 'Enable Partner'
+          pendingTogglePartner?.isActive ? t('confirmDisableBtn') : t('confirmEnableBtn')
         }
         variant={pendingTogglePartner?.isActive ? 'danger' : 'primary'}
         loading={

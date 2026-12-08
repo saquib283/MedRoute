@@ -6,6 +6,8 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -42,6 +44,10 @@ interface GrievanceItem {
 }
 
 export default function PatientGrievancePage() {
+  const locale = useLocale();
+  const t = useTranslations('patient.grievance');
+  const tErrors = useTranslations('errors');
+
   const [grievances, setGrievances] = useState<GrievanceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -66,11 +72,11 @@ export default function PatientGrievancePage() {
         setGrievances(d.data.grievances);
       }
     } catch {
-      toast.error('Failed to load your support tickets');
+      toast.error(t('fetchError'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     queueMicrotask(() => fetchGrievances());
@@ -92,15 +98,15 @@ export default function PatientGrievancePage() {
 
       const d = await res.json();
       if (d.success) {
-        toast.success(`Support ticket registered: ${d.data.grievance.ticketNumber}`);
+        toast.success(t('submitSuccessToast', { ticket: d.data.grievance.ticketNumber }));
         setSubject('');
         setDescription('');
         fetchGrievances();
       } else {
-        toast.apiError(d, 'Failed to submit concern');
+        toast.error(translateApiError(d?.error, tErrors, t('submitErrorFallback')));
       }
     } catch {
-      toast.error('Network error while submitting ticket. Please try again.');
+      toast.error(t('networkError'));
     } finally {
       setSubmitting(false);
       setConfirmHighSeverityOpen(false);
@@ -110,7 +116,7 @@ export default function PatientGrievancePage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !description.trim()) {
-      toast.error('Please enter both a summary and description before submitting.');
+      toast.error(t('missingFieldsError'));
       return;
     }
     if (severity === 'HIGH' || severity === 'CRITICAL') {
@@ -125,8 +131,8 @@ export default function PatientGrievancePage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Help, Concerns & Grievance Redressal"
-        subtitle="Report clinical coordination, billing, or stay concerns tracked under NABH Patient Rights response commitments."
+        title={t('title')}
+        subtitle={t('subtitle')}
       />
 
       {/* Permanent Emergency Guidance Banner */}
@@ -147,13 +153,13 @@ export default function PatientGrievancePage() {
           <div className="space-y-1 max-w-prose">
             <h2 className="text-sm font-bold">
               {isEmergencySelected
-                ? 'Medical Emergency — Do Not Wait for Ticket Review'
-                : 'Non-Emergency Service SLA (48h Response · 7-Day Resolution)'}
+                ? t('emergencyBannerTitle')
+                : t('slaBannerTitle')}
             </h2>
             <p className={`text-xs leading-relaxed ${isEmergencySelected ? 'text-danger-800' : 'text-primary-800'}`}>
               {isEmergencySelected
-                ? 'Tickets submitted here are reviewed within 48 hours and cannot triage live emergencies. If the patient has severe pain, heavy bleeding, breathing trouble, chest pain, or high fever, call emergency services or go to the nearest Emergency Room right now.'
-                : 'This desk handles coordination, hotel, visa, or billing complaints within 48 hours. For urgent medical symptoms or emergencies, use the 24/7 clinical hotline instead.'}
+                ? t('emergencyBannerDesc')
+                : t('slaBannerDesc')}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
               <a
@@ -165,21 +171,21 @@ export default function PatientGrievancePage() {
                 }`}
               >
                 <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>India Emergency: 112</span>
+                <span>{t('emergencyCall112')}</span>
               </a>
               <a
                 href="tel:+911140501122"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-surface-300 text-surface-900 hover:bg-surface-50"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" />
-                <span>24/7 Clinical Desk: +91 11 4050 1122</span>
+                <span>{t('clinicalDeskCall')}</span>
               </a>
             </div>
           </div>
         </div>
         <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md bg-white border border-surface-200 text-surface-700 shrink-0 self-start sm:self-center">
           <ShieldCheck className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" />
-          <span>Tracked SLA</span>
+          <span>{t('trackedSla')}</span>
         </div>
       </div>
 
@@ -187,13 +193,13 @@ export default function PatientGrievancePage() {
         {/* Left Column: Grievance Submission Form */}
         <Card className="space-y-4 lg:col-span-1">
           <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-primary-700" aria-hidden="true" /> Submit New Concern
+            <FileText className="w-4 h-4 text-primary-700" aria-hidden="true" /> {t('formTitle')}
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div className="space-y-1.5">
               <label htmlFor={categoryId} className="block font-semibold text-surface-700">
-                Category
+                {t('categoryLabel')}
               </label>
               <select
                 id={categoryId}
@@ -201,18 +207,18 @@ export default function PatientGrievancePage() {
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
               >
-                <option value="CLINICAL_COORDINATION">Clinical &amp; Doctor Coordination</option>
-                <option value="BILLING_TRANSPARENCY">Billing &amp; Financial Transparency</option>
-                <option value="ACCOMMODATION_TRANSPORT">Accommodation &amp; Transfers</option>
-                <option value="VISA_DELAYS">Visa &amp; India Stay (FRRO) Support</option>
-                <option value="STAFF_CONDUCT">Staff Conduct &amp; Facilitation</option>
-                <option value="PRIVACY_DATA">Data Privacy &amp; Medical Records</option>
+                <option value="CLINICAL_COORDINATION">{t('categories.CLINICAL_COORDINATION')}</option>
+                <option value="BILLING_TRANSPARENCY">{t('categories.BILLING_TRANSPARENCY')}</option>
+                <option value="ACCOMMODATION_TRANSPORT">{t('categories.ACCOMMODATION_TRANSPORT')}</option>
+                <option value="VISA_DELAYS">{t('categories.VISA_DELAYS')}</option>
+                <option value="STAFF_CONDUCT">{t('categories.STAFF_CONDUCT')}</option>
+                <option value="PRIVACY_DATA">{t('categories.PRIVACY_DATA')}</option>
               </select>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor={severityId} className="block font-semibold text-surface-700">
-                Urgency Level
+                {t('severityLabel')}
               </label>
               <select
                 id={severityId}
@@ -220,23 +226,23 @@ export default function PatientGrievancePage() {
                 onChange={(e) => setSeverity(e.target.value)}
                 className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
               >
-                <option value="LOW">Low — General Question</option>
-                <option value="MEDIUM">Medium — Service Delay</option>
-                <option value="HIGH">High — Urgent Coordination Issue</option>
-                <option value="CRITICAL">Critical — Clinical Alert (Use Hotline First)</option>
+                <option value="LOW">{t('severities.LOW')}</option>
+                <option value="MEDIUM">{t('severities.MEDIUM')}</option>
+                <option value="HIGH">{t('severities.HIGH')}</option>
+                <option value="CRITICAL">{t('severities.CRITICAL')}</option>
               </select>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor={subjectId} className="block font-semibold text-surface-700">
-                Subject
+                {t('subjectLabel')}
               </label>
               <input
                 id={subjectId}
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="Brief summary of your concern..."
+                placeholder={t('subjectPlaceholder')}
                 className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
                 required
               />
@@ -244,14 +250,14 @@ export default function PatientGrievancePage() {
 
             <div className="space-y-1.5">
               <label htmlFor={descId} className="block font-semibold text-surface-700">
-                Description
+                {t('descriptionLabel')}
               </label>
               <textarea
                 id={descId}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
-                placeholder="Describe what happened, relevant dates, hospital name, and how we can help..."
+                placeholder={t('descriptionPlaceholder')}
                 className="w-full px-3 py-2.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
                 required
               />
@@ -267,8 +273,8 @@ export default function PatientGrievancePage() {
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
                 {isEmergencySelected
-                  ? 'Submit Urgent Escalation (Non-ER Queue)'
-                  : 'Submit Support Ticket'}
+                  ? t('submitEmergencyBtn')
+                  : t('submitTicketBtn')}
               </span>
             </Button>
           </form>
@@ -276,15 +282,15 @@ export default function PatientGrievancePage() {
 
         {/* Right Column: Active Grievances Table */}
         <Card className="space-y-4 lg:col-span-2">
-          <h2 className="text-base font-semibold text-surface-900">Your Registered Tickets</h2>
+          <h2 className="text-base font-semibold text-surface-900">{t('listTitle')}</h2>
 
           {loading ? (
             <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
           ) : grievances.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="w-6 h-6 text-success-600" />}
-              title="No active support tickets"
-              description="Submitted concerns and compliance team responses will appear here."
+              title={t('emptyTitle')}
+              description={t('emptyDesc')}
               className="py-10"
             />
           ) : (
@@ -295,7 +301,9 @@ export default function PatientGrievancePage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-semibold text-primary-700 tabular-nums">{g.ticketNumber}</span>
                       <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
-                        {humanizeLabel(g.category)}
+                        {t.has(`categories.${g.category}`)
+                          ? t(`categories.${g.category}`)
+                          : humanizeLabel(g.category)}
                       </span>
                     </div>
                     <StatusBadge status={g.status} />
@@ -306,31 +314,33 @@ export default function PatientGrievancePage() {
 
                   {g.resolutionNotes && (
                     <div className="p-3 bg-success-50 rounded-lg border border-success-200 text-success-900 mt-2">
-                      <span className="font-semibold block text-xs">Resolution Summary:</span>
+                      <span className="font-semibold block text-xs">{t('resolutionSummaryLabel')}</span>
                       <p className="mt-0.5 leading-relaxed">{g.resolutionNotes}</p>
                     </div>
                   )}
 
                   <div className="pt-2 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-600">
-                    <span className="tabular-nums">Filed: {new Date(g.createdAt).toLocaleDateString()}</span>
+                    <span className="tabular-nums">
+                      {t('filedDate', { date: formatLocalizedDate(g.createdAt, locale, 'short') })}
+                    </span>
                     <div className="flex items-center gap-3 flex-wrap">
                       {g.status !== 'RESOLVED' && typeof g.resRemainingHours === 'number' && (
                         <span className="text-surface-600 tabular-nums">
                           {g.resRemainingHours > 0
-                            ? `${Math.ceil(g.resRemainingHours)}h left in 7-day target`
-                            : 'Resolution SLA overdue — priority review'}
+                            ? t('resLeftHours', { hours: Math.ceil(g.resRemainingHours) })
+                            : t('resOverdue')}
                         </span>
                       )}
                       {g.acknowledgedAt ? (
                         <span className="text-success-700 font-semibold inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Acknowledged
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('acknowledged')}
                         </span>
                       ) : (
                         <span className="text-warning-700 font-semibold inline-flex items-center gap-1 tabular-nums">
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                           {g.ackRemainingHours > 0
-                            ? `Ack within ${Math.ceil(g.ackRemainingHours)}h`
-                            : '48h Ack Target Exceeded'}
+                            ? t('ackWithinHours', { hours: Math.ceil(g.ackRemainingHours) })
+                            : t('ackOverdue')}
                         </span>
                       )}
                     </div>
@@ -346,24 +356,24 @@ export default function PatientGrievancePage() {
         open={confirmHighSeverityOpen}
         title={
           severity === 'CRITICAL'
-            ? 'Submit Critical Grievance (Non-Emergency Desk)?'
-            : 'Submit High-Urgency Grievance?'
+            ? t('confirmCriticalTitle')
+            : t('confirmHighTitle')
         }
-        message="Non-Emergency Medical Notice: Grievances submitted here are reviewed within 48 hours and are NOT monitored for live medical emergencies. If you or the patient are experiencing severe pain, bleeding, breathing trouble, or a life-threatening emergency, contact local emergency medical services (112) or visit the nearest hospital Emergency Room (ER) immediately."
+        message={t('confirmMessage')}
         details={[
           {
-            label: 'Severity',
+            label: t('confirmDetailSeverity'),
             value:
               severity === 'CRITICAL'
-                ? 'Critical — Clinical Alert (Non-ER Queue)'
-                : 'High — Urgent Coordination Issue',
+                ? t('confirmSeverityCritical')
+                : t('confirmSeverityHigh'),
           },
           {
-            label: 'Category / Subject',
-            value: `${humanizeLabel(category)} · ${subject.trim()}`,
+            label: t('confirmDetailCategorySubject'),
+            value: `${t.has(`categories.${category}`) ? t(`categories.${category}`) : humanizeLabel(category)} · ${subject.trim()}`,
           },
         ] satisfies ConfirmDialogDetail[]}
-        confirmLabel="Confirm & Submit Grievance"
+        confirmLabel={t('confirmBtn')}
         variant="warning"
         loading={submitting}
         onConfirm={() => void executeSubmit()}

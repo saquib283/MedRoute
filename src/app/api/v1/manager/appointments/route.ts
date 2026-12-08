@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { AppointmentMode, AppointmentStatus, AppointmentType } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 
 const optionalMeetingUrlSchema = z
@@ -65,12 +66,13 @@ const updateAppointmentSchema = z.object({
   clinicalNotes: z.string().max(10000).optional(),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -79,16 +81,34 @@ export async function GET(request: Request) {
 
     if (meta) {
       const [hospitals, doctors, patients] = await Promise.all([
-        prisma.hospital.findMany({ where: { isActive: true } }),
+        prisma.hospital.findMany({
+          where: { isActive: true },
+          select: {
+            id: true,
+            name: true,
+            city: true,
+          },
+          orderBy: { name: 'asc' },
+        }),
         prisma.doctor.findMany({
           where: { isActive: true },
-          include: {
-            specialisation: true,
+          select: {
+            id: true,
+            hospitalId: true,
+            fullName: true,
+            specialisation: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
           },
+          orderBy: { fullName: 'asc' },
         }),
         prisma.patient.findMany({
           where: userRole === 'ADMIN' ? {} : { assignedManagerId: userId },
-          include: {
+          select: {
+            id: true,
             user: {
               select: {
                 fullName: true,
@@ -156,12 +176,13 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -239,12 +260,13 @@ export async function POST(request: Request) {
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -265,6 +287,13 @@ export async function PUT(request: Request) {
       clinicalNotes,
     } = parsed.data;
 
+    if (userRole === 'MANAGER' && clinicalNotes !== undefined) {
+      return NextResponse.json(
+        { error: 'Only treating doctors or administrators can update clinical consultation notes' },
+        { status: 403 }
+      );
+    }
+
     // Verify appointment belongs to a case managed by this manager (ADMIN exempt)
     const appointmentRecord = await prisma.appointment.findUnique({
       where: { id: appointmentId },
@@ -277,6 +306,23 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Appointment not found or unauthorized' }, { status: 404 });
     }
 
+    if (userRole === 'MANAGER' && appointmentRecord.case.status === 'CLOSED') {
+      return NextResponse.json(
+        { error: 'Cannot update an appointment on a closed case' },
+        { status: 400 }
+      );
+    }
+
+    if (
+      userRole === 'MANAGER' &&
+      (appointmentRecord.status === 'CANCELLED' || appointmentRecord.status === 'COMPLETED')
+    ) {
+      return NextResponse.json(
+        { error: `Cannot modify a ${appointmentRecord.status} appointment` },
+        { status: 400 }
+      );
+    }
+
     const updatedAppointment = await prisma.appointment.update({
       where: { id: appointmentId },
       data: {
@@ -286,7 +332,7 @@ export async function PUT(request: Request) {
         ...(interpreterLanguage !== undefined && { interpreterLanguage }),
         ...(scheduledAt !== undefined && { scheduledAt }),
         ...(cancellationReason !== undefined && { cancellationReason }),
-        ...(clinicalNotes !== undefined && { clinicalNotes }),
+        ...(userRole === 'ADMIN' && clinicalNotes !== undefined && { clinicalNotes }),
       },
     });
 

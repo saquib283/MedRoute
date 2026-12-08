@@ -411,8 +411,8 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
     expect(stepUpdateMany).toHaveBeenCalled();
   });
 
-  it('extracts real itemized charges from uncompressed & FlateDecode PDF streams (PDF_TEXT) and falls back honestly on PNG scans (SCANNED_FALLBACK)', () => {
-    const invoicePdf = generateClinicalCertificatePdf({
+  it('extracts real itemized charges from uncompressed & FlateDecode PDF streams (PDF_TEXT) and falls back honestly on PNG scans (SCANNED_FALLBACK)', async () => {
+    const invoicePdf = await generateClinicalCertificatePdf({
       title: 'Apollo Hospital Tax Invoice INV-2026-4412',
       category: 'PROFORMA_INVOICE',
       patientName: 'Tariq Al-Said',

@@ -1,51 +1,49 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { resolveScopedHospitalContext } from '@/lib/hospital/hospital-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user: authUser, error: authError } = requireAuth(request);
-    if (authError) return authError;
+    const { context, error } = await resolveScopedHospitalContext(request);
+    if (error || !context) return error!;
 
-    if (authUser!.role !== 'HOSPITAL' && authUser!.role !== 'ADMIN') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Hospital IPS Desk or Admin access required', 403);
-    }
-
-    let hospitalId = authUser!.hospitalId;
-    if (authUser!.role === 'ADMIN' && !hospitalId) {
-      const firstHosp = await prisma.hospital.findFirst();
-      hospitalId = firstHosp?.id || null;
-    }
-
-    if (!hospitalId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned', 400);
-    }
-
-    const hospital = await prisma.hospital.findUnique({
-      where: { id: hospitalId },
-      select: { name: true, city: true, commissionRate: true, bankDetails: true },
-    });
+    const { hospitalId, hospital } = context;
 
     const invoices = await prisma.invoice.findMany({
       where: {
         hospitalId,
         status: { not: 'DRAFT' },
       },
-      include: {
+      select: {
+        id: true,
+        invoiceNumber: true,
+        totalAmount: true,
+        currency: true,
+        commissionRate: true,
+        commissionAmount: true,
+        status: true,
+        issuedAt: true,
         case: {
-          include: {
-            patient: { select: { nationality: true, user: { select: { fullName: true } } } },
+          select: {
+            patient: {
+              select: {
+                nationality: true,
+                user: { select: { fullName: true } },
+              },
+            },
           },
         },
-        lineItems: true,
-        payments: true,
+        payments: {
+          select: { paidAt: true },
+          take: 1,
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    const defaultCommissionRate = Number(hospital?.commissionRate || 10);
+    const defaultCommissionRate = Number(hospital.commissionRate || 10);
 
     const ledger = invoices.map((inv) => {
       const grossAmount = Number(inv.totalAmount);
@@ -80,7 +78,11 @@ export async function GET(request: NextRequest) {
     const totalNetHospital = activeLedger.reduce((sum, item) => sum + item.netPayableToHospital, 0);
 
     return apiSuccess({
-      hospital,
+      hospital: {
+        name: hospital.name,
+        city: hospital.city,
+        commissionRate: hospital.commissionRate,
+      },
       summary: {
         totalInvoices: activeLedger.length,
         totalGross,

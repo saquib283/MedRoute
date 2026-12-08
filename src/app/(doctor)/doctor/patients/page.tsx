@@ -6,11 +6,13 @@
  * allergies, chronic conditions, medications, surgeries, and active case links.
  */
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
 import { toast } from '@/components/ui/Toast';
+import { translateApiError } from '@/lib/i18n/format';
 import {
   Search,
   AlertTriangle,
@@ -40,14 +42,11 @@ interface DecryptedMedicalProfile {
 interface DoctorPatient {
   id: string;
   nationality: string;
-  passportNo: string;
   bloodGroup: string | null;
   medicalCondition: string | null;
   urgencyLevel: string;
   user: {
     fullName: string;
-    email: string;
-    phone: string | null;
   };
   medicalProfile: DecryptedMedicalProfile | null;
   cases?: PatientCaseSummary[];
@@ -73,15 +72,16 @@ function normalizeList(items: unknown[] | undefined | null): string[] {
   return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
 }
 
-function maskPassportDisplay(passportNo?: string | null): string {
-  const trimmed = (passportNo || '').trim();
-  if (!trimmed) return '—';
-  if (trimmed.startsWith('*')) return trimmed;
-  if (trimmed.length <= 4) return '****';
-  return `${'*'.repeat(trimmed.length - 4)}${trimmed.slice(-4)}`;
-}
-
 export default function DoctorPatientsPage() {
+  const t = useTranslations('portals.doctor.patients');
+  const tErrors = useTranslations('errors');
+  const tRef = useRef(t);
+  const tErrorsRef = useRef(tErrors);
+  useEffect(() => {
+    tRef.current = t;
+    tErrorsRef.current = tErrors;
+  }, [t, tErrors]);
+
   const [patients, setPatients] = useState<DoctorPatient[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,13 +94,17 @@ export default function DoctorPatientsPage() {
       if (isCancelled?.()) return;
 
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to load assigned patients');
+        toast.error(
+          translateApiError(json, tErrorsRef.current, tRef.current('loadFailed'))
+        );
         return;
       }
       setPatients(json.data?.patients ?? []);
     } catch (err) {
       if (!isCancelled?.()) {
-        toast.apiError(err, 'Network error loading patients');
+        toast.error(
+          translateApiError(err, tErrorsRef.current, tRef.current('loadNetworkError'))
+        );
       }
     } finally {
       if (!isCancelled?.()) {
@@ -142,9 +146,9 @@ export default function DoctorPatientsPage() {
       {/* Header & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">My patients</h1>
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">{t('title')}</h1>
           <p className="text-sm text-surface-500 mt-0.5">
-            Clinical safety profiles, decrypted allergies &amp; medications, and active treatment cases.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -152,17 +156,17 @@ export default function DoctorPatientsPage() {
           <Search className="w-4 h-4 text-surface-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
-            aria-label="Search assigned patients"
+            aria-label={t('searchAria')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search patient, country, allergy..."
+            placeholder={t('searchPlaceholder')}
             className="w-full min-h-11 ps-10 pe-10 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
+              aria-label={t('clearSearch')}
               className="absolute end-0 top-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800"
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -175,14 +179,12 @@ export default function DoctorPatientsPage() {
         <div className="flex items-center justify-center py-20">
           <div className="flex flex-col items-center gap-3">
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm font-medium text-surface-500">Loading clinical profiles...</span>
+            <span className="text-sm font-medium text-surface-500">{t('loading')}</span>
           </div>
         </div>
       ) : filteredPatients.length === 0 ? (
         <Card className="p-10 text-center text-sm text-surface-500">
-          {searchQuery
-            ? 'No assigned patients match your search criteria.'
-            : 'No patients are currently assigned to your appointments.'}
+          {searchQuery ? t('emptySearch') : t('emptyDefault')}
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -203,11 +205,11 @@ export default function DoctorPatientsPage() {
                         {patient.user.fullName}
                       </h2>
                       <p className="text-xs text-surface-500 mt-0.5">
-                        {patient.nationality} • Passport: <span className="font-mono tabular-nums">{maskPassportDisplay(patient.passportNo)}</span>
+                        {patient.nationality}
                       </p>
                       {patient.medicalCondition && (
                         <p className="text-sm font-medium text-surface-700 mt-1">
-                          Condition: {patient.medicalCondition}
+                          {t('conditionPrefix')} {patient.medicalCondition}
                         </p>
                       )}
                     </div>
@@ -237,7 +239,7 @@ export default function DoctorPatientsPage() {
                             allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'
                           }`}
                         />
-                        Allergies
+                        {t('allergiesLabel')}
                       </p>
                       {allergies.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
@@ -251,7 +253,7 @@ export default function DoctorPatientsPage() {
                           ))}
                         </div>
                       ) : (
-                        <span className="text-sm text-surface-500">No known allergies reported</span>
+                        <span className="text-sm text-surface-500">{t('noAllergies')}</span>
                       )}
                     </div>
 
@@ -259,30 +261,30 @@ export default function DoctorPatientsPage() {
                       <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
                         <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <HeartPulse className="w-3.5 h-3.5 text-surface-500" />
-                          Chronic
+                          {t('chronicLabel')}
                         </p>
                         <p className={`text-sm leading-relaxed ${chronicConditions.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {chronicConditions.length > 0 ? chronicConditions.join(', ') : 'None listed'}
+                          {chronicConditions.length > 0 ? chronicConditions.join(', ') : t('noneListed')}
                         </p>
                       </div>
 
                       <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
                         <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <Pill className="w-3.5 h-3.5 text-surface-500" />
-                          Medications
+                          {t('medicationsLabel')}
                         </p>
                         <p className={`text-sm leading-relaxed ${medications.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {medications.length > 0 ? medications.join(', ') : 'None listed'}
+                          {medications.length > 0 ? medications.join(', ') : t('noneListed')}
                         </p>
                       </div>
 
                       <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
                         <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
                           <Scissors className="w-3.5 h-3.5 text-surface-500" />
-                          Prior surgeries
+                          {t('surgeriesLabel')}
                         </p>
                         <p className={`text-sm leading-relaxed ${surgeries.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {surgeries.length > 0 ? surgeries.join(', ') : 'None listed'}
+                          {surgeries.length > 0 ? surgeries.join(', ') : t('noneListed')}
                         </p>
                       </div>
                     </div>
@@ -292,10 +294,10 @@ export default function DoctorPatientsPage() {
                 {/* Active Cases */}
                 <div className="pt-3 border-t border-surface-200 space-y-2">
                   <p className="text-xs font-medium text-surface-500">
-                    Active clinical cases ({activeCases.length})
+                    {t('activeCasesHeading', { count: activeCases.length })}
                   </p>
                   {activeCases.length === 0 ? (
-                    <p className="text-xs text-surface-500">No open cases linked to this patient.</p>
+                    <p className="text-xs text-surface-500">{t('noOpenCases')}</p>
                   ) : (
                     <div className="space-y-2">
                       {activeCases.map((c) => (
@@ -307,12 +309,12 @@ export default function DoctorPatientsPage() {
                             <CaseStatusBadge status={c.status} />
                             {c.isUrgent && (
                               <Badge variant="danger" size="sm">
-                                Urgent
+                                {t('urgent')}
                               </Badge>
                             )}
                             {c.fitToFlyClearance?.isCleared && (
                               <Badge variant="success" size="sm">
-                                <Plane className="w-3 h-3" aria-hidden="true" /> Cleared
+                                <Plane className="w-3 h-3" aria-hidden="true" /> {t('cleared')}
                               </Badge>
                             )}
                           </div>
@@ -320,7 +322,7 @@ export default function DoctorPatientsPage() {
                             href={`/doctor/cases/${c.id}`}
                             className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 text-[13px] font-medium transition-colors"
                           >
-                            <span>Open Case</span>
+                            <span>{t('openCase')}</span>
                             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                           </Link>
                         </div>

@@ -1,12 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { userId, role: userRole } = authUser!;
+
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 

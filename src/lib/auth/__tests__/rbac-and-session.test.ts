@@ -68,9 +68,12 @@ describe('extractRefreshTokenFromRequest', () => {
     expect(canAccessRoute('HOTEL', '/hotel/property')).toBe(true);
     expect(canAccessRoute('HOTEL', '/admin/dashboard')).toBe(false);
     expect(canAccessRoute('HOTEL', '/doctor/dashboard')).toBe(false);
+    expect(canAccessRoute('HOTEL', '/compliance')).toBe(false);
+    expect(canAccessRoute('HOTEL', '/finance')).toBe(false);
+    expect(canAccessRoute('HOTEL', '/accommodations')).toBe(false);
     expect(canAccessRoute('PATIENT', '/hotel/dashboard')).toBe(false);
     expect(hasPermission('HOTEL', 'manage:hotel-bookings')).toBe(true);
     expect(hasPermission('HOTEL', 'manage:form-c')).toBe(true);
-    expect(hasPermission('HOTEL', 'view:accommodations')).toBe(true);
+    expect(hasPermission('HOTEL', 'view:accommodations')).toBe(false);
   });
 });

@@ -82,6 +82,7 @@ async function upsertUserAccount(input: {
   phone: string;
   hospitalId?: string | null;
   hotelId?: string | null;
+  preferredLocale?: string;
   createdAt?: Date;
 }) {
   return prisma.user.upsert({
@@ -93,6 +94,7 @@ async function upsertUserAccount(input: {
       phone: input.phone,
       hospitalId: input.hospitalId ?? null,
       hotelId: input.hotelId ?? null,
+      ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}),
       isActive: true,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     },
@@ -104,6 +106,7 @@ async function upsertUserAccount(input: {
       phone: input.phone,
       hospitalId: input.hospitalId ?? null,
       hotelId: input.hotelId ?? null,
+      preferredLocale: input.preferredLocale ?? 'en',
       isActive: true,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     },
@@ -118,6 +121,7 @@ async function upsertPatientBundle(input: {
   nationality: string;
   countryCode: string;
   preferredCurrency: string;
+  preferredLocale?: string;
   passportNo: string;
   passportExpiry: Date;
   dob: Date;
@@ -142,6 +146,7 @@ async function upsertPatientBundle(input: {
     role: 'PATIENT',
     fullName: input.fullName,
     phone: input.phone,
+    preferredLocale: input.preferredLocale,
     createdAt: input.createdAt,
   });
 
@@ -247,13 +252,14 @@ async function writeRealPdfDocument(input: {
   nationality: string;
   issuedByName: string;
   issuedByRole: string;
+  locale?: string;
   uploadedBy: string;
   verifiedBy?: string;
   verificationStatus: string;
   verificationNotes: string;
   bodyLines: string[];
 }) {
-  const pdfBuffer = generateClinicalCertificatePdf({
+  const pdfBuffer = await generateClinicalCertificatePdf({
     title: input.title,
     category: input.category,
     patientName: input.patientName,
@@ -261,6 +267,7 @@ async function writeRealPdfDocument(input: {
     caseId: input.caseId,
     issuedByName: input.issuedByName,
     issuedByRole: input.issuedByRole,
+    locale: input.locale ?? 'en',
     bodyLines: input.bodyLines,
   });
 
@@ -380,6 +387,8 @@ async function main() {
     { toCurrency: 'EUR', rate: 0.0108, inverseRate: 92.6 },
     { toCurrency: 'CAD', rate: 0.0162, inverseRate: 61.7 },
     { toCurrency: 'AUD', rate: 0.018, inverseRate: 55.55 },
+    { toCurrency: 'UZS', rate: 148.5, inverseRate: 0.00673 },
+    { toCurrency: 'RUB', rate: 1.15, inverseRate: 0.87 },
   ];
   for (const er of exchangeRates) {
     await prisma.exchangeRate.upsert({
@@ -1233,6 +1242,64 @@ async function main() {
       surgeries: [],
       chronicConditions: ['Portal Hypertension', 'Chronic Liver Disease'],
       specialisationsRequired: ['Gastroenterology'],
+    },
+  });
+
+  // Patient 9: Azizbek Karimov (Uzbekistan, Uzbek demo locale + UZS currency)
+  await upsertPatientBundle({
+    email: 'aziz@afzalhealthcare.in',
+    passwordHash: patientPasswordHash,
+    fullName: 'Azizbek Karimov',
+    phone: '+998901234567',
+    nationality: 'Uzbekistan',
+    countryCode: 'UZ',
+    preferredCurrency: 'UZS',
+    preferredLocale: 'uz',
+    passportNo: 'FA9922110',
+    passportExpiry: offsetDate(860 * DAY_MS, now),
+    dob: new Date('1982-04-11T00:00:00.000Z'),
+    bloodGroup: 'A+',
+    medicalCondition: 'Chap tizza boʻgʻimi artrozi — robotlashtirilgan endoprotezlash boʻyicha koʻrik',
+    urgencyLevel: 'ROUTINE',
+    primaryLanguage: 'Uzbek',
+    emergencyContact: { name: 'Dilnoza Karimova', phone: '+998901234568', relation: 'Spouse' },
+    assignedManagerId: manager.id,
+    createdAt: monthsAgoDate(0, 9),
+    medicalProfile: {
+      allergies: [],
+      medications: [{ name: 'Celecoxib', dosage: '200mg', frequency: 'Once daily' }],
+      surgeries: [],
+      chronicConditions: ['Osteoarthritis'],
+      specialisationsRequired: ['Orthopaedics'],
+    },
+  });
+
+  // Patient 10: Elena Smirnova (Russia, Russian demo locale + RUB currency)
+  await upsertPatientBundle({
+    email: 'elena@afzalhealthcare.in',
+    passwordHash: patientPasswordHash,
+    fullName: 'Елена Смирнова',
+    phone: '+79161234567',
+    nationality: 'Russia',
+    countryCode: 'RU',
+    preferredCurrency: 'RUB',
+    preferredLocale: 'ru',
+    passportNo: 'RU77553311',
+    passportExpiry: offsetDate(790 * DAY_MS, now),
+    dob: new Date('1976-09-28T00:00:00.000Z'),
+    bloodGroup: 'O+',
+    medicalCondition: 'Рак щитовидной железы (ранняя стадия) — консультация по эндокринной хирургии',
+    urgencyLevel: 'SEMI_URGENT',
+    primaryLanguage: 'Russian',
+    emergencyContact: { name: 'Дмитрий Смирнов', phone: '+79161234568', relation: 'Husband' },
+    assignedManagerId: manager2.id,
+    createdAt: monthsAgoDate(0, 14),
+    medicalProfile: {
+      allergies: [],
+      medications: [{ name: 'Levothyroxine', dosage: '50mcg', frequency: 'Morning' }],
+      surgeries: [],
+      chronicConditions: ['Thyroid Nodule Evaluation'],
+      specialisationsRequired: ['Oncology'],
     },
   });
 
@@ -4604,6 +4671,86 @@ async function main() {
         },
       ],
     },
+    {
+      id: 'seed-lead-010',
+      referenceNo: 'LD-2026-SEED10',
+      fullName: 'Otabek Rakhimov',
+      email: 'otabek.rakhimov@example.uz',
+      phone: '+998935554433',
+      whatsappNumber: '+998935554433',
+      nationality: 'Uzbekistan',
+      countryOfResidence: 'Uzbekistan',
+      preferredLanguage: 'Uzbek',
+      medicalCondition: 'Mitral qopqoq yetishmovchiligi — kardiologiya boʻyicha ikkinchi fikr soʻralmoqda.',
+      specialtyInterest: 'CARDIOLOGY',
+      urgencyLevel: 'SEMI_URGENT',
+      hasDiagnosticReports: true,
+      passportReady: true,
+      preferredTravelWindow: 'WITHIN_30D',
+      estimatedBudgetUsd: 7800,
+      preliminaryQuoteUsd: 7400,
+      preliminaryQuoteNotes: 'Fortis Escorts Valve Evaluation Package',
+      targetHospitalId: 'seed-hospital-001',
+      targetDoctorId: 'seed-doctor-001',
+      status: 'CONTACTED',
+      source: 'WEBSITE_INQUIRY',
+      assignedManagerId: manager.id,
+      referralPartnerId: null,
+      utmSource: 'google',
+      utmCampaign: 'uz-cardiac-care-2026',
+      createdAt: offsetDate(-2 * DAY_MS, now),
+      firstRespondedAt: offsetDate(-2 * DAY_MS + 25 * 60000, now),
+      lastContactedAt: offsetDate(-8 * HOUR_MS, now),
+      nextFollowUpAt: offsetDate(1 * DAY_MS, now),
+      activities: [
+        {
+          activityType: 'WHATSAPP',
+          summary: 'Sent Uzbek pre-eval checklist and E-Medical Visa guidance',
+          actorId: manager.id,
+          createdAt: offsetDate(-8 * HOUR_MS, now),
+        },
+      ],
+    },
+    {
+      id: 'seed-lead-011',
+      referenceNo: 'LD-2026-SEED11',
+      fullName: 'Сергей Волков',
+      email: 'sergey.volkov@example.ru',
+      phone: '+79264443322',
+      whatsappNumber: '+79264443322',
+      nationality: 'Russia',
+      countryOfResidence: 'Russia',
+      preferredLanguage: 'Russian',
+      medicalCondition: 'Заболевание печени и желчевыводящих путей — оценка трансплантации печени.',
+      specialtyInterest: 'GASTROENTEROLOGY',
+      urgencyLevel: 'URGENT',
+      hasDiagnosticReports: true,
+      passportReady: true,
+      preferredTravelWindow: 'IMMEDIATE_7D',
+      estimatedBudgetUsd: 26000,
+      preliminaryQuoteUsd: null,
+      preliminaryQuoteNotes: null,
+      targetHospitalId: 'seed-hospital-002',
+      targetDoctorId: 'seed-doctor-004',
+      status: 'NEW',
+      source: 'WEBSITE_INQUIRY',
+      assignedManagerId: null,
+      referralPartnerId: null,
+      utmSource: 'yandex',
+      utmCampaign: 'ru-hepatology-2026',
+      createdAt: offsetDate(-5 * HOUR_MS, now),
+      firstRespondedAt: null,
+      lastContactedAt: null,
+      nextFollowUpAt: offsetDate(2 * HOUR_MS, now),
+      activities: [
+        {
+          activityType: 'NOTE',
+          summary: 'Заявка из Москвы (Russian locale) — требуется консультация гепатолога',
+          actorId: null,
+          createdAt: offsetDate(-5 * HOUR_MS, now),
+        },
+      ],
+    },
   ];
 
   for (const spec of crmLeadSpecs) {
@@ -4779,50 +4926,164 @@ async function main() {
     {
       id: 'seed-tpl-001',
       name: 'International Patient Welcome & Portal Onboarding',
+      locale: 'en',
       subject: 'Welcome to Afzal Healthcare Care Portal, {{fullName}}',
       category: 'onboarding',
       placeholders: ['fullName', 'email', 'nationality', 'portalUrl', 'supportEmail'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Welcome to Afzal Healthcare, {{fullName}}</h2><p>Your dedicated international patient portal is now active for travel and clinical coordination from <strong>{{nationality}}</strong>.</p><p>You can securely upload your passport, view hospital estimates, and message your care coordinator directly at <a href="{{portalUrl}}">{{portalUrl}}</a>.</p><p>Need assistance? Write to {{supportEmail}}.</p></div>`,
     },
     {
+      id: 'seed-tpl-001-uz',
+      name: 'International Patient Welcome & Portal Onboarding (UZ)',
+      locale: 'uz',
+      subject: 'Afzal Healthcare bemorlar portaliga xush kelibsiz, {{fullName}}',
+      category: 'onboarding',
+      placeholders: ['fullName', 'email', 'nationality', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Afzal Healthcare portaliga xush kelibsiz, {{fullName}}</h2><p>Sizning xalqaro bemorlar kabinetingiz <strong>{{nationality}}</strong> dan tibbiy safar va davolanishni muvofiqlashtirish uchun faollashtirildi.</p><p>Pasportingizni xavfsiz yuklashingiz, klinika smetalarini koʻrishingiz va koordinator bilan bogʻlanishingiz mumkin: <a href="{{portalUrl}}">{{portalUrl}}</a>.</p><p>Yordam uchun: {{supportEmail}}.</p></div>`,
+    },
+    {
+      id: 'seed-tpl-001-ru',
+      name: 'International Patient Welcome & Portal Onboarding (RU)',
+      locale: 'ru',
+      subject: 'Добро пожаловать на портал Afzal Healthcare, {{fullName}}',
+      category: 'onboarding',
+      placeholders: ['fullName', 'email', 'nationality', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Добро пожаловать в Afzal Healthcare, {{fullName}}</h2><p>Ваш личный кабинет международного пациента активен для организации поездки и лечения из страны <strong>{{nationality}}</strong>.</p><p>Загружайте документы, просматривайте сметы клиник и общайтесь с координатором на <a href="{{portalUrl}}">{{portalUrl}}</a>.</p><p>Служба поддержки: {{supportEmail}}.</p></div>`,
+    },
+    {
       id: 'seed-tpl-002',
       name: 'Medical Visa Invitation Letter (VIL) Dispatch',
+      locale: 'en',
       subject: 'Your Indian Medical Visa Invitation Letter is Ready — {{fullName}}',
       category: 'operational',
       placeholders: ['fullName', 'caseStatus', 'portalUrl', 'supportEmail'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Hospital Visa Invitation Letter Issued</h2><p>Dear {{fullName}},</p><p>Your NABH/JCI accredited partner hospital has issued your official Visa Invitation Letter for Indian Embassy submission. Current case status: <strong>{{caseStatus}}</strong>.</p><p>Download your verified PDF certificate inside your Document Vault: <a href="{{portalUrl}}/patient/documents">Open Document Vault</a>.</p></div>`,
     },
     {
+      id: 'seed-tpl-002-uz',
+      name: 'Medical Visa Invitation Letter (VIL) Dispatch (UZ)',
+      locale: 'uz',
+      subject: 'Hindiston tibbiy vizasi taklif xatingiz tayyor — {{fullName}}',
+      category: 'operational',
+      placeholders: ['fullName', 'caseStatus', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Rasmiy Viza Taklif Xati (VIL) berildi</h2><p>Hurmatli {{fullName}},</p><p>NABH/JCI akkreditatsiyali hamkor klinikamiz Hindiston elchixonasi uchun rasmiy Viza Taklif Xatingizni rasmiylashtirdi. Joriy holat: <strong>{{caseStatus}}</strong>.</p><p>Tasdiqlangan PDF hujjatni yuklab oling: <a href="{{portalUrl}}/patient/documents">Hujjatlar ombori</a>.</p></div>`,
+    },
+    {
+      id: 'seed-tpl-002-ru',
+      name: 'Medical Visa Invitation Letter (VIL) Dispatch (RU)',
+      locale: 'ru',
+      subject: 'Ваше приглашение на медицинскую визу в Индию готово — {{fullName}}',
+      category: 'operational',
+      placeholders: ['fullName', 'caseStatus', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Выдано официальное приглашение на визу (VIL)</h2><p>Уважаемый(ая) {{fullName}},</p><p>Аккредитованная клиника NABH/JCI оформила официальное приглашение для подачи в Посольство Индии. Текущий статус: <strong>{{caseStatus}}</strong>.</p><p>Скачайте PDF-сертификат в разделе документов: <a href="{{portalUrl}}/patient/documents">Открыть документы</a>.</p></div>`,
+    },
+    {
       id: 'seed-tpl-003',
       name: 'Pro-Forma Cost Estimate & Remittance Receipt',
+      locale: 'en',
       subject: 'Payment & Pro-Forma Ledger Update — Afzal Healthcare',
       category: 'transactional',
       placeholders: ['fullName', 'email', 'portalUrl', 'supportEmail'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Billing & Wire Verification Receipt</h2><p>Dear {{fullName}},</p><p>Our finance desk has updated your treatment invoice ledger and FEMA FIRC documentation.</p><p>Review your itemized hospital bills anytime at <a href="{{portalUrl}}/patient/billing">Patient Billing & Invoices</a>.</p></div>`,
     },
     {
+      id: 'seed-tpl-003-uz',
+      name: 'Pro-Forma Cost Estimate & Remittance Receipt (UZ)',
+      locale: 'uz',
+      subject: 'Toʻlov va Pro-Forma hisob-faktura yangilanishi — Afzal Healthcare',
+      category: 'transactional',
+      placeholders: ['fullName', 'email', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Toʻlov va smeta tasdigʻi</h2><p>Hurmatli {{fullName}},</p><p>Moliya boʻlimimiz davolash smetangiz va bank oʻtkazmasi hujjatlarini yangiladi.</p><p>Batafsil hisob-fakturalarni koʻring: <a href="{{portalUrl}}/patient/billing">Toʻlovlar va hisoblar</a>.</p></div>`,
+    },
+    {
+      id: 'seed-tpl-003-ru',
+      name: 'Pro-Forma Cost Estimate & Remittance Receipt (RU)',
+      locale: 'ru',
+      subject: 'Обновление счёта и квитанции об оплате — Afzal Healthcare',
+      category: 'transactional',
+      placeholders: ['fullName', 'email', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Квитанция об оплате и обновлении сметы</h2><p>Уважаемый(ая) {{fullName}},</p><p>Финансовый отдел обновил детализацию ваших счетов на лечение и платёжных документов.</p><p>Просмотреть счета можно в разделе: <a href="{{portalUrl}}/patient/billing">Счета и оплаты</a>.</p></div>`,
+    },
+    {
       id: 'seed-tpl-004',
       name: 'Post-Discharge Tele-Rehab Follow-Up Reminder',
+      locale: 'en',
       subject: 'Tele-Rehabilitation Check-In Reminder for {{fullName}}',
       category: 'reminder',
       placeholders: ['fullName', 'caseStatus', 'portalUrl'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Upcoming Recovery Tele-Consultation</h2><p>Hello {{fullName}},</p><p>Your post-return recovery milestone check-in is approaching. Please upload recent vitals or pain score notes in <a href="{{portalUrl}}/patient/appointments">Appointments</a>.</p></div>`,
     },
     {
+      id: 'seed-tpl-004-uz',
+      name: 'Post-Discharge Tele-Rehab Follow-Up Reminder (UZ)',
+      locale: 'uz',
+      subject: 'Tiklanish boʻyicha tele-maslahat eslatmasi — {{fullName}}',
+      category: 'reminder',
+      placeholders: ['fullName', 'caseStatus', 'portalUrl'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Rejalashtirilgan tiklanish tele-koʻrigi</h2><p>Salom {{fullName}},</p><p>Uyga qaytgandan keyingi tibbiy nazorat muddati yaqinlashmoqda. Soʻnggi tahlillarni yuklang: <a href="{{portalUrl}}/patient/appointments">Qabullar</a>.</p></div>`,
+    },
+    {
+      id: 'seed-tpl-004-ru',
+      name: 'Post-Discharge Tele-Rehab Follow-Up Reminder (RU)',
+      locale: 'ru',
+      subject: 'Напоминание о телемедицинском осмотре — {{fullName}}',
+      category: 'reminder',
+      placeholders: ['fullName', 'caseStatus', 'portalUrl'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Предстоящая телеконсультация после выписки</h2><p>Здравствуйте, {{fullName}},</p><p>Приближается плановая проверка восстановления. Загрузите свежие показатели в разделе <a href="{{portalUrl}}/patient/appointments">Приёмы</a>.</p></div>`,
+    },
+    {
       id: 'seed-tpl-005',
       name: 'Q4 International Cardiac & Transplant Outreach',
+      locale: 'en',
       subject: 'Accredited Indian Cardiac & Transplant Second Opinions — {{fullName}}',
       category: 'marketing',
       placeholders: ['fullName', 'nationality', 'portalUrl', 'supportEmail'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Complimentary Specialist Video Second Opinion</h2><p>Dear {{fullName}},</p><p>Our partner senior specialists at Fortis Escorts, Medanta, and Apollo Chennai provide 48-hour MDT reviews for patients traveling from <strong>{{nationality}}</strong>.</p><p>Submit updated scans via <a href="{{portalUrl}}">{{portalUrl}}</a> or reply to {{supportEmail}}.</p></div>`,
     },
     {
+      id: 'seed-tpl-005-uz',
+      name: 'Q4 International Cardiac & Transplant Outreach (UZ)',
+      locale: 'uz',
+      subject: 'Hindiston yetakchi kardiolog va transplantologlaridan ikkinchi fikr — {{fullName}}',
+      category: 'marketing',
+      placeholders: ['fullName', 'nationality', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Mutaxassis bilan bepul video-maslahat</h2><p>Hurmatli {{fullName}},</p><p>Fortis Escorts, Medanta va Apollo Chennai shifokorlari <strong>{{nationality}}</strong> dan keluvchi bemorlar uchun 48 soat ichida MDT xulosasini tayyorlaydi.</p><p>Tekshiruvlarni yuboring: <a href="{{portalUrl}}">{{portalUrl}}</a> yoki {{supportEmail}}.</p></div>`,
+    },
+    {
+      id: 'seed-tpl-005-ru',
+      name: 'Q4 International Cardiac & Transplant Outreach (RU)',
+      locale: 'ru',
+      subject: 'Второе мнение ведущих кардиологов и трансплантологов Индии — {{fullName}}',
+      category: 'marketing',
+      placeholders: ['fullName', 'nationality', 'portalUrl', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Видеоконсультация профильного консилиума за 48 часов</h2><p>Уважаемый(ая) {{fullName}},</p><p>Ведущие специалисты Fortis Escorts, Medanta и Apollo Chennai проводят разбор случаев для пациентов из страны <strong>{{nationality}}</strong>.</p><p>Отправьте обследования через <a href="{{portalUrl}}">{{portalUrl}}</a> или на {{supportEmail}}.</p></div>`,
+    },
+    {
       id: 'seed-tpl-006',
       name: 'General Compliance & FRRO Arrival Advisory',
+      locale: 'en',
       subject: 'Important FRRO 24-Hour Form C Notice — {{fullName}}',
       category: 'general',
       placeholders: ['fullName', 'caseStatus', 'supportEmail'],
       body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Arrival & Statutory Form C Check-In</h2><p>Dear {{fullName}},</p><p>Per Government of India immigration guidelines, please confirm hotel check-in details with your coordinator immediately upon landing so Form C can be submitted within 24 hours.</p><p>Support desk: {{supportEmail}}</p></div>`,
+    },
+    {
+      id: 'seed-tpl-006-uz',
+      name: 'General Compliance & FRRO Arrival Advisory (UZ)',
+      locale: 'uz',
+      subject: 'Muhim FRRO 24 soatlik Form C eslatmasi — {{fullName}}',
+      category: 'general',
+      placeholders: ['fullName', 'caseStatus', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Yetib kelish va majburiy Form C roʻyxati</h2><p>Hurmatli {{fullName}},</p><p>Hindiston immigratsiya qoidalariga muvofiq, Form C 24 soat ichida topshirilishi uchun mehmonxonaga joylashganingiz haqida darhol koordinatorga xabar bering.</p><p>Aloqa markazi: {{supportEmail}}</p></div>`,
+    },
+    {
+      id: 'seed-tpl-006-ru',
+      name: 'General Compliance & FRRO Arrival Advisory (RU)',
+      locale: 'ru',
+      subject: 'Важное уведомление FRRO Form C (24 часа) — {{fullName}}',
+      category: 'general',
+      placeholders: ['fullName', 'caseStatus', 'supportEmail'],
+      body: `<div style="font-family:Inter,sans-serif;max-width:600px;color:#0f172a"><h2>Регистрация по прилёту и форма FRRO Form C</h2><p>Уважаемый(ая) {{fullName}},</p><p>Согласно миграционным правилам Индии, сообщите координатору о заселении в отель сразу после прибытия для оформления Form C в течение 24 часов.</p><p>Служба поддержки: {{supportEmail}}</p></div>`,
     },
   ];
 
@@ -4830,6 +5091,7 @@ async function main() {
     await prisma.emailTemplate.upsert({
       where: { name: tpl.name },
       update: {
+        locale: tpl.locale,
         subject: tpl.subject,
         body: tpl.body,
         category: tpl.category,
@@ -4840,6 +5102,7 @@ async function main() {
       create: {
         id: tpl.id,
         name: tpl.name,
+        locale: tpl.locale,
         subject: tpl.subject,
         body: tpl.body,
         category: tpl.category,

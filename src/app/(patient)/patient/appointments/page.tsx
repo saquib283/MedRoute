@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -16,11 +17,9 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { toast } from '@/components/ui/Toast';
 import {
   APPOINTMENT_MODES,
-  APPOINTMENT_MODE_LABELS,
-  APPOINTMENT_STATUS_LABELS,
-  APPOINTMENT_TYPE_LABELS,
   COMMON_LANGUAGES,
 } from '@/lib/constants';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
@@ -73,46 +72,55 @@ interface Appointment {
   };
 }
 
-const APPOINTMENT_MODE_OPTIONS: SelectOption[] = [
-  {
-    value: APPOINTMENT_MODES.TELECONSULTATION,
-    label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
-    description: 'Remote video consultation prior to travel or after return',
-  },
-  {
-    value: APPOINTMENT_MODES.IN_PERSON,
-    label: APPOINTMENT_MODE_LABELS.IN_PERSON,
-    description: 'In-hospital consultation at partner facility in India',
-  },
-];
-
-const STATUS_FILTERS = [
-  { id: 'ALL', label: 'All Sessions' },
-  { id: 'UPCOMING', label: 'Upcoming' },
-  { id: 'CONFIRMED', label: 'Confirmed' },
-  { id: 'COMPLETED', label: 'Completed' },
-  { id: 'CANCELLED', label: 'Cancelled' },
-];
-
-const APPOINTMENT_TYPE_OPTIONS: SelectOption[] = [
-  {
-    value: 'CONSULTATION',
-    label: 'Specialist Consultation',
-    description: 'Initial clinical assessment and treatment review',
-  },
-  {
-    value: 'PRE_OP_ASSESSMENT',
-    label: 'Pre-Procedure Assessment',
-    description: 'Anesthesia & surgical readiness clearance',
-  },
-  {
-    value: 'POST_OP_REVIEW',
-    label: 'Post-Procedure Follow-Up',
-    description: 'Recovery checkup and Fit-to-Fly evaluation',
-  },
-];
+const STATUS_FILTER_IDS = ['ALL', 'UPCOMING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] as const;
 
 export default function AppointmentsPage() {
+  const t = useTranslations('patient.appointments');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const appointmentModeOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: APPOINTMENT_MODES.TELECONSULTATION,
+        label: t('modes.TELECONSULTATION.label'),
+        description: t('modes.TELECONSULTATION.desc'),
+      },
+      {
+        value: APPOINTMENT_MODES.IN_PERSON,
+        label: t('modes.IN_PERSON.label'),
+        description: t('modes.IN_PERSON.desc'),
+      },
+    ],
+    [t]
+  );
+
+  const statusFilters = useMemo(
+    () => STATUS_FILTER_IDS.map((id) => ({ id, label: t(`filters.${id}`) })),
+    [t]
+  );
+
+  const appointmentTypeOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: 'CONSULTATION',
+        label: t('sessionTypes.CONSULTATION.label'),
+        description: t('sessionTypes.CONSULTATION.desc'),
+      },
+      {
+        value: 'PRE_OP_ASSESSMENT',
+        label: t('sessionTypes.PRE_OP_ASSESSMENT.label'),
+        description: t('sessionTypes.PRE_OP_ASSESSMENT.desc'),
+      },
+      {
+        value: 'POST_OP_REVIEW',
+        label: t('sessionTypes.POST_OP_REVIEW.label'),
+        description: t('sessionTypes.POST_OP_REVIEW.desc'),
+      },
+    ],
+    [t]
+  );
+
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -153,11 +161,11 @@ export default function AppointmentsPage() {
           setActiveCaseId(data.data.metadata.activeCaseId || null);
         }
       } else {
-        setLoadError(data?.error?.message || 'Unable to load your consultation schedule.');
+        setLoadError(data?.error?.message || '__LOAD_FAILED__');
       }
     } catch (err) {
       console.error('Failed to load appointments data', err);
-      setLoadError('Could not connect to the scheduling service. Please check your connection and retry.');
+      setLoadError('__LOAD_NET__');
     } finally {
       setIsLoading(false);
     }
@@ -175,11 +183,11 @@ export default function AppointmentsPage() {
     setErrorMsg('');
 
     if (!activeCaseId) {
-      setErrorMsg('No active care case found. Please message your coordinator first.');
+      setErrorMsg(t('validationNoCase'));
       return;
     }
     if (!selectedHospital || !selectedDoctor || !scheduledAt) {
-      setErrorMsg('Please select a hospital, specialist, and preferred date & time.');
+      setErrorMsg(t('validationMissingFields'));
       return;
     }
 
@@ -202,8 +210,8 @@ export default function AppointmentsPage() {
       const data = await res.json();
       if (data.success) {
         toast.success(
-          'Your consultation request has been sent. Your care coordinator will confirm the slot shortly.',
-          'Consultation Requested'
+          t('bookSuccessToast'),
+          t('bookSuccessTitle')
         );
         setIsModalOpen(false);
         setSelectedHospital('');
@@ -214,10 +222,10 @@ export default function AppointmentsPage() {
         setScheduledAt('');
         void fetchAppointments();
       } else {
-        setErrorMsg(data.error?.message || 'Failed to request appointment.');
+        setErrorMsg(translateApiError(data.error, tErrors, t('bookFailed')));
       }
     } catch {
-      setErrorMsg('Network error requesting appointment. Please try again.');
+      setErrorMsg(t('bookNetworkError'));
     } finally {
       setIsSubmitLoading(false);
     }
@@ -229,7 +237,7 @@ export default function AppointmentsPage() {
     setCancelError('');
 
     if (cancelReason.trim().length < 3) {
-      setCancelError('Please share a brief reason (at least 3 characters) so your coordinator can assist.');
+      setCancelError(t('cancelReasonError'));
       return;
     }
 
@@ -247,17 +255,17 @@ export default function AppointmentsPage() {
       const data = await res.json();
       if (data.success) {
         toast.success(
-          'Appointment cancelled and your care coordinator has been notified.',
-          'Appointment Cancelled'
+          t('cancelSuccessToast'),
+          t('cancelSuccessTitle')
         );
         setCancelTarget(null);
         setCancelReason('');
         void fetchAppointments();
       } else {
-        setCancelError(data.error?.message || 'Failed to cancel appointment.');
+        setCancelError(translateApiError(data.error, tErrors, t('cancelFailed')));
       }
     } catch {
-      setCancelError('Network error cancelling appointment. Please try again.');
+      setCancelError(t('cancelNetworkError'));
     } finally {
       setIsCancelLoading(false);
     }
@@ -284,17 +292,17 @@ export default function AppointmentsPage() {
       return {
         value: d.id,
         label: formatDoctorDisplayName(d.fullName),
-        description: hosp ? `${hosp.name} (${hosp.city})` : 'Attending Specialist',
+        description: hosp ? `${hosp.name} (${hosp.city})` : t('specialistDefaultDesc'),
       };
     });
-  }, [doctors, selectedHospital, hospitalMap]);
+  }, [doctors, selectedHospital, hospitalMap, t]);
 
   const interpreterOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'No interpreter needed' },
+      { value: '', label: t('noInterpreterNeeded') },
       ...COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
     ],
-    []
+    [t]
   );
 
   const upcomingAppointments = useMemo(() => {
@@ -355,10 +363,10 @@ export default function AppointmentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            Consultations &amp; Care Schedule
+            {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Review specialist appointments, pre-procedure assessments, and follow-up hospital visits.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -369,7 +377,7 @@ export default function AppointmentsPage() {
           className="self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Request Consultation</span>
+          <span>{t('requestBtn')}</span>
         </Button>
       </div>
 
@@ -381,8 +389,14 @@ export default function AppointmentsPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Unable to load your schedule</h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <p className="text-xs text-danger-800 mt-0.5">
+                {loadError === '__LOAD_NET__'
+                  ? t('loadNetworkError')
+                  : loadError === '__LOAD_FAILED__'
+                  ? t('loadErrorFallback')
+                  : translateApiError(loadError, tErrors, t('loadErrorFallback'))}
+              </p>
             </div>
           </div>
           <Button
@@ -392,7 +406,7 @@ export default function AppointmentsPage() {
             onClick={() => void fetchAppointments()}
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retryBtn')}</span>
           </Button>
         </div>
       )}
@@ -400,28 +414,28 @@ export default function AppointmentsPage() {
       {/* Restrained Neutral Summary Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">Upcoming Visits</p>
+          <p className="text-xs font-medium text-surface-500">{t('stats.upcoming')}</p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {upcomingAppointments.length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">Confirmed &amp; Completed</p>
+          <p className="text-xs font-medium text-surface-500">{t('stats.confirmedCompleted')}</p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {appointments.filter((a) => a.status === 'CONFIRMED' || a.status === 'COMPLETED').length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">Partner Hospitals</p>
+          <p className="text-xs font-medium text-surface-500">{t('stats.partnerHospitals')}</p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {hospitals.length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">Past Visits</p>
+          <p className="text-xs font-medium text-surface-500">{t('stats.pastVisits')}</p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {pastAppointments.length}
           </p>
@@ -432,10 +446,10 @@ export default function AppointmentsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
           role="group"
-          aria-label="Filter appointments by status"
+          aria-label={t('filterAria')}
           className="edge-fade-scroller flex items-center gap-1.5 w-full sm:w-auto"
         >
-          {STATUS_FILTERS.map((filter) => (
+          {statusFilters.map((filter) => (
             <button
               key={filter.id}
               type="button"
@@ -454,7 +468,7 @@ export default function AppointmentsPage() {
 
         <div
           role="group"
-          aria-label="Appointment display layout"
+          aria-label={t('layoutAria')}
           className="flex items-center bg-surface-100 p-0.5 rounded-md border border-surface-200 self-end sm:self-auto shrink-0"
         >
           <button
@@ -468,7 +482,7 @@ export default function AppointmentsPage() {
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Cards</span>
+            <span>{t('cardsView')}</span>
           </button>
           <button
             type="button"
@@ -481,7 +495,7 @@ export default function AppointmentsPage() {
             }`}
           >
             <Table className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Table</span>
+            <span>{t('tableView')}</span>
           </button>
         </div>
       </div>
@@ -503,11 +517,11 @@ export default function AppointmentsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-700 border border-surface-200 flex items-center justify-center font-semibold text-xs shrink-0">
-                      Dr
+                      {t('drShort')}
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs text-surface-600 font-medium">
-                        {APPOINTMENT_TYPE_LABELS[app.appointmentType] || app.appointmentType}
+                        {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
                       </span>
                       <h2 className="text-sm sm:text-base font-semibold text-surface-900 truncate">
                         {formatDoctorDisplayName(app.doctor.fullName)}
@@ -519,7 +533,7 @@ export default function AppointmentsPage() {
                   </div>
 
                   <Badge variant={getStatusBadgeVariant(app.status)} dot>
-                    {APPOINTMENT_STATUS_LABELS[app.status] || app.status}
+                    {localizeEnumLabel(app.status, tEnums, 'status')}
                   </Badge>
                 </div>
 
@@ -531,14 +545,14 @@ export default function AppointmentsPage() {
                       <Building2 className="w-3 h-3" aria-hidden="true" />
                     )}
                     <span>
-                      {APPOINTMENT_MODE_LABELS[app.mode || 'IN_PERSON'] || 'In-Person Hospital Visit'}
+                      {localizeEnumLabel(app.mode || 'IN_PERSON', tEnums, 'label')}
                     </span>
                   </Badge>
 
                   {app.interpreterLanguage && (
                     <Badge variant="info">
                       <Languages className="w-3 h-3" aria-hidden="true" />
-                      <span>Interpreter: {app.interpreterLanguage}</span>
+                      <span>{t('interpreterBadge', { language: app.interpreterLanguage })}</span>
                     </Badge>
                   )}
                 </div>
@@ -555,7 +569,7 @@ export default function AppointmentsPage() {
                     <div className="space-y-0.5">
                       <span className="block font-medium text-surface-900">{dualTz.istLabel}</span>
                       <span className="block text-xs text-surface-500">
-                        Your time: {dualTz.localLabel}
+                        {t('yourTimePrefix')} {dualTz.localLabel}
                       </span>
                     </div>
                   </div>
@@ -563,13 +577,13 @@ export default function AppointmentsPage() {
 
                 {isTeleconsult && !app.meetingUrl && app.status !== 'CANCELLED' && (
                   <p className="text-xs text-surface-500">
-                    Secure video consultation link will appear here once assigned by your care coordinator.
+                    {t('videoPendingNote')}
                   </p>
                 )}
 
                 {app.status === 'CANCELLED' && app.cancellationReason && (
                   <div className="p-3 bg-danger-50 border border-danger-200 rounded-md text-xs text-danger-800">
-                    <span className="font-medium">Cancellation note: </span>
+                    <span className="font-medium">{t('cancellationNoteLabel')} </span>
                     {app.cancellationReason}
                   </div>
                 )}
@@ -584,7 +598,7 @@ export default function AppointmentsPage() {
                         className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                       >
                         <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Join Video Consultation</span>
+                        <span>{t('joinVideo')}</span>
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     )}
@@ -601,7 +615,7 @@ export default function AppointmentsPage() {
                           setCancelError('');
                         }}
                       >
-                        Reschedule or Cancel
+                        {t('rescheduleOrCancel')}
                       </Button>
                     )}
                   </div>
@@ -618,30 +632,18 @@ export default function AppointmentsPage() {
           <div
             tabIndex={0}
             role="region"
-            aria-label="Scheduled consultations table"
+            aria-label={t('tableAria')}
             className="overflow-x-auto"
           >
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                  <th scope="col" className="px-4 py-3">
-                    Date &amp; Time (IST / Local)
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    Specialist
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    Mode &amp; Interpreter
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    Session Type
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    Status
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right">
-                    Actions
-                  </th>
+                  <th scope="col" className="px-4 py-3">{t('colDateTime')}</th>
+                  <th scope="col" className="px-4 py-3">{t('colSpecialist')}</th>
+                  <th scope="col" className="px-4 py-3">{t('colModeInterpreter')}</th>
+                  <th scope="col" className="px-4 py-3">{t('colSessionType')}</th>
+                  <th scope="col" className="px-4 py-3">{t('colStatus')}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{t('colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100 text-surface-700">
@@ -659,7 +661,7 @@ export default function AppointmentsPage() {
                       <td className="px-4 py-3.5 whitespace-nowrap tabular-nums">
                         <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
                         <div className="text-xs text-surface-500">
-                          Your time: {dualTz.localLabel}
+                          {t('yourTimePrefix')} {dualTz.localLabel}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
@@ -673,7 +675,7 @@ export default function AppointmentsPage() {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap gap-1.5">
                           <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
-                            {APPOINTMENT_MODE_LABELS[app.mode || 'IN_PERSON'] || 'In-Person'}
+                            {localizeEnumLabel(app.mode || 'IN_PERSON', tEnums, 'label')}
                           </Badge>
                           {app.interpreterLanguage && (
                             <Badge variant="info" size="sm">
@@ -683,11 +685,11 @@ export default function AppointmentsPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        {APPOINTMENT_TYPE_LABELS[app.appointmentType] || app.appointmentType}
+                        {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
                       </td>
                       <td className="px-4 py-3.5">
                         <Badge variant={getStatusBadgeVariant(app.status)} dot>
-                          {APPOINTMENT_STATUS_LABELS[app.status] || app.status}
+                          {localizeEnumLabel(app.status, tEnums, 'status')}
                         </Badge>
                       </td>
                       <td className="px-4 py-3.5 text-right">
@@ -700,7 +702,7 @@ export default function AppointmentsPage() {
                               className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                             >
                               <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Join Video Consultation</span>
+                              <span>{t('joinVideo')}</span>
                             </a>
                           )}
                           {app.status !== 'CANCELLED' && app.status !== 'COMPLETED' && (
@@ -715,7 +717,7 @@ export default function AppointmentsPage() {
                                 setCancelError('');
                               }}
                             >
-                              Cancel
+                              {t('cancelBtn')}
                             </Button>
                           )}
                         </div>
@@ -735,14 +737,12 @@ export default function AppointmentsPage() {
           <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
             <Calendar className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h2 className="text-sm font-semibold text-surface-900">No Consultations Scheduled</h2>
+          <h2 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h2>
           <p className="text-xs text-surface-500 max-w-sm mx-auto">
-            {selectedFilter === 'ALL'
-              ? 'Request a video or in-person consultation with an accredited specialist.'
-              : 'No consultations match this filter. Try viewing all sessions or request a new consultation.'}
+            {selectedFilter === 'ALL' ? t('emptyAllDesc') : t('emptyFilterDesc')}
           </p>
           <Button type="button" size="sm" onClick={() => setIsModalOpen(true)}>
-            Request Consultation
+            {t('requestBtn')}
           </Button>
         </Card>
       )}
@@ -752,8 +752,8 @@ export default function AppointmentsPage() {
         open={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         preventClose={isSubmitLoading}
-        title="Request Specialist Consultation"
-        subtitle="Your care coordinator will confirm hospital availability and notify you once scheduled."
+        title={t('modalTitle')}
+        subtitle={t('modalSubtitle')}
         icon={<Stethoscope className="w-4 h-4" />}
       >
         <form onSubmit={handleBook} className="space-y-4 text-xs">
@@ -765,9 +765,9 @@ export default function AppointmentsPage() {
               <div className="flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
-                  <p className="font-semibold text-warning-950">Active care case required</p>
+                  <p className="font-semibold text-warning-950">{t('noCaseTitle')}</p>
                   <p className="text-warning-800 leading-relaxed">
-                    Start a care inquiry or message your coordination team so we can link this specialist consultation to your medical record.
+                    {t('noCaseDesc')}
                   </p>
                 </div>
               </div>
@@ -776,13 +776,13 @@ export default function AppointmentsPage() {
                   href="/inquiry"
                   className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
                 >
-                  Start Care Inquiry
+                  {t('startInquiry')}
                 </Link>
                 <Link
                   href="/patient/messages"
                   className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
                 >
-                  Message Coordinator
+                  {t('messageCoordinator')}
                 </Link>
               </div>
             </div>
@@ -799,7 +799,7 @@ export default function AppointmentsPage() {
           )}
 
           <Select
-            label="Partner Hospital"
+            label={t('hospitalLabel')}
             options={hospitalSelectOptions}
             value={selectedHospital}
             onChange={(val) => {
@@ -809,14 +809,14 @@ export default function AppointmentsPage() {
                 setSelectedDoctor('');
               }
             }}
-            placeholder="Choose accredited hospital..."
+            placeholder={t('hospitalPlaceholder')}
             searchable
             icon={<Building2 className="w-4 h-4" />}
             required
           />
 
           <Select
-            label="Attending Specialist"
+            label={t('specialistLabel')}
             options={filteredDoctorOptions}
             value={selectedDoctor}
             onChange={(val) => {
@@ -828,8 +828,8 @@ export default function AppointmentsPage() {
             }}
             placeholder={
               selectedHospital
-                ? 'Select specialist at this hospital...'
-                : 'Select specialist (hospital auto-fills)...'
+                ? t('specialistHospitalSelectedPlaceholder')
+                : t('specialistAnyHospitalPlaceholder')
             }
             searchable
             icon={<UserCheck className="w-4 h-4" />}
@@ -837,39 +837,39 @@ export default function AppointmentsPage() {
           />
 
           <Select
-            label="Session Type"
-            options={APPOINTMENT_TYPE_OPTIONS}
+            label={t('sessionTypeLabel')}
+            options={appointmentTypeOptions}
             value={selectedType}
             onChange={setSelectedType}
-            placeholder="Select consultation type..."
+            placeholder={t('sessionTypePlaceholder')}
             required
           />
 
           <Select
-            label="Consultation Mode"
-            options={APPOINTMENT_MODE_OPTIONS}
+            label={t('modeLabel')}
+            options={appointmentModeOptions}
             value={selectedMode}
             onChange={setSelectedMode}
             required
           />
 
           <Select
-            label="Preferred Medical Interpreter Language (Optional)"
+            label={t('interpreterLabel')}
             options={interpreterOptions}
             value={interpreterLanguage}
             onChange={setInterpreterLanguage}
-            placeholder="No interpreter needed"
+            placeholder={t('noInterpreterNeeded')}
             searchable
             icon={<Languages className="w-4 h-4" />}
           />
 
           <DatePicker
-            label="Preferred Date & Time"
+            label={t('preferredDateTimeLabel')}
             value={scheduledAt}
             onChange={setScheduledAt}
-            placeholder="Select preferred date & time..."
+            placeholder={t('preferredDateTimePlaceholder')}
             timezoneLabel="IST (Asia/Kolkata)"
-            helperText="Hospital slots are scheduled in India Standard Time (IST); confirmed slots also display in your local time."
+            helperText={t('preferredDateTimeHelper')}
             includeTime
             required
           />
@@ -882,10 +882,10 @@ export default function AppointmentsPage() {
               onClick={() => setIsModalOpen(false)}
               disabled={isSubmitLoading}
             >
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" size="sm" isLoading={isSubmitLoading} disabled={!activeCaseId}>
-              Submit Request
+              {t('submitRequestBtn')}
             </Button>
           </div>
         </form>
@@ -896,22 +896,16 @@ export default function AppointmentsPage() {
         open={Boolean(cancelTarget)}
         onClose={() => setCancelTarget(null)}
         preventClose={isCancelLoading}
-        title="Cancel or Reschedule Consultation"
-        subtitle="Your care coordinator will be notified immediately and can arrange a new slot if needed."
+        title={t('cancelModalTitle')}
+        subtitle={t('cancelModalSubtitle')}
       >
         {cancelTarget && (
           <form onSubmit={handleSelfCancel} className="space-y-4 text-xs">
-            <p className="text-surface-700 leading-relaxed">
-              Cancel your{' '}
-              <strong className="font-semibold text-surface-900">
-                {APPOINTMENT_TYPE_LABELS[cancelTarget.appointmentType] ||
-                  cancelTarget.appointmentType}
-              </strong>{' '}
-              with{' '}
-              <strong className="font-semibold text-surface-900">
-                {formatDoctorDisplayName(cancelTarget.doctor.fullName)}
-              </strong>
-              ?
+            <p className="text-surface-700 leading-relaxed font-medium">
+              {t('cancelPrompt', {
+                type: localizeEnumLabel(cancelTarget.appointmentType, tEnums, 'label'),
+                doctor: formatDoctorDisplayName(cancelTarget.doctor.fullName),
+              })}
             </p>
 
             {cancelError && (
@@ -926,7 +920,7 @@ export default function AppointmentsPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="patient-cancel-reason" className="block font-medium text-surface-700">
-                Reason for Cancelling
+                {t('cancelReasonLabel')}
               </label>
               <textarea
                 id="patient-cancel-reason"
@@ -934,18 +928,18 @@ export default function AppointmentsPage() {
                 required
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="e.g. Flight schedule changed — requesting afternoon slot next Tuesday..."
+                placeholder={t('cancelReasonPlaceholder')}
                 className="w-full p-3 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
             <div className="p-3 rounded-md bg-info-50/70 border border-info-200 text-xs text-info-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span>Want to keep your slot and adjust the time?</span>
+              <span>{t('rescheduleHint')}</span>
               <Link
                 href="/patient/messages"
                 className="font-semibold text-primary-700 hover:text-primary-800 underline underline-offset-2 shrink-0 min-h-9 inline-flex items-center"
               >
-                Message Coordinator to Reschedule →
+                {t('rescheduleLink')}
               </Link>
             </div>
 
@@ -957,10 +951,10 @@ export default function AppointmentsPage() {
                 onClick={() => setCancelTarget(null)}
                 disabled={isCancelLoading}
               >
-                Keep Appointment
+                {t('keepAppointmentBtn')}
               </Button>
               <Button type="submit" variant="danger" size="sm" isLoading={isCancelLoading}>
-                Confirm Cancellation
+                {t('confirmCancellationBtn')}
               </Button>
             </div>
           </form>

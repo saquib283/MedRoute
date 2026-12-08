@@ -245,10 +245,12 @@ describe('Partner Hotel Portal & API Workflow', () => {
       });
       expect((await patchHotelBooking(forbiddenPatch)).status).toBe(403);
 
-      // Own-hotel CHECKED_IN -> 200 + audit + notifications
+      // Own-hotel CHECKED_IN status transition -> 200 + audit + notifications + sanitized guest payload
       mockedPrisma.hotelBooking.findUnique.mockResolvedValueOnce({
         id: 'bk-own',
         hotelId: 'hotel-1',
+        patientId: 'p-1',
+        caseId: 'c-1',
         bookingNo: 'HTL-101',
         status: 'CONFIRMED',
         checkInDate: new Date('2026-12-01'),
@@ -262,11 +264,18 @@ describe('Partner Hotel Portal & API Workflow', () => {
       mockedPrisma.hotelBooking.update.mockResolvedValueOnce({
         id: 'bk-own',
         hotelId: 'hotel-1',
+        patientId: 'p-1',
+        caseId: 'c-1',
         bookingNo: 'HTL-101',
         status: 'CHECKED_IN',
-        totalAmountUsd: 700,
-        commissionAmountUsd: 105,
+        totalAmountUsd: 560,
+        commissionAmountUsd: 84,
         hotel: { id: 'hotel-1', name: 'Taj Palace', commissionPercent: 15 },
+        patient: {
+          id: 'p-1',
+          nationality: 'UAE',
+          user: { fullName: 'Ranya', email: 'ranya@example.com', phone: '+97150000' },
+        },
       });
 
       const validPatch = new NextRequest('http://localhost/api/v1/hotel/bookings', {
@@ -275,8 +284,6 @@ describe('Partner Hotel Portal & API Workflow', () => {
         body: JSON.stringify({
           bookingId: 'bk-own',
           status: 'CHECKED_IN',
-          checkInDate: '2026-12-01',
-          checkOutDate: '2026-12-06',
         }),
       });
       const validRes = await patchHotelBooking(validPatch);
@@ -287,14 +294,62 @@ describe('Partner Hotel Portal & API Workflow', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             status: 'CHECKED_IN',
-            numNights: 5,
-            totalAmountUsd: 700,
-            commissionAmountUsd: 105,
           }),
         })
       );
-      expect(validJson.data.booking.commissionAmountUsd).toBe(105);
+      expect(validJson.data.booking.commissionAmountUsd).toBe(84);
+      expect(validJson.data.booking.caseId).toBeUndefined();
+      expect(validJson.data.booking.patientId).toBeUndefined();
+      expect(validJson.data.booking.patient.user.email).toBeUndefined();
       expect(mockedPrisma.notification.createMany).toHaveBeenCalledTimes(1);
+
+      // HOTEL cannot alter stay dates or cancel bookings -> 403
+      mockedPrisma.hotelBooking.findUnique.mockResolvedValueOnce({
+        id: 'bk-own',
+        hotelId: 'hotel-1',
+        bookingNo: 'HTL-101',
+        status: 'CONFIRMED',
+        checkInDate: new Date('2026-12-01'),
+        checkOutDate: new Date('2026-12-05'),
+        numNights: 4,
+        totalAmountUsd: 560,
+        hotel: { id: 'hotel-1', name: 'Taj Palace', nightlyRateUsd: 140, commissionPercent: 15 },
+        case: { id: 'c-1', managerId: 'mgr-1' },
+        patient: { id: 'p-1', userId: 'pat-user-1', assignedManagerId: 'mgr-1' },
+      });
+      const dateHackPatch = new NextRequest('http://localhost/api/v1/hotel/bookings', {
+        method: 'PATCH',
+        headers: makeHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          bookingId: 'bk-own',
+          status: 'CHECKED_IN',
+          checkOutDate: '2026-12-06',
+        }),
+      });
+      expect((await patchHotelBooking(dateHackPatch)).status).toBe(403);
+
+      mockedPrisma.hotelBooking.findUnique.mockResolvedValueOnce({
+        id: 'bk-own',
+        hotelId: 'hotel-1',
+        bookingNo: 'HTL-101',
+        status: 'CHECKED_IN',
+        checkInDate: new Date('2026-12-01'),
+        checkOutDate: new Date('2026-12-05'),
+        numNights: 4,
+        totalAmountUsd: 560,
+        hotel: { id: 'hotel-1', name: 'Taj Palace', nightlyRateUsd: 140, commissionPercent: 15 },
+        case: { id: 'c-1', managerId: 'mgr-1' },
+        patient: { id: 'p-1', userId: 'pat-user-1', assignedManagerId: 'mgr-1' },
+      });
+      const cancelHackPatch = new NextRequest('http://localhost/api/v1/hotel/bookings', {
+        method: 'PATCH',
+        headers: makeHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          bookingId: 'bk-own',
+          status: 'CANCELLED',
+        }),
+      });
+      expect((await patchHotelBooking(cancelHackPatch)).status).toBe(403);
     });
   });
 
@@ -308,7 +363,10 @@ describe('Partner Hotel Portal & API Workflow', () => {
       mockedPrisma.formCRegistration.findMany.mockResolvedValueOnce([
         {
           id: 'fc-1',
+          caseId: 'case-1',
+          patientId: 'pat-1',
           passportNumber: 'A12345678',
+          visaNumber: 'IND-MED-9988',
           deadline: new Date(Date.now() + 10 * 3_600_000),
           status: 'PENDING_SUBMISSION',
         },
@@ -321,6 +379,9 @@ describe('Partner Hotel Portal & API Workflow', () => {
       expect(getRes.status).toBe(200);
       const getJson = await getRes.json();
       expect(getJson.data.records[0].passportNumber).not.toBe('A12345678');
+      expect(getJson.data.records[0].visaNumber).toBe('********9988');
+      expect(getJson.data.records[0].caseId).toBeUndefined();
+      expect(getJson.data.records[0].patientId).toBeUndefined();
 
       // Cross-hotel booking on POST -> 403
       mockedPrisma.hotelBooking.findUnique.mockResolvedValueOnce({
@@ -366,8 +427,19 @@ describe('Partner Hotel Portal & API Workflow', () => {
     });
   });
 
-  describe('Property update & commission immutability', () => {
-    it('prevents HOTEL role from modifying commissionPercent while allowing rate & amenity updates', async () => {
+  describe('Property governance & concierge updates', () => {
+    it('prevents HOTEL role from modifying contracted rate, name, address, or active status while allowing hospitality edits', async () => {
+      const rateTamperReq = new NextRequest('http://localhost/api/v1/hotel/property', {
+        method: 'PATCH',
+        headers: makeHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          hotelId: 'hotel-1',
+          nightlyRateUsd: 999,
+          isActive: false,
+        }),
+      });
+      expect((await patchHotelProperty(rateTamperReq)).status).toBe(403);
+
       mockedPrisma.hotel.findUnique.mockResolvedValueOnce({
         id: 'hotel-1',
         name: 'Taj Palace',
@@ -378,10 +450,12 @@ describe('Partner Hotel Portal & API Workflow', () => {
       });
       mockedPrisma.hotel.update.mockResolvedValueOnce({
         id: 'hotel-1',
-        name: 'Taj Palace Suites',
+        name: 'Taj Palace',
         address: 'Diplomatic Enclave',
-        nightlyRateUsd: 155,
+        nightlyRateUsd: 140,
         commissionPercent: 15,
+        amenities: ['Wheelchair Accessible', 'ICU Nurse On-Call'],
+        contactPhone: '+91-11-26110202',
         isActive: true,
       });
 
@@ -390,10 +464,8 @@ describe('Partner Hotel Portal & API Workflow', () => {
         headers: makeHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           hotelId: 'hotel-1',
-          name: 'Taj Palace Suites',
-          nightlyRateUsd: 155,
-          commissionPercent: 0, // attempt to tamper with contracted commission
           amenities: ['Wheelchair Accessible', 'ICU Nurse On-Call'],
+          contactPhone: '+91-11-26110202',
         }),
       });
 
@@ -406,7 +478,9 @@ describe('Partner Hotel Portal & API Workflow', () => {
         data: Record<string, unknown>;
       };
       expect(updateCall.data.commissionPercent).toBeUndefined();
-      expect(updateCall.data.nightlyRateUsd).toBe(155);
+      expect(updateCall.data.nightlyRateUsd).toBeUndefined();
+      expect(updateCall.data.isActive).toBeUndefined();
+      expect(updateCall.data.contactPhone).toBe('+91-11-26110202');
     });
   });
 });

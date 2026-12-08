@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { getTranslations } from 'next-intl/server';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import logoImg from '../../../public/assets/logo.png';
 import {
   Shield,
@@ -19,7 +21,8 @@ export const metadata: Metadata = {
     'Privacy policy and electronic protected health information (ePHI) data protection standards for Afzal Healthcare / MediRoute India.',
 };
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  const t = await getTranslations('auth.legalPages');
   return (
     <div className="min-h-screen bg-surface-100 font-sans text-surface-800">
       {/* Top Header */}
@@ -29,17 +32,18 @@ export default function PrivacyPolicyPage() {
             <Image src={logoImg} alt="Afzal Healthcare — MediRoute India" className="h-8 w-auto object-contain" priority />
           </Link>
           <div className="flex items-center gap-3">
+            <LanguageSwitcher variant="compact" />
             <Link
               href="/terms"
               className="inline-flex items-center min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-surface-600 hover:text-surface-900"
             >
-              Terms of Service
+              {t('termsOfService')}
             </Link>
             <Link
               href="/login"
               className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
             >
-              Sign In
+              {t('signIn')}
             </Link>
           </div>
         </div>
@@ -51,17 +55,20 @@ export default function PrivacyPolicyPage() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary-50 text-primary-800 text-xs font-semibold border border-primary-200">
               <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>HIPAA &amp; DPDP Act Compliance</span>
+              <span>HIPAA &amp; DPDP Act</span>
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-semibold border border-surface-200">
-              Effective Date: August 28, 2026
+              {t('effectiveDate')}
             </span>
           </div>
           <h1 className="text-3xl font-bold text-surface-900 tracking-tight">
-            Privacy Policy
+            {t('privacyTitle')}
           </h1>
           <p className="text-sm sm:text-base text-surface-600 max-w-prose leading-relaxed">
-            How Afzal Healthcare (MediRoute India) collects, protects, and shares your medical records (ePHI), passport details, and travel information.
+            {t('privacySubtitle')}
+          </p>
+          <p className="text-xs sm:text-sm text-primary-800 bg-primary-50 border border-primary-200 rounded-lg px-3.5 py-2.5 max-w-prose">
+            {t('effectiveNotice')}
           </p>
         </div>
       </section>
@@ -208,15 +215,15 @@ export default function PrivacyPolicyPage() {
           <p>© 2026 Afzal Healthcare (MediRoute India). All rights reserved.</p>
           <div className="flex justify-center gap-4 pt-2">
             <Link href="/terms" className="text-primary-600 hover:underline py-2 px-1">
-              Terms &amp; Conditions
+              {t('termsTitle')}
             </Link>
             <span className="py-2">•</span>
             <Link href="/inquiry" className="text-primary-600 hover:underline py-2 px-1">
-              Inquire Treatment
+              {t('inquireTreatment')}
             </Link>
             <span className="py-2">•</span>
             <Link href="/login" className="text-primary-600 hover:underline py-2 px-1">
-              Portal Sign In
+              {t('portalSignIn')}
             </Link>
           </div>
         </div>

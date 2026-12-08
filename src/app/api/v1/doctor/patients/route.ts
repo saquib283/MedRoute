@@ -10,8 +10,8 @@ import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import {
-  formatPatientForViewer,
-  formatTravelLogisticsForViewer,
+  sanitizePatientForDoctor,
+  sanitizeCaseForDoctor,
 } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
         ],
       },
       include: {
-        user: { select: { fullName: true, email: true, phone: true } },
+        user: { select: { fullName: true } },
         medicalProfile: true,
         cases: {
           where: { status: { not: 'CLOSED' } },
@@ -72,24 +72,16 @@ export async function GET(request: NextRequest) {
     }
 
     const formattedPatients = patients.map((p) => {
-      const formatted = formatPatientForViewer(p, { maskPassport: true });
-      if (Array.isArray(formatted.cases)) {
+      const sanitized = sanitizePatientForDoctor(p as unknown as Record<string, unknown>);
+      if (Array.isArray(sanitized.cases)) {
         return {
-          ...formatted,
-          cases: formatted.cases.map((c) =>
-            // Defensive guard if travelLogistics is ever added to cases.select
-            'travelLogistics' in c && c.travelLogistics !== undefined
-              ? {
-                  ...c,
-                  travelLogistics: formatTravelLogisticsForViewer(c.travelLogistics, {
-                    maskPassport: true,
-                  }),
-                }
-              : c
+          ...sanitized,
+          cases: sanitized.cases.map((c) =>
+            sanitizeCaseForDoctor(c as Record<string, unknown>)
           ),
         };
       }
-      return formatted;
+      return sanitized;
     });
 
     void createAuditLog({

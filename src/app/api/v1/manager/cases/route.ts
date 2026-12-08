@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CaseStatus } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { getClientIP } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createCaseForPatient } from '@/lib/services/onboarding.service';
@@ -43,10 +43,11 @@ function maskCaseForViewer<T extends Record<string, unknown>>(c: T | null): T | 
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -80,10 +81,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -91,6 +93,17 @@ export async function POST(request: NextRequest) {
     const parsed = createCaseManagerSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
+    }
+
+    if (
+      userRole === 'MANAGER' &&
+      parsed.data.managerId !== undefined &&
+      parsed.data.managerId !== userId
+    ) {
+      return NextResponse.json(
+        { error: 'Only administrators can assign cases to another coordinator' },
+        { status: 403 }
+      );
     }
 
     const caseRes = await createCaseForPatient({
@@ -119,10 +132,11 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
@@ -151,6 +165,13 @@ export async function PUT(request: NextRequest) {
 
     if (!caseRecord || !isAuthorized) {
       return NextResponse.json({ error: 'Case not found or unauthorized' }, { status: 404 });
+    }
+
+    if (caseRecord.status === 'CLOSED' && userRole !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Cannot modify a closed case', code: ERROR_CODES.CASE_ALREADY_CLOSED },
+        { status: 400 }
+      );
     }
 
     const normalizedEscalation =

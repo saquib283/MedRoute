@@ -8,12 +8,18 @@ import prisma from '@/lib/prisma';
 import { encrypt } from '@/lib/auth/crypto';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { FOLLOW_UP_MILESTONE_LABELS } from '@/lib/constants';
+import {
+  FOLLOW_UP_MILESTONE_LABELS,
+  isClinicalDocumentCategory,
+} from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   formatPatientForViewer,
   formatTravelLogisticsForViewer,
   maskPassportNumber,
+  sanitizeCaseForDoctor,
+  sanitizeTravelLogisticsForDoctor,
+  sanitizeTreatmentPlanForDoctor,
 } from '@/lib/services/phi.service';
 import {
   authorizeCaseClinicalAccess,
@@ -103,10 +109,10 @@ export interface CaseLifecycleSnapshot {
   case: unknown;
   hospital: unknown | null;
   primaryDoctor: unknown | null;
-  treatmentPlan: TreatmentPlanPayload | null;
-  travelLogistics: TravelLogisticsPayload | null;
+  treatmentPlan: TreatmentPlanPayload | Partial<TreatmentPlanPayload> | null;
+  travelLogistics: TravelLogisticsPayload | Partial<TravelLogisticsPayload> | null;
   postReturnFollowUps: FollowUpMilestone[];
-  formCSlaStatus: FormCSlaStatus;
+  formCSlaStatus?: FormCSlaStatus;
   unpaidBillCount: number;
   documents: unknown[];
   medicalBills: unknown[];
@@ -196,12 +202,17 @@ async function resolveFreshClinicalSteps(
   return fallbackSteps;
 }
 
-async function fetchCaseSupportingContext(caseId: string, patientId: string): Promise<{
+async function fetchCaseSupportingContext(
+  caseId: string,
+  patientId: string,
+  actorRole?: string
+): Promise<{
   documents: Array<PatientDocumentSummary & Record<string, unknown>>;
   unpaidBillCount: number;
   medicalBills: unknown[];
   hotelBookings: unknown[];
 }> {
+  const isDoctor = actorRole === 'DOCTOR';
   const [documents, unpaidBillCount, medicalBills, hotelBookings] = await Promise.all([
     prisma.document?.findMany
       ? prisma.document.findMany({
@@ -209,7 +220,7 @@ async function fetchCaseSupportingContext(caseId: string, patientId: string): Pr
           orderBy: { createdAt: 'desc' },
         })
       : Promise.resolve([]),
-    prisma.medicalBill?.count
+    !isDoctor && prisma.medicalBill?.count
       ? prisma.medicalBill.count({
           where: {
             caseId,
@@ -217,7 +228,7 @@ async function fetchCaseSupportingContext(caseId: string, patientId: string): Pr
           },
         })
       : Promise.resolve(0),
-    prisma.medicalBill?.findMany
+    !isDoctor && prisma.medicalBill?.findMany
       ? prisma.medicalBill.findMany({
           where: { caseId },
           include: {
@@ -227,12 +238,24 @@ async function fetchCaseSupportingContext(caseId: string, patientId: string): Pr
           orderBy: { createdAt: 'desc' },
         })
       : Promise.resolve([]),
-    prisma.hotelBooking?.findMany
+    !isDoctor && prisma.hotelBooking?.findMany
       ? prisma.hotelBooking.findMany({
           where: {
             OR: [{ caseId }, { patientId }],
           },
-          include: {
+          select: {
+            id: true,
+            caseId: true,
+            bookingNo: true,
+            checkInDate: true,
+            checkOutDate: true,
+            roomType: true,
+            numGuests: true,
+            numNights: true,
+            totalAmountUsd: true,
+            status: true,
+            specialRequests: true,
+            createdAt: true,
             hotel: {
               select: {
                 id: true,
@@ -248,13 +271,18 @@ async function fetchCaseSupportingContext(caseId: string, patientId: string): Pr
       : Promise.resolve([]),
   ]);
 
+  const rawDocs = Array.isArray(documents)
+    ? (documents as unknown as Array<PatientDocumentSummary & Record<string, unknown>>)
+    : [];
+  const scopedDocuments = isDoctor
+    ? rawDocs.filter((d) => isClinicalDocumentCategory(d.category))
+    : rawDocs;
+
   return {
-    documents: Array.isArray(documents)
-      ? (documents as unknown as Array<PatientDocumentSummary & Record<string, unknown>>)
-      : [],
-    unpaidBillCount: typeof unpaidBillCount === 'number' ? unpaidBillCount : 0,
-    medicalBills: Array.isArray(medicalBills) ? medicalBills : [],
-    hotelBookings: Array.isArray(hotelBookings) ? hotelBookings : [],
+    documents: scopedDocuments,
+    unpaidBillCount: !isDoctor && typeof unpaidBillCount === 'number' ? unpaidBillCount : 0,
+    medicalBills: !isDoctor && Array.isArray(medicalBills) ? medicalBills : [],
+    hotelBookings: !isDoctor && Array.isArray(hotelBookings) ? hotelBookings : [],
   };
 }
 
@@ -299,6 +327,7 @@ async function fetchStaffClinicalDirectory(): Promise<{
 async function buildLifecycleSnapshotFromCase(
   targetCase: ClinicalCaseRecord,
   overrides?: {
+    actorRole?: string;
     status?: string;
     hospitalId?: string | null;
     primaryDoctorId?: string | null;
@@ -314,8 +343,9 @@ async function buildLifecycleSnapshotFromCase(
     availableDoctors?: unknown[];
   }
 ): Promise<CaseLifecycleSnapshot> {
+  const isDoctorViewer = overrides?.actorRole === 'DOCTOR';
   const { documents, unpaidBillCount, medicalBills, hotelBookings } =
-    await fetchCaseSupportingContext(targetCase.id, targetCase.patientId);
+    await fetchCaseSupportingContext(targetCase.id, targetCase.patientId, overrides?.actorRole);
 
   const effectiveStatus = overrides?.status ?? targetCase.status;
   const effectiveHospital =
@@ -336,9 +366,16 @@ async function buildLifecycleSnapshotFromCase(
     overrides?.rawTravelLogistics !== undefined
       ? overrides.rawTravelLogistics
       : parseStoredTravelLogistics(targetCase.travelLogistics);
-  const viewerTravelLogistics = formatTravelLogisticsForViewer(rawLogistics, {
-    maskPassport: true,
-  });
+  const viewerTravelLogistics = isDoctorViewer
+    ? sanitizeTravelLogisticsForDoctor(rawLogistics)
+    : formatTravelLogisticsForViewer(rawLogistics, {
+        maskPassport: true,
+      });
+  const viewerTreatmentPlan = isDoctorViewer
+    ? sanitizeTreatmentPlanForDoctor(
+        effectiveTreatmentPlan as unknown as Record<string, unknown> | null
+      )
+    : effectiveTreatmentPlan;
   const effectiveFollowUps =
     overrides?.postReturnFollowUps !== undefined
       ? overrides.postReturnFollowUps
@@ -348,20 +385,24 @@ async function buildLifecycleSnapshotFromCase(
       ? overrides.passportExpiry
       : targetCase.patient.passportExpiry;
 
-  const formCSlaStatus = computeFormCSlaStatus(
-    rawLogistics?.arrivalAt ?? null,
-    rawLogistics?.formCSubmittedAt ?? null
-  );
+  const formCSlaStatus = isDoctorViewer
+    ? undefined
+    : computeFormCSlaStatus(
+        rawLogistics?.arrivalAt ?? null,
+        rawLogistics?.formCSubmittedAt ?? null
+      );
 
-  const nextActions = derivePatientNextActions({
-    caseStatus: effectiveStatus,
-    documents,
-    treatmentPlan: effectiveTreatmentPlan,
-    travelLogistics: viewerTravelLogistics,
-    unpaidBillCount,
-    postReturnFollowUps: effectiveFollowUps,
-    passportExpiry: effectivePassportExpiry,
-  });
+  const nextActions = isDoctorViewer
+    ? []
+    : derivePatientNextActions({
+        caseStatus: effectiveStatus,
+        documents,
+        treatmentPlan: effectiveTreatmentPlan,
+        travelLogistics: formatTravelLogisticsForViewer(rawLogistics, { maskPassport: true }),
+        unpaidBillCount,
+        postReturnFollowUps: effectiveFollowUps,
+        passportExpiry: effectivePassportExpiry,
+      });
 
   const formattedPatient = formatPatientForViewer(
     {
@@ -371,7 +412,7 @@ async function buildLifecycleSnapshotFromCase(
     { maskPassport: true }
   );
 
-  const formattedCase = {
+  const rawFormattedCase = {
     ...targetCase,
     status: effectiveStatus,
     ...(overrides?.hospitalId !== undefined ? { hospitalId: overrides.hospitalId } : {}),
@@ -383,19 +424,23 @@ async function buildLifecycleSnapshotFromCase(
     hospital: effectiveHospital,
     primaryDoctor: effectivePrimaryDoctor,
     clinicalSteps: effectiveClinicalSteps,
-    treatmentPlan: effectiveTreatmentPlan,
+    treatmentPlan: viewerTreatmentPlan,
     travelLogistics: viewerTravelLogistics,
     postReturnFollowUps: effectiveFollowUps,
   };
+
+  const formattedCase = isDoctorViewer
+    ? sanitizeCaseForDoctor(rawFormattedCase as unknown as Record<string, unknown>)
+    : rawFormattedCase;
 
   return {
     case: formattedCase,
     hospital: effectiveHospital,
     primaryDoctor: effectivePrimaryDoctor,
-    treatmentPlan: effectiveTreatmentPlan,
+    treatmentPlan: viewerTreatmentPlan as TreatmentPlanPayload | Partial<TreatmentPlanPayload> | null,
     travelLogistics: viewerTravelLogistics,
     postReturnFollowUps: effectiveFollowUps,
-    formCSlaStatus,
+    ...(formCSlaStatus !== undefined ? { formCSlaStatus } : {}),
     unpaidBillCount,
     documents,
     medicalBills,
@@ -444,7 +489,10 @@ export async function getCaseLifecycle(
       ? await fetchStaffClinicalDirectory()
       : undefined;
 
-  const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, staffDir);
+  const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: actor.role,
+    ...(staffDir ?? {}),
+  });
   return { ok: true, data: snapshot };
 }
 
@@ -718,20 +766,58 @@ export async function publishCaseTreatmentPlan(params: {
     };
   }
 
+  const isDoctorActor = params.actor.role === 'DOCTOR';
+  const existingPlan = parseStoredTreatmentPlan(access.targetCase.treatmentPlan);
+  if (params.actor.role === 'MANAGER') {
+    const incomingOpinion = parsed.data.doctorOpinionNotes?.trim() || null;
+    const existingOpinion = existingPlan?.doctorOpinionNotes?.trim() || null;
+    if (incomingOpinion && incomingOpinion !== existingOpinion) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Only the treating doctor or administrator can author specialist opinion notes',
+        status: 403,
+      };
+    }
+  }
+
+  if (!isDoctorActor && parsed.data.estimatedCostUsd === undefined) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: 'Estimated cost (USD) is required when publishing a commercial quote',
+      status: 400,
+    };
+  }
+
   const now = new Date();
   const nowIso = now.toISOString();
+  const resolvedEstimatedCost = isDoctorActor
+    ? Number(existingPlan?.estimatedCostUsd ?? 0)
+    : Number(parsed.data.estimatedCostUsd ?? 0);
+  const resolvedDeposit = isDoctorActor
+    ? (existingPlan?.depositRequiredUsd ?? null)
+    : (parsed.data.depositRequiredUsd ?? null);
+  const resolvedCurrency = isDoctorActor
+    ? existingPlan?.currency || 'USD'
+    : parsed.data.currency || 'USD';
+  const resolvedOpinionNotes =
+    params.actor.role === 'MANAGER'
+      ? (existingPlan?.doctorOpinionNotes ?? null)
+      : (parsed.data.doctorOpinionNotes ?? null);
+
   const treatmentPlan: TreatmentPlanPayload = {
     diagnosis: parsed.data.diagnosis,
     procedureName: parsed.data.procedureName,
     specialty: parsed.data.specialty ?? null,
     hospitalLosDays: parsed.data.hospitalLosDays,
     recoveryStayDays: parsed.data.recoveryStayDays,
-    estimatedCostUsd: parsed.data.estimatedCostUsd,
-    depositRequiredUsd: parsed.data.depositRequiredUsd ?? null,
-    currency: parsed.data.currency || 'USD',
+    estimatedCostUsd: resolvedEstimatedCost,
+    depositRequiredUsd: resolvedDeposit,
+    currency: resolvedCurrency,
     inclusions: parsed.data.inclusions ?? [],
     exclusions: parsed.data.exclusions ?? [],
-    doctorOpinionNotes: parsed.data.doctorOpinionNotes ?? null,
+    doctorOpinionNotes: resolvedOpinionNotes,
     publishedAt: nowIso,
     publishedBy: params.actor.userId,
     consentAcceptedAt: null,
@@ -755,9 +841,9 @@ export async function publishCaseTreatmentPlan(params: {
     },
   });
 
-  const completeMdt = Boolean(
-    params.actor.role === 'DOCTOR' || parsed.data.doctorOpinionNotes
-  );
+  const completeMdt =
+    params.actor.role === 'DOCTOR' ||
+    (params.actor.role === 'ADMIN' && Boolean(parsed.data.doctorOpinionNotes));
 
   if (prisma.clinicalStep?.updateMany) {
     if (completeMdt) {
@@ -840,14 +926,21 @@ export async function publishCaseTreatmentPlan(params: {
       {
         userId: access.targetCase.patient.userId,
         channel: 'IN_APP',
-        title: 'Treatment Plan & Cost Estimate Ready',
-        body: `Your hospital treatment plan (${treatmentPlan.procedureName}) and all-in quote (${treatmentPlan.currency} ${treatmentPlan.estimatedCostUsd.toLocaleString()}) are ready for your review and consent.`,
+        title:
+          treatmentPlan.estimatedCostUsd > 0
+            ? 'Treatment Plan & Cost Estimate Ready'
+            : 'Specialist Treatment Plan Ready',
+        body:
+          treatmentPlan.estimatedCostUsd > 0
+            ? `Your hospital treatment plan (${treatmentPlan.procedureName}) and all-in quote (${treatmentPlan.currency} ${treatmentPlan.estimatedCostUsd.toLocaleString()}) are ready for your review and consent.`
+            : `Your treating specialist submitted clinical recommendations (${treatmentPlan.procedureName}); your care coordinator is finalizing the cost estimate.`,
         triggerEvent: 'CASE_STATUS_CHANGE',
       },
     ]);
   }
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     status: nextStatus,
     clinicalSteps: freshClinicalSteps,
     treatmentPlan,
@@ -1634,6 +1727,7 @@ export async function submitCaseFollowUpCheckIn(params: {
   }
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     status: nextStatus,
     clinicalSteps: freshClinicalSteps,
     postReturnFollowUps: milestones,

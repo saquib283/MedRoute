@@ -6,12 +6,17 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
+import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { DOCUMENT_CATEGORY_LABELS } from '@/lib/constants';
+import {
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 import {
   FileText,
   Download,
@@ -52,24 +57,12 @@ interface CaseDocumentItem {
   createdAt: string;
 }
 
-const DEFAULT_ISSUE_CATEGORIES: IssueCategoryOption[] = [
-  {
-    value: 'VISA_INVITATION_LETTER',
-    label: DOCUMENT_CATEGORY_LABELS.VISA_INVITATION_LETTER || 'Visa Invitation Letter (VIL)',
-  },
-  {
-    value: 'PROFORMA_INVOICE',
-    label: DOCUMENT_CATEGORY_LABELS.PROFORMA_INVOICE || 'Pro-Forma Cost Estimate',
-  },
-  {
-    value: 'MEDICAL_OPINION',
-    label: DOCUMENT_CATEGORY_LABELS.MEDICAL_OPINION || 'Hospital Medical Opinion',
-  },
-  {
-    value: 'FRRO_REGISTRATION',
-    label: DOCUMENT_CATEGORY_LABELS.FRRO_REGISTRATION || 'FRRO Registration',
-  },
-];
+const DEFAULT_ISSUE_CATEGORY_VALUES = [
+  'VISA_INVITATION_LETTER',
+  'PROFORMA_INVOICE',
+  'MEDICAL_OPINION',
+  'FRRO_REGISTRATION',
+] as const;
 
 type PendingDocConfirm =
   | { kind: 'APPROVE'; doc: CaseDocumentItem }
@@ -105,9 +98,17 @@ export function CaseDocumentsManagerPanel({
   issueCategories,
   onDocumentIssued,
 }: CaseDocumentsManagerPanelProps) {
+  const t = useTranslations('clinical.documentsPanel');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+
   const [documents, setDocuments] = useState<CaseDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorState, setLoadErrorState] = useState<{
+    raw?: unknown;
+    fallbackKey: 'loadFailed' | 'networkError';
+  } | null>(null);
 
   // Verification actions
   const [verifyingDocId, setVerifyingDocId] = useState<string | null>(null);
@@ -130,8 +131,11 @@ export function CaseDocumentsManagerPanel({
     () =>
       issueCategories && issueCategories.length > 0
         ? issueCategories
-        : DEFAULT_ISSUE_CATEGORIES,
-    [issueCategories]
+        : DEFAULT_ISSUE_CATEGORY_VALUES.map((value) => ({
+            value,
+            label: localizeEnumLabel(value, tEnums, 'label'),
+          })),
+    [issueCategories, tEnums]
   );
 
   const effectiveCategory = useMemo(() => {
@@ -143,15 +147,14 @@ export function CaseDocumentsManagerPanel({
 
   const fetchDocuments = useCallback(async (targetCaseId: string, isCancelled?: () => boolean) => {
     try {
-      setLoadError(null);
+      setLoadErrorState(null);
       setIsLoading(true);
       const res = await fetch(`/api/v1/cases/${targetCaseId}/documents`);
       const data = await res.json();
       if (isCancelled?.() || activeCaseIdRef.current !== targetCaseId) return;
 
       if (!res.ok || !data.success) {
-        const message = data?.error?.message || 'Failed to load case documents';
-        setLoadError(message);
+        setLoadErrorState({ raw: data, fallbackKey: 'loadFailed' });
         setDocuments([]);
         return;
       }
@@ -160,7 +163,7 @@ export function CaseDocumentsManagerPanel({
     } catch (err) {
       if (isCancelled?.() || activeCaseIdRef.current !== targetCaseId) return;
       console.error('Failed to fetch case documents:', err);
-      setLoadError('Network error loading case documents');
+      setLoadErrorState({ raw: err, fallbackKey: 'networkError' });
     } finally {
       if (!isCancelled?.() && activeCaseIdRef.current === targetCaseId) {
         setIsLoading(false);
@@ -197,7 +200,7 @@ export function CaseDocumentsManagerPanel({
   ) => {
     const trimmedNotes = verificationNotes?.trim() || '';
     if (verificationStatus === 'REJECTED' && !trimmedNotes) {
-      toast.error('Please enter a reason before rejecting this document.', 'Reason Required');
+      toast.error(t('toasts.reasonRequired'), t('toasts.reasonRequiredTitle'));
       return;
     }
 
@@ -216,7 +219,10 @@ export function CaseDocumentsManagerPanel({
       const data = await res.json();
       if (activeCaseIdRef.current !== targetCaseId) return;
       if (!res.ok || !data.success) {
-        toast.apiError(data, 'Failed to update document verification status', 'Verification Failed');
+        toast.error(
+          translateApiError(data, tErrors, t('toasts.verifyFailed')),
+          t('toasts.verifyFailedTitle')
+        );
         return;
       }
 
@@ -230,13 +236,16 @@ export function CaseDocumentsManagerPanel({
       if (verificationStatus === 'REJECTED') {
         setRejectingDocId(null);
         setRejectReason('');
-        toast.success('Document rejected with feedback for patient.', 'Document Rejected');
+        toast.success(t('toasts.rejected'), t('toasts.rejectedTitle'));
       } else {
-        toast.success('Document approved and verified.', 'Document Verified');
+        toast.success(t('toasts.verified'), t('toasts.verifiedTitle'));
       }
     } catch (err) {
       if (activeCaseIdRef.current === targetCaseId) {
-        toast.apiError(err, 'Network error verifying document', 'Connection Error');
+        toast.error(
+          translateApiError(err, tErrors, t('toasts.verifyNetError')),
+          t('toasts.connectionErrorTitle')
+        );
       }
     } finally {
       if (activeCaseIdRef.current === targetCaseId) {
@@ -271,13 +280,17 @@ export function CaseDocumentsManagerPanel({
       const data = await res.json();
       if (activeCaseIdRef.current !== targetCaseId) return;
       if (!res.ok || !data.success) {
-        toast.apiError(data, 'Failed to issue official document', 'Issuance Failed');
+        toast.error(
+          translateApiError(data, tErrors, t('toasts.issueFailed')),
+          t('toasts.issueFailedTitle')
+        );
         return;
       }
 
+      const docTypeLabel = localizeEnumLabel(params.category, tEnums, 'label');
       toast.success(
-        `${DOCUMENT_CATEGORY_LABELS[params.category] || params.category} issued successfully.`,
-        'Document Issued'
+        t('toasts.issued', { docType: docTypeLabel }),
+        t('toasts.issuedTitle')
       );
       setIssueNotes('');
       setIssueFile(null);
@@ -291,7 +304,10 @@ export function CaseDocumentsManagerPanel({
       }
     } catch (err) {
       if (activeCaseIdRef.current === targetCaseId) {
-        toast.apiError(err, 'Network error issuing official document', 'Connection Error');
+        toast.error(
+          translateApiError(err, tErrors, t('toasts.issueNetError')),
+          t('toasts.connectionErrorTitle')
+        );
       }
     } finally {
       if (activeCaseIdRef.current === targetCaseId) {
@@ -316,25 +332,25 @@ export function CaseDocumentsManagerPanel({
       case 'ISSUED_BY_HOSPITAL':
         return (
           <span className="inline-flex items-center gap-1 bg-info-50 text-info-700 border border-info-200 px-2 py-0.5 rounded-md text-xs font-medium">
-            <Building2 className="w-3 h-3 text-info-700" aria-hidden="true" /> Hospital Official
+            <Building2 className="w-3 h-3 text-info-700" aria-hidden="true" /> {t('status.ISSUED_BY_HOSPITAL')}
           </span>
         );
       case 'VERIFIED':
         return (
           <span className="inline-flex items-center gap-1 bg-success-50 text-success-700 border border-success-200 px-2 py-0.5 rounded-md text-xs font-medium">
-            <CheckCircle2 className="w-3 h-3 text-success-700" aria-hidden="true" /> Verified
+            <CheckCircle2 className="w-3 h-3 text-success-700" aria-hidden="true" /> {t('status.VERIFIED')}
           </span>
         );
       case 'REJECTED':
         return (
           <span className="inline-flex items-center gap-1 bg-danger-50 text-danger-700 border border-danger-200 px-2 py-0.5 rounded-md text-xs font-medium">
-            <XCircle className="w-3 h-3 text-danger-700" aria-hidden="true" /> Rejected
+            <XCircle className="w-3 h-3 text-danger-700" aria-hidden="true" /> {t('status.REJECTED')}
           </span>
         );
       default:
         return (
           <span className="inline-flex items-center gap-1 bg-warning-50 text-warning-800 border border-warning-200 px-2 py-0.5 rounded-md text-xs font-medium">
-            <Clock className="w-3 h-3 text-warning-700" aria-hidden="true" /> Pending Review
+            <Clock className="w-3 h-3 text-warning-700" aria-hidden="true" /> {t('status.PENDING')}
           </span>
         );
     }
@@ -346,10 +362,12 @@ export function CaseDocumentsManagerPanel({
         <div>
           <h3 className="font-semibold text-surface-900 text-sm sm:text-base flex items-center gap-2">
             <FileText className="w-4 h-4 text-surface-500" />
-            <span>Case Documents &amp; Official Certificates</span>
+            <span>{t('title')}</span>
           </h3>
           <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-            {documents.length} {documents.length === 1 ? 'document' : 'documents'} linked to patient vault
+            {documents.length === 1
+              ? t('documentsCountOne')
+              : t('documentsCountMany', { count: documents.length })}
           </p>
         </div>
 
@@ -360,7 +378,7 @@ export function CaseDocumentsManagerPanel({
           onClick={() => setShowIssueForm((prev) => !prev)}
         >
           <FilePlus2 className="w-3.5 h-3.5" />
-          <span>Issue Official Document</span>
+          <span>{t('issueOfficialBtn')}</span>
           {showIssueForm ? (
             <ChevronUp className="w-3.5 h-3.5" />
           ) : (
@@ -375,7 +393,7 @@ export function CaseDocumentsManagerPanel({
           className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-3 text-xs"
         >
           <Select
-            label="Certificate / Document Category"
+            label={t('categoryLabel')}
             value={effectiveCategory}
             onChange={(val) => setSelectedCategory(val)}
             options={resolvedIssueCategories}
@@ -386,32 +404,22 @@ export function CaseDocumentsManagerPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={notesInputId} className="block font-medium text-surface-700">
                 {effectiveCategory === 'DISCHARGE_SUMMARY'
-                  ? 'Discharge Summary Clinical Details'
-                  : 'Notes (Optional)'}
+                  ? t('dischargeDetailsLabel')
+                  : t('notesOptionalLabel')}
               </label>
               {effectiveCategory === 'DISCHARGE_SUMMARY' && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setIssueNotes(
-                      [
-                        'Procedure Performed: ',
-                        'Hospital Course: ',
-                        'Discharge Medications: ',
-                        'Wound Care & Activity: ',
-                        'Emergency Red Flags: Seek urgent medical care for fever >38C, chest pain, dyspnea, active bleeding, or acute swelling.',
-                      ].join('\n')
-                    )
-                  }
+                  onClick={() => setIssueNotes(t('dischargeTemplateLines'))}
                   className="inline-flex items-center min-h-11 px-2 text-xs font-medium text-primary-700 hover:text-primary-800 underline"
                 >
-                  Insert structured discharge template
+                  {t('insertTemplateBtn')}
                 </button>
               )}
             </div>
             {effectiveCategory === 'DISCHARGE_SUMMARY' && (
               <p className="text-xs text-surface-500">
-                Include Procedure Performed, Hospital Course, Discharge Medications, Wound Care, and Emergency Red Flags.
+                {t('dischargeGuidance')}
               </p>
             )}
             <textarea
@@ -421,8 +429,8 @@ export function CaseDocumentsManagerPanel({
               onChange={(e) => setIssueNotes(e.target.value)}
               placeholder={
                 effectiveCategory === 'DISCHARGE_SUMMARY'
-                  ? 'Procedure Performed, Hospital Course, Discharge Medications, Wound Care, Emergency Red Flags...'
-                  : 'Add hospital details, visa reference, or clinical notes...'
+                  ? t('dischargePlaceholder')
+                  : t('notesPlaceholder')
               }
               className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
             />
@@ -430,7 +438,7 @@ export function CaseDocumentsManagerPanel({
 
           <div className="space-y-1">
             <label htmlFor={attachmentInputId} className="block font-medium text-surface-700">
-              Attachment (Optional PDF/JPG/PNG)
+              {t('attachmentLabel')}
             </label>
             <div className="flex items-center gap-2 flex-wrap">
               <input
@@ -450,13 +458,13 @@ export function CaseDocumentsManagerPanel({
                   }}
                   className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-medium text-surface-600 hover:text-danger-700"
                 >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" /> Clear file
+                  <X className="w-3.5 h-3.5" aria-hidden="true" /> {t('clearFile')}
                 </button>
               )}
             </div>
             <p className="text-xs text-surface-500 flex items-center gap-1">
               <Upload className="w-3 h-3 shrink-0" aria-hidden="true" />
-              Leave file blank to auto-generate official PDF certificate
+              {t('autoGenerateHint')}
             </p>
           </div>
 
@@ -468,10 +476,10 @@ export function CaseDocumentsManagerPanel({
               onClick={() => setShowIssueForm(false)}
               disabled={isIssuing}
             >
-              Cancel
+              {t('cancel')}
             </Button>
             <Button type="submit" size="sm" isLoading={isIssuing}>
-              {isIssuing ? 'Issuing...' : 'Issue Document'}
+              {isIssuing ? t('issuing') : t('issueBtn')}
             </Button>
           </div>
         </form>
@@ -480,23 +488,25 @@ export function CaseDocumentsManagerPanel({
       {isLoading ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-surface-500">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Loading case documents...</span>
+          <span>{t('loading')}</span>
         </div>
-      ) : loadError ? (
+      ) : loadErrorState ? (
         <div className="p-3 rounded-md bg-danger-50 border border-danger-200 text-xs text-danger-800 flex items-center justify-between gap-2">
-          <span>{loadError}</span>
+          <span>
+            {translateApiError(loadErrorState.raw, tErrors, t(loadErrorState.fallbackKey))}
+          </span>
           <Button
             type="button"
             size="sm"
             variant="ghost"
             onClick={() => void fetchDocuments(caseId)}
           >
-            Retry
+            {t('retry')}
           </Button>
         </div>
       ) : documents.length === 0 ? (
         <div className="p-6 text-center rounded-lg bg-surface-50 border border-dashed border-surface-400 text-xs text-surface-500">
-          No documents uploaded or issued for this case yet.
+          {t('empty')}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -514,7 +524,7 @@ export function CaseDocumentsManagerPanel({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-surface-100 text-surface-700 border border-surface-200">
-                        {DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category}
+                        {localizeEnumLabel(doc.category, tEnums, 'label')}
                       </span>
                       {renderStatusBadge(doc.verificationStatus)}
                     </div>
@@ -522,7 +532,7 @@ export function CaseDocumentsManagerPanel({
                       {doc.fileName}
                     </p>
                     <p className="text-xs text-surface-500 tabular-nums">
-                      {formatFileSize(doc.fileSize)} • {new Date(doc.createdAt).toLocaleDateString()}
+                      {formatFileSize(doc.fileSize)} • {formatLocalizedDate(doc.createdAt, locale, 'short')}
                     </p>
                   </div>
 
@@ -533,13 +543,13 @@ export function CaseDocumentsManagerPanel({
                     className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md text-xs font-medium text-surface-700 bg-white border border-surface-400 hover:bg-surface-50 transition-colors shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Download</span>
+                    <span>{t('download')}</span>
                   </a>
                 </div>
 
                 {doc.verificationNotes && (
                   <div className="p-2.5 rounded-md bg-white border border-surface-200 text-xs text-surface-600">
-                    <span className="font-medium text-surface-700">Note:</span>{' '}
+                    <span className="font-medium text-surface-700">{t('notePrefix')}</span>{' '}
                     {doc.verificationNotes}
                   </div>
                 )}
@@ -556,7 +566,7 @@ export function CaseDocumentsManagerPanel({
                         className="text-success-700 border-success-200 hover:bg-success-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Approve</span>
+                        <span>{t('approve')}</span>
                       </Button>
 
                       <Button
@@ -576,7 +586,7 @@ export function CaseDocumentsManagerPanel({
                         className="text-danger-700 border-danger-200 hover:bg-danger-50"
                       >
                         <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Reject</span>
+                        <span>{t('reject')}</span>
                       </Button>
                     </div>
 
@@ -584,10 +594,10 @@ export function CaseDocumentsManagerPanel({
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
                           type="text"
-                          aria-label={`Rejection reason for ${doc.fileName}`}
+                          aria-label={t('rejectReasonAria', { fileName: doc.fileName })}
                           value={rejectReason}
                           onChange={(e) => setRejectReason(e.target.value)}
-                          placeholder="Required rejection reason (e.g. blurry scan)..."
+                          placeholder={t('rejectReasonPlaceholder')}
                           className="flex-1 min-h-11 px-3 py-1.5 text-xs rounded-md border border-danger-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-danger-600 focus:ring-2 focus:ring-danger-500/20"
                         />
                         <div className="flex items-center gap-1.5">
@@ -599,7 +609,7 @@ export function CaseDocumentsManagerPanel({
                             disabled={!rejectReason.trim() || isVerifyingThis}
                             onClick={() => void handleVerify(doc.id, 'REJECTED', rejectReason)}
                           >
-                            Confirm Reject
+                            {t('confirmReject')}
                           </Button>
                           <Button
                             type="button"
@@ -611,7 +621,7 @@ export function CaseDocumentsManagerPanel({
                               setRejectReason('');
                             }}
                           >
-                            Cancel
+                            {t('cancel')}
                           </Button>
                         </div>
                       </div>
@@ -639,13 +649,15 @@ export function CaseDocumentsManagerPanel({
 
         if (pendingConfirm.kind === 'APPROVE') {
           const doc = pendingConfirm.doc;
-          const docTypeLabel = DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category;
+          const docTypeLabel = localizeEnumLabel(doc.category, tEnums, 'label');
           const isRegulatory = REGULATORY_APPROVAL_CATEGORIES.has(doc.category);
           const details: ConfirmDialogDetail[] = [
-            { label: 'Document Type', value: docTypeLabel },
-            { label: 'File', value: doc.fileName },
+            { label: t('confirmApprove.docTypeLabel'), value: docTypeLabel },
+            { label: t('confirmApprove.fileLabel'), value: doc.fileName },
             {
-              label: patientName ? 'Patient / Case' : 'Case Ref',
+              label: patientName
+                ? t('confirmApprove.patientCaseLabel')
+                : t('confirmApprove.caseRefLabel'),
               value: patientName ? `${patientName} (${caseId})` : caseId,
             },
           ];
@@ -653,16 +665,16 @@ export function CaseDocumentsManagerPanel({
           return (
             <ConfirmDialog
               open
-              title={`Approve ${docTypeLabel}?`}
+              title={t('confirmApprove.title', { docType: docTypeLabel })}
               message={
                 doc.category === 'PASSPORT'
-                  ? 'Approving this passport marks it verified and satisfies the passport gate for inpatient surgical stage transitions. Confirm you inspected the scan and expiry date.'
+                  ? t('confirmApprove.msgPassport')
                   : isRegulatory
-                  ? 'Approving this regulatory travel or clinical clearance document marks it verified in the patient vault and compliance record.'
-                  : 'Approving this patient-uploaded document marks it clinically verified in the case vault.'
+                  ? t('confirmApprove.msgRegulatory')
+                  : t('confirmApprove.msgGeneral')
               }
               details={details}
-              confirmLabel="Approve & Verify"
+              confirmLabel={t('confirmApprove.confirmLabel')}
               variant={isRegulatory ? 'warning' : 'primary'}
               loading={verifyingDocId === doc.id}
               onConfirm={() => void handleVerify(doc.id, 'VERIFIED')}
@@ -671,30 +683,31 @@ export function CaseDocumentsManagerPanel({
           );
         }
 
-        const docTypeLabel =
-          DOCUMENT_CATEGORY_LABELS[pendingConfirm.category] || pendingConfirm.category;
+        const docTypeLabel = localizeEnumLabel(pendingConfirm.category, tEnums, 'label');
         const isRegulatoryIssue = REGULATORY_ISSUE_CATEGORIES.has(pendingConfirm.category);
         const details: ConfirmDialogDetail[] = [
-          { label: 'Document Type', value: docTypeLabel },
+          { label: t('confirmIssue.docTypeLabel'), value: docTypeLabel },
           {
-            label: 'Attachment',
+            label: t('confirmIssue.attachmentLabel'),
             value: pendingConfirm.file
               ? pendingConfirm.file.name
-              : 'Auto-generated official PDF certificate',
+              : t('confirmIssue.autoGenerated'),
           },
           {
-            label: 'Recipient / Case',
-            value: patientName ? `${patientName} (Case ${caseId})` : `Case ${caseId}`,
+            label: t('confirmIssue.recipientCaseLabel'),
+            value: patientName
+              ? t('confirmIssue.recipientWithCase', { patientName, caseId })
+              : t('confirmIssue.casePrefix', { caseId }),
           },
         ];
 
         return (
           <ConfirmDialog
             open
-            title="Issue Official Document to Patient Vault?"
-            message="Once issued, this official document becomes immediately available for download in the patient portal and creates a permanent issuance audit entry."
+            title={t('confirmIssue.title')}
+            message={t('confirmIssue.message')}
             details={details}
-            confirmLabel="Issue Document"
+            confirmLabel={t('confirmIssue.confirmLabel')}
             variant={isRegulatoryIssue ? 'warning' : 'primary'}
             loading={isIssuing}
             onConfirm={() =>

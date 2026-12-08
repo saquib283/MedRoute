@@ -7,6 +7,11 @@ import { createAuditLog } from '@/lib/api/audit-logger';
 import { generateVerificationCode } from '@/lib/legal/crypto-proof';
 import { GrievanceCategory, GrievanceSeverity, GrievanceStatus } from '@prisma/client';
 
+const VALID_GRIEVANCE_CATEGORIES = new Set<string>(Object.values(GrievanceCategory));
+const VALID_GRIEVANCE_SEVERITIES = new Set<string>(Object.values(GrievanceSeverity));
+const VALID_GRIEVANCE_STATUSES = new Set<string>(Object.values(GrievanceStatus));
+const ADMIN_ONLY_RESOLUTION_CATEGORIES = new Set<string>(['STAFF_CONDUCT', 'PRIVACY_DATA']);
+
 export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
@@ -94,6 +99,12 @@ export async function POST(request: NextRequest) {
 
     if (!category || !subject || !description) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'category, subject, and description are required', 400);
+    }
+    if (!VALID_GRIEVANCE_CATEGORIES.has(String(category))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance category', 400);
+    }
+    if (!VALID_GRIEVANCE_SEVERITIES.has(String(severity))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance severity', 400);
     }
 
     let patientId = body.patientId;
@@ -186,6 +197,10 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Grievance record id is required', 400);
     }
 
+    if (status !== undefined && !VALID_GRIEVANCE_STATUSES.has(String(status))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance status', 400);
+    }
+
     const existing = await prisma.grievanceRecord.findUnique({
       where: { id },
       include: {
@@ -201,6 +216,18 @@ export async function PUT(request: NextRequest) {
       existing.case?.managerId !== authUser!.userId
     ) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only manage grievances for assigned patients', 403);
+    }
+
+    if (
+      authUser!.role === 'MANAGER' &&
+      status === 'RESOLVED' &&
+      (ADMIN_ONLY_RESOLUTION_CATEGORIES.has(existing.category) || existing.severity === 'CRITICAL')
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Staff conduct, data privacy, and critical grievances require Administrator resolution',
+        403
+      );
     }
 
     const updateData: Record<string, unknown> = {};

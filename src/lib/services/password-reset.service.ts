@@ -8,6 +8,7 @@ import prisma from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { normalizeLocale, type AppLocale } from '@/i18n/config';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -23,22 +24,53 @@ export function resetRateLimitStoreForTests(): void {
   rateLimitStore.clear();
 }
 
+function buildPasswordResetCopy(otp: string, locale: AppLocale) {
+  if (locale === 'uz') {
+    return {
+      subject: 'Afzal Healthcare — Parolni tiklash tasdiqlash kodi',
+      message: `Parolni tiklash uchun bir martalik tasdiqlash kodingiz: ${otp}. Kod 5 daqiqa davomida amal qiladi.`,
+    };
+  }
+  if (locale === 'ru') {
+    return {
+      subject: 'Afzal Healthcare — Код подтверждения для сброса пароля',
+      message: `Ваш одноразовый код для сброса пароля: ${otp}. Код действителен 5 минут.`,
+    };
+  }
+  return {
+    subject: 'Afzal Healthcare — Password Reset Verification Code',
+    message: `Your one-time verification code to reset your password is: ${otp}. It expires in 5 minutes.`,
+  };
+}
+
 /**
  * Dispatch a password reset OTP via configured webhook, or log safely per environment.
  */
-async function sendPasswordResetEmail(email: string, otp: string): Promise<void> {
+async function sendPasswordResetEmail(
+  email: string,
+  otp: string,
+  locale: AppLocale = 'en'
+): Promise<void> {
+  const { subject, message } = buildPasswordResetCopy(otp, locale);
   const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL;
   if (webhookUrl) {
     await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: email, otp, purpose: 'PASSWORD_RESET' }),
+      body: JSON.stringify({
+        to: email,
+        otp,
+        locale,
+        subject,
+        message,
+        purpose: 'PASSWORD_RESET',
+      }),
     });
     return;
   }
 
   if (process.env.NODE_ENV === 'development') {
-    console.info(`[DEV OTP] Password reset code for ${email}: ${otp}`);
+    console.info(`[DEV OTP][${locale.toUpperCase()}] Password reset code for ${email}: ${otp}`);
     return;
   }
 
@@ -117,7 +149,10 @@ export async function requestPasswordResetOtp(email: string): Promise<{ rateLimi
     }),
   ]);
 
-  await sendPasswordResetEmail(user.email, otp);
+  const locale = normalizeLocale(
+    (user as { preferredLocale?: string | null }).preferredLocale
+  );
+  await sendPasswordResetEmail(user.email, otp, locale);
 
   return { rateLimited: false };
 }

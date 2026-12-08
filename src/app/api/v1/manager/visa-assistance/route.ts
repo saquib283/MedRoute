@@ -1,5 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
+import { encrypt } from '@/lib/auth/crypto';
+import { maskVisaAssistancePassports } from '@/lib/services/phi.service';
 import { z } from 'zod';
 
 const createVisaSchema = z.object({
@@ -20,11 +23,12 @@ const createVisaSchema = z.object({
   notes: z.string().optional(),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -54,18 +58,23 @@ export async function GET(request: Request) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ success: true, data: { visaAssistances: records } });
+    const maskedRecords = records.map((r) =>
+      maskVisaAssistancePassports(r as unknown as Record<string, unknown>)
+    );
+
+    return NextResponse.json({ success: true, data: { visaAssistances: maskedRecords } });
   } catch (err) {
     console.error('Failed to load visa assistance records:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -83,27 +92,54 @@ export async function POST(request: Request) {
     if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
+    if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot create visa assistance for a closed case' }, { status: 400 });
+    }
+
+    const arrivalDateObj = estimatedArrival ? new Date(estimatedArrival) : undefined;
+    const departureDateObj = estimatedDeparture ? new Date(estimatedDeparture) : undefined;
+    if (
+      (arrivalDateObj && Number.isNaN(arrivalDateObj.getTime())) ||
+      (departureDateObj && Number.isNaN(departureDateObj.getTime()))
+    ) {
+      return NextResponse.json({ error: 'Invalid estimated arrival or departure date' }, { status: 400 });
+    }
+    if (arrivalDateObj && departureDateObj && departureDateObj < arrivalDateObj) {
+      return NextResponse.json({ error: 'Estimated departure cannot precede arrival' }, { status: 400 });
+    }
 
     // Check if stay > 180 days for FRRO requirement
     let frroRequired = false;
-    if (estimatedArrival && estimatedDeparture) {
-      const days = Math.ceil((new Date(estimatedDeparture).getTime() - new Date(estimatedArrival).getTime()) / (1000 * 60 * 60 * 24));
+    if (arrivalDateObj && departureDateObj) {
+      const days = Math.ceil((departureDateObj.getTime() - arrivalDateObj.getTime()) / (1000 * 60 * 60 * 24));
       frroRequired = days > 180;
     }
+
+    const encryptedPassport =
+      typeof passportNumber === 'string' && passportNumber.trim()
+        ? encrypt(passportNumber.trim())
+        : undefined;
+    const encryptedAttendants = (attendantDetails || []).map((att) => ({
+      name: att.name,
+      relation: att.relation,
+      ...(typeof att.passport === 'string' && att.passport.trim()
+        ? { passport: encrypt(att.passport.trim()) }
+        : {}),
+    }));
 
     const record = await prisma.visaAssistance.create({
       data: {
         caseId,
         hospitalId,
         patientFullName,
-        passportNumber,
+        passportNumber: encryptedPassport,
         nationality,
         treatmentDescription,
-        estimatedArrival: estimatedArrival ? new Date(estimatedArrival) : undefined,
-        estimatedDeparture: estimatedDeparture ? new Date(estimatedDeparture) : undefined,
+        estimatedArrival: arrivalDateObj,
+        estimatedDeparture: departureDateObj,
         frroRequired,
         attendantCount,
-        attendantDetails: attendantDetails || [],
+        attendantDetails: encryptedAttendants,
         notes,
       },
       include: {
@@ -115,12 +151,22 @@ export async function POST(request: Request) {
     await prisma.case.update({
       where: { id: caseId },
       data: {
-        arrivalDate: estimatedArrival ? new Date(estimatedArrival) : undefined,
-        departureDate: estimatedDeparture ? new Date(estimatedDeparture) : undefined,
+        arrivalDate: arrivalDateObj,
+        departureDate: departureDateObj,
       },
     });
 
-    return NextResponse.json({ success: true, data: { visaAssistance: record } }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          visaAssistance: maskVisaAssistancePassports(
+            record as unknown as Record<string, unknown>
+          ),
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Failed to create visa assistance:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

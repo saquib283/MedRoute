@@ -1,22 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { getClientIP } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { formatPatientForViewer } from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
 
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
     const patients = await prisma.patient.findMany({
-      where: {
-        assignedManagerId: userId,
-      },
+      where:
+        userRole === 'ADMIN'
+          ? {}
+          : {
+              OR: [
+                { assignedManagerId: userId },
+                { cases: { some: { managerId: userId, status: { not: 'CLOSED' } } } },
+              ],
+            },
       include: {
         user: {
           select: {
@@ -27,6 +34,7 @@ export async function GET(request: NextRequest) {
         },
         medicalProfile: true,
         cases: {
+          ...(userRole === 'MANAGER' ? { where: { managerId: userId } } : {}),
           select: {
             id: true,
             status: true,
@@ -50,7 +58,9 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const formattedPatients = patients.map((p) => formatPatientForViewer(p));
+    const formattedPatients = patients.map((p) =>
+      formatPatientForViewer(p, { maskPassport: true })
+    );
 
     void createAuditLog({
       actorId: userId,

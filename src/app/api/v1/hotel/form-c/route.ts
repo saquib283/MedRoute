@@ -6,8 +6,10 @@ import { apiSuccess, apiError } from '@/lib/api/response';
 import { getClientIP } from '@/lib/api/auth-helper';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { encrypt } from '@/lib/auth/crypto';
-import { maskPassportNumber } from '@/lib/services/phi.service';
-import { computeHoursRemaining, resolveScopedHotelContext } from '@/lib/hotel/hotel-scope';
+import {
+  resolveScopedHotelContext,
+  sanitizeFormCRecordForPartner,
+} from '@/lib/hotel/hotel-scope';
 
 const ALLOWED_FORM_C_STATUSES: ReadonlySet<FormCStatus> = new Set([
   'PENDING_SUBMISSION',
@@ -15,6 +17,12 @@ const ALLOWED_FORM_C_STATUSES: ReadonlySet<FormCStatus> = new Set([
   'ACKNOWLEDGED',
   'OVERDUE',
 ]);
+
+const ALLOWED_FORM_C_TRANSITIONS: Record<string, ReadonlySet<FormCStatus>> = {
+  PENDING_SUBMISSION: new Set(['PENDING_SUBMISSION', 'SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+  OVERDUE: new Set(['OVERDUE', 'SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+  SUBMITTED_TO_BOI: new Set(['SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+};
 
 export async function GET(request: NextRequest) {
   try {
@@ -41,12 +49,6 @@ export async function GET(request: NextRequest) {
               status: true,
             },
           },
-          patient: {
-            select: {
-              id: true,
-              user: { select: { fullName: true } },
-            },
-          },
         },
         orderBy: [{ status: 'asc' }, { deadline: 'asc' }],
       }),
@@ -59,8 +61,6 @@ export async function GET(request: NextRequest) {
         select: {
           id: true,
           bookingNo: true,
-          caseId: true,
-          patientId: true,
           status: true,
           checkInDate: true,
           checkOutDate: true,
@@ -85,11 +85,7 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date();
-    const records = rawRecords.map((r) => ({
-      ...r,
-      passportNumber: maskPassportNumber(r.passportNumber),
-      hoursRemaining: computeHoursRemaining(r.deadline, now),
-    }));
+    const records = rawRecords.map((r) => sanitizeFormCRecordForPartner(r, now));
 
     return apiSuccess({
       hotel,
@@ -226,11 +222,7 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess(
       {
-        formCRecord: {
-          ...record,
-          passportNumber: maskPassportNumber(record.passportNumber),
-          hoursRemaining: computeHoursRemaining(record.deadline),
-        },
+        formCRecord: sanitizeFormCRecordForPartner(record),
       },
       undefined,
       201
@@ -289,6 +281,23 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status value', 400);
     }
 
+    if (existing.status === 'ACKNOWLEDGED') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Acknowledged Form C filings are archived and cannot be modified',
+        400
+      );
+    }
+
+    const allowedNext = ALLOWED_FORM_C_TRANSITIONS[existing.status];
+    if (allowedNext && !allowedNext.has(nextStatus)) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        `Cannot revert Form C filing from ${existing.status} to ${nextStatus}`,
+        403
+      );
+    }
+
     if (
       (nextStatus === 'SUBMITTED_TO_BOI' || nextStatus === 'ACKNOWLEDGED') &&
       !formCApplicationNumber &&
@@ -333,11 +342,7 @@ export async function PUT(request: NextRequest) {
     });
 
     return apiSuccess({
-      formCRecord: {
-        ...updated,
-        passportNumber: maskPassportNumber(updated.passportNumber),
-        hoursRemaining: computeHoursRemaining(updated.deadline),
-      },
+      formCRecord: sanitizeFormCRecordForPartner(updated),
     });
   } catch (err) {
     console.error('[Hotel Form C PUT Error]', err);

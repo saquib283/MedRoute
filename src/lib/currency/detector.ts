@@ -36,6 +36,12 @@ const TIMEZONE_COUNTRY_MAP: Record<string, string> = {
   'Australia/Sydney': 'AU',
   'Asia/Kolkata': 'IN',
   'Asia/Calcutta': 'IN',
+  'Asia/Tashkent': 'UZ',
+  'Asia/Samarkand': 'UZ',
+  'Europe/Moscow': 'RU',
+  'Asia/Yekaterinburg': 'RU',
+  'Asia/Novosibirsk': 'RU',
+  'Asia/Vladivostok': 'RU',
 };
 
 /**

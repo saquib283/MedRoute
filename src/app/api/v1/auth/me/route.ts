@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
         phone: true,
         hospitalId: true,
         hotelId: true,
+        preferredLocale: true,
         isActive: true,
         totpEnabled: true,
         createdAt: true,

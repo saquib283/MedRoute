@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,11 +26,14 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
-import { humanizeLabel } from '@/lib/labels';
+import {
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 
 interface FormCRecord {
   id: string;
-  caseId: string;
   bookingId: string | null;
   hotelName: string;
   guestFullName: string;
@@ -57,7 +61,6 @@ interface FormCRecord {
 interface EligibleBooking {
   id: string;
   bookingNo: string;
-  caseId: string;
   status: string;
   checkInDate: string;
   checkOutDate: string;
@@ -71,7 +74,14 @@ interface EligibleBooking {
 }
 
 export default function HotelFormCPage() {
-  const [hotelName, setHotelName] = useState('Partner Hotel');
+  const locale = useLocale();
+  const t = useTranslations('portals.hotel.formC');
+  const tDash = useTranslations('portals.hotel.dashboard');
+  const tNav = useTranslations('portals.hotel.nav');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const [hotelName, setHotelName] = useState('');
   const [records, setRecords] = useState<FormCRecord[]>([]);
   const [eligibleBookings, setEligibleBookings] = useState<EligibleBooking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,14 +132,14 @@ export default function HotelFormCPage() {
         setRecords(json.data.records || []);
         setEligibleBookings(json.data.eligibleBookings || []);
       } else {
-        toast.error(json.error?.message || 'Unable to load Form C filings');
+        toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
       }
     } catch {
-      toast.error('Failed to connect to FRRO compliance endpoint');
+      toast.error(t('networkErrorToast'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t, tErrors]);
 
   useEffect(() => {
     let active = true;
@@ -144,11 +154,11 @@ export default function HotelFormCPage() {
           setRecords(json.data.records || []);
           setEligibleBookings(json.data.eligibleBookings || []);
         } else {
-          toast.error(json.error?.message || 'Unable to load Form C filings');
+          toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
         }
       })
       .catch(() => {
-        if (active) toast.error('Failed to connect to FRRO compliance endpoint');
+        if (active) toast.error(t('networkErrorToast'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -156,7 +166,7 @@ export default function HotelFormCPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t, tErrors]);
 
   const applyBookingPreset = (bookingId: string) => {
     setSelectedBookingId(bookingId);
@@ -194,7 +204,7 @@ export default function HotelFormCPage() {
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBookingId) {
-      toast.error('Select an eligible hotel reservation first.');
+      toast.error(t('selectBookingError'));
       return;
     }
     setPendingFormCConfirm('CREATE');
@@ -222,14 +232,14 @@ export default function HotelFormCPage() {
       });
       const json = await res.json();
       if (!json.success) {
-        toast.error(json.error?.message || 'Failed to register Form C filing');
+        toast.error(translateApiError(json.error, tErrors, t('createFailedToast')));
         return;
       }
-      toast.success('FRRO Form C filing logged with encrypted passport archival');
+      toast.success(t('createSuccessToast'));
       setShowCreateModal(false);
       await fetchFormC();
     } catch {
-      toast.error('Error submitting Form C record');
+      toast.error(t('createErrorToast'));
     } finally {
       setCreating(false);
       setPendingFormCConfirm(null);
@@ -248,7 +258,7 @@ export default function HotelFormCPage() {
   const handleUpdateBoi = (e: React.FormEvent) => {
     e.preventDefault();
     if (!submittingRecord || !boiAppNo.trim()) {
-      toast.error('BoI e-FRRO Reference Number is required.');
+      toast.error(t('boiRefRequiredError'));
       return;
     }
     setPendingFormCConfirm('UPDATE_BOI');
@@ -270,14 +280,14 @@ export default function HotelFormCPage() {
       });
       const json = await res.json();
       if (!json.success) {
-        toast.error(json.error?.message || 'Failed to record BoI acknowledgement');
+        toast.error(translateApiError(json.error, tErrors, t('updateFailedToast')));
         return;
       }
-      toast.success('BoI e-FRRO status updated and audited');
+      toast.success(t('updateSuccessToast'));
       setSubmittingRecord(null);
       await fetchFormC();
     } catch {
-      toast.error('Network error updating Form C status');
+      toast.error(t('updateNetworkToast'));
     } finally {
       setUpdatingBoi(false);
       setPendingFormCConfirm(null);
@@ -298,45 +308,45 @@ export default function HotelFormCPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Statutory e-FRRO Form 'C' Desk"
-        subtitle={`24-hour foreign national reporting ledger for ${hotelName} under Bureau of Immigration rules.`}
+        title={t('title')}
+        subtitle={t('subtitle', { hotel: hotelName || tNav('roleBadge') })}
         breadcrumbs={[
-          { label: 'Partner Hotel Desk', href: '/hotel/dashboard' },
-          { label: "FRRO Form 'C'" },
+          { label: tDash('breadcrumbDesk'), href: '/hotel/dashboard' },
+          { label: t('breadcrumbFormC') },
         ]}
         actions={
           <Button onClick={openCreateModal} disabled={eligibleBookings.length === 0}>
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Register Form &lsquo;C&rsquo;</span>
+            <span>{t('registerButton')}</span>
           </Button>
         }
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Filings"
+          title={t('totalFilings')}
           value={records.length}
-          subtitle="Patients & MED-X attendants"
+          subtitle={t('totalFilingsSub')}
           icon={<FileCheck2 className="w-5 h-5" aria-hidden="true" />}
         />
         <StatCard
-          title="Pending Submission"
+          title={t('pendingSubmission')}
           value={pendingCount}
-          subtitle="Awaiting BoI Reference No"
+          subtitle={t('pendingSubmissionSub')}
           icon={<Clock className="w-5 h-5" aria-hidden="true" />}
           variant={pendingCount > 0 ? 'warning' : 'default'}
         />
         <StatCard
-          title="Overdue (>24h SLA)"
+          title={t('overdue')}
           value={overdueCount}
-          subtitle="Immediate escalation required"
+          subtitle={t('overdueSub')}
           icon={<AlertTriangle className="w-5 h-5" aria-hidden="true" />}
           variant={overdueCount > 0 ? 'danger' : 'default'}
         />
         <StatCard
-          title="BoI Compliant"
+          title={t('compliant')}
           value={compliantCount}
-          subtitle="Submitted or acknowledged"
+          subtitle={t('compliantSub')}
           icon={<ShieldCheck className="w-5 h-5" aria-hidden="true" />}
           variant="success"
         />
@@ -345,19 +355,21 @@ export default function HotelFormCPage() {
       <Card padding="sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs text-surface-600 leading-relaxed max-w-2xl">
-            Passport numbers are encrypted at rest with AES-256-GCM and displayed masked after submission. Both primary{' '}
-            <span className="font-semibold text-surface-800">Medical (MED)</span> patients and accompanying{' '}
-            <span className="font-semibold text-surface-800">Medical Attendant (MED-X)</span> guests require individual Form &lsquo;C&rsquo; filings.
+            {t('encryptionNoticeBefore')}
+            <span className="font-semibold text-surface-800">{t('medLabel')}</span>
+            {t('encryptionNoticeMiddle')}
+            <span className="font-semibold text-surface-800">{t('medXLabel')}</span>
+            {t('encryptionNoticeAfter')}
           </p>
           <Select
-            label="Filter Status"
+            label={t('filterLabel')}
             value={statusFilter}
             onChange={setStatusFilter}
             options={[
-              { value: 'ALL', label: 'All Filings' },
-              { value: 'PENDING_SUBMISSION', label: 'Pending Submission' },
-              { value: 'SUBMITTED_TO_BOI', label: 'Submitted to BoI' },
-              { value: 'ACKNOWLEDGED', label: 'FRRO Acknowledged' },
+              { value: 'ALL', label: t('filterOptions.ALL') },
+              { value: 'PENDING_SUBMISSION', label: t('filterOptions.PENDING_SUBMISSION') },
+              { value: 'SUBMITTED_TO_BOI', label: t('filterOptions.SUBMITTED_TO_BOI') },
+              { value: 'ACKNOWLEDGED', label: t('filterOptions.ACKNOWLEDGED') },
             ]}
             className="sm:w-56 shrink-0"
           />
@@ -374,21 +386,21 @@ export default function HotelFormCPage() {
         ) : filteredRecords.length === 0 ? (
           <EmptyState
             icon={<CheckCircle2 className="w-6 h-6" aria-hidden="true" />}
-            title="No Form 'C' filings in this view"
-            description="Check in an international guest on Reservations first, then register their Form C entry here."
+            title={t('emptyTitle')}
+            description={t('emptyDesc')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-surface-50 border-b border-surface-200 text-xs uppercase tracking-wider text-surface-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Guest &amp; Visa</th>
-                  <th className="px-4 py-3 font-semibold">Reservation</th>
-                  <th className="px-4 py-3 font-semibold">Passport &amp; Visa No</th>
-                  <th className="px-4 py-3 font-semibold">24h Statutory Window</th>
-                  <th className="px-4 py-3 font-semibold">BoI Application</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  <th className="px-4 py-3 font-semibold">{t('colGuestVisa')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colReservation')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colPassportVisa')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colWindow')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colBoiApp')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('colStatus')}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t('colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -401,12 +413,12 @@ export default function HotelFormCPage() {
                       <td className="px-4 py-3.5 space-y-0.5">
                         <p className="font-semibold text-surface-900">{rec.guestFullName}</p>
                         <p className="text-xs text-surface-600">
-                          {rec.nationality} · {humanizeLabel(rec.visaType)}
+                          {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
                         </p>
                       </td>
                       <td className="px-4 py-3.5 space-y-0.5 whitespace-nowrap">
                         <p className="font-mono text-xs font-semibold text-surface-900">
-                          {rec.booking?.bookingNo || 'Linked Case'}
+                          {rec.booking?.bookingNo || t('linkedCase')}
                         </p>
                         {rec.booking?.roomType && (
                           <p className="text-xs text-surface-500">{rec.booking.roomType}</p>
@@ -418,17 +430,19 @@ export default function HotelFormCPage() {
                       </td>
                       <td className="px-4 py-3.5 tabular-nums space-y-1 whitespace-nowrap">
                         <p className="text-xs text-surface-700">
-                          Deadline: {new Date(rec.deadline).toLocaleString()}
+                          {t('deadlinePrefix', { date: formatLocalizedDate(rec.deadline, locale, 'dateTime') })}
                         </p>
                         {isPending ? (
                           <Badge variant={isOverdue ? 'danger' : 'warning'} dot>
                             {isOverdue
-                              ? `Overdue by ${Math.abs(rec.hoursRemaining)}h`
-                              : `${rec.hoursRemaining}h remaining`}
+                              ? t('overdueBy', { hours: Math.abs(rec.hoursRemaining) })
+                              : t('hoursRemaining', { hours: rec.hoursRemaining })}
                           </Badge>
                         ) : (
                           <span className="text-xs text-surface-500">
-                            Filed {rec.submittedAt ? new Date(rec.submittedAt).toLocaleString() : '—'}
+                            {t('filedPrefix', {
+                              date: rec.submittedAt ? formatLocalizedDate(rec.submittedAt, locale, 'dateTime') : '—',
+                            })}
                           </span>
                         )}
                       </td>
@@ -446,16 +460,16 @@ export default function HotelFormCPage() {
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         {rec.status === 'PENDING_SUBMISSION' && (
                           <Button size="sm" onClick={() => openSubmitModal(rec)}>
-                            Record BoI Filing
+                            {t('recordBoiBtn')}
                           </Button>
                         )}
                         {rec.status === 'SUBMITTED_TO_BOI' && (
                           <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)}>
-                            Mark Acknowledged
+                            {t('markAcknowledgedBtn')}
                           </Button>
                         )}
                         {rec.status === 'ACKNOWLEDGED' && (
-                          <span className="text-xs font-medium text-success-700">Archived</span>
+                          <span className="text-xs font-medium text-success-700">{t('archivedLabel')}</span>
                         )}
                       </td>
                     </tr>
@@ -474,13 +488,13 @@ export default function HotelFormCPage() {
           setShowCreateModal(false);
         }}
         preventClose={creating || pendingFormCConfirm === 'CREATE'}
-        title="Register Guest e-FRRO Form 'C' Filing"
-        subtitle="Log incoming international patient or MED-X attendant arrival details"
+        title={t('createModalTitle')}
+        subtitle={t('createModalSubtitle')}
         maxWidth="lg"
       >
         <form onSubmit={handleCreateSubmit} className="space-y-4">
           <Select
-            label="Select Reservation *"
+            label={t('selectBookingLabel')}
             value={selectedBookingId}
             onChange={applyBookingPreset}
             options={eligibleBookings.map((b) => ({
@@ -493,7 +507,7 @@ export default function HotelFormCPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor={guestNameId} className="block text-xs font-medium text-surface-700">
-                Guest Full Name (as on Passport) *
+                {t('guestNameLabel')}
               </label>
               <input
                 id={guestNameId}
@@ -506,7 +520,7 @@ export default function HotelFormCPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor={nationalityId} className="block text-xs font-medium text-surface-700">
-                Nationality *
+                {t('nationalityLabel')}
               </label>
               <input
                 id={nationalityId}
@@ -522,13 +536,13 @@ export default function HotelFormCPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label htmlFor={passportId} className="block text-xs font-medium text-surface-700">
-                Passport Number *
+                {t('passportNoLabel')}
               </label>
               <input
                 id={passportId}
                 type="text"
                 required
-                placeholder="e.g. A12345678"
+                placeholder={t('passportPlaceholder')}
                 value={passportNumber}
                 onChange={(e) => setPassportNumber(e.target.value)}
                 className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -536,26 +550,26 @@ export default function HotelFormCPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor={visaNoId} className="block text-xs font-medium text-surface-700">
-                Indian Visa Number *
+                {t('visaNoLabel')}
               </label>
               <input
                 id={visaNoId}
                 type="text"
                 required
-                placeholder="IND-MED-2026-..."
+                placeholder={t('visaNoPlaceholder')}
                 value={visaNumber}
                 onChange={(e) => setVisaNumber(e.target.value)}
                 className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
               />
             </div>
             <Select
-              label="Visa Category *"
+              label={t('visaCategoryLabel')}
               value={visaType}
               onChange={setVisaType}
               options={[
-                { value: 'MEDICAL', label: 'Medical (MED)' },
-                { value: 'MEDICAL_ATTENDANT', label: 'Attendant (MED-X)' },
-                { value: 'E_MEDICAL', label: 'e-Medical Visa' },
+                { value: 'MEDICAL', label: localizeEnumLabel('MEDICAL', tEnums, 'label') },
+                { value: 'MEDICAL_ATTENDANT', label: localizeEnumLabel('MEDICAL_ATTENDANT', tEnums, 'label') },
+                { value: 'E_MEDICAL', label: localizeEnumLabel('E_MEDICAL', tEnums, 'label') },
               ]}
               required
             />
@@ -564,7 +578,7 @@ export default function HotelFormCPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor={arrivalId} className="block text-xs font-medium text-surface-700">
-                Hotel Check-In Timestamp (Starts 24h Clock) *
+                {t('checkInTimestampLabel')}
               </label>
               <input
                 id={arrivalId}
@@ -577,7 +591,7 @@ export default function HotelFormCPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor={departureId} className="block text-xs font-medium text-surface-700">
-                Scheduled Departure Date
+                {t('departureDateLabel')}
               </label>
               <input
                 id={departureId}
@@ -591,12 +605,12 @@ export default function HotelFormCPage() {
 
           <div className="space-y-1.5">
             <label htmlFor={appNoId} className="block text-xs font-medium text-surface-700">
-              BoI Form &lsquo;C&rsquo; Application Number (Optional — marks submitted immediately)
+              {t('appNumberLabel')}
             </label>
             <input
               id={appNoId}
               type="text"
-              placeholder="e.g. BOI-DEL-2026-89500"
+              placeholder={t('appNumberPlaceholder')}
               value={formCApplicationNumber}
               onChange={(e) => setFormCApplicationNumber(e.target.value)}
               className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -605,7 +619,7 @@ export default function HotelFormCPage() {
 
           <div className="space-y-1.5">
             <label htmlFor={notesId} className="block text-xs font-medium text-surface-700">
-              Front Desk Remarks
+              {t('frontDeskRemarksLabel')}
             </label>
             <textarea
               id={notesId}
@@ -618,10 +632,10 @@ export default function HotelFormCPage() {
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" isLoading={creating}>
-              Save Form &lsquo;C&rsquo; Record
+              {t('saveRecordBtn')}
             </Button>
           </div>
         </form>
@@ -634,7 +648,7 @@ export default function HotelFormCPage() {
           setSubmittingRecord(null);
         }}
         preventClose={updatingBoi || pendingFormCConfirm === 'UPDATE_BOI'}
-        title="Record Bureau of Immigration (BoI) Filing"
+        title={t('updateModalTitle')}
         subtitle={
           submittingRecord
             ? `${submittingRecord.guestFullName} · ${submittingRecord.nationality}`
@@ -644,30 +658,30 @@ export default function HotelFormCPage() {
         <form onSubmit={handleUpdateBoi} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={boiInputId} className="block text-xs font-medium text-surface-700">
-              BoI e-FRRO Reference / Application Number *
+              {t('boiRefLabel')}
             </label>
             <input
               id={boiInputId}
               type="text"
               required
-              placeholder="BOI-DEL-2026-..."
+              placeholder={t('boiRefPlaceholder')}
               value={boiAppNo}
               onChange={(e) => setBoiAppNo(e.target.value)}
               className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
           <Select
-            label="Filing Stage"
+            label={t('filingStageLabel')}
             value={boiNextStatus}
             onChange={setBoiNextStatus}
             options={[
-              { value: 'SUBMITTED_TO_BOI', label: 'Submitted to BoI Portal' },
-              { value: 'ACKNOWLEDGED', label: 'FRRO Acknowledgement Received' },
+              { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
+              { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
             ]}
           />
           <div className="space-y-1.5">
             <label htmlFor={boiNotesId} className="block text-xs font-medium text-surface-700">
-              Audit Note
+              {t('auditNoteLabel')}
             </label>
             <textarea
               id={boiNotesId}
@@ -679,10 +693,10 @@ export default function HotelFormCPage() {
           </div>
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <Button type="button" variant="secondary" onClick={() => setSubmittingRecord(null)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" isLoading={updatingBoi}>
-              Confirm Filing
+              {t('confirmFilingBtn')}
             </Button>
           </div>
         </form>
@@ -708,27 +722,27 @@ export default function HotelFormCPage() {
           return (
             <ConfirmDialog
               open
-              title="Save Statutory BoI Form 'C' Filing?"
-              message="Saving this e-FRRO Form 'C' entry encrypts and archives the guest passport and visa details under Indian Foreigners Act (1946) compliance."
+              title={t('confirmCreateTitle')}
+              message={t('confirmCreateMsg')}
               details={[
                 {
-                  label: 'Guest / Case',
+                  label: t('detailGuestCase'),
                   value: matchedBooking
                     ? `${guestFullName.trim()} (${nationality.trim()}) · ${matchedBooking.bookingNo}`
                     : `${guestFullName.trim()} (${nationality.trim()})`,
                 },
                 {
-                  label: 'Passport #',
-                  value: `${passportNumber.trim()} · Visa ${visaNumber.trim()}`,
+                  label: t('detailPassport'),
+                  value: `${passportNumber.trim()} · ${t('detailVisaPrefix', { no: visaNumber.trim() })}`,
                 },
                 {
-                  label: 'FRRO / Registration Ref',
+                  label: t('detailRef'),
                   value: formCApplicationNumber.trim()
-                    ? `BoI App # ${formCApplicationNumber.trim()}`
-                    : 'Pending BoI Portal Reference',
+                    ? t('boiAppPrefix', { no: formCApplicationNumber.trim() })
+                    : t('pendingBoiRef'),
                 },
               ] satisfies ConfirmDialogDetail[]}
-              confirmLabel="Confirm & Save Form 'C'"
+              confirmLabel={t('confirmCreateBtn')}
               variant="warning"
               loading={creating}
               onConfirm={() => void executeCreateSubmit()}
@@ -742,30 +756,28 @@ export default function HotelFormCPage() {
         return (
           <ConfirmDialog
             open
-            title="Submit Statutory BoI Form 'C' Update?"
-            message="Recording this Bureau of Immigration e-FRRO reference updates the statutory 24-hour arrival compliance ledger and creates an immutable audit record."
+            title={t('confirmUpdateTitle')}
+            message={t('confirmUpdateMsg')}
             details={[
               {
-                label: 'Guest / Case',
+                label: t('detailGuestCase'),
                 value: `${submittingRecord.guestFullName} · ${
                   submittingRecord.booking?.bookingNo ||
-                  `Case ${submittingRecord.caseId.slice(-8)}`
+                  submittingRecord.id.slice(-8)
                 }`,
               },
               {
-                label: 'Passport #',
+                label: t('detailPassport'),
                 value: submittingRecord.passportNumber,
               },
               {
-                label: 'FRRO / Registration Ref',
+                label: t('detailRef'),
                 value: `${boiAppNo.trim()} · ${
-                  boiNextStatus === 'ACKNOWLEDGED'
-                    ? 'FRRO Acknowledged'
-                    : 'Submitted to BoI'
+                  localizeEnumLabel(boiNextStatus, tEnums, 'status')
                 }`,
               },
             ] satisfies ConfirmDialogDetail[]}
-            confirmLabel="Confirm & File BoI Record"
+            confirmLabel={t('confirmUpdateBtn')}
             variant="warning"
             loading={updatingBoi}
             onConfirm={() => void executeUpdateBoi()}

@@ -8,12 +8,15 @@
 import { useState, useEffect, useId, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { translateApiError } from '@/lib/i18n/format';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
   Plus,
@@ -53,6 +56,9 @@ interface LineItem {
 
 export default function CreateMasterInvoicePage() {
   const router = useRouter();
+  const t = useTranslations('admin.billingCreate');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
 
   const [cases, setCases] = useState<CaseOption[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
@@ -128,13 +134,13 @@ export default function CreateMasterInvoicePage() {
           })
         );
       } catch {
-        toast.error('Failed to load initial form data');
+        toast.error(t('loadFailed'));
       } finally {
         setLoadingInitial(false);
       }
     };
     loadData();
-  }, []);
+  }, [t]);
 
   const addLineItem = () => {
     setLineItems([...lineItems, { description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }]);
@@ -204,13 +210,13 @@ export default function CreateMasterInvoicePage() {
 
   useUnsavedChangesGuard(
     isDirty,
-    'You have unsaved invoice line items or configuration changes. Are you sure you want to leave?'
+    t('unsavedWarning')
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCaseId) {
-      toast.error('Please select a patient case');
+      toast.error(t('selectCaseError'));
       return;
     }
     setConfirmCreateOpen(true);
@@ -238,10 +244,10 @@ export default function CreateMasterInvoicePage() {
         const d = await res.json();
         if (d.success) {
           setSubmittedSuccessfully(true);
-          toast.success(`Generated 3-Stage Milestone Installments successfully!`);
+          toast.success(t('milestonesSuccess'));
           router.push('/admin/billing');
         } else {
-          toast.error(d.error?.message || (typeof d.error === 'string' ? d.error : 'Failed to generate milestone invoices'));
+          toast.error(translateApiError(d.error, tErrors, t('milestonesFailed')));
         }
       } else {
         // Generate Single Consolidated Master Invoice
@@ -261,14 +267,14 @@ export default function CreateMasterInvoicePage() {
         const d = await res.json();
         if (d.success) {
           setSubmittedSuccessfully(true);
-          toast.success(`Invoice ${d.data.invoice.invoiceNumber} created with automated partner splits!`);
+          toast.success(t('invoiceCreated', { number: d.data.invoice.invoiceNumber }));
           router.push('/admin/billing');
         } else {
-          toast.error(d.error || 'Failed to create invoice');
+          toast.error(translateApiError(d.error, tErrors, t('invoiceFailed')));
         }
       }
     } catch {
-      toast.error('Network error creating invoice');
+      toast.error(t('networkError'));
     } finally {
       setSubmitting(false);
       setConfirmCreateOpen(false);
@@ -288,19 +294,19 @@ export default function CreateMasterInvoicePage() {
       <div className="flex items-start gap-3">
         <Link
           href="/admin/billing"
-          aria-label="Back to Billing and Commissions"
+          aria-label={t('backAria')}
           className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         </Link>
         <div className="flex-1 min-w-0">
           <PageHeader
-            title="Master Split Invoice Builder"
-            subtitle="Generate itemized multi-party invoices with automated partner commission splits and milestone installments"
+            title={t('title')}
+            subtitle={t('subtitle')}
             breadcrumbs={[
-              { label: 'Admin', href: '/admin/dashboard' },
-              { label: 'Billing & Commissions', href: '/admin/billing' },
-              { label: 'Create Invoice' },
+              { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
+              { label: t('breadcrumbBilling'), href: '/admin/billing' },
+              { label: t('breadcrumbCreate') },
             ]}
           />
         </div>
@@ -311,12 +317,12 @@ export default function CreateMasterInvoicePage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4 lg:col-span-2">
             <h2 className="text-base font-bold text-surface-900 flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" /> Patient &amp; Partner Association
+              <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('sectionAssociation')}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label htmlFor={caseRefId} className="block font-medium text-surface-700 mb-1">Patient Case Reference</label>
+                <label htmlFor={caseRefId} className="block font-medium text-surface-700 mb-1">{t('labelCaseRef')}</label>
                 <select
                   id={caseRefId}
                   value={selectedCaseId}
@@ -326,30 +332,34 @@ export default function CreateMasterInvoicePage() {
                 >
                   {cases.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.patient?.user?.fullName} ({c.patient?.nationality}) — Case: {c.id.slice(0, 10)}...
+                      {t('caseOptionLabel', {
+                        name: c.patient?.user?.fullName || t('patientFallback'),
+                        nationality: c.patient?.nationality || '—',
+                        id: c.id.slice(0, 10),
+                      })}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label htmlFor={currencyRefId} className="block font-medium text-surface-700 mb-1">Billing Currency</label>
+                <label htmlFor={currencyRefId} className="block font-medium text-surface-700 mb-1">{t('labelCurrency')}</label>
                 <select
                   id={currencyRefId}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 font-semibold"
                 >
-                  <option value="USD">USD ($) — US Dollar</option>
-                  <option value="INR">INR (₹) — Indian Rupee</option>
-                  <option value="EUR">EUR (€) — Euro</option>
-                  <option value="GBP">GBP (£) — British Pound</option>
-                  <option value="AED">AED (د.إ) — UAE Dirham</option>
+                  <option value="USD">{t('currencies.USD')}</option>
+                  <option value="INR">{t('currencies.INR')}</option>
+                  <option value="EUR">{t('currencies.EUR')}</option>
+                  <option value="GBP">{t('currencies.GBP')}</option>
+                  <option value="AED">{t('currencies.AED')}</option>
                 </select>
               </div>
 
               <div>
-                <label htmlFor={hospRefId} className="block font-medium text-surface-700 mb-1">Operating Hospital</label>
+                <label htmlFor={hospRefId} className="block font-medium text-surface-700 mb-1">{t('labelHospital')}</label>
                 <select
                   id={hospRefId}
                   value={selectedHospitalId}
@@ -358,14 +368,14 @@ export default function CreateMasterInvoicePage() {
                 >
                   {hospitals.map((h) => (
                     <option key={h.id} value={h.id}>
-                      {h.name} ({h.commissionRate ?? 12.5}% Platform Fee)
+                      {t('hospitalOption', { name: h.name, rate: h.commissionRate ?? 12.5 })}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label htmlFor={hotelRefId} className="block font-medium text-surface-700 mb-1">Partner Hotel Accommodation</label>
+                <label htmlFor={hotelRefId} className="block font-medium text-surface-700 mb-1">{t('labelHotel')}</label>
                 <select
                   id={hotelRefId}
                   value={selectedHotelId}
@@ -374,7 +384,7 @@ export default function CreateMasterInvoicePage() {
                 >
                   {hotels.map((htl) => (
                     <option key={htl.id} value={htl.id}>
-                      {htl.name} ({htl.commissionPercent ?? 15}% Platform Fee)
+                      {t('hotelOption', { name: htl.name, rate: htl.commissionPercent ?? 15 })}
                     </option>
                   ))}
                 </select>
@@ -384,16 +394,16 @@ export default function CreateMasterInvoicePage() {
             {/* Invoicing Mode Switch */}
             <div className="p-4 bg-primary-50 rounded-lg border border-primary-200/80 flex items-center justify-between gap-4 text-xs">
               <div className="space-y-0.5">
-                <span className="font-bold text-primary-950 block">Generate 3-Stage Milestone Installments?</span>
+                <span className="font-bold text-primary-950 block">{t('milestoneQuestion')}</span>
                 <p className="text-primary-800 text-xs">
-                  Automatically creates linked 20% Deposit, 50% Admission, and 30% Discharge invoices with statutory due dates.
+                  {t('milestoneDesc')}
                 </p>
               </div>
 
               <label className="relative inline-flex items-center cursor-pointer shrink-0">
                 <input
                   type="checkbox"
-                  aria-label="Generate 3-Stage Milestone Installments"
+                  aria-label={t('milestoneAria')}
                   checked={isMilestoneMode}
                   onChange={(e) => setIsMilestoneMode(e.target.checked)}
                   className="sr-only peer"
@@ -406,31 +416,31 @@ export default function CreateMasterInvoicePage() {
           {/* Live Commission Margins Widget */}
           <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-3 lg:col-span-1">
             <h2 className="text-sm font-bold text-surface-900 flex items-center gap-1.5">
-              <Calculator className="w-4 h-4 text-primary-600" aria-hidden="true" /> Live Revenue Split Preview
+              <Calculator className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('previewHeading')}
             </h2>
 
             <div className="space-y-2 text-xs pt-1 tabular-nums">
               <div className="flex justify-between py-1 border-b border-surface-100">
-                <span className="text-surface-600">Hospital Gross ({currency})</span>
+                <span className="text-surface-600">{t('hospitalGross', { currency })}</span>
                 <PriceTag amountInINR={hospitalGross} sourceCurrency={currency} size="xs" />
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
-                <span>&rarr; Hospital Platform Fee ({hospitalRatePct}%)</span>
+                <span>{t('hospitalFee', { pct: hospitalRatePct })}</span>
                 <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
                   +<PriceTag amountInINR={hospitalComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100 text-success-700">
-                <span>&rarr; Net Hospital Payout</span>
+                <span>{t('netHospitalPayout')}</span>
                 <PriceTag amountInINR={Math.max(0, hospitalGross - hospitalComm)} sourceCurrency={currency} size="xs" className="text-success-700" />
               </div>
 
               <div className="flex justify-between py-1 border-b border-surface-100 pt-2">
-                <span className="text-surface-600">Hotel Gross ({currency})</span>
+                <span className="text-surface-600">{t('hotelGross', { currency })}</span>
                 <PriceTag amountInINR={hotelGross} sourceCurrency={currency} size="xs" />
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
-                <span>&rarr; Hotel Platform Fee ({hotelRatePct}%)</span>
+                <span>{t('hotelFee', { pct: hotelRatePct })}</span>
                 <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
                   +<PriceTag amountInINR={hotelComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                 </span>
@@ -438,7 +448,7 @@ export default function CreateMasterInvoicePage() {
 
               {logisticsGross > 0 && (
                 <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
-                  <span>&rarr; Logistics Fee (20%)</span>
+                  <span>{t('logisticsFee')}</span>
                   <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
                     +<PriceTag amountInINR={logisticsComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                   </span>
@@ -446,14 +456,14 @@ export default function CreateMasterInvoicePage() {
               )}
 
               <div className="flex justify-between py-1 border-b border-surface-100">
-                <span className="text-surface-600">Direct Facilitation Fee</span>
+                <span className="text-surface-600">{t('facilitationFee')}</span>
                 <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-primary-800">
                   +<PriceTag amountInINR={facilitationGross} sourceCurrency={currency} size="xs" className="text-primary-800" />
                 </span>
               </div>
 
               <div className="p-3.5 bg-primary-50 border border-primary-200 text-primary-950 rounded-lg mt-3 space-y-1">
-                <span className="text-xs uppercase font-bold text-primary-700 block">Total Afzal Healthcare Net Margin</span>
+                <span className="text-xs uppercase font-bold text-primary-700 block">{t('totalNetMargin')}</span>
                 <PriceTag
                   amountInINR={totalPlatformMargin}
                   sourceCurrency={currency}
@@ -469,11 +479,11 @@ export default function CreateMasterInvoicePage() {
         <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-100">
             <div>
-              <h2 className="text-base font-bold text-surface-900">Itemized Clinical &amp; Concierge Charges</h2>
-              <p className="text-xs text-surface-500">Categorize each item to trigger appropriate automated partner commission calculations.</p>
+              <h2 className="text-base font-bold text-surface-900">{t('itemsHeading')}</h2>
+              <p className="text-xs text-surface-500">{t('itemsSubtitle')}</p>
             </div>
             <Button type="button" size="sm" variant="secondary" onClick={addLineItem}>
-              <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> Add Line Item
+              <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {t('addLineItemBtn')}
             </Button>
           </div>
 
@@ -481,7 +491,7 @@ export default function CreateMasterInvoicePage() {
             {lineItems.map((item, idx) => (
               <div key={idx} className="p-3 bg-surface-50 rounded-lg border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
                 <div className="md:col-span-5">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">Description</label>
+                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
                   <input
                     type="text"
                     value={item.description}
@@ -492,21 +502,21 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">Category</label>
+                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelCategory')}</label>
                   <select
                     value={item.category}
                     onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
                     className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs outline-none focus:border-primary-600 font-semibold text-primary-800"
                   >
-                    <option value="PROCEDURE">Surgical / Hospital Package ({hospitalRatePct}%)</option>
-                    <option value="ROOM">Accommodation &amp; Recovery (15%)</option>
-                    <option value="TRANSPORT">Logistics &amp; Transfers (20%)</option>
-                    <option value="FEE">Platform Facilitation Fee (100%)</option>
+                    <option value="PROCEDURE">{t('categoryProcedure', { pct: hospitalRatePct })}</option>
+                    <option value="ROOM">{t('categoryRoom')}</option>
+                    <option value="TRANSPORT">{t('categoryTransport')}</option>
+                    <option value="FEE">{t('categoryFee')}</option>
                   </select>
                 </div>
 
                 <div className="md:col-span-1">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">Qty</label>
+                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelQty')}</label>
                   <input
                     type="number"
                     min="1"
@@ -518,7 +528,7 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">Unit Price ({currency})</label>
+                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelUnitPrice', { currency })}</label>
                   <input
                     type="number"
                     min="0"
@@ -534,7 +544,7 @@ export default function CreateMasterInvoicePage() {
                   <button
                     type="button"
                     onClick={() => removeLineItem(idx)}
-                    aria-label={`Remove line item ${idx + 1}`}
+                    aria-label={t('removeItemAria', { index: idx + 1 })}
                     className="min-h-11 min-w-11 inline-flex items-center justify-center text-danger-600 hover:bg-danger-50 rounded-md transition-colors"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -545,7 +555,7 @@ export default function CreateMasterInvoicePage() {
           </div>
 
           <div className="pt-4 border-t border-surface-200 flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-surface-800">Total Patient Package Amount</span>
+            <span className="text-sm font-bold text-surface-800">{t('totalPackageAmount')}</span>
             <PriceTag
               amountInINR={subtotal}
               sourceCurrency={currency}
@@ -561,53 +571,41 @@ export default function CreateMasterInvoicePage() {
             href="/admin/billing"
             className="inline-flex items-center justify-center min-h-11 px-4 rounded-md bg-white border border-surface-300 text-surface-700 hover:bg-surface-50 text-sm font-medium transition-colors"
           >
-            Cancel
+            {t('cancelBtn')}
           </Link>
           <Button type="submit" isLoading={submitting} disabled={submitting} size="lg">
             <Save className="w-4 h-4 mr-2" aria-hidden="true" />
-            {isMilestoneMode ? 'Generate 3-Stage Milestone Invoices' : 'Issue Consolidated Master Invoice'}
+            {isMilestoneMode ? t('generateMilestonesBtn') : t('issueMasterBtn')}
           </Button>
         </div>
       </form>
 
       <ConfirmDialog
         open={confirmCreateOpen}
-        title={
-          isMilestoneMode
-            ? 'Generate 3-Stage Milestone Invoices?'
-            : 'Issue Consolidated Master Split Invoice?'
-        }
-        message={
-          isMilestoneMode
-            ? 'Generating 3-stage milestone installments creates linked 20% Deposit, 50% Admission, and 30% Discharge invoices with statutory due dates.'
-            : 'Issuing this consolidated master invoice immediately posts patient charges and computes hospital, hotel, and logistics partner commission splits.'
-        }
+        title={isMilestoneMode ? t('confirmMilestonesTitle') : t('confirmMasterTitle')}
+        message={isMilestoneMode ? t('confirmMilestonesMsg') : t('confirmMasterMsg')}
         details={(() => {
           const matchedCase = cases.find((c) => c.id === selectedCaseId);
           const caseLabel = matchedCase
-            ? `${matchedCase.patient?.user?.fullName || 'Patient'} (${matchedCase.patient?.nationality || ''}) · ${matchedCase.id.slice(0, 10)}`
+            ? `${matchedCase.patient?.user?.fullName || t('patientFallback')} (${matchedCase.patient?.nationality || ''}) · ${matchedCase.id.slice(0, 10)}`
             : selectedCaseId;
-          const locale = currency === 'INR' ? 'en-IN' : 'en-US';
-          const formattedTotal = `${currency} ${subtotal.toLocaleString(locale, {
+          const intlLocale = currency === 'INR' ? 'en-IN' : LOCALE_META[normalizeLocale(locale)].intlTag;
+          const formattedTotal = `${currency} ${subtotal.toLocaleString(intlLocale, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}`;
           return [
-            { label: 'Patient / Case', value: caseLabel },
+            { label: t('detailPatientCase'), value: caseLabel },
             {
-              label: 'Invoice Type',
+              label: t('detailInvoiceType'),
               value: isMilestoneMode
-                ? '3-Stage Milestone Installments (20% / 50% / 30%)'
-                : `Consolidated Master Split (${lineItems.length} line item${lineItems.length === 1 ? '' : 's'})`,
+                ? t('detailTypeMilestones')
+                : t('detailTypeConsolidated', { count: lineItems.length }),
             },
-            { label: 'Total Amount & Currency', value: formattedTotal },
+            { label: t('detailTotalAmount'), value: formattedTotal },
           ] satisfies ConfirmDialogDetail[];
         })()}
-        confirmLabel={
-          isMilestoneMode
-            ? 'Confirm & Generate Milestones'
-            : 'Confirm & Issue Invoice'
-        }
+        confirmLabel={isMilestoneMode ? t('confirmMilestonesBtn') : t('confirmMasterBtn')}
         variant="warning"
         loading={submitting}
         onConfirm={() => void executeCreateInvoice()}

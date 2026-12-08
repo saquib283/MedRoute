@@ -25,6 +25,42 @@ export const PATIENT_PAYMENT_METHODS = [
   'INSURANCE_DIRECT',
 ] as const;
 
+/**
+ * Strip B2B partner commission margins and settlement payouts from Invoice payloads
+ * for everyone except ADMIN viewers.
+ */
+export function sanitizeInvoiceForViewer<T extends Record<string, unknown>>(
+  invoice: T,
+  role?: string | null
+): Record<string, unknown> {
+  if (role === 'ADMIN') {
+    return invoice;
+  }
+  const {
+    commissionRate: _commissionRate,
+    commissionAmount: _commissionAmount,
+    hotelCommissionRate: _hotelCommissionRate,
+    hotelCommissionAmount: _hotelCommissionAmount,
+    facilitationFeeAmount: _facilitationFeeAmount,
+    settlements: _settlements,
+    ...rest
+  } = invoice as T & {
+    commissionRate?: unknown;
+    commissionAmount?: unknown;
+    hotelCommissionRate?: unknown;
+    hotelCommissionAmount?: unknown;
+    facilitationFeeAmount?: unknown;
+    settlements?: unknown;
+  };
+  void _commissionRate;
+  void _commissionAmount;
+  void _hotelCommissionRate;
+  void _hotelCommissionAmount;
+  void _facilitationFeeAmount;
+  void _settlements;
+  return rest;
+}
+
 export interface UpdateMedicalBillParams {
   billId: unknown;
   paymentAmount?: unknown;
@@ -283,7 +319,7 @@ export async function updateMedicalBill(
     const bill = await tx.medicalBill.findUnique({
       where: { id: data.billId },
       include: {
-        case: { select: { id: true, managerId: true } },
+        case: { select: { id: true, managerId: true, status: true } },
         patient: { select: { id: true, assignedManagerId: true } },
       },
     });
@@ -308,6 +344,15 @@ export async function updateMedicalBill(
         code: ERROR_CODES.FORBIDDEN,
         message: 'You are not authorized to update this medical bill',
         status: 403,
+      };
+    }
+
+    if (actor.role === 'MANAGER' && bill.case.status === 'CLOSED') {
+      return {
+        ok: false as const,
+        code: ERROR_CODES.CASE_ALREADY_CLOSED,
+        message: 'Cannot update a medical bill on a closed case',
+        status: 400,
       };
     }
 

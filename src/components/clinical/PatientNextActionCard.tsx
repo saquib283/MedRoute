@@ -9,6 +9,8 @@
 
 import React, { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -121,6 +123,22 @@ export function PatientNextActionCard({
   onExternalModalClose,
   onUpdated,
 }: PatientNextActionCardProps) {
+  const locale = useLocale();
+  const t = useTranslations('patient.nextActions');
+  const tActions = useTranslations('common.actions');
+  const tErrors = useTranslations('errors');
+
+  const woundStatusOptions: SelectOption[] = useMemo(
+    () =>
+      (['CLEAN_DRY', 'MILD_SWELLING', 'REDNESS_WARMTH', 'DRAINAGE_FEVER', 'NOT_APPLICABLE'] as const).map(
+        (key) => ({
+          value: key,
+          label: t(`woundOptions.${key}.label`),
+          description: t(`woundOptions.${key}.desc`),
+        })
+      ),
+    [t]
+  );
   const [internalModal, setInternalModal] = useState<
     'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL' | null
   >(null);
@@ -180,17 +198,19 @@ export function PatientNextActionCard({
         const record = (postReturnFollowUps || []).find((m) => m.milestone === code);
         const statusSuffix =
           record?.status === 'REVIEWED'
-            ? 'Reviewed by Doctor'
+            ? t('milestoneReviewed')
             : record?.status === 'SUBMITTED'
-            ? 'Submitted'
-            : 'Pending Check-In';
+            ? t('milestoneSubmitted')
+            : t('milestonePending');
         return {
           value: code,
-          label: FOLLOW_UP_MILESTONE_LABELS[code],
+          label: t.has(`milestones.${code}`)
+            ? t(`milestones.${code}`)
+            : FOLLOW_UP_MILESTONE_LABELS[code],
           description: statusSuffix,
         };
       }),
-    [postReturnFollowUps]
+    [postReturnFollowUps, t]
   );
 
   const closeModal = () => {
@@ -225,15 +245,11 @@ export function PatientNextActionCard({
     e.preventDefault();
     if (!caseId) return;
     if (!consent1 || !consent2 || !consent3) {
-      setConsentError(
-        'Please review and confirm all three legal & clinical consent acknowledgements before accepting.'
-      );
+      setConsentError(t('consentErrorThreeBoxes'));
       return;
     }
     if (signerFullName.trim().length < 2) {
-      setConsentError(
-        'Please type your full legal name (at least 2 characters) as your electronic signature.'
-      );
+      setConsentError(t('consentErrorNameLength'));
       return;
     }
 
@@ -252,17 +268,17 @@ export function PatientNextActionCard({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        const msg = json.error?.message || 'Could not confirm treatment plan consent.';
+        const msg = translateApiError(json.error, tErrors, t('consentErrorSubmit'));
         setConsentError(msg);
         toast.error(msg);
         return;
       }
 
-      toast.success('Treatment plan accepted! Your coordinator can now issue your Visa Letter.');
+      toast.success(t('consentSuccessToast'));
       onUpdated?.(json.data as Record<string, unknown>);
       closeModal();
     } catch {
-      const msg = 'Network error while accepting treatment plan. Please try again.';
+      const msg = t('consentErrorNetwork');
       setConsentError(msg);
       toast.error(msg);
     } finally {
@@ -290,20 +306,21 @@ export function PatientNextActionCard({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        const msg = json.error?.message || 'Unable to submit recovery check-in.';
+        const msg = translateApiError(json.error, tErrors, t('followUpErrorSubmit'));
         setFollowUpError(msg);
         toast.error(msg);
         return;
       }
 
-      toast.success(
-        `${FOLLOW_UP_MILESTONE_LABELS[activeMilestone]} submitted for your specialist's review.`
-      );
+      const milestoneLabel = t.has(`milestones.${activeMilestone}`)
+        ? t(`milestones.${activeMilestone}`)
+        : FOLLOW_UP_MILESTONE_LABELS[activeMilestone];
+      toast.success(t('followUpSuccessToast', { milestone: milestoneLabel }));
       setRecoveryNotes('');
       onUpdated?.(json.data as Record<string, unknown>);
       closeModal();
     } catch {
-      const msg = 'Network error while submitting recovery check-in. Please try again.';
+      const msg = t('followUpErrorNetwork');
       setFollowUpError(msg);
       toast.error(msg);
     } finally {
@@ -318,9 +335,9 @@ export function PatientNextActionCard({
       <Card className="p-5 space-y-4 h-full">
         <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-sm font-semibold text-surface-900">Your Next Care Actions</h2>
+            <h2 className="text-sm font-semibold text-surface-900">{t('heading')}</h2>
             <p className="text-xs font-normal text-surface-500 mt-0.5">
-              Stage-specific actions to keep your visa, hospital scheduling, and recovery on track.
+              {t('subheading')}
             </p>
           </div>
           <Badge
@@ -331,10 +348,10 @@ export function PatientNextActionCard({
           >
             {topActions.length > 0 ? (
               <span className="tabular-nums">
-                {topActions.length} Action{topActions.length === 1 ? '' : 's'} Needed
+                {t('actionsNeeded', { count: topActions.length })}
               </span>
             ) : (
-              'Up to Date'
+              t('upToDate')
             )}
           </Badge>
         </div>
@@ -363,7 +380,7 @@ export function PatientNextActionCard({
                       <h3 className="text-sm font-medium text-surface-900">{action.title}</h3>
                       {action.priority === 'CRITICAL' && (
                         <Badge variant="danger" size="sm">
-                          Urgent
+                          {t('urgentBadge')}
                         </Badge>
                       )}
                     </div>
@@ -409,8 +426,8 @@ export function PatientNextActionCard({
                   className="text-xs font-semibold text-primary-700 hover:text-primary-800 underline min-h-[36px] px-1"
                 >
                   {showAllActions
-                    ? 'Show top 3 actions'
-                    : `Show all ${allActions.length} actions`}
+                    ? t('showTop3')
+                    : t('showAll', { count: allActions.length })}
                 </button>
               </div>
             )}
@@ -423,12 +440,12 @@ export function PatientNextActionCard({
               </div>
               <div>
                 <h3 className="text-sm font-medium text-surface-900">
-                  All current patient milestones are up to date
+                  {t('allDoneTitle')}
                 </h3>
                 <p className="text-xs font-normal text-surface-500 mt-0.5 leading-relaxed">
                   {caseStatus === 'CLOSED'
-                    ? 'Your medical journey has concluded. Your documents remain safely accessible in your vault.'
-                    : 'Your clinical team and case coordinator are actively reviewing the next stage of your care.'}
+                    ? t('allDoneClosed')
+                    : t('allDoneActive')}
                 </p>
               </div>
             </div>
@@ -441,14 +458,14 @@ export function PatientNextActionCard({
                 onClick={() => openModal('TREATMENT_PLAN_MODAL')}
                 className="self-start sm:self-auto shrink-0"
               >
-                View Treatment Plan
+                {t('viewTreatmentPlan')}
               </Button>
             ) : (
               <Link
                 href="/patient/profile"
                 className="inline-flex items-center justify-center min-h-11 px-3.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 text-xs font-medium transition-colors self-start sm:self-auto shrink-0"
               >
-                Medical Profile
+                {t('medicalProfile')}
               </Link>
             )}
           </div>
@@ -460,8 +477,8 @@ export function PatientNextActionCard({
         open={activeModal === 'TREATMENT_PLAN_MODAL'}
         onClose={closeModal}
         preventClose={isSubmittingConsent}
-        title="Hospital Treatment Plan & Cost Estimate"
-        subtitle="Legal confirmation under IT Act § 10A & HIPAA Standards prior to Visa Letter issuance."
+        title={t('planModalTitle')}
+        subtitle={t('planModalSubtitle')}
         icon={<ShieldCheck className="w-5 h-5" />}
         maxWidthClass="max-w-xl"
       >
@@ -469,25 +486,25 @@ export function PatientNextActionCard({
           <form onSubmit={handleAcceptTreatmentPlan} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-lg bg-surface-50 border border-surface-200 text-sm">
               <div>
-                <span className="text-xs font-medium text-surface-500 block">Partner Hospital</span>
+                <span className="text-xs font-medium text-surface-500 block">{t('partnerHospitalLabel')}</span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
-                  {hospitalName || 'Assigned Partner Hospital'}
+                  {hospitalName || t('assignedPartnerHospital')}
                 </span>
               </div>
               <div>
-                <span className="text-xs font-medium text-surface-500 block">Attending Specialist</span>
+                <span className="text-xs font-medium text-surface-500 block">{t('attendingSpecialistLabel')}</span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
-                  {doctorName || 'Assigned Specialist Physician'}
+                  {doctorName || t('assignedSpecialistDoctor')}
                 </span>
               </div>
               <div>
-                <span className="text-xs font-medium text-surface-500 block">Clinical Diagnosis</span>
+                <span className="text-xs font-medium text-surface-500 block">{t('clinicalDiagnosisLabel')}</span>
                 <span className="font-medium text-surface-900 mt-0.5 block">
                   {treatmentPlan.diagnosis}
                 </span>
               </div>
               <div>
-                <span className="text-xs font-medium text-surface-500 block">Proposed Procedure</span>
+                <span className="text-xs font-medium text-surface-500 block">{t('proposedProcedureLabel')}</span>
                 <span className="font-medium text-surface-900 mt-0.5 block">
                   {treatmentPlan.procedureName}
                 </span>
@@ -497,23 +514,23 @@ export function PatientNextActionCard({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-lg border border-surface-200 bg-white">
                 <span className="text-xs font-medium text-surface-500 block">
-                  Hospital Stay
+                  {t('hospitalStayLabel')}
                 </span>
                 <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
-                  {treatmentPlan.hospitalLosDays} nights
+                  {t('nightsUnit', { count: treatmentPlan.hospitalLosDays })}
                 </span>
               </div>
               <div className="p-3 rounded-lg border border-surface-200 bg-white">
                 <span className="text-xs font-medium text-surface-500 block">
-                  Hotel / Recovery Stay
+                  {t('recoveryStayLabel')}
                 </span>
                 <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
-                  {treatmentPlan.recoveryStayDays} nights
+                  {t('nightsUnit', { count: treatmentPlan.recoveryStayDays })}
                 </span>
               </div>
               <div className="p-3 rounded-lg border border-primary-200 bg-primary-50/60">
                 <span className="text-xs font-medium text-primary-800 block">
-                  All-In Estimate
+                  {t('allInEstimateLabel')}
                 </span>
                 <div className="mt-0.5">
                   <PriceTag
@@ -527,7 +544,7 @@ export function PatientNextActionCard({
                 {typeof treatmentPlan.depositRequiredUsd === 'number' &&
                   treatmentPlan.depositRequiredUsd > 0 && (
                     <div className="text-xs font-normal text-primary-800 mt-0.5 flex items-center gap-1 flex-wrap">
-                      <span>Booking deposit:</span>
+                      <span>{t('bookingDepositLabel')}</span>
                       <PriceTag
                         amountInINR={treatmentPlan.depositRequiredUsd}
                         sourceCurrency={(treatmentPlan.currency as CurrencyCode) || 'USD'}
@@ -544,7 +561,7 @@ export function PatientNextActionCard({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 {treatmentPlan.inclusions && treatmentPlan.inclusions.length > 0 && (
                   <div className="p-3 rounded-lg border border-surface-200 bg-white space-y-1.5">
-                    <p className="font-medium text-surface-900">Package Inclusions</p>
+                    <p className="font-medium text-surface-900">{t('packageInclusionsLabel')}</p>
                     <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.inclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
@@ -555,7 +572,7 @@ export function PatientNextActionCard({
 
                 {treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0 && (
                   <div className="p-3 rounded-lg border border-surface-200 bg-white space-y-1.5">
-                    <p className="font-medium text-surface-900">Exclusions</p>
+                    <p className="font-medium text-surface-900">{t('exclusionsLabel')}</p>
                     <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.exclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
@@ -569,7 +586,7 @@ export function PatientNextActionCard({
             {treatmentPlan.doctorOpinionNotes && (
               <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm text-surface-700">
                 <span className="text-[13px] font-medium text-surface-900 block mb-1">
-                  Specialist Clinical Notes
+                  {t('specialistNotesLabel')}
                 </span>
                 <p className="font-normal leading-relaxed">{treatmentPlan.doctorOpinionNotes}</p>
               </div>
@@ -582,19 +599,14 @@ export function PatientNextActionCard({
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="font-medium">Informed Consent Confirmed</p>
+                  <p className="font-medium">{t('consentConfirmedTitle')}</p>
                   <p className="font-normal text-success-800 mt-0.5 tabular-nums leading-relaxed">
-                    Accepted
-                    {treatmentPlan.signerFullName
-                      ? ` by ${treatmentPlan.signerFullName}`
-                      : ''}{' '}
-                    on{' '}
-                    {new Date(treatmentPlan.consentAcceptedAt).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
+                    {t('consentConfirmedDesc', {
+                      by: treatmentPlan.signerFullName
+                        ? t('acceptedByClause', { name: treatmentPlan.signerFullName })
+                        : '',
+                      date: formatLocalizedDate(treatmentPlan.consentAcceptedAt, locale, 'short'),
                     })}
-                    . Your case coordinator can now issue your Hospital Visa Invitation Letter.
                   </p>
                 </div>
               </div>
@@ -621,11 +633,7 @@ export function PatientNextActionCard({
                       }}
                       className="mt-1.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                     />
-                    <span>
-                      I acknowledge that <strong>Afzal Healthcare (MediRoute India)</strong> is a
-                      medical facilitator and concierge, and clinical responsibility rests solely
-                      with the treating hospital.
-                    </span>
+                    <span>{t('consentCheckbox1')}</span>
                   </label>
 
                   <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
@@ -638,10 +646,7 @@ export function PatientNextActionCard({
                       }}
                       className="mt-1.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                     />
-                    <span>
-                      I authorize Afzal Healthcare (MediRoute India) to transmit my medical records
-                      and diagnostic scans to the hospital medical board for clinical facilitation.
-                    </span>
+                    <span>{t('consentCheckbox2')}</span>
                   </label>
 
                   <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
@@ -655,10 +660,9 @@ export function PatientNextActionCard({
                       className="mt-1.5 rounded border-surface-400 text-primary-600 focus:ring-primary-500 w-4 h-4 shrink-0"
                     />
                     <span>
-                      I agree to the estimated cost breakdown and understand final billing is
-                      determined after in-person hospital diagnostics per the{' '}
+                      {t('consentCheckbox3Prefix')}
                       <Link href="/terms" target="_blank" className="text-primary-600 underline">
-                        Terms of Service
+                        {t('termsOfServiceLink')}
                       </Link>
                       .
                     </span>
@@ -667,7 +671,7 @@ export function PatientNextActionCard({
 
                 <div className="space-y-1.5 pt-2 border-t border-surface-100">
                   <label htmlFor={signerInputId} className="block text-[13px] font-semibold text-surface-700">
-                    Signer Full Legal Name <span className="text-danger-600">*</span>
+                    {t('signerLabel')} <span className="text-danger-600">*</span>
                   </label>
                   <input
                     id={signerInputId}
@@ -680,7 +684,7 @@ export function PatientNextActionCard({
                       setSignerFullName(e.target.value);
                       if (consentError) setConsentError('');
                     }}
-                    placeholder="Type your full legal name to e-sign"
+                    placeholder={t('signerPlaceholder')}
                     className="w-full min-h-[44px] px-3.5 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
                   />
                 </div>
@@ -690,12 +694,12 @@ export function PatientNextActionCard({
                     htmlFor="consent-patient-notes"
                     className="block text-[13px] font-medium text-surface-700"
                   >
-                    Questions or scheduling preferences (optional)
+                    {t('notesOptionalLabel')}
                   </label>
                   <textarea
                     id="consent-patient-notes"
                     rows={2}
-                    placeholder="Preferred travel dates, dietary requirements, or questions for your doctor..."
+                    placeholder={t('notesOptionalPlaceholder')}
                     value={consentNotes}
                     onChange={(e) => setConsentNotes(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-white border border-surface-400 hover:border-surface-600 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
@@ -706,7 +710,7 @@ export function PatientNextActionCard({
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-surface-100">
               <Button type="button" variant="secondary" onClick={closeModal} disabled={isSubmittingConsent}>
-                Close
+                {tActions('close')}
               </Button>
               {!treatmentPlan.consentAcceptedAt && (
                 <Button
@@ -722,20 +726,17 @@ export function PatientNextActionCard({
                   }
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>Sign &amp; Confirm Acceptance</span>
+                  <span>{t('signConfirmBtn')}</span>
                 </Button>
               )}
             </div>
           </form>
         ) : (
           <div className="space-y-4 text-sm text-surface-600 leading-relaxed">
-            <p>
-              Your assigned specialist has not published a structured treatment plan yet. Your case
-              coordinator will notify you as soon as it is ready.
-            </p>
+            <p>{t('noPlanPublishedDesc')}</p>
             <div className="flex justify-end">
               <Button type="button" variant="secondary" onClick={closeModal}>
-                Close
+                {tActions('close')}
               </Button>
             </div>
           </div>
@@ -747,8 +748,8 @@ export function PatientNextActionCard({
         open={activeModal === 'FOLLOW_UP_MODAL'}
         onClose={closeModal}
         preventClose={isSubmittingFollowUp}
-        title="Post-Return Recovery Check-In"
-        subtitle="Share your recovery progress with your treating specialist after returning home."
+        title={t('followUpModalTitle')}
+        subtitle={t('followUpModalSubtitle')}
         icon={<HeartPulse className="w-5 h-5" />}
         maxWidthClass="max-w-lg"
       >
@@ -764,7 +765,7 @@ export function PatientNextActionCard({
           )}
 
           <Select
-            label="Recovery Milestone"
+            label={t('milestoneLabel')}
             options={milestoneOptions}
             value={activeMilestone}
             onChange={(val) => setSelectedMilestone(val as 'DAY_7' | 'DAY_30' | 'DAY_90')}
@@ -774,7 +775,7 @@ export function PatientNextActionCard({
           <div className="space-y-2 p-3.5 rounded-lg border border-surface-200 bg-surface-50">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="recovery-pain-scale" className="text-[13px] font-medium text-surface-700">
-                Current Pain Level (0 = None, 10 = Severe)
+                {t('painScaleLabel')}
               </label>
               <span className="px-2 py-0.5 rounded-md bg-white border border-surface-200 text-xs font-semibold text-surface-900 tabular-nums">
                 {painScore} / 10
@@ -791,15 +792,15 @@ export function PatientNextActionCard({
               className="w-full accent-primary-600 min-h-11 cursor-pointer"
             />
             <div className="flex justify-between text-xs text-surface-600 tabular-nums">
-              <span>0 (No pain)</span>
-              <span>5 (Moderate)</span>
-              <span>10 (Severe)</span>
+              <span>{t('painScale0')}</span>
+              <span>{t('painScale5')}</span>
+              <span>{t('painScale10')}</span>
             </div>
           </div>
 
           <Select
-            label="Surgical Site / Wound Healing Status"
-            options={WOUND_STATUS_OPTIONS}
+            label={t('woundStatusLabel')}
+            options={woundStatusOptions}
             value={woundStatus}
             onChange={setWoundStatus}
             required
@@ -814,10 +815,10 @@ export function PatientNextActionCard({
                 <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
                   <h3 className="text-sm font-bold text-danger-900">
-                    Seek Immediate Medical Attention
+                    {t('emergencyTitle')}
                   </h3>
                   <p className="text-sm text-danger-800 leading-relaxed">
-                    Fever, wound discharge/bleeding, or severe pain (9–10/10) should be evaluated immediately by a doctor in person—not via this check-in form. Go to the nearest Emergency Room or call our 24/7 clinical desk now.
+                    {t('emergencyDesc')}
                   </p>
                 </div>
               </div>
@@ -827,14 +828,14 @@ export function PatientNextActionCard({
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-danger-600 text-white text-sm font-semibold hover:bg-danger-700"
                 >
                   <PhoneCall className="w-4 h-4" aria-hidden="true" />
-                  <span>Emergency: 112 / Local ER</span>
+                  <span>{t('emergencyCallEr')}</span>
                 </a>
                 <a
                   href="tel:+911140501122"
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-danger-300 text-danger-800 text-sm font-semibold hover:bg-danger-100"
                 >
                   <PhoneCall className="w-4 h-4" aria-hidden="true" />
-                  <span>24/7 Clinical Desk: +91 11 4050 1122</span>
+                  <span>{t('emergencyCallDesk')}</span>
                 </a>
               </div>
             </div>
@@ -845,12 +846,12 @@ export function PatientNextActionCard({
               htmlFor="recovery-patient-notes"
               className="block text-[13px] font-medium text-surface-700"
             >
-              Recovery Notes &amp; Mobility Update
+              {t('recoveryNotesLabel')}
             </label>
             <textarea
               id="recovery-patient-notes"
               rows={3}
-              placeholder="Describe how you are feeling, mobility progress, appetite, medications, or any questions for your specialist..."
+              placeholder={t('recoveryNotesPlaceholder')}
               value={recoveryNotes}
               onChange={(e) => setRecoveryNotes(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-white border border-surface-400 hover:border-surface-600 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 transition-colors"
@@ -859,7 +860,7 @@ export function PatientNextActionCard({
 
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-surface-100">
             <Button type="button" variant="secondary" onClick={closeModal}>
-              Cancel
+              {tActions('cancel')}
             </Button>
             <Button
               type="submit"
@@ -867,8 +868,8 @@ export function PatientNextActionCard({
               isLoading={isSubmittingFollowUp}
             >
               {woundStatus === 'DRAINAGE_FEVER' || painScore >= 9
-                ? 'Log Check-In for Doctor Alert'
-                : 'Submit Recovery Check-In'}
+                ? t('submitFollowUpAlertBtn')
+                : t('submitFollowUpBtn')}
             </Button>
           </div>
         </form>

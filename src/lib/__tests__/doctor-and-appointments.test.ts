@@ -279,11 +279,12 @@ describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
       clinicalNotes: 'Procedure successful',
     });
 
-    const adminPutReq = new Request('http://localhost/api/v1/manager/appointments', {
+    const adminPutReq = new NextRequest('http://localhost/api/v1/manager/appointments', {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
         'x-user-id': 'admin-1',
+        'x-user-email': 'admin@example.com',
         'x-user-role': 'ADMIN',
       },
       body: JSON.stringify({

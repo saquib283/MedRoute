@@ -7,10 +7,11 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { CaseStatusBadge } from '@/components/ui/Badge';
-import { humanizeLabel } from '@/lib/labels';
+import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
 import { Search } from 'lucide-react';
 
 interface Document {
@@ -77,6 +78,9 @@ interface Patient {
 }
 
 export default function PatientsRoster() {
+  const locale = useLocale();
+  const t = useTranslations('portals.manager.patients');
+  const tEnums = useTranslations('enums');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -147,7 +151,7 @@ export default function PatientsRoster() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">Loading patient roster...</span>
+          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
@@ -157,9 +161,9 @@ export default function PatientsRoster() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Patient Cohort</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Roster of medical travelers assigned to your operational care portfolio.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -171,23 +175,23 @@ export default function PatientsRoster() {
             />
             <input
               type="search"
-              aria-label="Search patient cohort"
+              aria-label={t('searchAria')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search patient, country, language..."
+              placeholder={t('searchPlaceholder')}
               className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
           <select
-            aria-label="Filter cohort by urgency"
+            aria-label={t('filterAria')}
             value={urgencyFilter}
             onChange={(e) => setUrgencyFilter(e.target.value as 'ALL' | 'URGENT' | 'SEMI_URGENT' | 'ROUTINE')}
             className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
           >
-            <option value="ALL">All Urgencies</option>
-            <option value="URGENT">Urgent</option>
-            <option value="SEMI_URGENT">Semi Urgent</option>
-            <option value="ROUTINE">Routine</option>
+            <option value="ALL">{t('allUrgencies')}</option>
+            <option value="URGENT">{localizeEnumLabel('URGENT', tEnums, 'label')}</option>
+            <option value="SEMI_URGENT">{localizeEnumLabel('SEMI_URGENT', tEnums, 'label')}</option>
+            <option value="ROUTINE">{localizeEnumLabel('ROUTINE', tEnums, 'label')}</option>
           </select>
         </div>
       </div>
@@ -200,20 +204,18 @@ export default function PatientsRoster() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-surface-50 border-b border-surface-200">
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Patient Name</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Nationality</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Language</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Urgency</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">Actions</th>
+                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colName')}</th>
+                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colNationality')}</th>
+                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colLanguage')}</th>
+                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colUrgency')}</th>
+                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">{t('colActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-200">
                   {filteredPatients.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-5 py-10 text-center text-xs text-surface-500">
-                        {patients.length === 0
-                          ? 'No assigned patients in your care roster.'
-                          : 'No patients match the selected filter.'}
+                        {patients.length === 0 ? t('emptyAssigned') : t('emptyFilter')}
                       </td>
                     </tr>
                   ) : (
@@ -248,12 +250,12 @@ export default function PatientsRoster() {
                                 : 'bg-primary-50 text-primary-700 border-primary-200'
                             }`}
                           >
-                            {humanizeLabel(patient.urgencyLevel)}
+                            {localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
                           </span>
                         </td>
                         <td className="px-5 py-3.5 text-center">
                           <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedPatient(patient)}>
-                            View Dossier
+                            {t('viewDossierBtn')}
                           </Button>
                         </td>
                       </tr>
@@ -287,20 +289,16 @@ export default function PatientsRoster() {
 
               {/* Personal details */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-surface-900">Travel &amp; Vital Data</h3>
+                <h3 className="text-xs font-semibold text-surface-900">{t('travelVitalTitle')}</h3>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="bg-surface-50 p-3 rounded-md border border-surface-200">
-                    <p className="text-surface-500 font-medium">DOB</p>
+                    <p className="text-surface-500 font-medium">{t('dobLabel')}</p>
                     <p className="font-semibold text-surface-900 mt-0.5 tabular-nums">
-                      {new Date(selectedPatient.dob).toLocaleDateString(undefined, {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatLocalizedDate(selectedPatient.dob, locale, 'short')}
                     </p>
                   </div>
                   <div className="bg-surface-50 p-3 rounded-md border border-surface-200">
-                    <p className="text-surface-500 font-medium">Blood Group</p>
+                    <p className="text-surface-500 font-medium">{t('bloodGroupLabel')}</p>
                     <p className="font-semibold text-surface-900 mt-0.5">{selectedPatient.bloodGroup || '—'}</p>
                   </div>
                 </div>
@@ -308,34 +306,34 @@ export default function PatientsRoster() {
 
               {/* Emergency Contact */}
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-surface-900">Emergency Contact</h3>
+                <h3 className="text-xs font-semibold text-surface-900">{t('emergencyContactTitle')}</h3>
                 {selectedPatient.emergencyContact ? (
                   <div className="p-3 bg-surface-50 rounded-md border border-surface-200 text-xs space-y-1">
                     <p className="font-semibold text-surface-900">
                       {selectedPatient.emergencyContact.name || '—'}
                     </p>
                     <p className="text-surface-600">
-                      Relation: {selectedPatient.emergencyContact.relation || '—'}
+                      {t('relationPrefix')} {selectedPatient.emergencyContact.relation || '—'}
                     </p>
                     <p className="text-surface-600 font-mono tabular-nums">
-                      Phone: {selectedPatient.emergencyContact.phone || '—'}
+                      {t('phonePrefix')} {selectedPatient.emergencyContact.phone || '—'}
                     </p>
                   </div>
                 ) : (
-                  <p className="text-xs text-surface-500">No emergency contact registered.</p>
+                  <p className="text-xs text-surface-500">{t('noEmergencyContact')}</p>
                 )}
               </div>
 
               {/* Medical Profile Chips */}
               <div className="space-y-3.5 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">Medical History Dossier</h3>
+                <h3 className="text-xs font-semibold text-surface-900">{t('dossierTitle')}</h3>
 
                 {/* Allergies */}
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-600">Allergies</p>
+                  <p className="text-xs font-medium text-surface-600">{t('allergiesLabel')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {formatJSONList(selectedPatient.medicalProfile?.allergies).length === 0 ? (
-                      <span className="text-xs text-surface-500">None declared</span>
+                      <span className="text-xs text-surface-500">{t('noneDeclared')}</span>
                     ) : (
                       formatJSONList(selectedPatient.medicalProfile?.allergies).map((item) => (
                         <span key={item} className="bg-danger-50 text-danger-800 border border-danger-200 text-xs px-2 py-0.5 rounded font-medium">
@@ -348,10 +346,10 @@ export default function PatientsRoster() {
 
                 {/* Chronic conditions */}
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-600">Chronic Conditions</p>
+                  <p className="text-xs font-medium text-surface-600">{t('chronicConditionsLabel')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {formatJSONList(selectedPatient.medicalProfile?.chronicConditions).length === 0 ? (
-                      <span className="text-xs text-surface-500">None declared</span>
+                      <span className="text-xs text-surface-500">{t('noneDeclared')}</span>
                     ) : (
                       formatJSONList(selectedPatient.medicalProfile?.chronicConditions).map((item) => (
                         <span key={item} className="bg-warning-50 text-warning-800 border border-warning-200 text-xs px-2 py-0.5 rounded font-medium">
@@ -364,9 +362,9 @@ export default function PatientsRoster() {
 
                 {/* Active medications */}
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-surface-600">Current Medications</p>
+                  <p className="text-xs font-medium text-surface-600">{t('medicationsLabel')}</p>
                   {formatJSONMedications(selectedPatient.medicalProfile?.medications).length === 0 ? (
-                    <p className="text-xs text-surface-500">None listed</p>
+                    <p className="text-xs text-surface-500">{t('noneListed')}</p>
                   ) : (
                     <div className="space-y-1.5">
                       {formatJSONMedications(selectedPatient.medicalProfile?.medications).map((med, idx) => (
@@ -382,9 +380,9 @@ export default function PatientsRoster() {
 
               {/* Linked Cases */}
               <div className="space-y-2 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">Care Cases</h3>
+                <h3 className="text-xs font-semibold text-surface-900">{t('careCasesTitle')}</h3>
                 {selectedPatient.cases.length === 0 ? (
-                  <p className="text-xs text-surface-500">No care cases opened yet.</p>
+                  <p className="text-xs text-surface-500">{t('noCareCases')}</p>
                 ) : (
                   <div className="space-y-1.5">
                     {selectedPatient.cases.map((c) => (
@@ -395,7 +393,7 @@ export default function PatientsRoster() {
                       >
                         <CaseStatusBadge status={c.status} />
                         <span className="text-xs font-medium text-primary-700 shrink-0">
-                          Open Case →
+                          {t('openCaseBtn')}
                         </span>
                       </Link>
                     ))}
@@ -405,16 +403,18 @@ export default function PatientsRoster() {
 
               {/* Document vault */}
               <div className="space-y-2 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">Document Vault</h3>
+                <h3 className="text-xs font-semibold text-surface-900">{t('documentVaultTitle')}</h3>
                 {selectedPatient.documents.length === 0 ? (
-                  <p className="text-xs text-surface-500">No medical reports uploaded.</p>
+                  <p className="text-xs text-surface-500">{t('noDocuments')}</p>
                 ) : (
                   <div className="space-y-1.5">
                     {selectedPatient.documents.map((doc) => (
                       <div key={doc.id} className="flex items-center justify-between p-2.5 bg-surface-50 border border-surface-200 rounded-md text-xs">
                         <div className="min-w-0 flex-1 me-2">
                           <p className="font-medium text-surface-800 truncate">{doc.fileName}</p>
-                          <p className="text-xs text-surface-500">{humanizeLabel(doc.category)}</p>
+                          <p className="text-xs text-surface-500">
+                            {localizeEnumLabel(doc.category, tEnums, 'label')}
+                          </p>
                         </div>
                         <a
                           href={doc.fileUrl}
@@ -423,7 +423,7 @@ export default function PatientsRoster() {
                           rel="noopener noreferrer"
                           className="min-h-9 inline-flex items-center px-2 text-primary-700 hover:text-primary-800 font-medium shrink-0"
                         >
-                          Download
+                          {t('downloadBtn')}
                         </a>
                       </div>
                     ))}
@@ -436,9 +436,9 @@ export default function PatientsRoster() {
               <svg className="w-9 h-9 text-surface-500 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
               </svg>
-              <h2 className="text-sm font-semibold text-surface-700 mb-1">No Patient Selected</h2>
+              <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noSelectedTitle')}</h2>
               <p className="text-xs text-surface-500 max-w-xs mx-auto">
-                Select a patient record from the cohort list to review their emergency details, medical profiles, and vault uploads.
+                {t('noSelectedSubtitle')}
               </p>
             </Card>
           )}

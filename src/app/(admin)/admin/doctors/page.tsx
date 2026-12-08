@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useCallback, useId } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -16,6 +17,7 @@ import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { DAYS_OF_WEEK } from '@/lib/constants';
+import { translateApiError } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 
 interface DoctorUser {
@@ -55,6 +57,9 @@ interface SpecOption {
 type AccountMode = 'none' | 'link' | 'create';
 
 export default function AdminDoctorsPage() {
+  const t = useTranslations('admin.doctors');
+  const tErrors = useTranslations('errors');
+
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [unlinkedDoctorUsers, setUnlinkedDoctorUsers] = useState<DoctorUser[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
@@ -95,6 +100,7 @@ export default function AdminDoctorsPage() {
   const feeId = useId();
   const loginEmailId = useId();
   const loginPassId = useId();
+  const docActiveId = useId();
 
   const fetchDoctors = useCallback(async () => {
     setLoading(true);
@@ -117,11 +123,11 @@ export default function AdminDoctorsPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load doctors');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [search, hospitalFilter, specFilter]);
+  }, [search, hospitalFilter, specFilter, t]);
 
   const fetchMeta = async () => {
     try {
@@ -219,15 +225,15 @@ export default function AdminDoctorsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to save doctor');
+        toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
         return;
       }
-      toast.success(editing ? 'Doctor updated successfully' : 'Doctor created successfully');
+      toast.success(editing ? t('updatedSuccess') : t('createdSuccess'));
       setShowModal(false);
       fetchDoctors();
     } catch (err) {
       console.error(err);
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setSaving(false);
     }
@@ -241,21 +247,21 @@ export default function AdminDoctorsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to deactivate doctor');
+        toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
         return;
       }
-      toast.success('Doctor deactivated successfully');
+      toast.success(t('deactivatedSuccess'));
       setDeactivateConfirm({ open: false, id: '', name: '' });
       fetchDoctors();
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('errorOccurred'));
     } finally {
       setDeactivating(false);
     }
   };
 
   const linkableUserOptions = [
-    ...(editing?.user ? [{ value: editing.user.id, label: `${editing.user.email} (Current)` }] : []),
+    ...(editing?.user ? [{ value: editing.user.id, label: t('currentSuffix', { email: editing.user.email }) }] : []),
     ...unlinkedDoctorUsers
       .filter((u) => u.id !== editing?.user?.id)
       .map((u) => ({
@@ -264,21 +270,24 @@ export default function AdminDoctorsPage() {
       })),
   ];
 
+  const getDayLabel = (day: string) =>
+    t.has(`days.${day}`) ? t(`days.${day}`) : day;
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Doctors</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage doctors, portal logins, qualifications, fees, and weekly schedule availability.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/specialisations"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            Manage Specialisations
+            {t('manageSpecsLink')}
           </Link>
-          <Button onClick={openCreate}>+ Add Doctor</Button>
+          <Button onClick={openCreate}>{t('addDoctorBtn')}</Button>
         </div>
       </div>
 
@@ -286,8 +295,8 @@ export default function AdminDoctorsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
-          aria-label="Search doctors by name"
-          placeholder="Search by doctor name..."
+          aria-label={t('searchAria')}
+          placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -296,24 +305,24 @@ export default function AdminDoctorsPage() {
           value={hospitalFilter}
           onChange={setHospitalFilter}
           options={[
-            { value: '', label: 'All Hospitals' },
+            { value: '', label: t('allHospitals') },
             ...hospitals.map((h) => ({ value: h.name, label: h.name }))
           ]}
-          placeholder="All Hospitals"
+          placeholder={t('allHospitals')}
           className="w-full sm:w-48"
         />
         <Select
           value={specFilter}
           onChange={setSpecFilter}
           options={[
-            { value: '', label: 'All Specialisations' },
+            { value: '', label: t('allSpecs') },
             ...specs.map((s) => ({ value: s.name, label: s.name }))
           ]}
-          placeholder="All Specialisations"
+          placeholder={t('allSpecs')}
           className="w-full sm:w-48"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchDoctors()}>
-          Search
+          {t('searchBtn')}
         </Button>
       </Card>
 
@@ -327,21 +336,21 @@ export default function AdminDoctorsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Name</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Portal Login</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Hospital</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Specialisation</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Fee</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Appts</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thName')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPortalLogin')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thHospital')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thSpec')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thFee')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thAppts')}</th>
+                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
+                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
                 {doctors.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-5 py-12 text-center text-surface-500">
-                      No doctors found.
+                      {t('empty')}
                     </td>
                   </tr>
                 ) : (
@@ -355,7 +364,7 @@ export default function AdminDoctorsPage() {
                         {d.user?.email ? (
                           <Badge variant="primary">{d.user.email}</Badge>
                         ) : (
-                          <span className="text-xs text-surface-500">Not linked</span>
+                          <span className="text-xs text-surface-500">{t('notLinked')}</span>
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-surface-600">
@@ -374,13 +383,13 @@ export default function AdminDoctorsPage() {
                       <td className="px-5 py-3.5 text-surface-600 tabular-nums">{d._count.appointments}</td>
                       <td className="px-5 py-3.5">
                         <Badge variant={d.isActive ? 'success' : 'danger'} dot>
-                          {d.isActive ? 'Active' : 'Inactive'}
+                          {d.isActive ? t('statusActive') : t('statusInactive')}
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="flex justify-end gap-1.5">
                           <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
-                            Edit
+                            {t('editBtn')}
                           </Button>
                           {d.isActive && (
                             <Button
@@ -389,7 +398,7 @@ export default function AdminDoctorsPage() {
                               className="text-danger-600 hover:text-danger-700"
                               onClick={() => setDeactivateConfirm({ open: true, id: d.id, name: d.fullName })}
                             >
-                              Deactivate
+                              {t('deactivateBtn')}
                             </Button>
                           )}
                         </div>
@@ -406,12 +415,12 @@ export default function AdminDoctorsPage() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? 'Edit Doctor' : 'Add Doctor'}
+        title={editing ? t('editModalTitle') : t('addModalTitle')}
         maxWidth="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={docNameId} className="block text-xs font-medium text-surface-700">Full Name</label>
+            <label htmlFor={docNameId} className="block text-xs font-medium text-surface-700">{t('labelFullName')}</label>
             <input
               id={docNameId}
               type="text"
@@ -424,7 +433,7 @@ export default function AdminDoctorsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <Select
-              label="Hospital"
+              label={t('labelHospital')}
               value={form.hospitalId}
               onChange={(val) => setForm({ ...form, hospitalId: val })}
               options={hospitals.map((h) => ({ value: h.id, label: `${h.name} (${h.city})` }))}
@@ -432,7 +441,7 @@ export default function AdminDoctorsPage() {
               className="col-span-1"
             />
             <Select
-              label="Specialisation"
+              label={t('labelSpec')}
               value={form.specialisationId}
               onChange={(val) => setForm({ ...form, specialisationId: val })}
               options={specs.map((s) => ({ value: s.id, label: s.name }))}
@@ -443,7 +452,7 @@ export default function AdminDoctorsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={qualId} className="block text-xs font-medium text-surface-700">Qualification</label>
+              <label htmlFor={qualId} className="block text-xs font-medium text-surface-700">{t('labelQualification')}</label>
               <input
                 id={qualId}
                 type="text"
@@ -453,7 +462,7 @@ export default function AdminDoctorsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={feeId} className="block text-xs font-medium text-surface-700">Consultation Fee (INR)</label>
+              <label htmlFor={feeId} className="block text-xs font-medium text-surface-700">{t('labelFee')}</label>
               <input
                 id={feeId}
                 type="number"
@@ -465,7 +474,7 @@ export default function AdminDoctorsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-surface-700">Available Days</span>
+            <span className="block text-xs font-medium text-surface-700">{t('labelAvailableDays')}</span>
             <div className="flex flex-wrap gap-2">
               {DAYS_OF_WEEK.map((day) => (
                 <button
@@ -479,7 +488,7 @@ export default function AdminDoctorsPage() {
                       : 'bg-surface-100 text-surface-700 border-surface-300 hover:bg-surface-200'
                   }`}
                 >
-                  {day}
+                  {getDayLabel(day)}
                 </button>
               ))}
             </div>
@@ -487,13 +496,13 @@ export default function AdminDoctorsPage() {
 
           {/* Portal Login Account */}
           <div className="space-y-3 p-3.5 bg-surface-100 border border-surface-200 rounded-md">
-            <span className="block text-xs font-medium text-surface-700">Portal Login Account</span>
+            <span className="block text-xs font-medium text-surface-700">{t('labelPortalLoginAccount')}</span>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'none', label: 'No Login' },
-                  { id: 'link', label: 'Link Existing' },
-                  { id: 'create', label: 'Create New' },
+                  { id: 'none', label: t('accountModeNone') },
+                  { id: 'link', label: t('accountModeLink') },
+                  { id: 'create', label: t('accountModeCreate') },
                 ] as const
               ).map((mode) => (
                 <button
@@ -513,33 +522,33 @@ export default function AdminDoctorsPage() {
 
             {form.accountMode === 'link' && (
               <Select
-                label="Select Doctor User Account"
+                label={t('labelSelectDoctorUser')}
                 value={form.userId}
                 onChange={(val) => setForm({ ...form, userId: val })}
                 options={[
-                  { value: '', label: '-- Choose doctor user account --' },
+                  { value: '', label: t('chooseUserOption') },
                   ...linkableUserOptions,
                 ]}
-                placeholder="Choose doctor user..."
+                placeholder={t('chooseUserPlaceholder')}
               />
             )}
 
             {form.accountMode === 'create' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor={loginEmailId} className="block text-xs font-medium text-surface-700">Login Email</label>
+                  <label htmlFor={loginEmailId} className="block text-xs font-medium text-surface-700">{t('labelLoginEmail')}</label>
                   <input
                     id={loginEmailId}
                     type="email"
                     required
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    placeholder="doctor@hospital.com"
+                    placeholder={t('placeholderLoginEmail')}
                     className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor={loginPassId} className="block text-xs font-medium text-surface-700">Temporary Password</label>
+                  <label htmlFor={loginPassId} className="block text-xs font-medium text-surface-700">{t('labelTempPassword')}</label>
                   <input
                     id={loginPassId}
                     type="password"
@@ -547,7 +556,7 @@ export default function AdminDoctorsPage() {
                     minLength={8}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    placeholder="Min 8 characters"
+                    placeholder={t('placeholderTempPassword')}
                     className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                   />
                 </div>
@@ -556,24 +565,24 @@ export default function AdminDoctorsPage() {
           </div>
 
           {editing && (
-            <label htmlFor="docActive" className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+            <label htmlFor={docActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
               <input
                 type="checkbox"
-                id="docActive"
+                id={docActiveId}
                 checked={form.isActive}
                 onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 className="w-4 h-4 rounded accent-primary-600"
               />
-              <span className="text-sm font-medium text-surface-700">Active</span>
+              <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
             </label>
           )}
 
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? 'Save' : 'Create'}
+              {editing ? t('saveBtn') : t('createBtn')}
             </Button>
           </div>
         </form>
@@ -582,9 +591,9 @@ export default function AdminDoctorsPage() {
       {/* Confirm Deactivation */}
       <ConfirmDialog
         open={deactivateConfirm.open}
-        title="Deactivate Doctor"
-        message={`Are you sure you want to deactivate "${deactivateConfirm.name}"? They will not be selectable for new patient appointments.`}
-        confirmLabel="Deactivate"
+        title={t('deactivateConfirmTitle')}
+        message={t('deactivateConfirmMsg', { name: deactivateConfirm.name })}
+        confirmLabel={t('deactivateConfirmLabel')}
         variant="danger"
         loading={deactivating}
         onConfirm={handleDeactivate}

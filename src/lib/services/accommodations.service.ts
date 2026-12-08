@@ -7,10 +7,12 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { normalizeLocale, type AppLocale } from '@/i18n/config';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { calculateHotelStayNights } from '@/lib/validation/booking-helpers';
 import { getSystemSettings } from '@/lib/services/system-settings.service';
+import { sanitizeHotelBookingForPartner } from '@/lib/hotel/hotel-scope';
 import type { ServiceResult } from '@/lib/services/clinical-pathway.service';
 
 export const HOTEL_BOOKING_STATUSES = [
@@ -258,13 +260,13 @@ const updateHotelBookingSchema = z.object({
 });
 
 /**
- * Strip sensitive partner commission rates for everyone except ADMIN and MANAGER.
+ * Strip sensitive partner commission rates for everyone except ADMIN.
  */
 export function sanitizeHotelsForViewer<T extends Record<string, unknown>>(
   hotels: T[],
   role?: string | null
 ): Array<T | Omit<T, 'commissionPercent'>> {
-  if (role === 'ADMIN' || role === 'MANAGER') {
+  if (role === 'ADMIN') {
     return hotels;
   }
   return hotels.map(({ commissionPercent: _commissionPercent, ...rest }) => {
@@ -274,13 +276,13 @@ export function sanitizeHotelsForViewer<T extends Record<string, unknown>>(
 }
 
 /**
- * Strip booking commissionAmountUsd and nested hotel.commissionPercent for non-ADMIN/MANAGER viewers.
+ * Strip booking commissionAmountUsd and nested hotel.commissionPercent for non-ADMIN viewers.
  */
 export function sanitizeBookingForViewer<T extends Record<string, unknown>>(
   booking: T,
   role?: string | null
 ): T | Omit<T, 'commissionAmountUsd'> {
-  if (role === 'ADMIN' || role === 'MANAGER') {
+  if (role === 'ADMIN') {
     return booking;
   }
   const { commissionAmountUsd: _commissionAmountUsd, hotel, ...rest } = booking as T & {
@@ -300,7 +302,7 @@ export function sanitizeBookingForViewer<T extends Record<string, unknown>>(
 }
 
 /**
- * Create a new partner hotel listing (ADMIN & MANAGER only),
+ * Create a new partner hotel listing (ADMIN only),
  * validating fields in parity with updatePartnerHotel and defaulting
  * commissionPercent to SystemConfig.defaultCommissionRate when omitted.
  */
@@ -309,11 +311,11 @@ export async function createPartnerHotel(
 ): Promise<ServiceResult<{ hotel: unknown }>> {
   const { actor } = params;
 
-  if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
+  if (actor.role !== 'ADMIN') {
     return {
       ok: false,
       code: ERROR_CODES.FORBIDDEN,
-      message: 'Only Admins and Managers can add partner hotels',
+      message: 'Only Admins can add partner hotels',
       status: 403,
     };
   }
@@ -409,18 +411,18 @@ export async function createPartnerHotel(
 }
 
 /**
- * Update partner hotel details or active status (ADMIN & MANAGER only).
+ * Update partner hotel details or active status (ADMIN only).
  */
 export async function updatePartnerHotel(
   params: UpdatePartnerHotelParams
 ): Promise<ServiceResult<{ hotel: unknown }>> {
   const { actor } = params;
 
-  if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
+  if (actor.role !== 'ADMIN') {
     return {
       ok: false,
       code: ERROR_CODES.FORBIDDEN,
-      message: 'Only Admins and Managers can update partner hotels',
+      message: 'Only Admins can update partner hotels',
       status: 403,
     };
   }
@@ -578,6 +580,22 @@ export async function updateOwnHotelProfile(
     };
   }
 
+  if (
+    actor.role === 'HOTEL' &&
+    (params.name !== undefined ||
+      params.address !== undefined ||
+      params.nightlyRateUsd !== undefined ||
+      params.isActive !== undefined)
+  ) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message:
+        'Partner hotels may only update concierge contacts, overview description, amenities, and gallery images; contact Afzal Administration to modify property name, address, contracted rate, or directory status',
+      status: 403,
+    };
+  }
+
   const parsed = updateOwnHotelProfileSchema.safeParse({
     hotelId: targetHotelId,
     name: params.name,
@@ -666,11 +684,11 @@ export async function deactivatePartnerHotel(
 ): Promise<ServiceResult<{ hotel: unknown }>> {
   const { actor } = params;
 
-  if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
+  if (actor.role !== 'ADMIN') {
     return {
       ok: false,
       code: ERROR_CODES.FORBIDDEN,
-      message: 'Only Admins and Managers can deactivate partner hotels',
+      message: 'Only Admins can deactivate partner hotels',
       status: 403,
     };
   }
@@ -863,6 +881,34 @@ export async function updateHotelBooking(
         status: 403,
       };
     }
+
+    const attemptedFieldEdit =
+      data.checkInDate !== undefined ||
+      data.checkOutDate !== undefined ||
+      data.roomType !== undefined ||
+      data.numGuests !== undefined ||
+      data.specialRequests !== undefined ||
+      data.notes !== undefined;
+
+    if (attemptedFieldEdit) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message:
+          'Partner hotels may only confirm arrivals, check in, or check out guests; contact the care coordinator to modify stay dates or room terms',
+        status: 403,
+      };
+    }
+
+    if (data.status === 'CANCELLED') {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message:
+          'Partner hotels cannot cancel bookings; contact the assigned care coordinator for cancellations',
+        status: 403,
+      };
+    }
   }
 
   if (TERMINAL_BOOKING_STATUSES.has(booking.status)) {
@@ -996,22 +1042,75 @@ export async function updateHotelBooking(
     }
 
     if (recipientIds.size > 0) {
-      const statusCopy: Record<string, string> = {
-        CONFIRMED: 'confirmed by partner hotel concierge',
-        CHECKED_IN: 'checked in at partner hotel (FRRO Form C 24h SLA active)',
-        COMPLETED: 'completed & checked out',
-        CANCELLED: 'cancelled',
+      const localeMap = new Map<string, AppLocale>();
+      if (typeof prisma.user?.findMany === 'function') {
+        try {
+          const users = await prisma.user.findMany({
+            where: { id: { in: Array.from(recipientIds) } },
+            select: { id: true, preferredLocale: true },
+          });
+          if (Array.isArray(users)) {
+            for (const u of users) {
+              localeMap.set(u.id, normalizeLocale(u.preferredLocale));
+            }
+          }
+        } catch {
+          // Fall back to default English if user locale lookup is unavailable
+        }
+      }
+
+      const formatBookingNotification = (locale: AppLocale) => {
+        if (locale === 'uz') {
+          const statusCopyUz: Record<string, string> = {
+            CONFIRMED: 'hamkor mehmonxona konsyerji tomonidan tasdiqlandi',
+            CHECKED_IN: 'mehmonxonada roʻyxatdan oʻtildi (FRRO Form C 24 soatlik SLA faol)',
+            COMPLETED: 'yakunlandi va chiqish rasmiylashtirildi',
+            CANCELLED: 'bekor qilindi',
+          };
+          const actionSummary = statusCopyUz[data.status!] ?? `${data.status} holatiga oʻzgartirildi`;
+          return {
+            title: `${booking.bookingNo} mehmonxona bronlash yangilandi`,
+            body: `${booking.hotel.name} — ${booking.bookingNo} bronlash ${actionSummary}.`,
+          };
+        }
+        if (locale === 'ru') {
+          const statusCopyRu: Record<string, string> = {
+            CONFIRMED: 'подтверждена консьержем отеля-партнёра',
+            CHECKED_IN: 'выполнено заселение (активен 24-часовой SLA по FRRO Form C)',
+            COMPLETED: 'завершена, выезд оформлен',
+            CANCELLED: 'отменена',
+          };
+          const actionSummary = statusCopyRu[data.status!] ?? `обновлена (${data.status})`;
+          return {
+            title: `Обновление бронирования отеля ${booking.bookingNo}`,
+            body: `Бронь ${booking.bookingNo} в ${booking.hotel.name} ${actionSummary}.`,
+          };
+        }
+        const statusCopyEn: Record<string, string> = {
+          CONFIRMED: 'confirmed by partner hotel concierge',
+          CHECKED_IN: 'checked in at partner hotel (FRRO Form C 24h SLA active)',
+          COMPLETED: 'completed & checked out',
+          CANCELLED: 'cancelled',
+        };
+        const actionSummary = statusCopyEn[data.status!] ?? `updated to ${data.status}`;
+        return {
+          title: `Hotel Reservation ${booking.bookingNo} Updated`,
+          body: `${booking.hotel.name} reservation ${booking.bookingNo} was ${actionSummary}.`,
+        };
       };
-      const actionSummary = statusCopy[data.status] ?? `updated to ${data.status}`;
+
       try {
         await prisma.notification.createMany({
-          data: Array.from(recipientIds).map((userId) => ({
-            userId,
-            channel: 'IN_APP',
-            title: `Hotel Reservation ${booking.bookingNo} Updated`,
-            body: `${booking.hotel.name} reservation ${booking.bookingNo} was ${actionSummary}.`,
-            triggerEvent: 'HOTEL_BOOKING_UPDATED',
-          })),
+          data: Array.from(recipientIds).map((userId) => {
+            const { title, body } = formatBookingNotification(localeMap.get(userId) ?? 'en');
+            return {
+              userId,
+              channel: 'IN_APP',
+              title,
+              body,
+              triggerEvent: 'HOTEL_BOOKING_UPDATED',
+            };
+          }),
         });
       } catch (notifyErr) {
         console.warn('[Hotel Booking Notification Error]', notifyErr);
@@ -1019,13 +1118,13 @@ export async function updateHotelBooking(
     }
   }
 
+  const sanitizedBooking =
+    actor.role === 'HOTEL'
+      ? sanitizeHotelBookingForPartner(updated as unknown as Record<string, unknown>)
+      : sanitizeBookingForViewer(updated as unknown as Record<string, unknown>, actor.role);
+
   return {
     ok: true,
-    data: {
-      booking: sanitizeBookingForViewer(
-        updated as unknown as Record<string, unknown>,
-        actor.role === 'HOTEL' ? 'MANAGER' : actor.role
-      ),
-    },
+    data: { booking: sanitizedBooking },
   };
 }

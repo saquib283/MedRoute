@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -16,8 +17,10 @@ import { Select, SelectOption } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { COMMON_LANGUAGES } from '@/lib/constants';
+import { translateApiError } from '@/lib/i18n/format';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
 import {
   User,
@@ -77,24 +80,15 @@ const SPECIALISATION_OPTIONS = [
   { name: 'General Surgery', icon: Scissors },
 ];
 
-const BLOOD_GROUP_OPTIONS: SelectOption[] = [
-  { value: 'A+', label: 'A Positive (A+)' },
-  { value: 'A-', label: 'A Negative (A-)' },
-  { value: 'B+', label: 'B Positive (B+)' },
-  { value: 'B-', label: 'B Negative (B-)' },
-  { value: 'AB+', label: 'AB Positive (AB+)' },
-  { value: 'AB-', label: 'AB Negative (AB-)' },
-  { value: 'O+', label: 'O Positive (O+)' },
-  { value: 'O-', label: 'O Negative (O-)' },
-];
+const BLOOD_GROUP_CODES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 
-const SECTIONS = [
-  { id: 'demographics', label: 'Demographics', icon: User },
-  { id: 'emergency', label: 'Emergency Contact', icon: PhoneCall },
-  { id: 'conditions', label: 'Allergies & Conditions', icon: AlertTriangle },
-  { id: 'medications', label: 'Medications & Surgeries', icon: Pill },
-  { id: 'specialties', label: 'Care Specialties', icon: Stethoscope },
-];
+const SECTION_CONFIGS = [
+  { id: 'demographics', icon: User },
+  { id: 'emergency', icon: PhoneCall },
+  { id: 'conditions', icon: AlertTriangle },
+  { id: 'medications', icon: Pill },
+  { id: 'specialties', icon: Stethoscope },
+] as const;
 
 function createProfileSnapshot(fields: {
   bloodGroup: string;
@@ -127,6 +121,28 @@ function createProfileSnapshot(fields: {
 }
 
 export default function PatientProfilePage() {
+  const t = useTranslations('patient.profile');
+  const tCommon = useTranslations('common');
+  const tErrors = useTranslations('errors');
+
+  const sections = useMemo(
+    () =>
+      SECTION_CONFIGS.map((sec) => ({
+        ...sec,
+        label: t(`sections.${sec.id}`),
+      })),
+    [t]
+  );
+
+  const bloodGroupOptions: SelectOption[] = useMemo(
+    () =>
+      BLOOD_GROUP_CODES.map((code) => ({
+        value: code,
+        label: t(`bloodGroups.${code}`),
+      })),
+    [t]
+  );
+
   const [activeTab, setActiveTab] = useState('demographics');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -258,12 +274,12 @@ export default function PatientProfilePage() {
             })
           );
         } else {
-          setLoadError(data?.error?.message || 'Unable to load your medical profile.');
+          setLoadError(data?.error?.message || '__LOAD_FAILED__');
         }
       } catch (err) {
         console.error('Failed to load profile details', err);
         if (!cancelled) {
-          setLoadError('Could not connect to load your medical profile. Please retry.');
+          setLoadError('__LOAD_NET__');
         }
       } finally {
         if (!cancelled) {
@@ -315,23 +331,23 @@ export default function PatientProfilePage() {
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const currentIdx = SECTIONS.findIndex((s) => s.id === activeTab);
+    const currentIdx = sections.findIndex((s) => s.id === activeTab);
     if (currentIdx < 0) return;
 
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const next = SECTIONS[(currentIdx + 1) % SECTIONS.length];
+      const next = sections[(currentIdx + 1) % sections.length];
       selectTab(next.id, true);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const prev = SECTIONS[(currentIdx - 1 + SECTIONS.length) % SECTIONS.length];
+      const prev = sections[(currentIdx - 1 + sections.length) % sections.length];
       selectTab(prev.id, true);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      selectTab(SECTIONS[0].id, true);
+      selectTab(sections[0].id, true);
     } else if (e.key === 'End') {
       e.preventDefault();
-      selectTab(SECTIONS[SECTIONS.length - 1].id, true);
+      selectTab(sections[sections.length - 1].id, true);
     }
   };
 
@@ -396,7 +412,7 @@ export default function PatientProfilePage() {
 
   useUnsavedChangesGuard(
     hasUnsavedChanges && !isSaving,
-    'You have unsaved medical profile changes. Are you sure you want to leave before saving?'
+    t('unsavedWarning')
   );
 
   const languageOptions: SelectOption[] = useMemo(() => {
@@ -447,17 +463,18 @@ export default function PatientProfilePage() {
       const data = await res.json();
       if (data.success) {
         setSavedSnapshot(currentSnapshot);
-        setSuccessMsg('Your medical profile changes have been saved securely.');
-        toast.success('Your medical profile changes have been saved securely.', 'Profile Updated');
+        setSuccessMsg(t('saveSuccess'));
+        toast.success(t('saveSuccess'), t('saveSuccessTitle'));
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        const errMsg = data.error?.message || 'Failed to save medical profile.';
+        const errMsg = translateApiError(data.error, tErrors, t('saveFailedFallback'));
         setErrorMsg(errMsg);
-        toast.apiError(data, 'Failed to save medical profile.', 'Save Error');
+        toast.error(errMsg, t('saveErrorTitle'));
       }
-    } catch (err) {
-      setErrorMsg('Network error occurred. Please try again.');
-      toast.apiError(err, 'Network error occurred. Please try again.', 'Connection Error');
+    } catch {
+      const netMsg = t('saveNetworkError');
+      setErrorMsg(netMsg);
+      toast.error(netMsg, t('connectionErrorTitle'));
     } finally {
       setIsSaving(false);
     }
@@ -571,26 +588,26 @@ export default function PatientProfilePage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-                  {fullName || 'Medical Profile'}
+                  {fullName || t('defaultTitle')}
                 </h1>
-                <Badge variant="default">{nationality || 'International Patient'}</Badge>
+                <Badge variant="default">{nationality || t('internationalPatient')}</Badge>
               </div>
               <p className="text-xs text-surface-500 mt-0.5 truncate tabular-nums">
-                {email} • {phone || 'Phone not provided'}
+                {email} • {phone || t('phoneNotProvided')}
               </p>
             </div>
           </div>
 
           <div className="inline-flex items-center gap-1.5 bg-surface-50 border border-surface-200 px-3 py-1.5 rounded-md text-xs font-medium text-surface-700 self-start md:self-auto shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
-            <span>Encrypted Medical Record</span>
+            <span>{t('encryptedBadge')}</span>
           </div>
         </div>
 
         <div className="border-t border-surface-100 pt-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex-1 max-w-md">
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="font-medium text-surface-600">Profile Completeness</span>
+              <span className="font-medium text-surface-600">{t('completenessLabel')}</span>
               <span className="font-semibold text-surface-900 tabular-nums">
                 {completionPercentage}%
               </span>
@@ -603,7 +620,7 @@ export default function PatientProfilePage() {
             </div>
           </div>
           <p className="text-xs text-surface-500">
-            Complete clinical details help your doctors prepare safely before travel.
+            {t('completenessHelp')}
           </p>
         </div>
       </Card>
@@ -617,13 +634,19 @@ export default function PatientProfilePage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Unable to load your medical profile</h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <p className="text-xs text-danger-800 mt-0.5">
+                {loadError === '__LOAD_NET__'
+                  ? t('loadNetworkError')
+                  : loadError === '__LOAD_FAILED__'
+                  ? t('loadErrorHeading')
+                  : translateApiError(loadError, tErrors, t('loadErrorHeading'))}
+              </p>
             </div>
           </div>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setReloadTick((t) => t + 1)}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setReloadTick((tick) => tick + 1)}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retryBtn')}</span>
           </Button>
         </div>
       )}
@@ -652,12 +675,12 @@ export default function PatientProfilePage() {
       <div
         ref={tablistRef}
         role="tablist"
-        aria-label="Medical profile sections"
+        aria-label={t('tablistAria')}
         onKeyDown={handleTabKeyDown}
         {...({ focusgroup: 'tablist nomemory' } as Record<string, unknown>)}
         className="edge-fade-scroller flex items-center gap-1.5 pb-2 border-b border-surface-200"
       >
-        {SECTIONS.map((sec) => {
+        {sections.map((sec) => {
           const IconComp = sec.icon;
           const isSelected = activeTab === sec.id;
           return (
@@ -696,9 +719,9 @@ export default function PatientProfilePage() {
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-surface-900">Passport &amp; Account Identity</h2>
+                <h2 className="text-sm font-semibold text-surface-900">{t('identityCardTitle')}</h2>
                 <p className="text-xs text-surface-500 mt-0.5">
-                  Locked to match your passport for official Visa Invitation Letters and hospital admission.
+                  {t('identityCardSubtitle')}
                 </p>
               </div>
               <Link
@@ -706,42 +729,42 @@ export default function PatientProfilePage() {
                 className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 text-xs font-medium transition-colors self-start sm:self-auto shrink-0"
               >
                 <MessageSquare className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                <span>Request Correction</span>
+                <span>{t('requestCorrection')}</span>
               </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input label="Full Name (as on Passport)" type="text" value={fullName} disabled />
-              <Input label="Email Address" type="email" value={email} disabled />
-              <Input label="Phone Number" type="text" value={phone} disabled />
+              <Input label={t('fullNameLabel')} type="text" value={fullName} disabled />
+              <Input label={t('emailLabel')} type="email" value={email} disabled />
+              <Input label={t('phoneLabel')} type="text" value={phone} disabled />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input label="Nationality" type="text" value={nationality} disabled />
-                <Input label="Date of Birth" type="text" value={dob} disabled />
+                <Input label={t('nationalityLabel')} type="text" value={nationality} disabled />
+                <Input label={t('dobLabel')} type="text" value={dob} disabled />
               </div>
               <div className="sm:col-span-2 pt-2 border-t border-surface-100 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="flex-1 max-w-xs">
                   <Input
-                    label="Passport Expiry Date"
+                    label={t('passportExpiryLabel')}
                     type="date"
                     value={passportExpiry}
                     onChange={(e) => setPassportExpiry(e.target.value)}
-                    helperText="Must be valid for at least 6 months for Indian Medical Visa sponsorship."
+                    helperText={t('passportExpiryHelper')}
                   />
                 </div>
                 <div className="pb-1">
                   {passportExpiry ? (
                     isPassportValidForMedicalVisa(passportExpiry) ? (
                       <Badge variant="success" dot>
-                        6-Month Medical Visa Rule Met
+                        {t('visaValidBadge')}
                       </Badge>
                     ) : (
                       <Badge variant="danger" dot>
-                        Less than 6 Months Validity
+                        {t('visaInvalidBadge')}
                       </Badge>
                     )
                   ) : (
                     <Badge variant="warning" dot>
-                      Passport Expiry Needed
+                      {t('visaMissingBadge')}
                     </Badge>
                   )}
                 </div>
@@ -751,29 +774,36 @@ export default function PatientProfilePage() {
 
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Clinical &amp; Language Details</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('clinicalLangCardTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Used to arrange hospital blood-bank readiness and medical interpreter support.
+                {t('clinicalLangCardSubtitle')}
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
               <Select
-                label="Blood Group"
-                options={BLOOD_GROUP_OPTIONS}
+                label={t('bloodGroupLabel')}
+                options={bloodGroupOptions}
                 value={bloodGroup}
                 onChange={setBloodGroup}
-                placeholder="Select blood group..."
+                placeholder={t('bloodGroupPlaceholder')}
                 icon={<Activity className="w-4 h-4" />}
               />
               <Select
-                label="Preferred Language for Care"
+                label={t('preferredCareLanguageLabel')}
                 options={languageOptions}
                 value={primaryLanguage}
                 onChange={setPrimaryLanguage}
-                placeholder="Select preferred language..."
+                placeholder={t('preferredCareLanguagePlaceholder')}
                 searchable
                 icon={<Globe className="w-4 h-4" />}
               />
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-surface-700 block">
+                  {tCommon('language')}
+                </span>
+                <LanguageSwitcher variant="full" className="w-full" />
+                <p className="text-xs text-surface-500">{t('portalLanguageDesc')}</p>
+              </div>
             </div>
           </Card>
         </div>
@@ -788,31 +818,31 @@ export default function PatientProfilePage() {
         <div>
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Emergency Contact</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('emergencyCardTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Designated family member or travel companion we should reach in an emergency while you are in India.
+                {t('emergencyCardSubtitle')}
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
-                label="Contact Full Name"
+                label={t('emergencyNameLabel')}
                 type="text"
-                placeholder="e.g. Sarah Mansoor"
+                placeholder={t('emergencyNamePlaceholder')}
                 value={emergencyName}
                 onChange={(e) => setEmergencyName(e.target.value)}
               />
               <PhoneInput
-                label="Contact Phone"
+                label={t('emergencyPhoneLabel')}
                 countryCode={emergencyCountryCode}
                 onCountryCodeChange={setEmergencyCountryCode}
                 phoneNumber={emergencyPhone}
                 onPhoneNumberChange={setEmergencyPhone}
-                placeholder="50 123 4567"
+                placeholder={t('emergencyPhonePlaceholder')}
               />
               <Input
-                label="Relationship"
+                label={t('emergencyRelationLabel')}
                 type="text"
-                placeholder="e.g. Spouse / Sibling"
+                placeholder={t('emergencyRelationPlaceholder')}
                 value={emergencyRelation}
                 onChange={(e) => setEmergencyRelation(e.target.value)}
               />
@@ -832,16 +862,16 @@ export default function PatientProfilePage() {
             <div className="border-b border-surface-100 pb-3">
               <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-danger-600" aria-hidden="true" />
-                <span>Known Drug or Food Allergies</span>
+                <span>{t('allergiesCardTitle')}</span>
               </h2>
             </div>
             <div className="space-y-3">
               <div className="flex items-end gap-2">
                 <div className="flex-1 min-w-0">
                   <Input
-                    label="Add Allergy"
+                    label={t('addAllergyLabel')}
                     type="text"
-                    placeholder="e.g. Penicillin, Latex"
+                    placeholder={t('addAllergyPlaceholder')}
                     value={allergyInput}
                     onChange={(e) => setAllergyInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -854,7 +884,7 @@ export default function PatientProfilePage() {
                 </div>
                 <Button type="button" variant="secondary" size="sm" onClick={addAllergy} className="shrink-0">
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                  <span>{t('addBtn')}</span>
                 </Button>
               </div>
 
@@ -868,7 +898,7 @@ export default function PatientProfilePage() {
                     <button
                       type="button"
                       onClick={() => removeAllergy(idx)}
-                      aria-label={`Remove allergy ${allergy}`}
+                      aria-label={t('removeAllergyAria', { name: allergy })}
                       className="inline-flex items-center justify-center w-8 h-8 text-danger-600 hover:text-danger-800 hover:bg-danger-100 rounded transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -876,7 +906,7 @@ export default function PatientProfilePage() {
                   </span>
                 ))}
                 {allergies.length === 0 && (
-                  <p className="text-xs text-surface-500">No known allergies recorded.</p>
+                  <p className="text-xs text-surface-500">{t('noAllergies')}</p>
                 )}
               </div>
             </div>
@@ -886,16 +916,16 @@ export default function PatientProfilePage() {
             <div className="border-b border-surface-100 pb-3">
               <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
                 <Stethoscope className="w-4 h-4 text-warning-600" aria-hidden="true" />
-                <span>Chronic Medical Conditions</span>
+                <span>{t('conditionsCardTitle')}</span>
               </h2>
             </div>
             <div className="space-y-3">
               <div className="flex items-end gap-2">
                 <div className="flex-1 min-w-0">
                   <Input
-                    label="Add Condition"
+                    label={t('addConditionLabel')}
                     type="text"
-                    placeholder="e.g. Hypertension, Type 2 Diabetes"
+                    placeholder={t('addConditionPlaceholder')}
                     value={conditionInput}
                     onChange={(e) => setConditionInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -908,7 +938,7 @@ export default function PatientProfilePage() {
                 </div>
                 <Button type="button" variant="secondary" size="sm" onClick={addCondition} className="shrink-0">
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                  <span>{t('addBtn')}</span>
                 </Button>
               </div>
 
@@ -922,7 +952,7 @@ export default function PatientProfilePage() {
                     <button
                       type="button"
                       onClick={() => removeCondition(idx)}
-                      aria-label={`Remove condition ${cond}`}
+                      aria-label={t('removeConditionAria', { name: cond })}
                       className="inline-flex items-center justify-center w-8 h-8 text-warning-700 hover:text-warning-900 hover:bg-warning-100 rounded transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -930,7 +960,7 @@ export default function PatientProfilePage() {
                   </span>
                 ))}
                 {conditions.length === 0 && (
-                  <p className="text-xs text-surface-500">No chronic conditions recorded.</p>
+                  <p className="text-xs text-surface-500">{t('noConditions')}</p>
                 )}
               </div>
 
@@ -942,9 +972,7 @@ export default function PatientProfilePage() {
                     onChange={(e) => setNoKnownConditionsConfirmed(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
                   />
-                  <span>
-                    I confirm I have no known drug/food allergies or chronic medical conditions to report.
-                  </span>
+                  <span>{t('noKnownConditionsCheckbox')}</span>
                 </label>
               )}
             </div>
@@ -961,55 +989,47 @@ export default function PatientProfilePage() {
         <div className="space-y-5">
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Current Medications</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('medicationsCardTitle')}</h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <Input
-                label="Medication Name"
-                placeholder="e.g. Metformin"
+                label={t('medNameLabel')}
+                placeholder={t('medNamePlaceholder')}
                 value={medName}
                 onChange={(e) => setMedName(e.target.value)}
               />
               <Input
-                label="Dosage"
-                placeholder="e.g. 500 mg"
+                label={t('medDosageLabel')}
+                placeholder={t('medDosagePlaceholder')}
                 value={medDosage}
                 onChange={(e) => setMedDosage(e.target.value)}
               />
               <Input
-                label="Schedule"
-                placeholder="e.g. Twice daily"
+                label={t('medScheduleLabel')}
+                placeholder={t('medSchedulePlaceholder')}
                 value={medFreq}
                 onChange={(e) => setMedFreq(e.target.value)}
               />
               <Button type="button" variant="secondary" size="sm" onClick={addMedication} fullWidth>
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add Medication</span>
+                <span>{t('addMedicationBtn')}</span>
               </Button>
             </div>
 
             <div
               tabIndex={0}
               role="region"
-              aria-label="Current medications table"
+              aria-label={t('medicationsTableAria')}
               className="border border-surface-200 rounded-lg overflow-x-auto text-xs bg-white"
             >
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                    <th scope="col" className="px-4 py-3">
-                      Medication
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Dosage
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Schedule
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      Action
-                    </th>
+                    <th scope="col" className="px-4 py-3">{t('colMedication')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colDosage')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colSchedule')}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{t('colAction')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100 text-surface-700">
@@ -1025,7 +1045,7 @@ export default function PatientProfilePage() {
                           className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Remove</span>
+                          <span>{t('removeBtn')}</span>
                         </button>
                       </td>
                     </tr>
@@ -1033,7 +1053,7 @@ export default function PatientProfilePage() {
                   {medications.length === 0 && (
                     <tr>
                       <td colSpan={4} className="p-6 text-center text-surface-500">
-                        No ongoing medications listed.
+                        {t('noMedications')}
                       </td>
                     </tr>
                   )}
@@ -1044,55 +1064,47 @@ export default function PatientProfilePage() {
 
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Previous Surgeries</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('surgeriesCardTitle')}</h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <Input
-                label="Procedure Name"
-                placeholder="e.g. Knee Arthroscopy"
+                label={t('surgNameLabel')}
+                placeholder={t('surgNamePlaceholder')}
                 value={surgName}
                 onChange={(e) => setSurgName(e.target.value)}
               />
               <DatePicker
-                label="Date"
+                label={t('surgDateLabel')}
                 value={surgDate}
                 onChange={setSurgDate}
-                placeholder="Select surgery date"
+                placeholder={t('surgDatePlaceholder')}
               />
               <Input
-                label="Notes"
-                placeholder="e.g. Left knee, full recovery"
+                label={t('surgNotesLabel')}
+                placeholder={t('surgNotesPlaceholder')}
                 value={surgNotes}
                 onChange={(e) => setSurgNotes(e.target.value)}
               />
               <Button type="button" variant="secondary" size="sm" onClick={addSurgery} fullWidth>
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Add Surgery</span>
+                <span>{t('addSurgeryBtn')}</span>
               </Button>
             </div>
 
             <div
               tabIndex={0}
               role="region"
-              aria-label="Previous surgeries table"
+              aria-label={t('surgeriesTableAria')}
               className="border border-surface-200 rounded-lg overflow-x-auto text-xs bg-white"
             >
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                    <th scope="col" className="px-4 py-3">
-                      Procedure
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Date
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Notes
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      Action
-                    </th>
+                    <th scope="col" className="px-4 py-3">{t('colProcedure')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colDate')}</th>
+                    <th scope="col" className="px-4 py-3">{t('colNotes')}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{t('colAction')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100 text-surface-700">
@@ -1108,7 +1120,7 @@ export default function PatientProfilePage() {
                           className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Remove</span>
+                          <span>{t('removeBtn')}</span>
                         </button>
                       </td>
                     </tr>
@@ -1116,7 +1128,7 @@ export default function PatientProfilePage() {
                   {surgeries.length === 0 && (
                     <tr>
                       <td colSpan={4} className="p-6 text-center text-surface-500">
-                        No previous surgeries listed.
+                        {t('noSurgeries')}
                       </td>
                     </tr>
                   )}
@@ -1132,9 +1144,7 @@ export default function PatientProfilePage() {
                   onChange={(e) => setNoKnownMedsConfirmed(e.target.checked)}
                   className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
                 />
-                <span>
-                  I confirm I take no regular medications and have no previous surgeries to report.
-                </span>
+                <span>{t('noKnownMedsCheckbox')}</span>
               </label>
             )}
           </Card>
@@ -1150,9 +1160,9 @@ export default function PatientProfilePage() {
         <div>
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Medical Specialties Needed</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('specialtiesCardTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Select all specialties relevant to your upcoming evaluation or procedure.
+                {t('specialtiesCardSubtitle')}
               </p>
             </div>
 
@@ -1178,7 +1188,7 @@ export default function PatientProfilePage() {
                       }`}
                       aria-hidden="true"
                     />
-                    <span className="truncate">{spec.name}</span>
+                    <span className="truncate">{t(`specialties.${spec.name}`)}</span>
                   </button>
                 );
               })}
@@ -1200,36 +1210,45 @@ export default function PatientProfilePage() {
             <>
               <AlertCircle className="w-4 h-4 text-warning-700 shrink-0" aria-hidden="true" />
               <span className="font-medium text-warning-900">
-                You have unsaved changes — click Save Medical Profile to persist them.
+                {t('unsavedStickyMsg')}
               </span>
             </>
           ) : (
             <div className="hidden sm:flex items-center gap-2 text-surface-500">
               <Lock className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
-              <span>Protected with end-to-end clinical encryption</span>
+              <span>{t('encryptedFooterNote')}</span>
             </div>
           )}
         </div>
 
         <Button type="submit" isLoading={isSaving} size="md" className="w-full sm:w-auto">
-          {isSaving ? 'Saving Changes…' : 'Save Medical Profile'}
+          {isSaving ? t('savingChanges') : t('saveProfileBtn')}
         </Button>
       </div>
     </form>
 
     <ConfirmDialog
       open={Boolean(pendingDeleteRecord)}
-      title={`Delete ${pendingDeleteRecord?.category || 'Clinical'} Record?`}
-      message="Removing this clinical entry updates your medical profile draft. Remember to click Save Medical Profile to persist the change to your chart."
+      title={
+        pendingDeleteRecord
+          ? t('deleteDialogTitle', {
+              category: t(`deleteCategories.${pendingDeleteRecord.category}`),
+            })
+          : t('deleteDialogTitleFallback')
+      }
+      message={t('deleteDialogMessage')}
       details={
         pendingDeleteRecord
           ? ([
-              { label: 'Category', value: pendingDeleteRecord.category },
-              { label: 'Item Name', value: pendingDeleteRecord.itemName },
+              {
+                label: t('deleteCategoryLabel'),
+                value: t(`deleteCategories.${pendingDeleteRecord.category}`),
+              },
+              { label: t('deleteItemLabel'), value: pendingDeleteRecord.itemName },
             ] satisfies ConfirmDialogDetail[])
           : undefined
       }
-      confirmLabel="Delete Record"
+      confirmLabel={t('deleteConfirmBtn')}
       variant="danger"
       onConfirm={handleConfirmDeleteRecord}
       onCancel={() => setPendingDeleteRecord(null)}

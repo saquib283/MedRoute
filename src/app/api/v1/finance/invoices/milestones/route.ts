@@ -5,6 +5,7 @@ import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { generate3StageMilestoneInvoices } from '@/lib/finance/milestone-generator';
+import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,6 +39,7 @@ export async function POST(request: NextRequest) {
       where: { id: caseId },
       select: {
         id: true,
+        status: true,
         patientId: true,
         managerId: true,
         patient: { select: { assignedManagerId: true } },
@@ -56,6 +58,10 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only generate milestone invoices for your assigned cases', 403);
     }
 
+    if (authUser!.role === 'MANAGER' && patientCase.status === 'CLOSED') {
+      return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot generate milestone invoices on a closed case', 400);
+    }
+
     const invoices = await generate3StageMilestoneInvoices({
       caseId,
       hospitalId: hospitalId || null,
@@ -65,6 +71,10 @@ export async function POST(request: NextRequest) {
       procedureTitle,
       createdById: authUser!.userId,
     });
+
+    const visibleInvoices = invoices.map((inv) =>
+      sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
+    );
 
     void createAuditLog({
       actorId: authUser!.userId,
@@ -80,7 +90,7 @@ export async function POST(request: NextRequest) {
       route: '/api/v1/finance/invoices/milestones',
     });
 
-    return apiSuccess({ invoices }, undefined, 201);
+    return apiSuccess({ invoices: visibleInvoices }, undefined, 201);
   } catch (err) {
     console.error('Failed to generate milestone invoices:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to generate milestone invoices', 500);

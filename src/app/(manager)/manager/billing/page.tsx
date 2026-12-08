@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select, SelectOption } from '@/components/ui/Select';
@@ -13,8 +14,9 @@ import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
-import { humanizeLabel, humanizeStatus } from '@/lib/labels';
 import type { MultiPageOcrExtractionResult } from '@/lib/services/billing-ocr.service';
 import {
   Receipt,
@@ -103,22 +105,14 @@ interface MetadataCaseItem {
   };
 }
 
-const CATEGORY_OPTIONS: SelectOption[] = [
-  { value: 'HOSPITAL_SURGERY', label: 'Hospital & Surgery Bill', description: 'In-patient surgical procedures, OT, and bed charges' },
-  { value: 'PHARMACY', label: 'Pharmacy & Implants', description: 'Medications, stents, prosthetics, and supplies' },
-  { value: 'DIAGNOSTICS', label: 'Diagnostics & Radiology', description: 'MRI, CT, Angiography, Pathology panels' },
-  { value: 'CONSULTATION', label: 'Doctor Consultation Fees', description: 'Specialist physician evaluation rounds' },
-  { value: 'GENERAL', label: 'General Administrative Logistics', description: 'Visa assistance, transport, translation' },
-];
-
-const ITEM_CATEGORY_OPTIONS: SelectOption[] = [
-  { value: 'SURGERY_OT', label: 'Surgery & OT Charges' },
-  { value: 'BED_RENT', label: 'ICU / Ward Bed Rent' },
-  { value: 'PHARMACY', label: 'Pharmacy & Implants' },
-  { value: 'DIAGNOSTICS', label: 'Diagnostics & Imaging' },
-  { value: 'CONSULTATION', label: 'Doctor Consultation' },
-  { value: 'ADMIN_SERVICE', label: 'Administrative Service' },
-];
+const KNOWN_ITEM_CATEGORIES = new Set([
+  'SURGERY_OT',
+  'BED_RENT',
+  'PHARMACY',
+  'DIAGNOSTICS',
+  'CONSULTATION',
+  'ADMIN_SERVICE',
+]);
 
 type PendingSettlementConfirm =
   | {
@@ -138,16 +132,45 @@ type PendingSettlementConfirm =
       payload: Record<string, unknown>;
     };
 
-function formatExactBillAmount(amount: number, currencyCode: string): string {
+function formatExactBillAmount(amount: number, currencyCode: string, intlTag: string = 'en-US'): string {
   const curr = (currencyCode || 'USD').toUpperCase();
-  const locale = curr === 'INR' ? 'en-IN' : 'en-US';
-  return `${curr} ${amount.toLocaleString(locale, {
+  const formatLocale = curr === 'INR' && intlTag === 'en-US' ? 'en-IN' : intlTag;
+  return `${curr} ${amount.toLocaleString(formatLocale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 }
 
 export default function ManagerBillingPage() {
+  const locale = useLocale();
+  const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  const t = useTranslations('portals.manager.billing');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const categoryOptions: SelectOption[] = useMemo(
+    () => [
+      { value: 'HOSPITAL_SURGERY', label: t('categories.HOSPITAL_SURGERY'), description: t('categories.HOSPITAL_SURGERY_DESC') },
+      { value: 'PHARMACY', label: t('categories.PHARMACY'), description: t('categories.PHARMACY_DESC') },
+      { value: 'DIAGNOSTICS', label: t('categories.DIAGNOSTICS'), description: t('categories.DIAGNOSTICS_DESC') },
+      { value: 'CONSULTATION', label: t('categories.CONSULTATION'), description: t('categories.CONSULTATION_DESC') },
+      { value: 'GENERAL', label: t('categories.GENERAL'), description: t('categories.GENERAL_DESC') },
+    ],
+    [t]
+  );
+
+  const itemCategoryOptions: SelectOption[] = useMemo(
+    () => [
+      { value: 'SURGERY_OT', label: t('itemCategories.SURGERY_OT') },
+      { value: 'BED_RENT', label: t('itemCategories.BED_RENT') },
+      { value: 'PHARMACY', label: t('itemCategories.PHARMACY') },
+      { value: 'DIAGNOSTICS', label: t('itemCategories.DIAGNOSTICS') },
+      { value: 'CONSULTATION', label: t('itemCategories.CONSULTATION') },
+      { value: 'ADMIN_SERVICE', label: t('itemCategories.ADMIN_SERVICE') },
+    ],
+    [t]
+  );
+
   const [bills, setBills] = useState<MedicalBillData[]>([]);
   const [caseOptions, setCaseOptions] = useState<CaseOption[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
@@ -230,7 +253,7 @@ export default function ManagerBillingPage() {
       const data = await res.json();
       if (res.ok && data.success && data.data?.ocr) {
         const ocr = data.data.ocr as MultiPageOcrExtractionResult;
-        setBillTitle(ocr.title || 'Multi-Page Hospital Medical Bill');
+        setBillTitle(ocr.title || t('createModal.ocrFallbackTitleDefault'));
         setBillCategory(ocr.category || 'HOSPITAL_SURGERY');
         setCurrency(ocr.currency || 'USD');
 
@@ -259,21 +282,24 @@ export default function ManagerBillingPage() {
 
         if (ocr.extractionMode === 'SCANNED_FALLBACK') {
           toast.warning(
-            'Scanned image fallback active — please verify and enter line-item amounts manually.',
-            'Verify Line Items'
+            t('toasts.ocrFallbackWarn'),
+            t('toasts.ocrFallbackTitle')
           );
         } else {
           toast.success(
-            `Digital PDF text extracted ${ocr.items?.length || 0} line items across ${ocr.pageCount || 1} page(s).`,
-            'PDF Extraction Complete'
+            t('toasts.ocrSuccessDesc', {
+              count: ocr.items?.length || 0,
+              pages: ocr.pageCount || 1,
+            }),
+            t('toasts.ocrSuccessTitle')
           );
         }
       } else {
-        toast.apiError(data, 'Failed to parse bill with OCR. You can enter items manually.', 'OCR Warning');
+        toast.error(translateApiError(data, tErrors, t('toasts.ocrFailed')), t('toasts.ocrFailedTitle'));
       }
     } catch (err) {
       console.error('Multi-Page OCR Error', err);
-      toast.apiError(err, 'OCR Connection Error', 'Scan Failed');
+      toast.error(translateApiError(err, tErrors, t('toasts.ocrNetError')), t('toasts.ocrScanFailedTitle'));
     } finally {
       setIsOcrScanning(false);
     }
@@ -281,7 +307,7 @@ export default function ManagerBillingPage() {
 
   // Dynamic Line Items State
   const [lineItems, setLineItems] = useState<BillItemData[]>([
-    { description: 'Operating Suite & Surgical Charges', quantity: 1, unitPrice: 1500, amount: 1500, category: 'SURGERY_OT' },
+    { description: t('defaultSurgicalItem'), quantity: 1, unitPrice: 1500, amount: 1500, category: 'SURGERY_OT' },
   ]);
 
   const fetchBillingData = async () => {
@@ -289,7 +315,7 @@ export default function ManagerBillingPage() {
       const res = await fetch('/api/v1/manager/billing?meta=true');
       const data = await res.json();
       if (!res.ok || !data.success) {
-        toast.apiError(data, 'Failed to load billing data', 'Fetch Error');
+        toast.error(translateApiError(data, tErrors, t('toasts.loadFailed')), t('toasts.fetchErrorTitle'));
         return;
       }
 
@@ -299,7 +325,7 @@ export default function ManagerBillingPage() {
       const opts: CaseOption[] = rawCases.map((c) => ({
         caseId: c.id,
         patientId: c.patientId,
-        patientName: c.patient?.user?.fullName || 'Patient',
+        patientName: c.patient?.user?.fullName || t('patientFallback'),
         caseStatus: c.status,
       }));
       setCaseOptions(opts);
@@ -322,7 +348,7 @@ export default function ManagerBillingPage() {
       }
     } catch (err) {
       console.error('Failed to load billing workspace', err);
-      toast.apiError(err, 'Failed to load billing data', 'Fetch Error');
+      toast.error(translateApiError(err, tErrors, t('toasts.loadFailed')), t('toasts.fetchErrorTitle'));
     } finally {
       setIsLoading(false);
     }
@@ -360,15 +386,18 @@ export default function ManagerBillingPage() {
         openBillDetails(updatedBill);
         toast.success(
           markPaidInFull
-            ? `Invoice ${updatedBill.billNumber} marked as Paid in Full.`
-            : `Invoice ${updatedBill.billNumber} updated (${updatedBill.status.replace(/_/g, ' ')}).`,
-          'Bill Updated'
+            ? t('toasts.paidFullSuccess', { billNumber: updatedBill.billNumber })
+            : t('toasts.updatedSuccess', {
+                billNumber: updatedBill.billNumber,
+                status: localizeEnumLabel(updatedBill.status, tEnums, 'status'),
+              }),
+          t('toasts.billUpdatedTitle')
         );
       } else {
-        toast.apiError(data, 'Failed to update medical bill', 'Update Error');
+        toast.error(translateApiError(data, tErrors, t('toasts.updateFailed')), t('toasts.updateErrorTitle'));
       }
     } catch (err) {
-      toast.apiError(err, 'Network error updating medical bill', 'Connection Error');
+      toast.error(translateApiError(err, tErrors, t('toasts.netError')), t('toasts.connErrorTitle'));
     } finally {
       setIsUpdatingBill(false);
       setPendingSettlementConfirm(null);
@@ -408,16 +437,15 @@ export default function ManagerBillingPage() {
 
     if (settlementPaymentAmount.trim()) {
       if (!Number.isFinite(parsedIncrement) || parsedIncrement <= 0) {
-        toast.error('Payment increment must be a positive amount.', 'Validation Error');
+        toast.error(t('validation.incrementPositive'), t('validation.title'));
         return;
       }
       if (parsedIncrement > remaining + 0.005) {
         toast.error(
-          `Payment increment cannot exceed remaining balance (${formatExactBillAmount(
-            remaining,
-            selectedBillForDetails.currency || 'USD'
-          )}).`,
-          'Validation Error'
+          t('validation.incrementExceeds', {
+            amount: formatExactBillAmount(remaining, selectedBillForDetails.currency || 'USD', intlTag),
+          }),
+          t('validation.title')
         );
         return;
       }
@@ -498,15 +526,15 @@ export default function ManagerBillingPage() {
 
   const validateStep1 = (): boolean => {
     if (!selectedPatientId || !selectedCaseId) {
-      const msg = 'Please select a patient and clinical case before continuing.';
+      const msg = t('validation.selectCaseReq');
       setStep1Error(msg);
-      toast.error(msg, 'Validation Error');
+      toast.error(msg, t('validation.title'));
       return false;
     }
     if (!billTitle.trim()) {
-      const msg = 'Please enter an invoice title before continuing to line items.';
+      const msg = t('validation.titleReq');
       setStep1Error(msg);
-      toast.error(msg, 'Validation Error');
+      toast.error(msg, t('validation.title'));
       return false;
     }
     setStep1Error(null);
@@ -532,16 +560,13 @@ export default function ManagerBillingPage() {
     }
 
     if (lineItems.length === 0 || lineItems.some((item) => !item.description.trim())) {
-      toast.error('Please enter a description for every line item.', 'Validation Error');
+      toast.error(t('validation.descReq'), t('validation.title'));
       return;
     }
 
     const parsedPaid = paidAmountInput.trim() ? parseFloat(paidAmountInput) : 0;
     if (!Number.isFinite(parsedPaid) || parsedPaid < 0 || parsedPaid > computedTotal + 0.005) {
-      toast.error(
-        'Deposit / paid amount cannot be negative or exceed the itemized total.',
-        'Validation Error'
-      );
+      toast.error(t('validation.paidInvalid'), t('validation.title'));
       return;
     }
 
@@ -568,15 +593,21 @@ export default function ManagerBillingPage() {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        toast.success(`Invoice ${data.data.bill.billNumber} created with ${lineItems.length} itemized breakdowns!`, 'Bill Created');
+        toast.success(
+          t('toasts.createSuccess', {
+            billNumber: data.data.bill.billNumber,
+            count: lineItems.length,
+          }),
+          t('toasts.billCreatedTitle')
+        );
         closeCreateModal();
         resetForm();
         void fetchBillingData();
       } else {
-        toast.apiError(data, 'Failed to create medical bill', 'Creation Error');
+        toast.error(translateApiError(data, tErrors, t('toasts.createFailed')), t('toasts.createErrorTitle'));
       }
     } catch (err) {
-      toast.apiError(err, 'Network error creating bill', 'Connection Error');
+      toast.error(translateApiError(err, tErrors, t('toasts.createNetError')), t('toasts.connErrorTitle'));
     } finally {
       setIsSubmitting(false);
     }
@@ -595,7 +626,7 @@ export default function ManagerBillingPage() {
     setNotesInput('');
     setBillFile(null);
     setOcrSuccessData(null);
-    setLineItems([{ description: 'Operating Suite & Surgical Charges', quantity: 1, unitPrice: 1500, amount: 1500, category: 'SURGERY_OT' }]);
+    setLineItems([{ description: t('defaultSurgicalItem'), quantity: 1, unitPrice: 1500, amount: 1500, category: 'SURGERY_OT' }]);
   };
 
   // Metrics (normalized to base INR using live conversion rates so mixed-currency bills aggregate accurately)
@@ -632,31 +663,31 @@ export default function ManagerBillingPage() {
       case 'PAID':
         return (
           <span className="inline-flex items-center gap-1 bg-success-50 text-success-800 border border-success-200 px-2 py-0.5 rounded text-xs font-medium">
-            <CheckCircle2 className="w-3 h-3 text-success-600" aria-hidden="true" /> Paid in Full
+            <CheckCircle2 className="w-3 h-3 text-success-600" aria-hidden="true" /> {t('statuses.PAID')}
           </span>
         );
       case 'PARTIALLY_PAID':
         return (
           <span className="inline-flex items-center gap-1 bg-info-50 text-info-800 border border-info-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Percent className="w-3 h-3 text-info-600" aria-hidden="true" /> Partially Paid
+            <Percent className="w-3 h-3 text-info-600" aria-hidden="true" /> {t('statuses.PARTIALLY_PAID')}
           </span>
         );
       case 'OVERDUE':
         return (
           <span className="inline-flex items-center gap-1 bg-danger-50 text-danger-800 border border-danger-200 px-2 py-0.5 rounded text-xs font-medium">
-            <AlertCircle className="w-3 h-3 text-danger-600" aria-hidden="true" /> Overdue
+            <AlertCircle className="w-3 h-3 text-danger-600" aria-hidden="true" /> {t('statuses.OVERDUE')}
           </span>
         );
       case 'CANCELLED':
         return (
           <span className="inline-flex items-center gap-1 bg-surface-100 text-surface-700 border border-surface-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Ban className="w-3 h-3 text-surface-500" aria-hidden="true" /> Cancelled
+            <Ban className="w-3 h-3 text-surface-500" aria-hidden="true" /> {t('statuses.CANCELLED')}
           </span>
         );
       default:
         return (
           <span className="inline-flex items-center gap-1 bg-warning-50 text-warning-800 border border-warning-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Clock className="w-3 h-3 text-warning-600" aria-hidden="true" /> Pending Payment
+            <Clock className="w-3 h-3 text-warning-600" aria-hidden="true" /> {t('statuses.PENDING')}
           </span>
         );
     }
@@ -666,7 +697,7 @@ export default function ManagerBillingPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
         <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-medium text-surface-500">Loading patient billing workspace...</p>
+        <p className="text-xs font-medium text-surface-500">{t('loading')}</p>
       </div>
     );
   }
@@ -677,10 +708,10 @@ export default function ManagerBillingPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            Patient Billing &amp; Itemized Invoicing Workspace
+            {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Upload hospital invoices, configure itemized line-item breakdowns, and issue official financial receipts to international patients.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -690,7 +721,7 @@ export default function ManagerBillingPage() {
           className="shrink-0"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Create New Medical Bill</span>
+          <span>{t('createBtn')}</span>
         </Button>
       </div>
 
@@ -698,11 +729,11 @@ export default function ManagerBillingPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Total Invoiced</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiTotalInvoiced')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {format(metrics.totalRevINR, 'INR')}
             </p>
-            <p className="text-xs text-surface-500 mt-1">Across active patient cases</p>
+            <p className="text-xs text-surface-500 mt-1">{t('kpiActiveSub')}</p>
           </div>
           <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
             <DollarSign className="w-4 h-4" aria-hidden="true" />
@@ -711,11 +742,11 @@ export default function ManagerBillingPage() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Paid Amount</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiPaidAmount')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {format(metrics.paidRevINR, 'INR')}
             </p>
-            <p className="text-xs text-surface-500 mt-1">Settled by patients</p>
+            <p className="text-xs text-surface-500 mt-1">{t('kpiPaidSub')}</p>
           </div>
           <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
             <CreditCard className="w-4 h-4" aria-hidden="true" />
@@ -724,11 +755,11 @@ export default function ManagerBillingPage() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Pending Invoices</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiPendingInvoices')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics.pendingCount}
             </p>
-            <p className="text-xs text-surface-500 mt-1">Awaiting payment settlement</p>
+            <p className="text-xs text-surface-500 mt-1">{t('kpiPendingSub')}</p>
           </div>
           <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
             <Clock className="w-4 h-4" />
@@ -737,11 +768,11 @@ export default function ManagerBillingPage() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Partially Paid</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiPartiallyPaid')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics.partialCount}
             </p>
-            <p className="text-xs text-surface-500 mt-1">Deposit received</p>
+            <p className="text-xs text-surface-500 mt-1">{t('kpiPartialSub')}</p>
           </div>
           <div className="w-9 h-9 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
             <Percent className="w-4 h-4" />
@@ -751,7 +782,7 @@ export default function ManagerBillingPage() {
 
       {/* ─── Search & Status Filters ────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Filter bills by payment status">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label={t('filterGroupAria')}>
           {['ALL', 'PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'].map((st) => (
             <button
               key={st}
@@ -764,7 +795,7 @@ export default function ManagerBillingPage() {
                   : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-300'
               }`}
             >
-              {st === 'ALL' ? 'All Bills' : humanizeStatus(st)}
+              {st === 'ALL' ? t('allBills') : localizeEnumLabel(st, tEnums, 'status')}
             </button>
           ))}
         </div>
@@ -773,8 +804,8 @@ export default function ManagerBillingPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
-            aria-label="Search invoices by bill number, title, or patient"
-            placeholder="Search invoice #, title, or patient..."
+            aria-label={t('searchAria')}
+            placeholder={t('searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="min-h-11 pl-9 pr-4 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 w-full sm:w-72"
@@ -789,11 +820,11 @@ export default function ManagerBillingPage() {
             <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
               <Receipt className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h2 className="text-sm font-semibold text-surface-900">No medical bills found</h2>
+            <h2 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h2>
             <p className="text-xs text-surface-500 max-w-sm mx-auto">
               {searchQuery || activeStatusFilter !== 'ALL'
-                ? 'Try clearing your status filter or search query, or issue a new itemized invoice.'
-                : "Click 'Create New Medical Bill' to issue itemized hospital invoices for your patients."}
+                ? t('emptyFilteredDesc')
+                : t('emptyDefaultDesc')}
             </p>
           </div>
         ) : (
@@ -801,13 +832,13 @@ export default function ManagerBillingPage() {
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="bg-surface-50 border-b border-surface-200">
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Invoice # &amp; Title</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Patient</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Itemized Breakdown</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Total Amount</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Paid Balance</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">Actions</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colInvoice')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colPatient')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colBreakdown')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colTotal')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colPaid')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colStatus')}</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -824,7 +855,7 @@ export default function ManagerBillingPage() {
                           {bill.title}
                         </p>
                         <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-                          Issued: {new Date(bill.createdAt).toLocaleDateString()}
+                          {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
                         </p>
                       </td>
 
@@ -847,7 +878,7 @@ export default function ManagerBillingPage() {
                           className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-300 transition-colors tabular-nums"
                         >
                           <Layers className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                          <span>{bill.items?.length || 0} Sub-Items</span>
+                          <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
                         </button>
                       </td>
 
@@ -869,7 +900,7 @@ export default function ManagerBillingPage() {
                           className="text-success-700"
                         />
                         <div className="text-xs text-surface-500 flex items-center gap-1 mt-0.5">
-                          <span>Due:</span>
+                          <span>{t('duePrefix')}</span>
                           <PriceTag
                             amountInINR={remainingAmount}
                             sourceCurrency={billCurrency}
@@ -887,9 +918,9 @@ export default function ManagerBillingPage() {
                               href={bill.fileUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              aria-label={`Download hospital PDF invoice ${bill.billNumber}`}
+                              aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
                               className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
-                              title="Download Hospital PDF Invoice"
+                              title={t('downloadPdfTitle')}
                             >
                               <Download className="w-4 h-4" aria-hidden="true" />
                             </a>
@@ -900,7 +931,7 @@ export default function ManagerBillingPage() {
                             variant="secondary"
                             onClick={() => openBillDetails(bill)}
                           >
-                            View &amp; Settle
+                            {t('viewSettleBtn')}
                           </Button>
                         </div>
                       </td>
@@ -921,10 +952,12 @@ export default function ManagerBillingPage() {
           setSelectedBillForDetails(null);
         }}
         preventClose={isUpdatingBill || Boolean(pendingSettlementConfirm)}
-        title={selectedBillForDetails ? `${selectedBillForDetails.billNumber} — ${selectedBillForDetails.title}` : 'Invoice Details'}
+        title={selectedBillForDetails ? `${selectedBillForDetails.billNumber} — ${selectedBillForDetails.title}` : t('detailsModal.fallbackTitle')}
         subtitle={
           selectedBillForDetails
-            ? `Patient: ${selectedBillForDetails.patient?.user?.fullName || 'Unknown'}${
+            ? `${t('detailsModal.patientSubtitle', {
+                name: selectedBillForDetails.patient?.user?.fullName || t('patientFallback'),
+              })}${
                 selectedBillForDetails.hospital
                   ? ` · ${selectedBillForDetails.hospital.name} (${selectedBillForDetails.hospital.city})`
                   : ''
@@ -938,15 +971,17 @@ export default function ManagerBillingPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               {renderStatusBadge(selectedBillForDetails.status)}
               <span className="text-xs text-surface-500 tabular-nums">
-                Billed in {selectedBillForDetails.currency || 'USD'} · Issued{' '}
-                {new Date(selectedBillForDetails.createdAt).toLocaleDateString()}
+                {t('detailsModal.billedInIssued', {
+                  currency: selectedBillForDetails.currency || 'USD',
+                  date: formatLocalizedDate(selectedBillForDetails.createdAt, locale, 'short'),
+                })}
               </span>
             </div>
 
             {/* Balance Summary Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-50 p-3.5 rounded-md border border-surface-200 text-xs">
               <div>
-                <span className="text-surface-500 font-medium block">Invoice Total</span>
+                <span className="text-surface-500 font-medium block">{t('detailsModal.invoiceTotal')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Number(selectedBillForDetails.totalAmount)}
@@ -958,7 +993,7 @@ export default function ManagerBillingPage() {
                 </div>
               </div>
               <div>
-                <span className="text-surface-500 font-medium block">Paid So Far</span>
+                <span className="text-surface-500 font-medium block">{t('detailsModal.paidSoFar')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Number(selectedBillForDetails.paidAmount)}
@@ -969,7 +1004,7 @@ export default function ManagerBillingPage() {
                 </div>
               </div>
               <div>
-                <span className="text-surface-500 font-medium block">Remaining Due</span>
+                <span className="text-surface-500 font-medium block">{t('detailsModal.remainingDue')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Math.max(
@@ -986,18 +1021,18 @@ export default function ManagerBillingPage() {
             {/* Line Items Table */}
             <div className="space-y-2.5">
               <h3 className="text-sm font-semibold text-surface-900">
-                Itemized Cost Breakdown
+                {t('detailsModal.breakdownHeading')}
               </h3>
 
               <div className="border border-surface-200 rounded-md overflow-x-auto">
                 <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className="bg-surface-50 border-b border-surface-200">
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600">Description</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">Category</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">Qty</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">Unit Price</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">Amount</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('detailsModal.colDesc')}</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">{t('detailsModal.colCategory')}</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">{t('detailsModal.colQty')}</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('detailsModal.colUnitPrice')}</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('detailsModal.colAmount')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-200">
@@ -1006,7 +1041,9 @@ export default function ManagerBillingPage() {
                         <td className="px-3 py-2.5 font-medium text-surface-900">{item.description}</td>
                         <td className="px-3 py-2.5 text-center">
                           <span className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-xs font-medium border border-surface-200 whitespace-nowrap">
-                            {humanizeLabel(item.category || 'GENERAL')}
+                            {KNOWN_ITEM_CATEGORIES.has(item.category)
+                              ? t(`itemCategories.${item.category}`)
+                              : localizeEnumLabel(item.category || 'GENERAL', tEnums, 'label')}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-center font-medium tabular-nums">{item.quantity}</td>
@@ -1030,7 +1067,7 @@ export default function ManagerBillingPage() {
                   <tfoot className="bg-surface-50 border-t border-surface-200">
                     <tr>
                       <td colSpan={4} className="px-3 py-2.5 text-right text-surface-600 font-medium text-xs">
-                        Net Invoice Total
+                        {t('detailsModal.netTotal')}
                       </td>
                       <td className="px-3 py-2.5 text-right text-sm text-surface-900 font-semibold tabular-nums">
                         <PriceTag
@@ -1051,10 +1088,10 @@ export default function ManagerBillingPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-surface-900">
-                    Payment &amp; Status Settlement
+                    {t('detailsModal.settlementHeading')}
                   </h3>
                   <p className="text-xs text-surface-500 mt-0.5">
-                    Record incremental payments, mark paid in full, or update status and notes.
+                    {t('detailsModal.settlementDesc')}
                   </p>
                 </div>
 
@@ -1071,14 +1108,14 @@ export default function ManagerBillingPage() {
                   className="shrink-0 text-success-700 border-success-200 hover:bg-success-50"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>Mark Paid in Full</span>
+                  <span>{t('detailsModal.markPaidFullBtn')}</span>
                 </Button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label htmlFor={settlePayId} className="text-xs font-medium text-surface-700 block">
-                    Record Incremental Payment ({selectedBillForDetails.currency})
+                    {t('detailsModal.recordPaymentLabel', { currency: selectedBillForDetails.currency })}
                   </label>
                   <input
                     id={settlePayId}
@@ -1095,7 +1132,7 @@ export default function ManagerBillingPage() {
 
                 <div className="space-y-1">
                   <label htmlFor={settleStatusId} className="text-xs font-medium text-surface-700 block">
-                    Status
+                    {t('detailsModal.statusLabel')}
                   </label>
                   <select
                     id={settleStatusId}
@@ -1104,18 +1141,18 @@ export default function ManagerBillingPage() {
                     disabled={isUpdatingBill}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                   >
-                    <option value="PENDING">Pending</option>
-                    <option value="PARTIALLY_PAID">Partially Paid</option>
-                    <option value="PAID">Paid in Full</option>
-                    <option value="OVERDUE">Overdue</option>
-                    <option value="CANCELLED">Cancelled</option>
+                    <option value="PENDING">{localizeEnumLabel('PENDING', tEnums, 'status')}</option>
+                    <option value="PARTIALLY_PAID">{t('statuses.PARTIALLY_PAID')}</option>
+                    <option value="PAID">{t('statuses.PAID')}</option>
+                    <option value="OVERDUE">{t('statuses.OVERDUE')}</option>
+                    <option value="CANCELLED">{t('statuses.CANCELLED')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="space-y-1">
                 <label htmlFor={settleNotesId} className="text-xs font-medium text-surface-700 block">
-                  Billing / Settlement Notes
+                  {t('detailsModal.notesLabel')}
                 </label>
                 <textarea
                   id={settleNotesId}
@@ -1123,7 +1160,7 @@ export default function ManagerBillingPage() {
                   value={settlementNotes}
                   onChange={(e) => setSettlementNotes(e.target.value)}
                   disabled={isUpdatingBill}
-                  placeholder="Add receipt reference, wire details, or coordinator remarks..."
+                  placeholder={t('detailsModal.notesPlaceholder')}
                   className="w-full p-2.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                 />
               </div>
@@ -1135,7 +1172,7 @@ export default function ManagerBillingPage() {
                   onClick={() => void handleBillSettlement(false)}
                   disabled={isUpdatingBill}
                 >
-                  {isUpdatingBill ? 'Saving Changes...' : 'Save Settlement & Status'}
+                  {isUpdatingBill ? t('detailsModal.savingBtn') : t('detailsModal.saveBtn')}
                 </Button>
               </div>
             </div>
@@ -1149,7 +1186,7 @@ export default function ManagerBillingPage() {
                   className="min-h-11 px-3.5 py-2 bg-white text-surface-700 hover:bg-surface-50 border border-surface-400 rounded-md text-xs font-medium inline-flex items-center gap-2 transition-colors"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>Download Official PDF Invoice</span>
+                  <span>{t('detailsModal.downloadOfficialPdf')}</span>
                 </a>
               ) : (
                 <div />
@@ -1161,7 +1198,7 @@ export default function ManagerBillingPage() {
                 onClick={() => setSelectedBillForDetails(null)}
                 variant="secondary"
               >
-                Close Breakdown
+                {t('detailsModal.closeBtn')}
               </Button>
             </div>
           </div>
@@ -1173,13 +1210,13 @@ export default function ManagerBillingPage() {
         open={isModalOpen}
         onClose={closeCreateModal}
         preventClose={isSubmitting}
-        title="Create Patient Medical Bill & Invoice"
-        subtitle="Issue an itemized hospital bill with cost breakdowns for international patients."
+        title={t('createModal.title')}
+        subtitle={t('createModal.subtitle')}
         maxWidthClass="max-w-3xl"
       >
         <form onSubmit={handleFormSubmit} className="space-y-5">
           {/* Step Indicator */}
-          <nav aria-label="Create medical bill steps" className="grid grid-cols-2 gap-2">
+          <nav aria-label={t('createModal.stepsAria')} className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1204,10 +1241,10 @@ export default function ManagerBillingPage() {
               </span>
               <div className="min-w-0">
                 <span className="text-xs font-semibold block truncate">
-                  Bill Metadata &amp; OCR Scan
+                  {t('createModal.step1Title')}
                 </span>
                 <span className="text-xs text-surface-500 block truncate">
-                  Case, title, currency &amp; PDF scan
+                  {t('createModal.step1Desc')}
                 </span>
               </div>
             </button>
@@ -1233,10 +1270,10 @@ export default function ManagerBillingPage() {
               </span>
               <div className="min-w-0">
                 <span className="text-xs font-semibold block truncate">
-                  Line Items &amp; Review
+                  {t('createModal.step2Title')}
                 </span>
                 <span className="text-xs text-surface-500 block truncate">
-                  Itemized charges, deposit &amp; issue
+                  {t('createModal.step2Desc')}
                 </span>
               </div>
             </button>
@@ -1253,13 +1290,13 @@ export default function ManagerBillingPage() {
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-surface-900 flex flex-wrap items-center gap-2">
-                        <span>Smart OCR Bill Auto-Scanner (Optional)</span>
+                        <span>{t('createModal.ocrTitle')}</span>
                         <span className="bg-primary-50 text-primary-700 text-xs font-medium px-2 py-0.5 rounded border border-primary-200">
-                          PDF Stream Extract
+                          {t('createModal.ocrBadge')}
                         </span>
                       </h3>
                       <p className="text-xs text-surface-500 mt-0.5">
-                        Upload a hospital PDF invoice or scan to pre-fill title, currency, and line items.
+                        {t('createModal.ocrDesc')}
                       </p>
                     </div>
                   </div>
@@ -1270,7 +1307,7 @@ export default function ManagerBillingPage() {
                     type="file"
                     multiple
                     accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Upload multi-page bill or batch files for OCR extraction"
+                    aria-label={t('createModal.ocrAria')}
                     onChange={(e) => {
                       if (e.target.files && e.target.files.length > 0) {
                         handleOcrFileUpload(e.target.files);
@@ -1282,12 +1319,12 @@ export default function ManagerBillingPage() {
                   {isOcrScanning ? (
                     <div className="flex items-center justify-center gap-2 text-xs font-medium text-primary-700 py-1">
                       <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-                      <span>Scanning multi-page medical bill...</span>
+                      <span>{t('createModal.ocrScanning')}</span>
                     </div>
                   ) : (
                     <div className="flex items-center justify-center gap-2 text-xs font-medium text-surface-600 py-1">
                       <UploadCloud className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                      <span>Drop multi-page bill or batch files here (PDF/JPG/PNG) for OCR extraction</span>
+                      <span>{t('createModal.ocrDropHint')}</span>
                     </div>
                   )}
                 </div>
@@ -1313,22 +1350,25 @@ export default function ManagerBillingPage() {
                         <div>
                           <p className="font-semibold text-surface-900">
                             {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK'
-                              ? 'Raster / Scanned Document Loaded'
-                              : `Multi-Page OCR Stitched (${ocrSuccessData.confidence}% Confidence)`}
+                              ? t('createModal.ocrFallbackHeading')
+                              : t('createModal.ocrSuccessHeading', { confidence: ocrSuccessData.confidence })}
                           </p>
                           <p className="text-xs text-surface-600">
-                            {ocrSuccessData.itemCount} sub-items across {ocrSuccessData.pageCount} page(s)
+                            {t('createModal.ocrItemsPages', {
+                              itemCount: ocrSuccessData.itemCount,
+                              pageCount: ocrSuccessData.pageCount,
+                            })}
                             {ocrSuccessData.hospitalName ? ` (${ocrSuccessData.hospitalName})` : ''}.
                           </p>
                         </div>
                       </div>
                       {ocrSuccessData.extractionMode === 'SCANNED_FALLBACK' ? (
                         <span className="text-xs font-medium bg-warning-100 text-warning-800 border border-warning-200 px-2 py-0.5 rounded shrink-0">
-                          Scanned Image Fallback — Verify amounts in Step 2
+                          {t('createModal.ocrFallbackBadge')}
                         </span>
                       ) : (
                         <span className="text-xs font-medium bg-success-100 text-success-800 border border-success-200 px-2 py-0.5 rounded shrink-0">
-                          Digital PDF Text Extracted
+                          {t('createModal.ocrDigitalBadge')}
                         </span>
                       )}
                     </div>
@@ -1340,8 +1380,8 @@ export default function ManagerBillingPage() {
                             key={p.pageNumber}
                             className="bg-white text-surface-700 text-xs font-medium px-2 py-0.5 rounded border border-surface-200 flex items-center gap-1 tabular-nums"
                           >
-                            <span>Page {p.pageNumber}:</span>
-                            <span>{p.itemsFound} items</span>
+                            <span>{t('createModal.ocrPageItem', { pageNumber: p.pageNumber })}</span>
+                            <span>{t('createModal.ocrPageItemsCount', { itemsFound: p.itemsFound })}</span>
                             <span className="font-semibold text-surface-900">
                               (<PriceTag amountInINR={p.pageSubtotal} sourceCurrency={currency} size="xs" />)
                             </span>
@@ -1357,7 +1397,7 @@ export default function ManagerBillingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label htmlFor={billCaseId} className="text-xs font-medium text-surface-700 block">
-                    Select Patient &amp; Case <span className="text-danger-600">*</span>
+                    {t('createModal.selectCaseLabel')} <span className="text-danger-600">*</span>
                   </label>
                   <select
                     id={billCaseId}
@@ -1367,11 +1407,15 @@ export default function ManagerBillingPage() {
                     required
                   >
                     {caseOptions.length === 0 ? (
-                      <option value="">No active cases available</option>
+                      <option value="">{t('createModal.noActiveCases')}</option>
                     ) : (
                       caseOptions.map((opt) => (
                         <option key={opt.caseId} value={opt.caseId}>
-                          {opt.patientName} — Case #{opt.caseId.slice(-6)} ({humanizeStatus(opt.caseStatus)})
+                          {t('createModal.caseOptionLabel', {
+                            patientName: opt.patientName,
+                            caseShort: opt.caseId.slice(-6),
+                            status: localizeEnumLabel(opt.caseStatus, tEnums, 'status'),
+                          })}
                         </option>
                       ))
                     )}
@@ -1380,7 +1424,7 @@ export default function ManagerBillingPage() {
 
                 <div className="space-y-1">
                   <label htmlFor={billHospitalId} className="text-xs font-medium text-surface-700 block">
-                    Partner Hospital (Optional)
+                    {t('createModal.partnerHospitalLabel')}
                   </label>
                   <select
                     id={billHospitalId}
@@ -1388,7 +1432,7 @@ export default function ManagerBillingPage() {
                     onChange={(e) => setSelectedHospitalId(e.target.value)}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                   >
-                    <option value="">None / Unspecified</option>
+                    <option value="">{t('createModal.noneOption')}</option>
                     {hospitals.map((h) => (
                       <option key={h.id} value={h.id}>
                         {h.name} ({h.city})
@@ -1399,12 +1443,12 @@ export default function ManagerBillingPage() {
 
                 <div className="space-y-1">
                   <label htmlFor={billTitleId} className="text-xs font-medium text-surface-700 block">
-                    Invoice Title <span className="text-danger-600">*</span>
+                    {t('createModal.invoiceTitleLabel')} <span className="text-danger-600">*</span>
                   </label>
                   <input
                     id={billTitleId}
                     type="text"
-                    placeholder="e.g. Surgical & Hospital Care Bill"
+                    placeholder={t('createModal.invoiceTitlePlaceholder')}
                     value={billTitle}
                     onChange={(e) => {
                       setBillTitle(e.target.value);
@@ -1416,15 +1460,15 @@ export default function ManagerBillingPage() {
                 </div>
 
                 <Select
-                  label="Bill Type / Category"
-                  options={CATEGORY_OPTIONS}
+                  label={t('createModal.billTypeLabel')}
+                  options={categoryOptions}
                   value={billCategory}
                   onChange={(val) => setBillCategory(val)}
                 />
 
                 <div className="space-y-1">
                   <label htmlFor={billCurrencyId} className="text-xs font-medium text-surface-700 block">
-                    Invoice Currency
+                    {t('createModal.currencyLabel')}
                   </label>
                   <select
                     id={billCurrencyId}
@@ -1432,20 +1476,20 @@ export default function ManagerBillingPage() {
                     onChange={(e) => setCurrency(e.target.value)}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                   >
-                    <option value="USD">USD — US Dollar</option>
-                    <option value="INR">INR — Indian Rupee</option>
-                    <option value="GBP">GBP — British Pound</option>
-                    <option value="EUR">EUR — Euro</option>
-                    <option value="AED">AED — UAE Dirham</option>
-                    <option value="SAR">SAR — Saudi Riyal</option>
-                    <option value="OMR">OMR — Omani Rial</option>
-                    <option value="BDT">BDT — Bangladeshi Taka</option>
+                    <option value="USD">{t('currencies.USD')}</option>
+                    <option value="INR">{t('currencies.INR')}</option>
+                    <option value="GBP">{t('currencies.GBP')}</option>
+                    <option value="EUR">{t('currencies.EUR')}</option>
+                    <option value="AED">{t('currencies.AED')}</option>
+                    <option value="SAR">{t('currencies.SAR')}</option>
+                    <option value="OMR">{t('currencies.OMR')}</option>
+                    <option value="BDT">{t('currencies.BDT')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
                   <label htmlFor={billDueId} className="text-xs font-medium text-surface-700 block">
-                    Due Date (Optional)
+                    {t('createModal.dueDateLabel')}
                   </label>
                   <input
                     id={billDueId}
@@ -1460,7 +1504,7 @@ export default function ManagerBillingPage() {
               {/* Upload PDF Attachment */}
               <div className="space-y-1.5">
                 <label htmlFor={billFileId} className="text-xs font-medium text-surface-700 block">
-                  Attach Official Hospital PDF Invoice (Optional)
+                  {t('createModal.attachPdfLabel')}
                 </label>
                 <input
                   id={billFileId}
@@ -1471,7 +1515,8 @@ export default function ManagerBillingPage() {
                 />
                 {billFile && (
                   <p className="text-xs text-surface-600">
-                    Attached: <span className="font-medium text-surface-900">{billFile.name}</span>
+                    {t('createModal.attachedPrefix')}{' '}
+                    <span className="font-medium text-surface-900">{billFile.name}</span>
                   </p>
                 )}
               </div>
@@ -1492,14 +1537,14 @@ export default function ManagerBillingPage() {
                   onClick={closeCreateModal}
                   variant="secondary"
                 >
-                  Cancel
+                  {t('createModal.cancelBtn')}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   onClick={handleNextStep}
                 >
-                  <span>Next: Line Items</span>
+                  <span>{t('createModal.nextStepBtn')}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Button>
               </div>
@@ -1511,9 +1556,12 @@ export default function ManagerBillingPage() {
                 <div className="min-w-0">
                   <p className="font-semibold text-surface-900 truncate">{billTitle}</p>
                   <p className="text-surface-600 mt-0.5 truncate">
-                    {caseOptions.find((o) => o.caseId === selectedCaseId)?.patientName || 'Patient'} · Case #{selectedCaseId.slice(-6)}
+                    {t('createModal.caseSummaryLine', {
+                      patient: caseOptions.find((o) => o.caseId === selectedCaseId)?.patientName || t('patientFallback'),
+                      caseShort: selectedCaseId.slice(-6),
+                    })}
                     {selectedHospitalId
-                      ? ` · ${hospitals.find((h) => h.id === selectedHospitalId)?.name || 'Hospital'}`
+                      ? ` · ${hospitals.find((h) => h.id === selectedHospitalId)?.name || t('hospitalFallback')}`
                       : ''}
                   </p>
                 </div>
@@ -1522,7 +1570,9 @@ export default function ManagerBillingPage() {
                     {currency}
                   </span>
                   {dueDateInput && (
-                    <span className="text-surface-600">Due: {dueDateInput}</span>
+                    <span className="text-surface-600">
+                      {t('createModal.dueDateShort', { date: dueDateInput })}
+                    </span>
                   )}
                 </div>
               </div>
@@ -1531,7 +1581,7 @@ export default function ManagerBillingPage() {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-surface-900">
-                    Itemized Sub-Charge Breakdowns
+                    {t('createModal.subChargesHeading')}
                   </h3>
                   <Button
                     type="button"
@@ -1540,7 +1590,7 @@ export default function ManagerBillingPage() {
                     variant="secondary"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add Line Item</span>
+                    <span>{t('createModal.addLineItemBtn')}</span>
                   </Button>
                 </div>
 
@@ -1552,12 +1602,12 @@ export default function ManagerBillingPage() {
                     >
                       <div className="sm:col-span-5">
                         <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                          Line item description
+                          {t('createModal.descSrLabel')}
                         </label>
                         <input
                           type="text"
-                          aria-label={`Line item ${idx + 1} description`}
-                          placeholder="Sub-item description (e.g. Operating Theater)"
+                          aria-label={t('createModal.descAria', { index: idx + 1 })}
+                          placeholder={t('createModal.descPlaceholder')}
                           value={item.description}
                           onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
                           className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
@@ -1567,15 +1617,15 @@ export default function ManagerBillingPage() {
 
                       <div className="sm:col-span-2">
                         <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                          Category
+                          {t('createModal.catSrLabel')}
                         </label>
                         <select
-                          aria-label={`Line item ${idx + 1} category`}
+                          aria-label={t('createModal.catAria', { index: idx + 1 })}
                           value={item.category}
                           onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
                           className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
                         >
-                          {ITEM_CATEGORY_OPTIONS.map((opt) => (
+                          {itemCategoryOptions.map((opt) => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
                         </select>
@@ -1583,13 +1633,13 @@ export default function ManagerBillingPage() {
 
                       <div className="sm:col-span-1">
                         <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                          Quantity
+                          {t('createModal.qtySrLabel')}
                         </label>
                         <input
                           type="number"
                           min="1"
-                          aria-label={`Line item ${idx + 1} quantity`}
-                          placeholder="Qty"
+                          aria-label={t('createModal.qtyAria', { index: idx + 1 })}
+                          placeholder={t('createModal.qtyPlaceholder')}
                           value={item.quantity}
                           onChange={(e) => updateLineItem(idx, 'quantity', e.target.value)}
                           className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-center focus:outline-none focus:border-primary-600"
@@ -1598,14 +1648,14 @@ export default function ManagerBillingPage() {
 
                       <div className="sm:col-span-2">
                         <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                          Unit price ({currency})
+                          {t('createModal.unitPriceSrLabel', { currency })}
                         </label>
                         <input
                           type="number"
                           step="0.01"
                           min="0"
-                          aria-label={`Line item ${idx + 1} unit price in ${currency}`}
-                          placeholder={`Price (${currency})`}
+                          aria-label={t('createModal.unitPriceAria', { index: idx + 1, currency })}
+                          placeholder={t('createModal.unitPricePlaceholder', { currency })}
                           value={item.unitPrice}
                           onChange={(e) => updateLineItem(idx, 'unitPrice', e.target.value)}
                           className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-right focus:outline-none focus:border-primary-600"
@@ -1621,7 +1671,7 @@ export default function ManagerBillingPage() {
                         {lineItems.length > 1 && (
                           <button
                             type="button"
-                            aria-label={`Remove line item ${idx + 1}`}
+                            aria-label={t('createModal.removeItemAria', { index: idx + 1 })}
                             onClick={() => removeLineItem(idx)}
                             className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                           >
@@ -1638,7 +1688,7 @@ export default function ManagerBillingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-surface-200">
                 <div className="space-y-1">
                   <label htmlFor={billStatusId} className="text-xs font-medium text-surface-700 block">
-                    Initial Payment Status
+                    {t('createModal.initStatusLabel')}
                   </label>
                   <select
                     id={billStatusId}
@@ -1646,16 +1696,16 @@ export default function ManagerBillingPage() {
                     onChange={(e) => setBillStatus(e.target.value)}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                   >
-                    <option value="PENDING">Pending (Unpaid)</option>
-                    <option value="PARTIALLY_PAID">Partially Paid (Deposit Received)</option>
-                    <option value="PAID">Paid in Full</option>
-                    <option value="OVERDUE">Overdue</option>
+                    <option value="PENDING">{t('statuses.PENDING_OPT')}</option>
+                    <option value="PARTIALLY_PAID">{t('statuses.PARTIAL_OPT')}</option>
+                    <option value="PAID">{t('statuses.PAID')}</option>
+                    <option value="OVERDUE">{t('statuses.OVERDUE')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
                   <label htmlFor={billPaidId} className="text-xs font-medium text-surface-700 block">
-                    Paid Deposit Amount ({currency})
+                    {t('createModal.paidDepositLabel', { currency })}
                   </label>
                   <input
                     id={billPaidId}
@@ -1671,12 +1721,12 @@ export default function ManagerBillingPage() {
 
                 <div className="space-y-1 sm:col-span-2">
                   <label htmlFor={billNotesId} className="text-xs font-medium text-surface-700 block">
-                    Billing Notes (Optional)
+                    {t('createModal.billingNotesLabel')}
                   </label>
                   <input
                     id={billNotesId}
                     type="text"
-                    placeholder="Payment instructions or invoice remarks"
+                    placeholder={t('createModal.billingNotesPlaceholder')}
                     value={notesInput}
                     onChange={(e) => setNotesInput(e.target.value)}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
@@ -1688,8 +1738,9 @@ export default function ManagerBillingPage() {
               <div className="p-3.5 bg-surface-50 rounded-md border border-surface-200 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-surface-600">
-                    Total Calculated Invoice Amount ({lineItems.length} item
-                    {lineItems.length === 1 ? '' : 's'})
+                    {lineItems.length === 1
+                      ? t('createModal.totalInvoiceOne')
+                      : t('createModal.totalInvoiceMany', { count: lineItems.length })}
                   </span>
                   <PriceTag
                     amountInINR={computedTotal}
@@ -1700,7 +1751,7 @@ export default function ManagerBillingPage() {
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-surface-600 pt-1.5 border-t border-surface-200">
-                  <span>Estimated Remaining Due After Deposit</span>
+                  <span>{t('createModal.totalEstimatedDue')}</span>
                   <PriceTag
                     amountInINR={Math.max(
                       0,
@@ -1722,7 +1773,7 @@ export default function ManagerBillingPage() {
                   disabled={isSubmitting}
                 >
                   <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                  <span>Back</span>
+                  <span>{t('createModal.backBtn')}</span>
                 </Button>
 
                 <div className="flex items-center gap-2.5">
@@ -1733,7 +1784,7 @@ export default function ManagerBillingPage() {
                     variant="secondary"
                     disabled={isSubmitting}
                   >
-                    Cancel
+                    {t('createModal.cancelBtn')}
                   </Button>
                   <Button
                     type="submit"
@@ -1742,7 +1793,7 @@ export default function ManagerBillingPage() {
                     disabled={isSubmitting}
                   >
                     {!isSubmitting && <Receipt className="w-4 h-4" aria-hidden="true" />}
-                    <span>{isSubmitting ? 'Creating Invoice...' : 'Issue Medical Bill'}</span>
+                    <span>{isSubmitting ? t('createModal.creatingBtn') : t('createModal.issueBtn')}</span>
                   </Button>
                 </div>
               </div>
@@ -1767,30 +1818,33 @@ export default function ManagerBillingPage() {
         const { bill, totalAmount, remaining, payload } = pendingSettlementConfirm;
         const billCurrency = bill.currency || 'USD';
         const patientCaseLabel = bill.caseId
-          ? `${bill.patient?.user?.fullName || 'Patient'} (Case #${bill.caseId.slice(-6)})`
-          : bill.patient?.user?.fullName || 'Patient';
+          ? t('confirmSettle.patientCaseShort', {
+              patient: bill.patient?.user?.fullName || t('patientFallback'),
+              caseShort: bill.caseId.slice(-6),
+            })
+          : bill.patient?.user?.fullName || t('patientFallback');
 
         if (pendingSettlementConfirm.kind === 'MARK_PAID_IN_FULL') {
           const details: ConfirmDialogDetail[] = [
-            { label: 'Invoice #', value: `${bill.billNumber} — ${bill.title}` },
-            { label: 'Patient / Case', value: patientCaseLabel },
+            { label: t('confirmSettle.detailInvoice'), value: `${bill.billNumber} — ${bill.title}` },
+            { label: t('confirmSettle.detailPatientCase'), value: patientCaseLabel },
             {
-              label: 'Outstanding Balance',
-              value: formatExactBillAmount(remaining, billCurrency),
+              label: t('confirmSettle.detailOutstanding'),
+              value: formatExactBillAmount(remaining, billCurrency, intlTag),
             },
             {
-              label: 'Full Settlement Total',
-              value: formatExactBillAmount(totalAmount, billCurrency),
+              label: t('confirmSettle.detailFullTotal'),
+              value: formatExactBillAmount(totalAmount, billCurrency, intlTag),
             },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Mark Invoice Paid in Full?"
-              message="Recording full payment marks this hospital invoice Paid in Full and clears it from unpaid billing obligations on the patient case."
+              title={t('confirmSettle.paidFullTitle')}
+              message={t('confirmSettle.paidFullMsg')}
               details={details}
-              confirmLabel="Confirm Paid in Full"
+              confirmLabel={t('confirmSettle.paidFullBtn')}
               variant="warning"
               loading={isUpdatingBill}
               onConfirm={() => void executeBillSettlement(payload, true)}
@@ -1802,39 +1856,31 @@ export default function ManagerBillingPage() {
         const isCancelling = pendingSettlementConfirm.targetStatus === 'CANCELLED';
         const amountSummary =
           pendingSettlementConfirm.incrementAmount > 0
-            ? `${formatExactBillAmount(
-                pendingSettlementConfirm.incrementAmount,
-                billCurrency
-              )} payment (Total: ${formatExactBillAmount(totalAmount, billCurrency)})`
-            : `${formatExactBillAmount(
-                totalAmount,
-                billCurrency
-              )} (Outstanding: ${formatExactBillAmount(remaining, billCurrency)})`;
+            ? t('confirmSettle.amountPayment', {
+                paid: formatExactBillAmount(pendingSettlementConfirm.incrementAmount, billCurrency, intlTag),
+                total: formatExactBillAmount(totalAmount, billCurrency, intlTag),
+              })
+            : t('confirmSettle.amountBalance', {
+                total: formatExactBillAmount(totalAmount, billCurrency, intlTag),
+                remaining: formatExactBillAmount(remaining, billCurrency, intlTag),
+              });
 
         const details: ConfirmDialogDetail[] = [
-          { label: 'Invoice #', value: `${bill.billNumber} — ${bill.title}` },
+          { label: t('confirmSettle.detailInvoice'), value: `${bill.billNumber} — ${bill.title}` },
           {
-            label: 'Target Status',
-            value: humanizeStatus(pendingSettlementConfirm.targetStatus),
+            label: t('confirmSettle.detailTargetStatus'),
+            value: localizeEnumLabel(pendingSettlementConfirm.targetStatus, tEnums, 'status'),
           },
-          { label: 'Amount', value: amountSummary },
+          { label: t('confirmSettle.detailAmount'), value: amountSummary },
         ];
 
         return (
           <ConfirmDialog
             open
-            title={
-              isCancelling
-                ? 'Cancel Medical Invoice?'
-                : 'Save Invoice Settlement as Paid?'
-            }
-            message={
-              isCancelling
-                ? 'Cancelling this invoice removes it from active billed revenue and unpaid case obligations. Only cancel duplicate or voided invoices.'
-                : 'Saving this settlement sets the invoice status to Paid and unlocks billing closure gates on the patient case.'
-            }
+            title={isCancelling ? t('confirmSettle.cancelTitle') : t('confirmSettle.markPaidTitle')}
+            message={isCancelling ? t('confirmSettle.cancelMsg') : t('confirmSettle.markPaidMsg')}
             details={details}
-            confirmLabel={isCancelling ? 'Confirm Cancel Invoice' : 'Confirm Paid Status'}
+            confirmLabel={isCancelling ? t('confirmSettle.cancelBtn') : t('confirmSettle.markPaidBtn')}
             variant={isCancelling ? 'danger' : 'warning'}
             loading={isUpdatingBill}
             onConfirm={() => void executeBillSettlement(payload, false)}

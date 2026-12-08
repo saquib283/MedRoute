@@ -11,6 +11,8 @@ import { loginSchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { setAuthCookies } from '@/lib/api/auth-helper';
+import { cookies } from 'next/headers';
+import { LOCALE_COOKIE, normalizeLocale } from '@/i18n/config';
 
 export async function POST(request: NextRequest) {
   try {
@@ -156,6 +158,18 @@ export async function POST(request: NextRequest) {
 
     await setAuthCookies(accessToken, refreshToken);
 
+    const cookieStore = await cookies();
+    const resolvedLocale = normalizeLocale(user.preferredLocale);
+    if (!cookieStore.get(LOCALE_COOKIE)?.value && resolvedLocale !== 'en') {
+      cookieStore.set(LOCALE_COOKIE, resolvedLocale, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+
     return apiSuccess({
       user: {
         id: user.id,
@@ -164,6 +178,7 @@ export async function POST(request: NextRequest) {
         role: user.role,
         hospitalId: user.hospitalId ?? null,
         hotelId: user.hotelId ?? null,
+        preferredLocale: resolvedLocale,
       },
       accessToken,
       refreshToken,

@@ -6,6 +6,9 @@
  */
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -36,29 +39,35 @@ interface Manager {
   email: string;
 }
 
-const QUICK_PROMPTS = [
-  {
-    label: 'Check Appointment Status',
-    icon: Calendar,
-    prompt:
-      'Hi, could you please share an update on my scheduled specialist appointment?',
-  },
-  {
-    label: 'Medical Visa Letter',
-    icon: Plane,
-    prompt:
-      'Hi, I need assistance with my Indian Medical Visa Invitation Letter (VIL).',
-  },
-  {
-    label: 'Review Uploaded Reports',
-    icon: FileSearch,
-    prompt:
-      'Hi, I have uploaded new medical reports to my Document Vault. Could the doctor review them?',
-  },
-];
-
 export default function SecureMessagesPage() {
+  const locale = normalizeLocale(useLocale());
+  const t = useTranslations('patient.messages');
+  const tErrors = useTranslations('errors');
   const session = usePatientSession();
+
+  const quickPrompts = useMemo(
+    () => [
+      {
+        key: 'apt',
+        label: t('quickPrompts.aptLabel'),
+        icon: Calendar,
+        prompt: t('quickPrompts.aptPrompt'),
+      },
+      {
+        key: 'vil',
+        label: t('quickPrompts.vilLabel'),
+        icon: Plane,
+        prompt: t('quickPrompts.vilPrompt'),
+      },
+      {
+        key: 'reports',
+        label: t('quickPrompts.reportsLabel'),
+        icon: FileSearch,
+        prompt: t('quickPrompts.reportsPrompt'),
+      },
+    ],
+    [t]
+  );
   const [messages, setMessages] = useState<Message[]>([]);
   const [manager, setManager] = useState<Manager | null>(null);
   const [fallbackUserId, setFallbackUserId] = useState<string | null>(null);
@@ -108,18 +117,18 @@ export default function SecureMessagesPage() {
         setManager(data.data.manager || null);
         setLoadError(null);
       } else if (!background) {
-        setLoadError(data?.error?.message || 'Unable to load your conversation history.');
+        setLoadError(translateApiError(data?.error, tErrors, t('loadErrorFallback')));
       }
     } catch (err) {
       console.error('Failed to load message history', err);
       if (!background) {
-        setLoadError('Could not connect to Coordinator Chat. Please check your connection and retry.');
+        setLoadError(t('loadNetworkError'));
       }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [t, tErrors]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -183,7 +192,7 @@ export default function SecureMessagesPage() {
 
     if (!inputMessage.trim()) return;
     if (!manager) {
-      setErrorMsg('A care coordinator has not been assigned yet.');
+      setErrorMsg(t('noCoordinatorError'));
       return;
     }
 
@@ -200,10 +209,10 @@ export default function SecureMessagesPage() {
         setInputMessage('');
         void fetchMessages(true);
       } else {
-        setErrorMsg(data.error?.message || 'Failed to send message.');
+        setErrorMsg(translateApiError(data.error, tErrors, t('sendErrorFallback')));
       }
     } catch {
-      setErrorMsg('Network error sending message. Please try again.');
+      setErrorMsg(t('sendNetworkError'));
     } finally {
       setIsSending(false);
     }
@@ -211,12 +220,13 @@ export default function SecureMessagesPage() {
 
   const groupedMessages = useMemo(() => {
     const groups: { date: string; msgs: Message[] }[] = [];
+    const tag = LOCALE_META[locale].intlTag;
     messages.forEach((msg) => {
-      const dateStr = new Date(msg.createdAt).toLocaleDateString('en-US', {
+      const dateStr = new Intl.DateTimeFormat(tag, {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
-      });
+      }).format(new Date(msg.createdAt));
       const existing = groups.find((g) => g.date === dateStr);
       if (existing) {
         existing.msgs.push(msg);
@@ -225,7 +235,7 @@ export default function SecureMessagesPage() {
       }
     });
     return groups;
-  }, [messages]);
+  }, [messages, locale]);
 
   if (isLoading) {
     return (
@@ -259,14 +269,14 @@ export default function SecureMessagesPage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg font-bold text-surface-900">
-                  {manager ? manager.fullName : 'Awaiting Care Coordinator'}
+                  {manager ? manager.fullName : t('awaitingCoordinator')}
                 </h1>
-                {manager && <Badge variant="primary" size="sm">Assigned</Badge>}
+                {manager && <Badge variant="primary" size="sm">{t('assignedBadge')}</Badge>}
               </div>
               <p className="text-xs text-surface-500 truncate mt-0.5">
                 {manager
-                  ? `Case Coordinator • ${manager.email} • Typical reply within 2–4 hours`
-                  : 'Your coordinator will connect here as soon as assigned.'}
+                  ? t('coordinatorSubline', { email: manager.email })
+                  : t('coordinatorAwaitingDesc')}
               </p>
             </div>
           </div>
@@ -274,13 +284,13 @@ export default function SecureMessagesPage() {
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden md:flex items-center gap-1.5 bg-surface-50 border border-surface-200 px-2.5 py-1 rounded-md text-xs text-surface-600">
               <Lock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-              <span>Encrypted Channel</span>
+              <span>{t('encryptedChannel')}</span>
             </div>
 
             <button
               type="button"
               onClick={handleManualRefresh}
-              aria-label="Refresh messages"
+              aria-label={t('refreshAria')}
               className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-surface-200 text-surface-600 hover:text-surface-900 hover:bg-surface-50 transition-colors"
             >
               <RefreshCw
@@ -311,7 +321,7 @@ export default function SecureMessagesPage() {
                 size="sm"
                 onClick={() => void fetchMessages(false)}
               >
-                Retry
+                {t('retry')}
               </Button>
             </div>
           )}
@@ -352,10 +362,7 @@ export default function SecureMessagesPage() {
                         }`}
                       >
                         <span>
-                          {new Date(msg.createdAt).toLocaleTimeString('en-US', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {formatLocalizedDate(msg.createdAt, locale, 'time')}
                         </span>
                         {isMe && (
                           <CheckCheck className="w-3.5 h-3.5 text-primary-200" aria-hidden="true" />
@@ -374,10 +381,10 @@ export default function SecureMessagesPage() {
                 <MessageSquare className="w-5 h-5" aria-hidden="true" />
               </div>
               <h2 className="text-sm font-semibold text-surface-900">
-                Direct Coordinator Channel
+                {t('emptyTitle')}
               </h2>
               <p className="text-xs text-surface-500 max-w-sm leading-relaxed">
-                Ask questions about your treatment schedule, medical visa letter, airport pickup, or hospital preparation.
+                {t('emptyDesc')}
               </p>
             </div>
           )}
@@ -388,14 +395,14 @@ export default function SecureMessagesPage() {
           <div
             ref={promptScrollerRef}
             role="group"
-            aria-label="Suggested message starters"
+            aria-label={t('suggestedStartersAria')}
             className="edge-fade-scroller flex items-center gap-2"
           >
-            {QUICK_PROMPTS.map((item) => {
+            {quickPrompts.map((item) => {
               const IconComponent = item.icon;
               return (
                 <button
-                  key={item.label}
+                  key={item.key}
                   type="button"
                   onClick={() =>
                     setInputMessage((prev) =>
@@ -429,11 +436,11 @@ export default function SecureMessagesPage() {
             <div className="flex items-end gap-2 min-w-0">
               <textarea
                 rows={2}
-                aria-label="Write a message to your care coordinator"
+                aria-label={t('writeMessageAria')}
                 placeholder={
                   manager
-                    ? 'Message your coordinator (Shift+Enter for a new line)...'
-                    : 'Awaiting coordinator assignment...'
+                    ? t('placeholderAssigned')
+                    : t('placeholderWaiting')
                 }
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
@@ -454,11 +461,11 @@ export default function SecureMessagesPage() {
                 className="shrink-0"
               >
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Send</span>
+                <span>{t('sendBtn')}</span>
               </Button>
             </div>
             <p className="text-xs text-surface-500">
-              For urgent medical emergencies, call <a href="tel:112" className="text-danger-700 font-semibold underline">112</a> or <a href="tel:+911140501122" className="text-primary-700 font-semibold underline">+91 11 4050 1122</a> instead of waiting for chat.
+              {t('emergencyFooterPrefix')}<a href="tel:112" className="text-danger-700 font-semibold underline">112</a>{t('emergencyFooterMid')}<a href="tel:+911140501122" className="text-primary-700 font-semibold underline">+91 11 4050 1122</a>{t('emergencyFooterSuffix')}
             </p>
           </form>
         </div>

@@ -6,9 +6,11 @@
  */
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Search } from 'lucide-react';
 
 interface ChatThread {
@@ -29,6 +31,9 @@ interface Message {
 }
 
 export default function ChatCenter() {
+  const locale = useLocale();
+  const t = useTranslations('portals.manager.chat');
+  const tErrors = useTranslations('errors');
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [threadSearch, setThreadSearch] = useState('');
   const [selectedThread, setSelectedThread] = useState<ChatThread | null>(null);
@@ -152,11 +157,14 @@ export default function ChatCenter() {
         );
       } else {
         const errData = await res.json().catch(() => null);
-        toast.apiError(errData, 'Failed to send coordination message.', 'Send Failed');
+        toast.error(
+          translateApiError(errData, tErrors, t('sendFailedToast')),
+          t('sendFailedTitle')
+        );
       }
     } catch (err) {
       console.error('Failed to send message:', err);
-      toast.error('Network error sending message. Your draft was preserved.');
+      toast.error(t('networkError'));
     } finally {
       setSending(false);
     }
@@ -178,7 +186,7 @@ export default function ChatCenter() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">Loading chat inbox...</span>
+          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
@@ -188,9 +196,9 @@ export default function ChatCenter() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Coordination Chat Center</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Unified secure communications hub to check in and converse with your cohort.
+            {t('subtitle')}
           </p>
         </div>
       </div>
@@ -199,7 +207,7 @@ export default function ChatCenter() {
         {/* Threads Side Panel */}
         <Card padding="none" className="overflow-hidden flex flex-col md:col-span-1">
           <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 space-y-2.5">
-            <h2 className="font-semibold text-surface-900 text-sm">Patient Threads</h2>
+            <h2 className="font-semibold text-surface-900 text-sm">{t('threadsHeading')}</h2>
             <div className="relative">
               <Search
                 className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -207,10 +215,10 @@ export default function ChatCenter() {
               />
               <input
                 type="search"
-                aria-label="Filter patient chat threads"
+                aria-label={t('searchAria')}
                 value={threadSearch}
                 onChange={(e) => setThreadSearch(e.target.value)}
-                placeholder="Search threads..."
+                placeholder={t('searchPlaceholder')}
                 className="w-full min-h-10 ps-8 pe-3 py-1.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
@@ -218,7 +226,7 @@ export default function ChatCenter() {
           <div className="divide-y divide-surface-200 flex-1 overflow-y-auto">
             {filteredThreads.length === 0 ? (
               <div className="p-8 text-center text-surface-500 font-medium">
-                {threads.length === 0 ? 'No active patient channels.' : 'No matching threads.'}
+                {threads.length === 0 ? t('noChannels') : t('noMatchingThreads')}
               </div>
             ) : (
               filteredThreads.map((thread) => (
@@ -248,10 +256,7 @@ export default function ChatCenter() {
                   </div>
                   {thread.lastMessageTime && (
                     <span className="text-xs text-surface-500 whitespace-nowrap tabular-nums">
-                      {new Date(thread.lastMessageTime).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      {formatLocalizedDate(thread.lastMessageTime, locale, 'short')}
                     </span>
                   )}
                 </button>
@@ -283,7 +288,7 @@ export default function ChatCenter() {
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-surface-500 font-medium">
-                    No conversation history. Send a secure greeting below.
+                    {t('emptyHistory')}
                   </div>
                 ) : (
                   messages.map((msg) => {
@@ -303,10 +308,7 @@ export default function ChatCenter() {
                               isSelf ? 'text-primary-100' : 'text-surface-500'
                             }`}
                           >
-                            {new Date(msg.createdAt).toLocaleTimeString(undefined, {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
+                            {formatLocalizedDate(msg.createdAt, locale, 'time')}
                           </p>
                         </div>
                       </div>
@@ -320,8 +322,8 @@ export default function ChatCenter() {
               <form onSubmit={handleSendMessage} className="p-3 border-t border-surface-200 bg-white flex gap-2 shrink-0">
                 <input
                   type="text"
-                  aria-label={`Message ${selectedThread.fullName}`}
-                  placeholder={`Send a secure coordination update to ${selectedThread.fullName}...`}
+                  aria-label={t('messageAria', { name: selectedThread.fullName })}
+                  placeholder={t('messagePlaceholder', { name: selectedThread.fullName })}
                   className="flex-1 min-h-11 px-3.5 py-2 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 text-xs"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
@@ -329,7 +331,7 @@ export default function ChatCenter() {
                   required
                 />
                 <Button type="submit" size="sm" disabled={sending || !inputText.trim()}>
-                  {sending ? 'Sending...' : 'Send'}
+                  {sending ? t('sending') : t('sendBtn')}
                 </Button>
               </form>
             </div>
@@ -338,9 +340,9 @@ export default function ChatCenter() {
               <svg className="w-10 h-10 text-surface-500 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
               </svg>
-              <h2 className="text-sm font-semibold text-surface-700 mb-1">No Conversation Active</h2>
+              <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noActiveTitle')}</h2>
               <p className="text-xs text-surface-500 max-w-xs mx-auto">
-                Select a patient record from the sidebar list to retrieve conversation history and respond to diagnostic inquiries.
+                {t('noActiveSubtitle')}
               </p>
             </div>
           )}

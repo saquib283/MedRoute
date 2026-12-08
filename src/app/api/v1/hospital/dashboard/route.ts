@@ -1,62 +1,44 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import {
+  buildHospitalReferralWhere,
+  resolveScopedHospitalContext,
+  sanitizeHospitalCaseForViewer,
+  sanitizeVisaAssistanceForHospital,
+} from '@/lib/hospital/hospital-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user: authUser, error: authError } = requireAuth(request);
-    if (authError) return authError;
+    const { context, error } = await resolveScopedHospitalContext(request);
+    if (error || !context) return error!;
 
-    if (authUser!.role !== 'HOSPITAL' && authUser!.role !== 'ADMIN') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Hospital IPS Desk or Admin access required', 403);
-    }
+    const { hospitalId, hospital } = context;
 
-    let hospitalId = authUser!.hospitalId;
-
-    // If Admin, allow selecting hospital via query param or default to first hospital
-    if (authUser!.role === 'ADMIN' && !hospitalId) {
-      const { searchParams } = new URL(request.url);
-      const queryHospitalId = searchParams.get('hospitalId');
-      if (queryHospitalId) {
-        hospitalId = queryHospitalId;
-      } else {
-        const firstHosp = await prisma.hospital.findFirst();
-        hospitalId = firstHosp?.id || null;
-      }
-    }
-
-    if (!hospitalId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
-    }
-
-    const hospital = await prisma.hospital.findUnique({
-      where: { id: hospitalId },
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        accreditation: true,
-        commissionRate: true,
-        contactPerson: true,
-        contactEmail: true,
-        contactPhone: true,
-      },
-    });
-
-    if (!hospital) {
-      return apiError(ERROR_CODES.NOT_FOUND, 'Hospital record not found', 404);
-    }
-
-    // 1. Fetch cases linked to this hospital
-    // Either via TreatmentPlan items, HospitalQuotes, or Appointments
+    // 1. Fetch quotes submitted by this hospital (strictly scoped Case summary)
     const quotes = await prisma.hospitalQuote.findMany({
       where: { hospitalId },
-      include: {
+      select: {
+        id: true,
+        caseId: true,
+        hospitalId: true,
+        doctorId: true,
+        title: true,
+        estimatedCost: true,
+        currency: true,
+        estimatedStayDays: true,
+        status: true,
+        createdAt: true,
         case: {
-          include: {
-            patient: { select: { nationality: true, user: { select: { fullName: true } } } },
+          select: {
+            id: true,
+            patient: {
+              select: {
+                nationality: true,
+                user: { select: { fullName: true } },
+              },
+            },
           },
         },
         doctor: { select: { fullName: true } },
@@ -64,39 +46,73 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // 2. Fetch cases referred or assigned to this hospital only
-    const allReferredCases = await prisma.case.findMany({
-      where: {
-        OR: [
-          { hospitalId },
-          { hospitalQuotes: { some: { hospitalId } } },
-          { appointments: { some: { hospitalId } } },
-          { treatmentPlans: { some: { items: { some: { hospitalId } } } } },
-          { visaAssistances: { some: { hospitalId } } },
-        ],
-      },
+    // 2. Fetch cases referred or assigned to this hospital only (without coordinator notes / retail totals)
+    const rawReferredCases = await prisma.case.findMany({
+      where: buildHospitalReferralWhere(hospitalId),
       take: 20,
       orderBy: { createdAt: 'desc' },
-      include: {
-        patient: { select: { nationality: true, user: { select: { fullName: true } } } },
-        hospitalQuotes: { where: { hospitalId } },
-        appointments: { where: { hospitalId } },
+      select: {
+        id: true,
+        status: true,
+        isUrgent: true,
+        createdAt: true,
+        patient: {
+          select: {
+            nationality: true,
+            user: { select: { fullName: true } },
+          },
+        },
+        hospitalQuotes: {
+          where: { hospitalId },
+          select: { id: true, status: true },
+        },
+        appointments: {
+          where: { hospitalId, status: { not: 'CANCELLED' } },
+          select: { id: true, scheduledAt: true, status: true, appointmentType: true },
+        },
       },
     });
 
+    const allReferredCases = rawReferredCases.map((c) =>
+      sanitizeHospitalCaseForViewer(c as unknown as Record<string, unknown>)
+    );
+
     // 3. Visa assistance letters issued by this hospital
-    const visaLetters = await prisma.visaAssistance.findMany({
+    const rawVisaLetters = await prisma.visaAssistance.findMany({
       where: { hospitalId },
-      include: {
+      select: {
+        id: true,
+        caseId: true,
+        hospitalId: true,
+        status: true,
+        patientFullName: true,
+        nationality: true,
+        passportNumber: true,
+        treatmentDescription: true,
+        invitationLetterUrl: true,
+        notes: true,
+        estimatedDeparture: true,
+        attendantDetails: true,
+        generatedAt: true,
+        createdAt: true,
         case: {
           select: {
             id: true,
-            patient: { select: { nationality: true, user: { select: { fullName: true } } } },
+            patient: {
+              select: {
+                nationality: true,
+                user: { select: { fullName: true } },
+              },
+            },
           },
         },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    const visaLetters = rawVisaLetters.map((v) =>
+      sanitizeVisaAssistanceForHospital(v as unknown as Record<string, unknown> & { id: string })
+    );
 
     // 4. Invoices linked to this hospital (excluding drafts, cancelled, and refunded)
     const invoices = await prisma.invoice.findMany({
@@ -104,7 +120,11 @@ export async function GET(request: NextRequest) {
         hospitalId,
         status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
       },
-      include: { payments: true },
+      select: {
+        totalAmount: true,
+        commissionAmount: true,
+        commissionRate: true,
+      },
     });
 
     const grossHospitalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
@@ -117,8 +137,10 @@ export async function GET(request: NextRequest) {
       return sum + Number(inv.totalAmount) * (invRate / 100);
     }, 0);
 
-    const admittedInpatients = allReferredCases.filter(
-      (c) => c.status === 'IN_TREATMENT' && c.hospitalQuotes.some((q) => q.status === 'ACCEPTED_BY_PATIENT')
+    const admittedInpatients = rawReferredCases.filter(
+      (c) =>
+        c.status === 'IN_TREATMENT' &&
+        c.hospitalQuotes.some((q) => q.status === 'ACCEPTED_BY_PATIENT')
     ).length;
 
     return apiSuccess({

@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
 
     const { hotelId } = context;
 
-    const [hotel, bookings, settlements, commissionRules] = await Promise.all([
+    const [hotel, bookings, settlements] = await Promise.all([
       prisma.hotel.findUnique({
         where: { id: hotelId },
         select: {
@@ -50,24 +50,25 @@ export async function GET(request: NextRequest) {
           partnerType: 'HOTEL',
           partnerId: hotelId,
         },
-        include: {
-          invoice: {
-            select: {
-              id: true,
-              invoiceNumber: true,
-              status: true,
-            },
-          },
+        select: {
+          id: true,
+          settlementNumber: true,
+          partnerType: true,
+          partnerId: true,
+          partnerName: true,
+          grossAmount: true,
+          commissionRate: true,
+          commissionAmount: true,
+          netPayable: true,
+          currency: true,
+          status: true,
+          paymentReference: true,
+          paidAt: true,
+          notes: true,
+          createdAt: true,
+          updatedAt: true,
         },
         orderBy: { createdAt: 'desc' },
-      }),
-      prisma.commissionRule.findMany({
-        where: {
-          category: 'HOTEL_ACCOMMODATION',
-          isActive: true,
-          OR: [{ partnerId: hotelId }, { partnerId: null }],
-        },
-        orderBy: [{ partnerId: 'desc' }, { createdAt: 'desc' }],
       }),
     ]);
 
@@ -134,11 +135,6 @@ export async function GET(request: NextRequest) {
         commissionRate: Number(s.commissionRate),
         commissionAmount: Number(s.commissionAmount),
         netPayable: Number(s.netPayable),
-      })),
-      commissionRules: commissionRules.map((r) => ({
-        ...r,
-        ratePercent: Number(r.ratePercent),
-        flatFee: r.flatFee !== null ? Number(r.flatFee) : null,
       })),
     });
   } catch (err) {

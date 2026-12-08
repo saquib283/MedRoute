@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/Badge';
-import { LEAD_STATUS_LABELS } from '@/lib/constants';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import {
   computeLeadSlaState,
   type LeadSlaState,
@@ -132,36 +133,25 @@ export interface LeadsKpiSummary {
   convertedCount: number;
 }
 
-export const TRAVEL_WINDOW_LABELS: Record<string, string> = {
-  IMMEDIATE_7D: 'Immediate (Within 7 Days)',
-  WITHIN_30D: 'Within 30 Days',
-  WITHIN_90D: 'Within 90 Days',
-  EXPLORING: 'Exploring Options',
-};
-
-export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
-  WHATSAPP: 'WhatsApp',
-  PHONE_CALL: 'Phone Call',
-  EMAIL: 'Email',
-  QUOTE_ESTIMATE: 'Quote Estimate',
-  FOLLOW_UP_SCHEDULED: 'Follow-Up Task',
-  NOTE: 'Internal Note',
-  STATUS_CHANGE: 'Stage Change',
-  CONVERSION: 'Conversion',
-};
-
-export function formatCurrencyUsd(value: number | string | null | undefined): string {
+export function formatCurrencyUsd(
+  value: number | string | null | undefined,
+  intlTag: string = 'en-US'
+): string {
   if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (!Number.isFinite(num)) return '—';
-  return `$${num.toLocaleString('en-US', { maximumFractionDigits: 0 })} USD`;
+  return `$${num.toLocaleString(intlTag, { maximumFractionDigits: 0 })} USD`;
 }
 
-export function formatDateTimeShort(iso: string | null | undefined): string {
+export function formatDateTimeShort(
+  iso: string | null | undefined,
+  locale: string = 'en'
+): string {
   if (!iso) return '—';
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return '—';
-  return dt.toLocaleString(undefined, {
+  const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  return dt.toLocaleString(intlTag, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -180,6 +170,7 @@ export function toDateTimeLocalInput(iso: string | null | undefined): string {
 }
 
 export function LeadStatusBadge({ status }: { status: string }) {
+  const t = useTranslations('clinical.crm');
   const variantMap: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
     NEW: 'info',
     CONTACTED: 'primary',
@@ -192,9 +183,11 @@ export function LeadStatusBadge({ status }: { status: string }) {
     LOST: 'danger',
   };
 
+  const label = status in variantMap ? t(`statuses.${status}`) : status;
+
   return (
     <Badge variant={variantMap[status] || 'default'} dot>
-      {LEAD_STATUS_LABELS[status] || status}
+      {label}
     </Badge>
   );
 }
@@ -206,20 +199,20 @@ export function LeadTemperatureBadge({
   temperature: string;
   score: number;
 }) {
+  const t = useTranslations('clinical.crm');
   const variantMap: Record<string, 'danger' | 'warning' | 'info' | 'default'> = {
     HOT: 'danger',
     WARM: 'warning',
     COLD: 'info',
   };
-  const labelMap: Record<string, string> = {
-    HOT: 'Priority / Hot',
-    WARM: 'Warm',
-    COLD: 'Nurture / Cold',
-  };
+  const label =
+    temperature === 'HOT' || temperature === 'WARM' || temperature === 'COLD'
+      ? t(`temperatures.${temperature}`)
+      : temperature;
 
   return (
     <Badge variant={variantMap[temperature] || 'default'} className="tabular-nums">
-      {labelMap[temperature] || temperature} · {score}/100
+      {t('badges.tempScore', { label, score })}
     </Badge>
   );
 }
@@ -245,18 +238,20 @@ export function LeadSlaBadge({
   slaState?: LeadSlaState;
   nowMs?: number | null;
 }) {
+  const t = useTranslations('clinical.crm.badges');
+
   if (status === 'CONVERTED' || status === 'LOST') {
     if (firstRespondedAt) {
       const state = computeLeadSlaState({ firstResponseDueAt, firstRespondedAt, status });
       return (
         <Badge variant={state === 'RESPONDED_ON_TIME' ? 'success' : 'default'} size="sm">
-          {state === 'RESPONDED_ON_TIME' ? 'SLA Met' : 'Responded Late'}
+          {state === 'RESPONDED_ON_TIME' ? t('slaMet') : t('respondedLate')}
         </Badge>
       );
     }
     return (
       <Badge variant="default" size="sm">
-        Closed
+        {t('closed')}
       </Badge>
     );
   }
@@ -274,14 +269,14 @@ export function LeadSlaBadge({
   if (effectiveState === 'RESPONDED_ON_TIME') {
     return (
       <Badge variant="success" size="sm" dot>
-        Responded On Time
+        {t('respondedOnTime')}
       </Badge>
     );
   }
   if (effectiveState === 'RESPONDED_LATE') {
     return (
       <Badge variant="warning" size="sm" dot>
-        Responded Late
+        {t('respondedLate')}
       </Badge>
     );
   }
@@ -295,21 +290,21 @@ export function LeadSlaBadge({
   if (effectiveState === 'BREACHED') {
     return (
       <Badge variant="danger" size="sm" dot className="tabular-nums">
-        {diffLabel ? `SLA Breached (${diffLabel})` : 'SLA Breached'}
+        {diffLabel ? t('slaBreachedWithDiff', { diff: diffLabel }) : t('slaBreached')}
       </Badge>
     );
   }
   if (effectiveState === 'DUE_SOON') {
     return (
       <Badge variant="warning" size="sm" dot className="tabular-nums">
-        {diffLabel ? `SLA Due in ${diffLabel}` : 'SLA Due Soon'}
+        {diffLabel ? t('slaDueIn', { diff: diffLabel }) : t('slaDueSoon')}
       </Badge>
     );
   }
 
   return (
     <Badge variant="info" size="sm" dot className="tabular-nums">
-      {diffLabel ? `SLA ${diffLabel} left` : 'Active SLA'}
+      {diffLabel ? t('slaTimeLeft', { diff: diffLabel }) : t('activeSla')}
     </Badge>
   );
 }

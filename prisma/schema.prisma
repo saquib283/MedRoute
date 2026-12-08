@@ -207,9 +207,10 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   totpSecret   String?  @map("totp_secret") // encrypted, for Manager/Admin 2FA
   totpEnabled  Boolean  @default(false) @map("totp_enabled")
-  hospitalId   String?  @map("hospital_id")
-  hotelId      String?  @map("hotel_id")
-  createdAt    DateTime @default(now()) @map("created_at")
+  hospitalId      String?  @map("hospital_id")
+  hotelId         String?  @map("hotel_id")
+  preferredLocale String   @default("en") @map("preferred_locale")
+  createdAt       DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   // Relations
@@ -589,21 +590,23 @@ enum CampaignStatus {
 }
 
 model EmailTemplate {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  subject     String
-  body        String   @db.Text // HTML body
-  category    String   @default("general") // e.g., "marketing", "operational", "onboarding"
-  placeholders Json?   @default("[]") // e.g., ["fullName", "email"]
-  isActive    Boolean  @default(true) @map("is_active")
-  createdBy   String   @map("created_by")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id           String   @id @default(cuid())
+  name         String   @unique
+  locale       String   @default("en")
+  subject      String
+  body         String   @db.Text // HTML body
+  category     String   @default("general") // e.g., "marketing", "operational", "onboarding"
+  placeholders Json?    @default("[]") // e.g., ["fullName", "email"]
+  isActive     Boolean  @default(true) @map("is_active")
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   // Relations
   campaigns EmailCampaign[]
 
   @@index([category])
+  @@index([locale])
   @@index([isActive])
   @@map("email_templates")
 }

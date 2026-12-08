@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -17,6 +18,7 @@ import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { SSR_ASSISTANCE_CODES, SSR_ASSISTANCE_LABELS } from '@/lib/constants';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
 import type {
   MedicalAttendantRecord,
@@ -40,11 +42,6 @@ export interface VisaAndTravelConciergeCardProps {
   role?: 'PATIENT' | 'STAFF';
   onSaved?: (snapshot: Record<string, unknown>) => void;
 }
-
-const SSR_OPTIONS: SelectOption[] = SSR_ASSISTANCE_CODES.map((code) => ({
-  value: code,
-  label: SSR_ASSISTANCE_LABELS[code],
-}));
 
 function toDateInputValue(val?: string | null): string {
   if (!val) return '';
@@ -76,6 +73,19 @@ export function VisaAndTravelConciergeCard({
   role = 'PATIENT',
   onSaved,
 }: VisaAndTravelConciergeCardProps) {
+  const locale = useLocale();
+  const t = useTranslations('clinical.travelConcierge');
+  const tErrors = useTranslations('errors');
+
+  const ssrOptions: SelectOption[] = useMemo(
+    () =>
+      SSR_ASSISTANCE_CODES.map((code) => ({
+        value: code,
+        label: t(`ssrOptions.${code}`) || SSR_ASSISTANCE_LABELS[code],
+      })),
+    [t]
+  );
+
   const [passportExpiryInput, setPassportExpiryInput] = useState(() =>
     toDateInputValue(passportExpiry)
   );
@@ -169,7 +179,7 @@ export function VisaAndTravelConciergeCard({
 
   const passportValidity = useMemo(() => {
     if (!passportExpiryInput.trim()) {
-      return { status: 'MISSING' as const, label: 'Expiry Date Needed' };
+      return { status: 'MISSING' as const, label: t('passportMissing') };
     }
     const parsedArrival = arrivalAt ? new Date(arrivalAt) : null;
     const referenceDate =
@@ -178,9 +188,9 @@ export function VisaAndTravelConciergeCard({
         : new Date();
     const isValid = isPassportValidForMedicalVisa(passportExpiryInput, referenceDate);
     return isValid
-      ? { status: 'VALID' as const, label: '6-Month Visa Rule Met' }
-      : { status: 'EXPIRING_SOON' as const, label: 'Less than 6 Months Validity' };
-  }, [passportExpiryInput, arrivalAt]);
+      ? { status: 'VALID' as const, label: t('passportValid') }
+      : { status: 'EXPIRING_SOON' as const, label: t('passportExpiring') };
+  }, [passportExpiryInput, arrivalAt, t]);
 
   const handleAddAttendant = () => {
     if (attendants.length >= 2) return;
@@ -212,7 +222,7 @@ export function VisaAndTravelConciergeCard({
     setFormError('');
 
     if (!caseId) {
-      setFormError('No active treatment case found to attach travel logistics.');
+      setFormError(t('errors.noCase'));
       return;
     }
 
@@ -223,19 +233,19 @@ export function VisaAndTravelConciergeCard({
       const relation = att.relation.trim();
 
       if (name.length < 2) {
-        setFormError(`Attendant #${i + 1}: Please enter full name as shown on passport.`);
+        setFormError(t('errors.attendantName', { index: i + 1 }));
         return;
       }
       if (passport.length < 4) {
-        setFormError(`Attendant #${i + 1}: Please enter a valid passport number (at least 4 characters).`);
+        setFormError(t('errors.attendantPassport', { index: i + 1 }));
         return;
       }
       if (!isMaskedPassportValue(passport) && passport.includes(':')) {
-        setFormError(`Attendant #${i + 1}: Passport number cannot contain ':'.`);
+        setFormError(t('errors.attendantPassportColon', { index: i + 1 }));
         return;
       }
       if (relation.length < 2) {
-        setFormError(`Attendant #${i + 1}: Please specify relationship to the patient.`);
+        setFormError(t('errors.attendantRelation', { index: i + 1 }));
         return;
       }
     }
@@ -278,21 +288,21 @@ export function VisaAndTravelConciergeCard({
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        const msg = json.error?.message || 'Unable to save travel and MED-X concierge details.';
+        const msg = translateApiError(json.error, tErrors, t('errors.saveFailed'));
         setFormError(msg);
-        toast.error(msg, 'Save Error');
+        toast.error(msg, t('errors.saveErrorTitle'));
         return;
       }
 
       toast.success(
-        'Travel itinerary, passport readiness, and MED-X companion details updated.',
-        'Travel Concierge Saved'
+        t('errors.savedToast'),
+        t('errors.savedToastTitle')
       );
       onSaved?.((json.data ?? {}) as Record<string, unknown>);
-    } catch (err) {
-      const msg = 'Network error saving travel logistics. Please try again.';
+    } catch {
+      const msg = t('errors.networkError');
       setFormError(msg);
-      toast.apiError(err, msg, 'Connection Error');
+      toast.error(msg, t('errors.connectionErrorTitle'));
     } finally {
       setIsSaving(false);
     }
@@ -310,11 +320,11 @@ export function VisaAndTravelConciergeCard({
             <div className="flex items-center gap-2 flex-wrap">
               <Plane className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
               <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-                Medical Visa (e-MED / MED-X) &amp; Travel Concierge Vault
+                {t('title')}
               </h2>
             </div>
             <p className="text-xs font-normal text-surface-500 mt-1">
-              Manage 6-month passport readiness, up to 2 MED-X medical attendants, inbound/outbound flights, and airport concierge reception.
+              {t('subtitle')}
             </p>
           </div>
 
@@ -334,19 +344,19 @@ export function VisaAndTravelConciergeCard({
 
             {travelLogistics?.pickupConfirmed && (
               <Badge variant="success" dot>
-                Pickup Confirmed
+                {t('pickupConfirmed')}
               </Badge>
             )}
 
             <Badge variant={hasFormC ? 'success' : 'info'} dot>
-              {hasFormC ? 'FRRO Form C Filed' : 'FRRO Form C Pending'}
+              {hasFormC ? t('formCFiled') : t('formCPending')}
             </Badge>
           </div>
         </div>
 
         {!caseId ? (
           <div className="p-4 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
-            Once your care case is opened by your coordinator, you can manage MED-X attendants and airport pickup details here.
+            {t('noCaseNotice')}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -365,34 +375,34 @@ export function VisaAndTravelConciergeCard({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                  <span>Passport &amp; Medical Visa (M-Visa) Readiness</span>
+                  <span>{t('passportSectionTitle')}</span>
                 </h3>
                 <span className="text-xs font-normal text-surface-500">
-                  Indian Immigration requires ≥ 6 months (180 days) passport validity at entry
+                  {t('passportRuleNote')}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input
-                  label="Patient Passport Expiry Date"
+                  label={t('passportExpiryLabel')}
                   type="date"
                   value={passportExpiryInput}
                   onChange={(e) => setPassportExpiryInput(e.target.value)}
                   helperText={
                     passportValidity.status === 'EXPIRING_SOON'
-                      ? 'Warning: Renew passport before applying for your e-MED visa.'
-                      : 'Verified against arrival or current date.'
+                      ? t('passportExpiryWarning')
+                      : t('passportExpiryOk')
                   }
                 />
                 <Input
-                  label="Approved e-MED Visa Number"
+                  label={t('visaNumberLabel')}
                   type="text"
-                  placeholder="e.g. IND-MED-992841"
+                  placeholder={t('visaNumberPlaceholder')}
                   value={visaNumber}
                   onChange={(e) => setVisaNumber(e.target.value)}
                 />
                 <Input
-                  label="Visa Expiry Date"
+                  label={t('visaExpiryLabel')}
                   type="date"
                   value={visaExpiryDate}
                   onChange={(e) => setVisaExpiryDate(e.target.value)}
@@ -406,10 +416,10 @@ export function VisaAndTravelConciergeCard({
                 <div>
                   <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                    <span>Medical Attendant Visas (MED-X) ({attendants.length} / 2)</span>
+                    <span>{t('attendantsSectionTitle', { count: attendants.length })}</span>
                   </h3>
                   <p className="text-xs font-normal text-surface-500 mt-0.5">
-                    Indian Ministry of Home Affairs rules allow up to 2 family members or caregivers to receive co-sponsored MED-X medical attendant visa invitation letters.
+                    {t('attendantsSubtitle')}
                   </p>
                 </div>
 
@@ -422,14 +432,14 @@ export function VisaAndTravelConciergeCard({
                     className="self-start sm:self-auto shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Add MED-X Attendant</span>
+                    <span>{t('addAttendant')}</span>
                   </Button>
                 )}
               </div>
 
               {attendants.length === 0 ? (
                 <div className="p-4 rounded-md border border-dashed border-surface-400 bg-surface-50/50 text-xs text-surface-500">
-                  No MED-X medical attendants added yet. Add up to 2 companions if someone is accompanying you to India.
+                  {t('noAttendants')}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -442,7 +452,7 @@ export function VisaAndTravelConciergeCard({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-surface-700 tabular-nums">
-                            MED-X Companion #{index + 1}
+                            {t('companionLabel', { index: index + 1 })}
                           </span>
                           <button
                             type="button"
@@ -450,15 +460,15 @@ export function VisaAndTravelConciergeCard({
                             className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md text-xs font-medium text-danger-700 hover:bg-danger-50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Remove</span>
+                            <span>{t('remove')}</span>
                           </button>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <Input
-                            label="Full Name (as on Passport)"
+                            label={t('fullNameLabel')}
                             type="text"
-                            placeholder="e.g. Amina Al-Mansoor"
+                            placeholder={t('fullNamePlaceholder')}
                             value={att.fullName}
                             onChange={(e) =>
                               handleUpdateAttendant(index, 'fullName', e.target.value)
@@ -466,24 +476,24 @@ export function VisaAndTravelConciergeCard({
                             required
                           />
                           <Input
-                            label="Passport Number"
+                            label={t('passportNoLabel')}
                             type="text"
-                            placeholder="Enter full passport number"
+                            placeholder={t('passportNoPlaceholder')}
                             value={att.passportNo}
                             onChange={(e) =>
                               handleUpdateAttendant(index, 'passportNo', e.target.value)
                             }
                             helperText={
                               isMasked
-                                ? 'Encrypted on file — leave unchanged to keep, or enter new number to replace.'
-                                : 'Stored with clinical-grade encryption.'
+                                ? t('passportMaskedHelper')
+                                : t('passportPlainHelper')
                             }
                             required
                           />
                           <Input
-                            label="Relationship to Patient"
+                            label={t('relationLabel')}
                             type="text"
-                            placeholder="e.g. Spouse, Son, Sister"
+                            placeholder={t('relationPlaceholder')}
                             value={att.relation}
                             onChange={(e) =>
                               handleUpdateAttendant(index, 'relation', e.target.value)
@@ -501,35 +511,35 @@ export function VisaAndTravelConciergeCard({
             {/* Section 3: Inbound & Outbound Flight Itinerary + Airport Reception */}
             <div className="space-y-4">
               <h3 className="text-xs font-semibold text-surface-900">
-                Inbound &amp; Return Flight Itinerary + Airport Concierge
+                {t('flightsSectionTitle')}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Input
-                  label="Inbound Airline"
+                  label={t('inboundAirlineLabel')}
                   type="text"
-                  placeholder="e.g. Emirates"
+                  placeholder={t('inboundAirlinePlaceholder')}
                   value={arrivalAirline}
                   onChange={(e) => setArrivalAirline(e.target.value)}
                 />
                 <Input
-                  label="Inbound Flight No."
+                  label={t('inboundFlightLabel')}
                   type="text"
-                  placeholder="e.g. EK 512"
+                  placeholder={t('inboundFlightPlaceholder')}
                   value={arrivalFlightNo}
                   onChange={(e) => setArrivalFlightNo(e.target.value)}
                 />
                 <Input
-                  label="Arrival Date & Time (India Local / IST)"
+                  label={t('arrivalAtLabel')}
                   type="datetime-local"
                   value={arrivalAt}
                   onChange={(e) => setArrivalAt(e.target.value)}
-                  helperText="Use local India arrival time on your ticket (IST)."
+                  helperText={t('arrivalAtHelper')}
                 />
                 <Input
-                  label="Arrival Airport"
+                  label={t('arrivalAirportLabel')}
                   type="text"
-                  placeholder="e.g. DEL (New Delhi IGI)"
+                  placeholder={t('arrivalAirportPlaceholder')}
                   value={arrivalAirport}
                   onChange={(e) => setArrivalAirport(e.target.value)}
                 />
@@ -540,20 +550,20 @@ export function VisaAndTravelConciergeCard({
                   <div className="flex items-center justify-between text-xs font-medium text-surface-700">
                     <GlossaryTerm
                       glossaryKey="WCHR"
-                      label="Airport Wheelchair & Medical Assistance"
+                      label={t('ssrLabel')}
                     />
                   </div>
                   <Select
-                    aria-label="Airport Wheelchair and Medical Assistance"
-                    options={SSR_OPTIONS}
+                    aria-label={t('ssrLabel')}
+                    options={ssrOptions}
                     value={wheelchairSsrCode}
                     onChange={setWheelchairSsrCode}
                   />
                 </div>
                 <Input
-                  label="Dietary & Cultural Preferences"
+                  label={t('dietaryLabel')}
                   type="text"
-                  placeholder="e.g. Halal, Low-Sodium, Soft Diet"
+                  placeholder={t('dietaryPlaceholder')}
                   value={dietaryPreferences}
                   onChange={(e) => setDietaryPreferences(e.target.value)}
                 />
@@ -561,25 +571,25 @@ export function VisaAndTravelConciergeCard({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-surface-100">
                 <Input
-                  label="Return Airline (Optional)"
+                  label={t('returnAirlineLabel')}
                   type="text"
-                  placeholder="e.g. Emirates"
+                  placeholder={t('inboundAirlinePlaceholder')}
                   value={departureAirline}
                   onChange={(e) => setDepartureAirline(e.target.value)}
                 />
                 <Input
-                  label="Return Flight No. (Optional)"
+                  label={t('returnFlightLabel')}
                   type="text"
-                  placeholder="e.g. EK 513"
+                  placeholder={t('returnFlightPlaceholder')}
                   value={departureFlightNo}
                   onChange={(e) => setDepartureFlightNo(e.target.value)}
                 />
                 <Input
-                  label="Departure Date & Time (IST, Optional)"
+                  label={t('departureAtLabel')}
                   type="datetime-local"
                   value={departureAt}
                   onChange={(e) => setDepartureAt(e.target.value)}
-                  helperText="Schedule departure in India Standard Time (IST)."
+                  helperText={t('departureAtHelper')}
                 />
               </div>
 
@@ -593,9 +603,9 @@ export function VisaAndTravelConciergeCard({
                   />
                   <span className="text-xs text-surface-700 leading-relaxed">
                     <strong className="font-medium text-surface-900 block">
-                      Request Complimentary Hospital Airport Reception &amp; Transfer
+                      {t('pickupTitle')}
                     </strong>
-                    Our international patient concierge team meets you at arrivals with wheelchair support as requested.
+                    {t('pickupDesc')}
                   </span>
                 </label>
 
@@ -609,13 +619,13 @@ export function VisaAndTravelConciergeCard({
                         className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
                       />
                       <span className="text-xs font-medium text-surface-900">
-                        Coordinator: Confirm Airport Pickup Dispatch
+                        {t('staffConfirmPickup')}
                       </span>
                     </label>
                     <Input
-                      label="Driver / Reception Dispatch Notes"
+                      label={t('staffDriverNotesLabel')}
                       type="text"
-                      placeholder="e.g. Driver Rajesh (+91-98xxx) waiting at Terminal 3 Gate 5 with placard"
+                      placeholder={t('staffDriverNotesPlaceholder')}
                       value={pickupDriverNotes}
                       onChange={(e) => setPickupDriverNotes(e.target.value)}
                     />
@@ -626,7 +636,7 @@ export function VisaAndTravelConciergeCard({
                   <div className="p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900 flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-success-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
-                      <span className="font-medium block">Airport Reception Confirmed</span>
+                      <span className="font-medium block">{t('pickupConfirmedTitle')}</span>
                       <span className="font-normal text-success-800">
                         {travelLogistics.pickupDriverNotes}
                       </span>
@@ -645,24 +655,25 @@ export function VisaAndTravelConciergeCard({
                       <span className="font-medium text-surface-900 inline-flex items-center">
                         <GlossaryTerm
                           glossaryKey="FRRO"
-                          label="Statutory FRRO / Form C Arrival Registration"
+                          label={t('frroTitle')}
                         />
                       </span>
                       <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
                         {hasFormC
-                          ? `Filed ${new Date(travelLogistics!.formCSubmittedAt!).toLocaleString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}${travelLogistics?.frroNumber ? ` • Ref: ${travelLogistics.frroNumber}` : ''}`
-                          : 'Logged by your hospital coordinator within 24 hours of arrival in India.'}
+                          ? travelLogistics?.frroNumber
+                            ? t('frroFiledWithRef', {
+                                date: formatLocalizedDate(travelLogistics!.formCSubmittedAt!, locale, 'dateTime'),
+                                ref: travelLogistics.frroNumber,
+                              })
+                            : t('frroFiled', {
+                                date: formatLocalizedDate(travelLogistics!.formCSubmittedAt!, locale, 'dateTime'),
+                              })
+                          : t('frroPendingDesc')}
                       </span>
                     </div>
                   </div>
                   <Badge variant={hasFormC ? 'success' : 'default'}>
-                    {hasFormC ? 'Compliant' : 'Pending Arrival'}
+                    {hasFormC ? t('frroCompliant') : t('frroPendingBadge')}
                   </Badge>
                 </div>
               </div>
@@ -670,7 +681,7 @@ export function VisaAndTravelConciergeCard({
 
             <div className="flex justify-end pt-2 border-t border-surface-100">
               <Button type="submit" size="sm" isLoading={isSaving}>
-                {isSaving ? 'Saving Travel Details…' : 'Save Visa & Travel Details'}
+                {isSaving ? t('saving') : t('saveButton')}
               </Button>
             </div>
           </form>
@@ -679,29 +690,29 @@ export function VisaAndTravelConciergeCard({
 
       <ConfirmDialog
         open={Boolean(pendingAttendant)}
-        title="Remove MED-X Medical Attendant?"
-        message="Removing this attendant deletes them from your MED-X visa sponsorship companion list once travel details are saved."
+        title={t('confirmTitle')}
+        message={t('confirmMessage')}
         details={
           pendingAttendant && pendingRemoveAttendantIdx !== null
             ? [
                 {
-                  label: 'Attendant Name',
+                  label: t('confirmNameLabel'),
                   value:
                     pendingAttendant.fullName.trim() ||
-                    `MED-X Companion #${pendingRemoveAttendantIdx + 1}`,
+                    t('companionLabel', { index: pendingRemoveAttendantIdx + 1 }),
                 },
                 {
-                  label: 'Relationship',
-                  value: pendingAttendant.relation.trim() || 'Not specified',
+                  label: t('confirmRelLabel'),
+                  value: pendingAttendant.relation.trim() || t('notSpecified'),
                 },
                 {
-                  label: 'Passport #',
-                  value: pendingAttendant.passportNo.trim() || 'Not entered',
+                  label: t('confirmPassportLabel'),
+                  value: pendingAttendant.passportNo.trim() || t('notEntered'),
                 },
               ]
             : undefined
         }
-        confirmLabel="Remove Attendant"
+        confirmLabel={t('confirmBtn')}
         variant="danger"
         onConfirm={confirmRemoveAttendant}
         onCancel={() => setPendingRemoveAttendantIdx(null)}

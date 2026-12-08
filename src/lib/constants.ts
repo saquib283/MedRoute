@@ -180,6 +180,47 @@ export const DOCUMENT_CATEGORIES = {
   VISA_LETTER: 'VISA_LETTER',
 } as const;
 
+/**
+ * Strictly clinical document categories accessible to treating DOCTOR accounts.
+ * Excludes KYC/immigration files (PASSPORT, VISA, FRRO_REGISTRATION) and commercial/billing docs.
+ */
+export const DOCTOR_CLINICAL_DOCUMENT_CATEGORIES = [
+  'MEDICAL_REPORT',
+  'MEDICAL_OPINION',
+  'PRESCRIPTION',
+  'DISCHARGE_SUMMARY',
+  'FIT_TO_FLY_CERTIFICATE',
+  'TREATMENT_PLAN',
+] as const;
+
+export function isClinicalDocumentCategory(category: string | null | undefined): boolean {
+  return Boolean(
+    category &&
+      (DOCTOR_CLINICAL_DOCUMENT_CATEGORIES as readonly string[]).includes(category)
+  );
+}
+
+/**
+ * Document categories accessible to linked HOSPITAL IPS desks:
+ * clinical care documents plus passport, travel visa, and insurance for intake/VIL workflows.
+ * Strictly excludes commercial invoices, proforma estimates, FRRO, and external visa letters.
+ */
+export const HOSPITAL_ALLOWED_DOCUMENT_CATEGORIES = [
+  ...DOCTOR_CLINICAL_DOCUMENT_CATEGORIES,
+  'PASSPORT',
+  'VISA',
+  'INSURANCE',
+] as const;
+
+export function isHospitalAllowedDocumentCategory(
+  category: string | null | undefined
+): boolean {
+  return Boolean(
+    category &&
+      (HOSPITAL_ALLOWED_DOCUMENT_CATEGORIES as readonly string[]).includes(category)
+  );
+}
+
 export const DOCUMENT_CATEGORY_LABELS: Record<string, string> = {
   PASSPORT: 'Passport',
   VISA: 'Travel Visa',
@@ -518,13 +559,14 @@ export const MVT_SPECIALTY_OPTIONS = [
 
 export const COMMON_LANGUAGES = [
   'English',
+  'Uzbek',
+  'Russian',
   'Arabic',
   'French',
   'Hindi',
   'Urdu',
   'Bengali',
   'Swahili',
-  'Russian',
   'Somali',
   'Amharic',
   'Portuguese',

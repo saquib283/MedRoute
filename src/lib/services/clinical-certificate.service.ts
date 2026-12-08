@@ -3,13 +3,19 @@
  * Hospital Certificate Issuance & Fit-to-Fly Clearance Service
  */
 
+import fs from 'fs';
+import path from 'path';
+import { PDFDocument, rgb, type PDFFont } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
 import { Prisma, type DocumentCategory } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { normalizeLocale, type AppLocale } from '@/i18n/config';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import {
   DOCUMENT_CATEGORY_LABELS,
+  DOCTOR_CLINICAL_DOCUMENT_CATEGORIES,
   SSR_ASSISTANCE_CODES,
 } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -97,6 +103,7 @@ export interface CertificatePdfInput {
   issuedByName: string;
   issuedByRole: string;
   issuedAt?: Date;
+  locale?: AppLocale | string | null;
   bodyLines: string[];
 }
 
@@ -120,6 +127,7 @@ export interface IssueCaseDocumentParams {
   category: unknown;
   file?: File | null;
   notes?: unknown;
+  locale?: string | null;
   fitToFlyMeta?: FitToFlyCertificateMeta;
   actor: { userId: string; role: string; ipAddress?: string };
 }
@@ -138,8 +146,182 @@ export interface UpsertFitToFlyParams {
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
+interface CertificateLocaleCopy {
+  headerBanner: string;
+  categoryLabel: string;
+  caseIdLabel: string;
+  patientNameLabel: string;
+  nationalityLabel: string;
+  defaultNationality: string;
+  issuedByLabel: string;
+  issuedDateLabel: string;
+  footerText: string;
+  pageLabel: string;
+  categoryTitles: Partial<Record<IssuableCategory, string>>;
+}
+
+const CERTIFICATE_LOCALE_COPY: Record<AppLocale, CertificateLocaleCopy> = {
+  en: {
+    headerBanner: 'AFZAL HEALTHCARE — OFFICIAL CLINICAL CERTIFICATE',
+    categoryLabel: 'Category',
+    caseIdLabel: 'Case ID',
+    patientNameLabel: 'Patient Name',
+    nationalityLabel: 'Nationality',
+    defaultNationality: 'International',
+    issuedByLabel: 'Issued By',
+    issuedDateLabel: 'Issuance Date (UTC)',
+    footerText: 'Verified by Afzal Healthcare Clinical Operations Portal',
+    pageLabel: 'Page',
+    categoryTitles: DOCUMENT_CATEGORY_LABELS as Partial<Record<IssuableCategory, string>>,
+  },
+  uz: {
+    headerBanner: 'AFZAL HEALTHCARE — RASMIY TIBBIY SERTIFIKAT (CLINICAL CERTIFICATE)',
+    categoryLabel: 'Toifa',
+    caseIdLabel: 'Ish raqami',
+    patientNameLabel: 'Bemor F.I.Sh.',
+    nationalityLabel: 'Fuqaroligi',
+    defaultNationality: 'Xalqaro',
+    issuedByLabel: 'Kim tomonidan berilgan',
+    issuedDateLabel: 'Berilgan sana (UTC)',
+    footerText: 'Afzal Healthcare Klinik Operatsiyalar Portali tomonidan tasdiqlangan',
+    pageLabel: 'Sahifa',
+    categoryTitles: {
+      VISA_INVITATION_LETTER: 'Rasmiy Viza Taklif Xati (Visa Invitation Letter / VIL)',
+      PROFORMA_INVOICE: 'Pro-Forma Davolash Xarajatlari Smetasi (Pro-Forma Invoice)',
+      MEDICAL_OPINION: 'Mutaxassis Tibbiy Xulosasi (Medical Opinion)',
+      FRRO_REGISTRATION: 'FRRO Roʻyxatga Olish va Form C Sertifikati (FRRO Registration)',
+      FIT_TO_FLY_CERTIFICATE: 'Parvozga Yaroqlilik Tibbiy Sertifikati (Fit-to-Fly Certificate)',
+      DISCHARGE_SUMMARY: 'Kasalxonadan Chiqish Xulosasi (Discharge Summary)',
+      PRESCRIPTION: 'Ambulator Dori Retsepti (Prescription)',
+      MEDICAL_REPORT: 'Klinik Diagnostika Hisoboti (Medical Report)',
+    },
+  },
+  ru: {
+    headerBanner: 'AFZAL HEALTHCARE — ОФИЦИАЛЬНЫЙ МЕДИЦИНСКИЙ СЕРТИФИКАТ',
+    categoryLabel: 'Категория',
+    caseIdLabel: 'Номер дела',
+    patientNameLabel: 'Пациент',
+    nationalityLabel: 'Гражданство',
+    defaultNationality: 'Международный',
+    issuedByLabel: 'Кем выдано',
+    issuedDateLabel: 'Дата выдачи (UTC)',
+    footerText: 'Подтверждено клиническим порталом Afzal Healthcare',
+    pageLabel: 'Стр.',
+    categoryTitles: {
+      VISA_INVITATION_LETTER:
+        'Официальное приглашение на медицинскую визу (Visa Invitation Letter / VIL)',
+      PROFORMA_INVOICE: 'Предварительная смета лечения (Pro-Forma Invoice)',
+      MEDICAL_OPINION: 'Заключение врача-специалиста (Medical Opinion)',
+      FRRO_REGISTRATION: 'Регистрация FRRO и сертификат Form C (FRRO Registration)',
+      FIT_TO_FLY_CERTIFICATE:
+        'Медицинский допуск к перелёту (Fit-to-Fly Certificate)',
+      DISCHARGE_SUMMARY: 'Выписной эпикриз стационара (Discharge Summary)',
+      PRESCRIPTION: 'Амбулаторный лекарственный рецепт (Prescription)',
+      MEDICAL_REPORT: 'Клиническое диагностическое заключение (Medical Report)',
+    },
+  },
+};
+
+let cachedFontPair: { regular: Buffer; bold: Buffer } | null = null;
+
+function resolveFontFilePath(fileName: 'DejaVuSans.ttf' | 'DejaVuSans-Bold.ttf'): string {
+  const cwdCandidate = path.join(
+    process.cwd(),
+    'node_modules',
+    'dejavu-fonts-ttf',
+    'ttf',
+    fileName
+  );
+  if (fs.existsSync(cwdCandidate)) {
+    return cwdCandidate;
+  }
+  const pkgDir = path.dirname(require.resolve('dejavu-fonts-ttf/package.json'));
+  return path.join(pkgDir, 'ttf', fileName);
+}
+
+function getEmbeddedDejaVuFonts(): { regular: Buffer; bold: Buffer } {
+  if (cachedFontPair) return cachedFontPair;
+  cachedFontPair = {
+    regular: fs.readFileSync(resolveFontFilePath('DejaVuSans.ttf')),
+    bold: fs.readFileSync(resolveFontFilePath('DejaVuSans-Bold.ttf')),
+  };
+  return cachedFontPair;
+}
+
 /**
- * Normalize text to printable ASCII and escape PDF string literals.
+ * Remove control chars and unsupported surrogate-pair symbols while preserving all Latin,
+ * Uzbek Extended (`Oʻ`, `Gʻ`), and Russian Cyrillic glyphs supported by DejaVu Sans.
+ */
+function sanitizePdfUnicodeText(text: string): string {
+  return String(text ?? '')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ')
+    .replace(/[\uD800-\uDFFF]/g, '');
+}
+
+function measureWidthSafe(text: string, font: PDFFont, fontSize: number): number {
+  try {
+    return font.widthOfTextAtSize(text, fontSize);
+  } catch {
+    return text.length * fontSize * 0.6;
+  }
+}
+
+function wrapUnicodeLineByWidth(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
+  const clean = sanitizePdfUnicodeText(text).trim();
+  if (!clean) return [''];
+
+  const words = clean.split(/\s+/);
+  const wrapped: string[] = [];
+  let current = '';
+
+  const pushOversizedToken = (token: string) => {
+    let chunk = '';
+    for (const ch of token) {
+      const candidate = `${chunk}${ch}`;
+      if (chunk && measureWidthSafe(candidate, font, fontSize) > maxWidth) {
+        wrapped.push(chunk);
+        chunk = ch;
+      } else {
+        chunk = candidate;
+      }
+    }
+    if (chunk) current = chunk;
+  };
+
+  for (const word of words) {
+    if (!current) {
+      if (measureWidthSafe(word, font, fontSize) > maxWidth) {
+        pushOversizedToken(word);
+      } else {
+        current = word;
+      }
+      continue;
+    }
+
+    const candidate = `${current} ${word}`;
+    if (measureWidthSafe(candidate, font, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      wrapped.push(current);
+      current = '';
+      if (measureWidthSafe(word, font, fontSize) > maxWidth) {
+        pushOversizedToken(word);
+      } else {
+        current = word;
+      }
+    }
+  }
+  if (current) wrapped.push(current);
+  return wrapped;
+}
+
+/**
+ * Legacy helper retained for ASCII string escaping reference.
  */
 export function escapePdfText(text: string): string {
   const ascii = text.replace(/[^\x20-\x7E]/g, '?');
@@ -149,107 +331,164 @@ export function escapePdfText(text: string): string {
     .replace(/\)/g, '\\)');
 }
 
-function wrapLine(text: string, maxChars: number = 82): string[] {
-  const trimmed = text.trim();
-  if (!trimmed) return [''];
-  const words = trimmed.split(/\s+/);
-  const lines: string[] = [];
-  let current = '';
+/**
+ * Generate a Unicode-capable A4 PDF clinical certificate using pdf-lib + fontkit
+ * with embedded DejaVu Sans fonts supporting English, Uzbek Latin (Oʻ/Gʻ), and Russian Cyrillic.
+ */
+export async function generateClinicalCertificatePdf(
+  input: CertificatePdfInput
+): Promise<Buffer> {
+  const locale = normalizeLocale(input.locale ?? 'en');
+  const labels = CERTIFICATE_LOCALE_COPY[locale];
+  const issuedAt = (input.issuedAt ?? new Date()).toISOString();
 
-  for (const word of words) {
-    if (!current) {
-      current = word;
-    } else if (current.length + 1 + word.length <= maxChars) {
-      current = `${current} ${word}`;
-    } else {
-      lines.push(current);
-      current = word;
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.registerFontkit(fontkit);
+
+  const fontBytes = getEmbeddedDejaVuFonts();
+  const regularFont = await pdfDoc.embedFont(fontBytes.regular, { subset: true });
+  const boldFont = await pdfDoc.embedFont(fontBytes.bold, { subset: true });
+
+  const resolvedTitle =
+    locale === 'en'
+      ? input.title
+      : labels.categoryTitles[input.category as IssuableCategory] || input.title;
+
+  pdfDoc.setTitle(sanitizePdfUnicodeText(resolvedTitle));
+  pdfDoc.setCreator('Afzal Healthcare — MediRoute India');
+  pdfDoc.setProducer('Afzal Healthcare Clinical Operations Portal');
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const marginX = 48;
+  const maxWidth = pageWidth - marginX * 2;
+  const inkDark = rgb(0.06, 0.09, 0.16);
+  const inkMuted = rgb(0.28, 0.34, 0.42);
+  const accentBrand = rgb(0.05, 0.45, 0.42);
+  const dividerColor = rgb(0.82, 0.86, 0.9);
+
+  let page = pdfDoc.addPage([pageWidth, pageHeight]);
+  let cursorY = pageHeight - 54;
+
+  const drawSafe = (
+    targetPage: typeof page,
+    rawText: string,
+    opts: { x: number; y: number; size: number; font: PDFFont; color: ReturnType<typeof rgb> }
+  ) => {
+    const safe = sanitizePdfUnicodeText(rawText);
+    try {
+      targetPage.drawText(safe, opts);
+    } catch {
+      const stripped = safe.replace(/[^\u0020-\u00FF\u02BB\u0400-\u04FF\u2010-\u2027]/g, '?');
+      targetPage.drawText(stripped, opts);
+    }
+  };
+
+  // Header banner + document title
+  for (const bannerLine of wrapUnicodeLineByWidth(labels.headerBanner, boldFont, 13, maxWidth)) {
+    drawSafe(page, bannerLine, {
+      x: marginX,
+      y: cursorY,
+      size: 13,
+      font: boldFont,
+      color: accentBrand,
+    });
+    cursorY -= 19;
+  }
+
+  cursorY -= 4;
+  for (const titleLine of wrapUnicodeLineByWidth(resolvedTitle, boldFont, 12, maxWidth)) {
+    drawSafe(page, titleLine, {
+      x: marginX,
+      y: cursorY,
+      size: 12,
+      font: boldFont,
+      color: inkDark,
+    });
+    cursorY -= 18;
+  }
+
+  cursorY -= 6;
+  const metaRows: string[] = [
+    `${labels.categoryLabel}: ${input.category}`,
+    `${labels.caseIdLabel}: ${input.caseId}`,
+    `${labels.patientNameLabel}: ${input.patientName}`,
+    `${labels.nationalityLabel}: ${input.nationality || labels.defaultNationality}`,
+    `${labels.issuedByLabel}: ${input.issuedByName} (${input.issuedByRole})`,
+    `${labels.issuedDateLabel}: ${issuedAt}`,
+  ];
+
+  for (const row of metaRows) {
+    for (const wrappedMeta of wrapUnicodeLineByWidth(row, regularFont, 10, maxWidth)) {
+      drawSafe(page, wrappedMeta, {
+        x: marginX,
+        y: cursorY,
+        size: 10,
+        font: regularFont,
+        color: inkDark,
+      });
+      cursorY -= 15;
     }
   }
-  if (current) lines.push(current);
-  return lines;
-}
 
-/**
- * Build a deterministic, dependency-free 5-object %PDF-1.4 A4 clinical certificate buffer.
- */
-export function generateClinicalCertificatePdf(input: CertificatePdfInput): Buffer {
-  const issuedAt = (input.issuedAt ?? new Date()).toISOString();
-  const wrappedBody = input.bodyLines.flatMap((line) => wrapLine(line, 80));
+  cursorY -= 6;
+  page.drawLine({
+    start: { x: marginX, y: cursorY },
+    end: { x: pageWidth - marginX, y: cursorY },
+    thickness: 1,
+    color: dividerColor,
+  });
+  cursorY -= 18;
 
-  const streamOps: string[] = [
-    'BT',
-    '/F1 14 Tf',
-    '50 785 Td',
-    `(${escapePdfText('AFZAL HEALTHCARE - OFFICIAL CLINICAL CERTIFICATE')}) Tj`,
-    '0 -22 Td',
-    '/F1 12 Tf',
-    `(${escapePdfText(input.title)}) Tj`,
-    '0 -20 Td',
-    '/F1 10 Tf',
-    `(${escapePdfText(`Category: ${input.category}`)}) Tj`,
-    '0 -16 Td',
-    `(${escapePdfText(`Case ID: ${input.caseId}`)}) Tj`,
-    '0 -16 Td',
-    `(${escapePdfText(`Patient Name: ${input.patientName}`)}) Tj`,
-    '0 -16 Td',
-    `(${escapePdfText(`Nationality: ${input.nationality || 'International'}`)}) Tj`,
-    '0 -16 Td',
-    `(${escapePdfText(`Issued By: ${input.issuedByName} (${input.issuedByRole})`)}) Tj`,
-    '0 -16 Td',
-    `(${escapePdfText(`Issuance Date (UTC): ${issuedAt}`)}) Tj`,
-    '0 -24 Td',
-    `(${escapePdfText('--------------------------------------------------------------------------')}) Tj`,
-  ];
-
-  for (const bodyLine of wrappedBody.slice(0, 36)) {
-    streamOps.push('0 -15 Td');
-    streamOps.push(`(${escapePdfText(bodyLine)}) Tj`);
+  // Body lines with automatic multi-page pagination
+  for (const rawLine of input.bodyLines) {
+    const wrappedLines = wrapUnicodeLineByWidth(rawLine, regularFont, 10, maxWidth);
+    for (const line of wrappedLines) {
+      if (cursorY < 76) {
+        page = pdfDoc.addPage([pageWidth, pageHeight]);
+        cursorY = pageHeight - 56;
+      }
+      drawSafe(page, line, {
+        x: marginX,
+        y: cursorY,
+        size: 10,
+        font: regularFont,
+        color: inkDark,
+      });
+      cursorY -= 15;
+    }
+    cursorY -= 3;
   }
 
-  streamOps.push('0 -28 Td');
-  streamOps.push(
-    `(${escapePdfText('Verified by Afzal Healthcare Clinical Operations Portal')}) Tj`
-  );
-  streamOps.push('ET');
+  const totalPages = pdfDoc.getPageCount();
+  const pages = pdfDoc.getPages();
+  pages.forEach((p, idx) => {
+    p.drawLine({
+      start: { x: marginX, y: 52 },
+      end: { x: pageWidth - marginX, y: 52 },
+      thickness: 0.75,
+      color: dividerColor,
+    });
+    drawSafe(p, labels.footerText, {
+      x: marginX,
+      y: 36,
+      size: 8.5,
+      font: regularFont,
+      color: inkMuted,
+    });
+    const pageNumText = `${labels.pageLabel} ${idx + 1} / ${totalPages}`;
+    const numWidth = measureWidthSafe(pageNumText, regularFont, 8.5);
+    drawSafe(p, pageNumText, {
+      x: pageWidth - marginX - numWidth,
+      y: 36,
+      size: 8.5,
+      font: regularFont,
+      color: inkMuted,
+    });
+  });
 
-  const streamContent = streamOps.join('\n');
-  const streamLength = Buffer.byteLength(streamContent, 'ascii');
-
-  const objects = [
-    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-    `5 0 obj\n<< /Length ${streamLength} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
-  ];
-
-  const header = '%PDF-1.4\n';
-  const chunks: string[] = [header];
-  const offsets: number[] = [0];
-  let currentOffset = Buffer.byteLength(header, 'ascii');
-
-  for (const obj of objects) {
-    offsets.push(currentOffset);
-    chunks.push(obj);
-    currentOffset += Buffer.byteLength(obj, 'ascii');
-  }
-
-  const xrefOffset = currentOffset;
-  const xrefLines = [
-    `xref\n0 ${objects.length + 1}\n`,
-    '0000000000 65535 f \n',
-  ];
-  for (let i = 1; i < offsets.length; i++) {
-    xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
-  }
-
-  const trailer =
-    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n` +
-    `startxref\n${xrefOffset}\n%%EOF\n`;
-
-  chunks.push(...xrefLines, trailer);
-  return Buffer.from(chunks.join(''), 'ascii');
+  const savedBytes = await pdfDoc.save({ useObjectStreams: false });
+  return Buffer.from(savedBytes);
 }
 
 function formatIsoDateShort(val: Date | string | null | undefined): string | null {
@@ -287,9 +526,51 @@ function buildEnrichedCertificateBodyLines(params: {
   notes: string | null;
   targetCase: ClinicalCaseRecord;
   fitToFlyMeta?: FitToFlyCertificateMeta;
+  locale?: AppLocale;
 }): string[] {
   const { category, patientName, nationality, notes, targetCase, fitToFlyMeta } = params;
+  const locale: AppLocale = params.locale ?? 'en';
   const originLabel = nationality ? ` (${nationality})` : '';
+
+  const lbl =
+    locale === 'uz'
+      ? {
+          hospital: 'Klinika',
+          specialist: 'Davolovchi mutaxassis',
+          passport: 'Bemor pasporti',
+          expiry: 'Amal qilish muddati',
+          diagnosis: 'Klinik tashxis',
+          finalDiagnosis: 'Yakuniy tashxis',
+          procedure: 'Tavsiya etilgan muolaja',
+          performedProcedure: 'Bajarilgan muolaja',
+          notes: 'Klinik / Koordinator izohlari',
+          onFile: 'Bazada mavjud',
+        }
+      : locale === 'ru'
+        ? {
+            hospital: 'Клиника',
+            specialist: 'Лечащий специалист',
+            passport: 'Паспорт пациента',
+            expiry: 'Срок действия',
+            diagnosis: 'Клинический диагноз',
+            finalDiagnosis: 'Заключительный диагноз',
+            procedure: 'Рекомендуемое вмешательство',
+            performedProcedure: 'Выполненная процедура',
+            notes: 'Примечания врача / координатора',
+            onFile: 'В деле',
+          }
+        : {
+            hospital: 'Hospital',
+            specialist: 'Treating Specialist',
+            passport: 'Patient Passport No',
+            expiry: 'Expiry',
+            diagnosis: 'Clinical Diagnosis',
+            finalDiagnosis: 'Final Diagnosis',
+            procedure: 'Proposed Procedure',
+            performedProcedure: 'Procedure Performed',
+            notes: 'Clinical / Coordinator Notes',
+            onFile: 'On File',
+          };
 
   const hospital = targetCase.hospital ?? null;
   const primaryDoctor = targetCase.primaryDoctor ?? null;
@@ -303,11 +584,11 @@ function buildEnrichedCertificateBodyLines(params: {
       : null;
 
   const hospitalLine = hospital
-    ? `Hospital: ${hospital.name}${hospital.accreditation ? ` (${hospital.accreditation})` : ''}${hospital.city ? ` - ${hospital.city}` : ''}`
+    ? `${lbl.hospital}: ${hospital.name}${hospital.accreditation ? ` (${hospital.accreditation})` : ''}${hospital.city ? ` - ${hospital.city}` : ''}`
     : null;
 
   const doctorLine = primaryDoctor
-    ? `Treating Specialist: ${formatDoctorDisplayName(primaryDoctor.fullName)}${primaryDoctor.specialisation?.name ? ` (${primaryDoctor.specialisation.name})` : ''}`
+    ? `${lbl.specialist}: ${formatDoctorDisplayName(primaryDoctor.fullName)}${primaryDoctor.specialisation?.name ? ` (${primaryDoctor.specialisation.name})` : ''}`
     : null;
 
   const decryptedPatientPassport = safeDecryptString(targetCase.patient.passportNo);
@@ -318,10 +599,22 @@ function buildEnrichedCertificateBodyLines(params: {
   const lines: string[] = [];
 
   if (category === 'VISA_INVITATION_LETTER') {
-    lines.push(
-      `This official Visa Invitation Letter (VIL) confirms medical travel sponsorship for ${patientName}${originLabel}.`,
-      'The patient is scheduled for specialized clinical evaluation and treatment under Afzal Healthcare partner hospital supervision.'
-    );
+    if (locale === 'uz') {
+      lines.push(
+        `Ushbu rasmiy Viza Taklif Xati (Visa Invitation Letter / VIL) ${patientName}${originLabel} uchun tibbiy safar homiyligini tasdiqlaydi.`,
+        'Bemor Afzal Healthcare hamkor klinikasi nazorati ostida ixtisoslashgan klinik koʻrik va davolanishga rejalashtirilgan.'
+      );
+    } else if (locale === 'ru') {
+      lines.push(
+        `Настоящее официальное приглашение (Visa Invitation Letter / VIL) подтверждает медицинское спонсорство поездки для ${patientName}${originLabel}.`,
+        'Пациент направлен на специализированную диагностику и лечение под наблюдением клиники-партнёра Afzal Healthcare.'
+      );
+    } else {
+      lines.push(
+        `This official Visa Invitation Letter (VIL) confirms medical travel sponsorship for ${patientName}${originLabel}.`,
+        'The patient is scheduled for specialized clinical evaluation and treatment under Afzal Healthcare partner hospital supervision.'
+      );
+    }
     if (hospitalLine) {
       lines.push(
         travelLogistics?.frroNumber
@@ -331,49 +624,71 @@ function buildEnrichedCertificateBodyLines(params: {
     }
     if (hasDecryptedPassport) {
       lines.push(
-        `Patient Passport No: ${decryptedPatientPassport}${passportExpiryStr ? ` | Expiry: ${passportExpiryStr}` : ''} | Visa Category: MED`
+        `${lbl.passport}: ${decryptedPatientPassport}${passportExpiryStr ? ` | ${lbl.expiry}: ${passportExpiryStr}` : ''} | Visa Category: MED`
       );
     }
     if (Array.isArray(travelLogistics?.attendants)) {
       travelLogistics.attendants.slice(0, 2).forEach((att, idx) => {
         const attPassport = safeDecryptString(att.passportNo);
         const cleanAttPassport =
-          attPassport && attPassport !== '[DECRYPTION_ERROR]' ? attPassport : 'On File';
+          attPassport && attPassport !== '[DECRYPTION_ERROR]' ? attPassport : lbl.onFile;
         lines.push(
-          `MED-X Attendant ${idx + 1}: ${att.fullName} | Passport: ${cleanAttPassport} | Relation: ${att.relation}`
+          `MED-X Attendant ${idx + 1}: ${att.fullName} | ${cleanAttPassport} | ${att.relation}`
         );
       });
     }
     if (doctorLine) lines.push(doctorLine);
     if (treatmentPlan?.diagnosis) {
-      lines.push(`Clinical Diagnosis: ${treatmentPlan.diagnosis}`);
+      lines.push(`${lbl.diagnosis}: ${treatmentPlan.diagnosis}`);
     }
     if (treatmentPlan?.procedureName) {
-      lines.push(`Proposed Procedure: ${treatmentPlan.procedureName}`);
+      lines.push(`${lbl.procedure}: ${treatmentPlan.procedureName}`);
     }
     if (
       treatmentPlan &&
       (treatmentPlan.hospitalLosDays !== undefined ||
         treatmentPlan.recoveryStayDays !== undefined)
     ) {
-      lines.push(
-        `Estimated Stay Window: ${treatmentPlan.hospitalLosDays ?? 0} inpatient day(s) + ${treatmentPlan.recoveryStayDays ?? 0} recovery day(s)`
-      );
+      if (locale === 'uz') {
+        lines.push(
+          `Taxminiy muddat: ${treatmentPlan.hospitalLosDays ?? 0} kun statsionar + ${treatmentPlan.recoveryStayDays ?? 0} kun reabilitatsiya`
+        );
+      } else if (locale === 'ru') {
+        lines.push(
+          `Ожидаемый срок пребывания: ${treatmentPlan.hospitalLosDays ?? 0} дн. в стационаре + ${treatmentPlan.recoveryStayDays ?? 0} дн. восстановления`
+        );
+      } else {
+        lines.push(
+          `Estimated Stay Window: ${treatmentPlan.hospitalLosDays ?? 0} inpatient day(s) + ${treatmentPlan.recoveryStayDays ?? 0} recovery day(s)`
+        );
+      }
     }
   } else if (category === 'FRRO_REGISTRATION') {
-    lines.push(
-      `FRRO Medical Visa Registration & Statutory Form C Support Certificate for ${patientName}${originLabel}.`,
-      'Confirms ongoing inpatient/outpatient clinical care in India.'
-    );
+    if (locale === 'uz') {
+      lines.push(
+        `${patientName}${originLabel} uchun FRRO tibbiy viza roʻyxatga olish va majburiy Form C qoʻllab-quvvatlash sertifikati.`,
+        'Hindistonda statsionar/ambulator davolanish davom etayotganini tasdiqlaydi.'
+      );
+    } else if (locale === 'ru') {
+      lines.push(
+        `Свидетельство регистрации медицинской визы FRRO и обязательной формы Form C для ${patientName}${originLabel}.`,
+        'Подтверждает прохождение стационарного или амбулаторного лечения в Индии.'
+      );
+    } else {
+      lines.push(
+        `FRRO Medical Visa Registration & Statutory Form C Support Certificate for ${patientName}${originLabel}.`,
+        'Confirms ongoing inpatient/outpatient clinical care in India.'
+      );
+    }
     if (hospitalLine) lines.push(hospitalLine);
     if (hasDecryptedPassport) {
       lines.push(
-        `Patient Passport No: ${decryptedPatientPassport}${passportExpiryStr ? ` | Expiry: ${passportExpiryStr}` : ''}`
+        `${lbl.passport}: ${decryptedPatientPassport}${passportExpiryStr ? ` | ${lbl.expiry}: ${passportExpiryStr}` : ''}`
       );
     }
     if (travelLogistics?.visaNumber || travelLogistics?.visaExpiryDate) {
       lines.push(
-        `Medical Visa No: ${travelLogistics.visaNumber || 'On File'}${travelLogistics.visaExpiryDate ? ` | Visa Expiry: ${travelLogistics.visaExpiryDate.slice(0, 10)}` : ''}`
+        `Medical Visa No: ${travelLogistics.visaNumber || lbl.onFile}${travelLogistics.visaExpiryDate ? ` | ${lbl.expiry}: ${travelLogistics.visaExpiryDate.slice(0, 10)}` : ''}`
       );
     }
     if (travelLogistics?.frroNumber || travelLogistics?.formCSubmittedAt) {
@@ -385,24 +700,34 @@ function buildEnrichedCertificateBodyLines(params: {
       travelLogistics.attendants.slice(0, 2).forEach((att, idx) => {
         const attPassport = safeDecryptString(att.passportNo);
         const cleanAttPassport =
-          attPassport && attPassport !== '[DECRYPTION_ERROR]' ? attPassport : 'On File';
+          attPassport && attPassport !== '[DECRYPTION_ERROR]' ? attPassport : lbl.onFile;
         lines.push(
-          `MED-X Attendant ${idx + 1}: ${att.fullName} | Passport: ${cleanAttPassport} | Relation: ${att.relation}`
+          `MED-X Attendant ${idx + 1}: ${att.fullName} | ${cleanAttPassport} | ${att.relation}`
         );
       });
     }
     if (doctorLine) lines.push(doctorLine);
   } else if (category === 'PROFORMA_INVOICE') {
-    lines.push(
-      `Official Pro-Forma Treatment Cost Estimate issued for ${patientName}${originLabel}.`
-    );
+    if (locale === 'uz') {
+      lines.push(`${patientName}${originLabel} uchun rasmiy Pro-Forma davolash xarajatlari smetasi.`);
+    } else if (locale === 'ru') {
+      lines.push(`Официальная предварительная смета (Pro-Forma) на лечение для ${patientName}${originLabel}.`);
+    } else {
+      lines.push(
+        `Official Pro-Forma Treatment Cost Estimate issued for ${patientName}${originLabel}.`
+      );
+    }
     if (hospitalLine) lines.push(hospitalLine);
     if (doctorLine) lines.push(doctorLine);
     if (treatmentPlan) {
-      lines.push(`Clinical Diagnosis: ${treatmentPlan.diagnosis}`);
-      lines.push(`Proposed Procedure: ${treatmentPlan.procedureName}`);
+      lines.push(`${lbl.diagnosis}: ${treatmentPlan.diagnosis}`);
+      lines.push(`${lbl.procedure}: ${treatmentPlan.procedureName}`);
       lines.push(
-        `Estimated Stay: ${treatmentPlan.hospitalLosDays} hospital day(s) + ${treatmentPlan.recoveryStayDays} recovery hotel day(s)`
+        locale === 'uz'
+          ? `Taxminiy muddat: ${treatmentPlan.hospitalLosDays} kun klinika + ${treatmentPlan.recoveryStayDays} kun tiklanish mehmonxonasi`
+          : locale === 'ru'
+            ? `Ожидаемое пребывание: ${treatmentPlan.hospitalLosDays} дн. в клинике + ${treatmentPlan.recoveryStayDays} дн. в отеле`
+            : `Estimated Stay: ${treatmentPlan.hospitalLosDays} hospital day(s) + ${treatmentPlan.recoveryStayDays} recovery hotel day(s)`
       );
       lines.push(
         `All-In Cost Estimate: ${treatmentPlan.currency || 'USD'} ${Number(treatmentPlan.estimatedCostUsd || 0).toFixed(2)}`
@@ -415,27 +740,51 @@ function buildEnrichedCertificateBodyLines(params: {
       }
     } else {
       lines.push(
-        'Covers estimated procedural, inpatient accommodation, and clinical coordinator support.'
+        locale === 'uz'
+          ? 'Muolaja, statsionar parvarishi va koordinator hamrohligi xarajatlarini qamrab oladi.'
+          : locale === 'ru'
+            ? 'Покрывает расчётную стоимость процедуры, пребывания в стационаре и сопровождения координатора.'
+            : 'Covers estimated procedural, inpatient accommodation, and clinical coordinator support.'
       );
     }
   } else if (category === 'DISCHARGE_SUMMARY') {
     lines.push(
-      `Official Hospital Discharge Summary & Continuum of Care Handover for ${patientName}${originLabel}.`
+      locale === 'uz'
+        ? `${patientName}${originLabel} uchun rasmiy Kasalxonadan Chiqish Xulosasi va keyingi kuzatuv yoʻriqnomasi.`
+        : locale === 'ru'
+          ? `Официальный выписной эпикриз и план дальнейшего наблюдения для ${patientName}${originLabel}.`
+          : `Official Hospital Discharge Summary & Continuum of Care Handover for ${patientName}${originLabel}.`
     );
     if (hospitalLine) lines.push(hospitalLine);
     if (doctorLine) lines.push(doctorLine);
     if (treatmentPlan?.diagnosis) {
-      lines.push(`Final Diagnosis: ${treatmentPlan.diagnosis}`);
+      lines.push(`${lbl.finalDiagnosis}: ${treatmentPlan.diagnosis}`);
     }
     if (treatmentPlan?.procedureName) {
-      lines.push(`Procedure Performed: ${treatmentPlan.procedureName}`);
+      lines.push(`${lbl.performedProcedure}: ${treatmentPlan.procedureName}`);
     }
-    lines.push(
-      'Discharge Medications: Continue prescribed post-procedure regimen strictly per outpatient prescription.',
-      'Wound Care & Activity Instructions: Keep surgical/procedural site clean and dry; avoid heavy lifting until specialist review.',
-      'Emergency Red-Flag Symptoms: Seek urgent medical care or contact 24/7 coordinator helpline for fever >38C, active bleeding, chest pain, dyspnea, or acute swelling.',
-      'Continuum Follow-Up Schedule: Mandatory Day-7, Day-30, and Day-90 remote recovery check-ins via Afzal Healthcare portal.'
-    );
+    if (locale === 'uz') {
+      lines.push(
+        'Dori-darmonlar (Discharge Medications): Ambulator retsept boʻyicha buyurilgan dori rejimiga qatʼiy rioya qiling.',
+        'Jarohat parvarishi va rejim (Wound Care): Jarrohlik sohasini toza va quruq tuting; shifokor koʻrigigacha ogʻir yuk koʻtarmang.',
+        'Shoshilinch ogohlantiruvchi belgilar (Red-Flag): Isitma >38°C, qon ketish, koʻkrak ogʻrigʻi yoki nafas qisilishida 24/7 koordinatorga zudlik bilan murojaat qiling.',
+        'Kuzatuv jadvali: Afzal Healthcare portali orqali 7-, 30- va 90-kun masofaviy tibbiy koʻriklar.'
+      );
+    } else if (locale === 'ru') {
+      lines.push(
+        'Назначенная терапия (Discharge Medications): Строго соблюдайте схему приёма препаратов согласно выписному рецепту.',
+        'Уход за раной и режим (Wound Care): Поддерживайте чистоту и сухость области вмешательства; избегайте физических нагрузок до осмотра.',
+        'Тревожные симптомы (Red-Flag): При температуре >38°C, кровотечении, боли в груди или одышке немедленно обратитесь за помощью или позвоните координатору 24/7.',
+        'График наблюдения: Обязательные телемедицинские осмотры на 7-й, 30-й и 90-й день через портал Afzal Healthcare.'
+      );
+    } else {
+      lines.push(
+        'Discharge Medications: Continue prescribed post-procedure regimen strictly per outpatient prescription.',
+        'Wound Care & Activity Instructions: Keep surgical/procedural site clean and dry; avoid heavy lifting until specialist review.',
+        'Emergency Red-Flag Symptoms: Seek urgent medical care or contact 24/7 coordinator helpline for fever >38C, active bleeding, chest pain, dyspnea, or acute swelling.',
+        'Continuum Follow-Up Schedule: Mandatory Day-7, Day-30, and Day-90 remote recovery check-ins via Afzal Healthcare portal.'
+      );
+    }
   } else if (category === 'FIT_TO_FLY_CERTIFICATE') {
     const existingFtf = targetCase.fitToFlyClearance;
     const ssrCode = fitToFlyMeta?.ssrCode ?? existingFtf?.ssrCode ?? 'NONE';
@@ -459,14 +808,22 @@ function buildEnrichedCertificateBodyLines(params: {
         : null);
 
     lines.push(
-      `Medical Fit-to-Fly Clearance Certificate for ${patientName}${originLabel}.`,
-      'Clinical examination confirms the patient meets fitness criteria for commercial air travel subject to listed restrictions.'
+      locale === 'uz'
+        ? `${patientName}${originLabel} uchun Parvozga Yaroqlilik Tibbiy Sertifikati (Fit-to-Fly Certificate).`
+        : locale === 'ru'
+          ? `Медицинский допуск к перелёту (Fit-to-Fly Certificate) для ${patientName}${originLabel}.`
+          : `Medical Fit-to-Fly Clearance Certificate for ${patientName}${originLabel}.`,
+      locale === 'uz'
+        ? 'Klinik koʻrik bemor koʻrsatilgan cheklovlarga rioya qilgan holda tijorat aviaparvoziga yaroqli ekanini tasdiqlaydi.'
+        : locale === 'ru'
+          ? 'Клинический осмотр подтверждает пригодность пациента к коммерческому авиаперелёту с учётом указанных ограничений.'
+          : 'Clinical examination confirms the patient meets fitness criteria for commercial air travel subject to listed restrictions.'
     );
     if (hospitalLine) lines.push(hospitalLine);
     if (doctorLine) lines.push(doctorLine);
     if (hasDecryptedPassport) {
       lines.push(
-        `Patient Passport No: ${decryptedPatientPassport}${passportExpiryStr ? ` | Expiry: ${passportExpiryStr}` : ''}`
+        `${lbl.passport}: ${decryptedPatientPassport}${passportExpiryStr ? ` | ${lbl.expiry}: ${passportExpiryStr}` : ''}`
       );
     }
     lines.push(
@@ -485,25 +842,41 @@ function buildEnrichedCertificateBodyLines(params: {
     }
   } else if (category === 'MEDICAL_OPINION') {
     lines.push(
-      `Official Hospital Medical Opinion summary issued for ${patientName}${originLabel}.`,
-      'Prepared following clinical record review by the assigned specialist team.'
+      locale === 'uz'
+        ? `${patientName}${originLabel} uchun rasmiy Mutaxassis Tibbiy Xulosasi.`
+        : locale === 'ru'
+          ? `Официальное медицинское заключение специалиста для ${patientName}${originLabel}.`
+          : `Official Hospital Medical Opinion summary issued for ${patientName}${originLabel}.`,
+      locale === 'uz'
+        ? 'Tayinlangan mutaxassislar jamoasi tomonidan klinik hujjatlar koʻrib chiqilgach tayyorlandi.'
+        : locale === 'ru'
+          ? 'Подготовлено профильной медицинской комиссией после изучения клинических данных.'
+          : 'Prepared following clinical record review by the assigned specialist team.'
     );
     if (hospitalLine) lines.push(hospitalLine);
     if (doctorLine) lines.push(doctorLine);
   } else if (category === 'PRESCRIPTION') {
     lines.push(
-      `Official Outpatient Discharge & Medication Prescription for ${patientName}${originLabel}.`
+      locale === 'uz'
+        ? `${patientName}${originLabel} uchun rasmiy Ambulator Dori Retsepti.`
+        : locale === 'ru'
+          ? `Официальный амбулаторный рецепт при выписке для ${patientName}${originLabel}.`
+          : `Official Outpatient Discharge & Medication Prescription for ${patientName}${originLabel}.`
     );
     if (doctorLine) lines.push(doctorLine);
   } else {
     lines.push(
-      `Official Clinical Diagnostic & Procedure Report for ${patientName}${originLabel}.`
+      locale === 'uz'
+        ? `${patientName}${originLabel} uchun rasmiy Klinik Diagnostika va Muolaja Hisoboti.`
+        : locale === 'ru'
+          ? `Официальный клинико-диагностический отчёт для ${patientName}${originLabel}.`
+          : `Official Clinical Diagnostic & Procedure Report for ${patientName}${originLabel}.`
     );
     if (doctorLine) lines.push(doctorLine);
   }
 
   if (notes) {
-    lines.push(`Clinical / Coordinator Notes: ${notes}`);
+    lines.push(`${lbl.notes}: ${notes}`);
   }
   return lines;
 }
@@ -640,7 +1013,12 @@ export async function listCaseDocuments(
   if (!access.ok) return access;
 
   const documents = await prisma.document.findMany({
-    where: { patientId: access.targetCase.patientId },
+    where: {
+      patientId: access.targetCase.patientId,
+      ...(actor.role === 'DOCTOR'
+        ? { category: { in: [...DOCTOR_CLINICAL_DOCUMENT_CATEGORIES] } }
+        : {}),
+    },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -748,7 +1126,12 @@ export async function issueCaseDocument(
   } else {
     const title = DOCUMENT_CATEGORY_LABELS[category] || category;
     const patientName = access.targetCase.patient.user?.fullName || 'Patient';
-    const pdfBuffer = generateClinicalCertificatePdf({
+    const resolvedLocale = normalizeLocale(
+      params.locale ??
+        (access.targetCase.patient.user as { preferredLocale?: string | null } | undefined)
+          ?.preferredLocale
+    );
+    const pdfBuffer = await generateClinicalCertificatePdf({
       title,
       category,
       patientName,
@@ -756,6 +1139,7 @@ export async function issueCaseDocument(
       caseId: params.caseId,
       issuedByName,
       issuedByRole,
+      locale: resolvedLocale,
       bodyLines: buildEnrichedCertificateBodyLines({
         category,
         patientName,
@@ -763,6 +1147,7 @@ export async function issueCaseDocument(
         notes: cleanNotes,
         targetCase: access.targetCase,
         fitToFlyMeta: params.fitToFlyMeta,
+        locale: resolvedLocale,
       }),
     });
     const savedPdf = await saveGeneratedBuffer(pdfBuffer, 'cert', '.pdf');

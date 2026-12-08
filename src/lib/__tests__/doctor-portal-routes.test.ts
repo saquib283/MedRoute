@@ -318,10 +318,10 @@ describe('Task 6: Pre-Travel Doctor Triage & IATA MEDIF Fit-to-Fly Safety Checkl
     expect(dashJson.data.pendingClinicalCases).toHaveLength(1);
     expect(dashJson.data.pendingClinicalCases[0].id).toBe('case-pretravel-1');
     expect(dashJson.data.pendingClinicalCases[0].status).toBe('UNDER_REVIEW');
-    expect(
-      dashJson.data.pendingClinicalCases[0].travelLogistics.attendants[0].passportNo
-    ).toBe('****6543');
-    expect(dashJson.data.pendingClinicalCases[0].patient.passportNo).toBe('*****3344');
+    // DOCTOR dashboard strips KYC passport numbers and MED-X attendant info
+    expect(dashJson.data.pendingClinicalCases[0].travelLogistics).toBeNull();
+    expect(dashJson.data.pendingClinicalCases[0].patient.passportNo).toBeUndefined();
+    expect(dashJson.data.pendingClinicalCases[0].managerId).toBeUndefined();
 
     mockedPrisma.patient.findMany.mockResolvedValue([
       {
@@ -359,7 +359,10 @@ describe('Task 6: Pre-Travel Doctor Triage & IATA MEDIF Fit-to-Fly Safety Checkl
     expect(patRes.status).toBe(200);
     expect(patJson.data.patients).toHaveLength(1);
     expect(patJson.data.patients[0].id).toBe('pat-pretravel-1');
-    expect(patJson.data.patients[0].passportNo).toBe('*****3344');
+    // DOCTOR roster strips passportNo, direct email/phone, while retaining decrypted clinical history
+    expect(patJson.data.patients[0].passportNo).toBeUndefined();
+    expect(patJson.data.patients[0].user.email).toBeUndefined();
+    expect(patJson.data.patients[0].user.phone).toBeUndefined();
     expect(patJson.data.patients[0].medicalProfile.chronicConditions).toEqual([
       'Coronary Artery Disease',
     ]);
@@ -426,8 +429,11 @@ describe('Task 6: Pre-Travel Doctor Triage & IATA MEDIF Fit-to-Fly Safety Checkl
 
     expect(pathwayRes.status).toBe(200);
     expect(pathwayJson.data.case.id).toBe('case-pretravel-1');
-    expect(pathwayJson.data.case.patient.passportNo).toBe('*****3344');
-    expect(pathwayJson.data.case.travelLogistics.attendants[0].passportNo).toBe('****6543');
+    // DOCTOR case pathway view strips KYC/contact PII and attendant passports
+    expect(pathwayJson.data.case.patient.passportNo).toBeUndefined();
+    expect(pathwayJson.data.case.patient.user.email).toBeUndefined();
+    expect(pathwayJson.data.case.patient.user.phone).toBeUndefined();
+    expect(pathwayJson.data.case.travelLogistics).toBeNull();
   });
 
   it('validateFitToFlySafetyChecklist blocks clearance if wound or trapped-gas check fails', () => {

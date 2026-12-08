@@ -7,6 +7,10 @@ import { createAuditLog } from '@/lib/api/audit-logger';
 import { TransplantApprovalStatus } from '@prisma/client';
 import { encrypt } from '@/lib/auth/crypto';
 import { maskPassportNumber } from '@/lib/services/phi.service';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
+
+const VALID_THOTA_STATUSES = new Set<string>(Object.values(TransplantApprovalStatus));
+const ADMIN_FINAL_THOTA_STATUSES = new Set<string>(['APPROVED_NOC_ISSUED', 'REJECTED']);
 
 export async function GET(request: NextRequest) {
   try {
@@ -84,10 +88,21 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing mandatory THOTA statutory donor fields', 400);
     }
 
+    const urlFields = [
+      form21EmbassyNocUrl,
+      form11JointApplicationUrl,
+      dnaTissueTypingReportUrl,
+      notarizedAffidavitUrl,
+    ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+    if (urlFields.some((u) => !isSafeHttpUrl(u))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'THOTA document URLs must use http:// or https://', 400);
+    }
+
     const patientCase = await prisma.case.findUnique({
       where: { id: caseId },
       select: {
         id: true,
+        status: true,
         patientId: true,
         managerId: true,
         patient: { select: { assignedManagerId: true } },
@@ -104,6 +119,10 @@ export async function POST(request: NextRequest) {
       patientCase.patient?.assignedManagerId !== authUser!.userId
     ) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only record THOTA compliance for assigned cases', 403);
+    }
+
+    if (authUser!.role === 'MANAGER' && patientCase.status === 'CLOSED') {
+      return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot file THOTA records on a closed case', 400);
     }
 
     const encryptedDonorPassport = encrypt(String(donorPassport).trim());
@@ -194,11 +213,32 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Record id and approvalStatus are required', 400);
     }
 
+    if (!VALID_THOTA_STATUSES.has(String(approvalStatus))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid THOTA approval status', 400);
+    }
+
+    if (
+      authUser!.role === 'MANAGER' &&
+      (ADMIN_FINAL_THOTA_STATUSES.has(String(approvalStatus)) || Boolean(committeeNocNumber))
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Only Administrators can issue final THOTA committee approval, NOC numbers, or rejections',
+        403
+      );
+    }
+
+    const parsedMeetingDate = committeeMeetingDate ? new Date(committeeMeetingDate) : undefined;
+    if (parsedMeetingDate && Number.isNaN(parsedMeetingDate.getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid committeeMeetingDate', 400);
+    }
+
     const existing = await prisma.transplantCompliance.findUnique({
       where: { id },
       include: {
         case: {
           select: {
+            status: true,
             managerId: true,
             patient: { select: { assignedManagerId: true } },
           },
@@ -216,15 +256,32 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only update THOTA records for assigned cases', 403);
     }
 
+    if (
+      authUser!.role === 'MANAGER' &&
+      ADMIN_FINAL_THOTA_STATUSES.has(existing.approvalStatus)
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Finalized THOTA compliance decisions can only be modified by Administrators',
+        403
+      );
+    }
+
     const updated = await prisma.transplantCompliance.update({
       where: { id },
       data: {
-        approvalStatus,
-        committeeMeetingDate: committeeMeetingDate ? new Date(committeeMeetingDate) : undefined,
-        committeeNocNumber: committeeNocNumber || undefined,
-        committeeDecisionNotes: committeeDecisionNotes || undefined,
-        verifiedAt: new Date(),
-        verifiedBy: authUser!.email,
+        approvalStatus: approvalStatus as TransplantApprovalStatus,
+        committeeMeetingDate: parsedMeetingDate,
+        ...(authUser!.role === 'ADMIN'
+          ? {
+              committeeNocNumber: committeeNocNumber || undefined,
+              committeeDecisionNotes: committeeDecisionNotes || undefined,
+              verifiedAt: new Date(),
+              verifiedBy: authUser!.email,
+            }
+          : {
+              committeeDecisionNotes: committeeDecisionNotes || undefined,
+            }),
       },
     });
 

@@ -1,49 +1,32 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
-import { formatPatientForViewer } from '@/lib/services/phi.service';
+import { HOSPITAL_ALLOWED_DOCUMENT_CATEGORIES } from '@/lib/constants';
+import {
+  buildHospitalReferralWhere,
+  resolveScopedHospitalContext,
+  sanitizeHospitalCaseForViewer,
+} from '@/lib/hospital/hospital-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user: authUser, error: authError } = requireAuth(request);
-    if (authError) return authError;
+    const { context, error } = await resolveScopedHospitalContext(request);
+    if (error || !context) return error!;
 
-    if (authUser!.role !== 'HOSPITAL' && authUser!.role !== 'ADMIN') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Hospital IPS Desk or Admin access required', 403);
-    }
-
-    let hospitalId = authUser!.hospitalId;
-    if (authUser!.role === 'ADMIN' && !hospitalId) {
-      const { searchParams } = new URL(request.url);
-      hospitalId = searchParams.get('hospitalId');
-      if (!hospitalId) {
-        const firstHosp = await prisma.hospital.findFirst();
-        hospitalId = firstHosp?.id || null;
-      }
-    }
-
-    if (!hospitalId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
-    }
+    const { hospitalId } = context;
 
     const cases = await prisma.case.findMany({
-      where: {
-        OR: [
-          { hospitalId },
-          { hospitalQuotes: { some: { hospitalId } } },
-          { appointments: { some: { hospitalId } } },
-          { treatmentPlans: { some: { items: { some: { hospitalId } } } } },
-          { visaAssistances: { some: { hospitalId } } },
-        ],
-      },
+      where: buildHospitalReferralWhere(hospitalId),
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        status: true,
+        isUrgent: true,
+        createdAt: true,
         patient: {
           select: {
-            id: true,
             nationality: true,
             bloodGroup: true,
             medicalCondition: true,
@@ -51,29 +34,60 @@ export async function GET(request: NextRequest) {
             user: { select: { fullName: true } },
             medicalProfile: true,
             documents: {
+              where: {
+                category: { in: [...HOSPITAL_ALLOWED_DOCUMENT_CATEGORIES] },
+              },
               select: {
                 id: true,
                 category: true,
                 fileName: true,
                 fileUrl: true,
                 createdAt: true,
-                sha256Hash: true,
               },
             },
           },
         },
         hospitalQuotes: {
           where: { hospitalId },
-          include: { doctor: { select: { id: true, fullName: true, specialisation: { select: { name: true } } } } },
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            estimatedStayDays: true,
+            icuDays: true,
+            roomCategory: true,
+            estimatedCost: true,
+            currency: true,
+            inclusions: true,
+            exclusions: true,
+            status: true,
+            validUntil: true,
+            createdAt: true,
+            doctor: {
+              select: {
+                id: true,
+                fullName: true,
+                specialisation: { select: { name: true } },
+              },
+            },
+          },
         },
-        appointments: { where: { hospitalId } },
+        appointments: {
+          where: { hospitalId, status: { not: 'CANCELLED' } },
+          select: {
+            id: true,
+            doctorId: true,
+            scheduledAt: true,
+            status: true,
+            appointmentType: true,
+          },
+        },
       },
     });
 
-    const formattedCases = cases.map((c) => ({
-      ...c,
-      patient: c.patient ? formatPatientForViewer(c.patient, { maskPassport: true }) : c.patient,
-    }));
+    const formattedCases = cases.map((c) =>
+      sanitizeHospitalCaseForViewer(c as unknown as Record<string, unknown>)
+    );
 
     return apiSuccess({ cases: formattedCases });
   } catch (err) {
@@ -84,13 +98,6 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { user: authUser, error: authError } = requireAuth(request);
-    if (authError) return authError;
-
-    if (authUser!.role !== 'HOSPITAL' && authUser!.role !== 'ADMIN') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Hospital IPS Desk or Admin access required', 403);
-    }
-
     const body = await request.json();
     const {
       caseId,
@@ -105,7 +112,16 @@ export async function POST(request: NextRequest) {
       inclusions = [],
       exclusions = [],
       validDays = 30,
+      hospitalId: bodyHospitalId,
     } = body;
+
+    const { context, error } = await resolveScopedHospitalContext(request, {
+      explicitHospitalId: typeof bodyHospitalId === 'string' ? bodyHospitalId : undefined,
+      requireActive: true,
+    });
+    if (error || !context) return error!;
+
+    const { authUser, hospitalId } = context;
 
     if (!caseId || !title || !description || estimatedCost === undefined) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required quotation fields', 400);
@@ -115,38 +131,52 @@ export async function POST(request: NextRequest) {
     const stayDaysNum = parseInt(estimatedStayDays, 10);
     const icuDaysNum = parseInt(icuDays, 10);
     const validDaysNum = parseInt(validDays, 10);
-    if (!Number.isFinite(costNum) || costNum <= 0 || !Number.isFinite(stayDaysNum) || stayDaysNum < 1 || !Number.isFinite(icuDaysNum) || icuDaysNum < 0) {
+    if (
+      !Number.isFinite(costNum) ||
+      costNum <= 0 ||
+      !Number.isFinite(stayDaysNum) ||
+      stayDaysNum < 1 ||
+      !Number.isFinite(icuDaysNum) ||
+      icuDaysNum < 0
+    ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid numeric cost or duration fields', 400);
-    }
-
-    let hospitalId = authUser!.hospitalId;
-    if (authUser!.role === 'ADMIN' && body.hospitalId) {
-      hospitalId = body.hospitalId;
-    }
-
-    if (!hospitalId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned to this account', 400);
     }
 
     const existingCase = await prisma.case.findUnique({
       where: { id: caseId },
-      include: {
-        hospitalQuotes: { where: { hospitalId }, select: { id: true } },
-        appointments: { where: { hospitalId }, select: { id: true } },
-        treatmentPlans: { where: { items: { some: { hospitalId } } }, select: { id: true } },
+      select: {
+        id: true,
+        status: true,
+        hospitalId: true,
+        hospitalQuotes: {
+          where: { hospitalId, status: { not: 'REJECTED' } },
+          select: { id: true },
+        },
+        appointments: {
+          where: { hospitalId, status: { not: 'CANCELLED' } },
+          select: { id: true },
+        },
+        treatmentPlans: {
+          where: { items: { some: { hospitalId } } },
+          select: { id: true },
+        },
         visaAssistances: { where: { hospitalId }, select: { id: true } },
       },
     });
     if (!existingCase) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
     }
+    if (existingCase.status === 'CLOSED') {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Cannot submit quote for a closed case', 400);
+    }
+
     const isLinkedToHospital =
       existingCase.hospitalId === hospitalId ||
       existingCase.hospitalQuotes.length > 0 ||
       existingCase.appointments.length > 0 ||
       existingCase.treatmentPlans.length > 0 ||
       existingCase.visaAssistances.length > 0;
-    if (authUser!.role !== 'ADMIN' && !isLinkedToHospital) {
+    if (authUser.role !== 'ADMIN' && !isLinkedToHospital) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned or referred to your hospital', 403);
     }
 
@@ -178,16 +208,32 @@ export async function POST(request: NextRequest) {
         exclusions: exclusions || [],
         status: 'SUBMITTED',
         validUntil,
-        submittedBy: authUser!.email,
+        submittedBy: authUser.email,
       },
-      include: {
+      select: {
+        id: true,
+        caseId: true,
+        hospitalId: true,
+        doctorId: true,
+        title: true,
+        description: true,
+        estimatedStayDays: true,
+        icuDays: true,
+        roomCategory: true,
+        estimatedCost: true,
+        currency: true,
+        inclusions: true,
+        exclusions: true,
+        status: true,
+        validUntil: true,
+        createdAt: true,
         hospital: { select: { name: true, city: true } },
         doctor: { select: { fullName: true } },
       },
     });
 
     void createAuditLog({
-      actorId: authUser!.userId,
+      actorId: authUser.userId,
       action: 'HOSPITAL_QUOTE_SUBMITTED',
       entityType: 'HospitalQuote',
       entityId: quote.id,

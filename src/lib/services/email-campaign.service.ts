@@ -6,6 +6,7 @@
 
 import prisma from '@/lib/prisma';
 import type { UserRole } from '@prisma/client';
+import { normalizeLocale, type AppLocale } from '@/i18n/config';
 import {
   sanitizeEmailHtml,
   interpolateCampaignTemplate,
@@ -19,6 +20,7 @@ const RECIPIENT_USER_SELECT = {
   fullName: true,
   email: true,
   role: true,
+  preferredLocale: true,
   patient: {
     select: {
       nationality: true,
@@ -36,6 +38,7 @@ export interface CampaignRecipientRow {
   fullName: string;
   email: string;
   role: string;
+  preferredLocale?: string | null;
   patient?: {
     nationality?: string | null;
     cases?: Array<{ status: string }>;
@@ -60,6 +63,7 @@ export async function findCampaignRecipients(
         fullName: true,
         email: true,
         nationality: true,
+        preferredLanguage: true,
         status: true,
       },
     });
@@ -82,6 +86,7 @@ export async function findCampaignRecipients(
         fullName: lead.fullName,
         email: normalizedEmail,
         role: 'LEAD',
+        preferredLocale: lead.preferredLanguage ? normalizeLocale(lead.preferredLanguage) : 'en',
         patient: {
           nationality: lead.nationality,
           cases: [{ status: lead.status }],
@@ -113,19 +118,103 @@ function toRecipientContext(user: CampaignRecipientRow): CampaignRecipientContex
   };
 }
 
+export interface CampaignTemplateVariant {
+  name?: string;
+  locale?: string | null;
+  category?: string | null;
+  subject: string;
+  body: string;
+}
+
+export function getTemplateBaseKey(name: string): string {
+  return name
+    .replace(/\s*\((?:EN|UZ|RU|en|uz|ru)\)\s*$/i, '')
+    .replace(/\s*[-—]\s*(?:EN|UZ|RU|en|uz|ru)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+async function resolveLocalizedTemplateVariants(
+  baseTemplate: CampaignTemplateVariant
+): Promise<Map<AppLocale, { subject: string; body: string; locale: AppLocale }>> {
+  const defaultLocale = normalizeLocale(baseTemplate.locale ?? 'en');
+  const cleanDefaultBody = sanitizeEmailHtml(baseTemplate.body);
+  const byLocale = new Map<AppLocale, { subject: string; body: string; locale: AppLocale }>([
+    [
+      defaultLocale,
+      { subject: baseTemplate.subject, body: cleanDefaultBody, locale: defaultLocale },
+    ],
+  ]);
+
+  if (
+    !baseTemplate.name ||
+    typeof prisma?.emailTemplate?.findMany !== 'function'
+  ) {
+    return byLocale;
+  }
+
+  const baseKey = getTemplateBaseKey(baseTemplate.name);
+  const siblings = await prisma.emailTemplate.findMany({
+    where: {
+      isActive: true,
+      ...(baseTemplate.category ? { category: baseTemplate.category } : {}),
+    },
+    select: {
+      name: true,
+      locale: true,
+      subject: true,
+      body: true,
+    },
+  });
+
+  if (!Array.isArray(siblings)) {
+    return byLocale;
+  }
+
+  for (const sib of siblings) {
+    if (getTemplateBaseKey(sib.name) !== baseKey) continue;
+    const sibLocale = normalizeLocale(sib.locale);
+    if (!byLocale.has(sibLocale)) {
+      byLocale.set(sibLocale, {
+        subject: sib.subject,
+        body: sanitizeEmailHtml(sib.body),
+        locale: sibLocale,
+      });
+    }
+  }
+
+  return byLocale;
+}
+
+export function pickVariantForRecipient(
+  recipientLocale: string | null | undefined,
+  variantsByLocale: Map<AppLocale, { subject: string; body: string; locale: AppLocale }>,
+  fallback: { subject: string; body: string; locale: AppLocale }
+) {
+  const normalized = normalizeLocale(recipientLocale ?? fallback.locale);
+  return variantsByLocale.get(normalized) ?? variantsByLocale.get('en') ?? fallback;
+}
+
 function buildNotifications(
   campaignId: string,
-  template: { subject: string; body: string },
-  recipients: CampaignRecipientRow[]
+  baseTemplate: CampaignTemplateVariant,
+  recipients: CampaignRecipientRow[],
+  variantsByLocale: Map<AppLocale, { subject: string; body: string; locale: AppLocale }>
 ) {
-  const cleanBody = sanitizeEmailHtml(template.body);
+  const fallback = {
+    subject: baseTemplate.subject,
+    body: sanitizeEmailHtml(baseTemplate.body),
+    locale: normalizeLocale(baseTemplate.locale ?? 'en'),
+  };
   return recipients.map((user) => {
     const ctx = toRecipientContext(user);
+    const chosen = pickVariantForRecipient(user.preferredLocale, variantsByLocale, fallback);
     return {
       userId: user.id,
       channel: 'EMAIL' as const,
-      title: interpolateCampaignTemplate(template.subject, ctx, { escapeHtml: false }),
-      body: interpolateCampaignTemplate(cleanBody, ctx, { escapeHtml: true }),
+      title: interpolateCampaignTemplate(chosen.subject, ctx, { escapeHtml: false }),
+      body: interpolateCampaignTemplate(chosen.body, ctx, { escapeHtml: true }),
       triggerEvent: `CAMPAIGN:${campaignId}`,
     };
   });
@@ -133,11 +222,12 @@ function buildNotifications(
 
 /**
  * Dispatch a campaign to a pre-resolved or queried set of active target users,
- * persisting EMAIL notifications and marking the campaign SENT.
+ * resolving localized template variants (`en` / `uz` / `ru`) per recipient preference
+ * and persisting EMAIL notifications.
  */
 export async function dispatchCampaignToRecipients(
   campaignId: string,
-  template: { subject: string; body: string },
+  template: CampaignTemplateVariant,
   targetRole: string,
   now: Date = new Date(),
   preloadedRecipients?: CampaignRecipientRow[]
@@ -146,14 +236,25 @@ export async function dispatchCampaignToRecipients(
     preloadedRecipients ?? (await findCampaignRecipients(targetRole));
 
   if (targetUsers.length > 0) {
+    const variantsByLocale = await resolveLocalizedTemplateVariants(template);
+    const fallback = {
+      subject: template.subject,
+      body: sanitizeEmailHtml(template.body),
+      locale: normalizeLocale(template.locale ?? 'en'),
+    };
+
     if (targetRole === 'LEADS_ACTIVE') {
-      const cleanBody = sanitizeEmailHtml(template.body);
       const leadActivities = targetUsers.map((leadRecipient) => {
         const ctx = toRecipientContext(leadRecipient);
-        const interpolatedSubject = interpolateCampaignTemplate(template.subject, ctx, {
+        const chosen = pickVariantForRecipient(
+          leadRecipient.preferredLocale,
+          variantsByLocale,
+          fallback
+        );
+        const interpolatedSubject = interpolateCampaignTemplate(chosen.subject, ctx, {
           escapeHtml: false,
         });
-        const interpolatedBody = interpolateCampaignTemplate(cleanBody, ctx, {
+        const interpolatedBody = interpolateCampaignTemplate(chosen.body, ctx, {
           escapeHtml: true,
         });
 
@@ -164,6 +265,7 @@ export async function dispatchCampaignToRecipients(
           summary: `Campaign: ${interpolatedSubject}`.slice(0, 191),
           details: {
             campaignId,
+            locale: chosen.locale,
             subject: interpolatedSubject,
             bodyLength: interpolatedBody.length,
           },
@@ -179,7 +281,12 @@ export async function dispatchCampaignToRecipients(
           `to ${targetUsers.length} active leads. SMTP send stubbed — ready for provider integration.`
       );
     } else {
-      const notifications = buildNotifications(campaignId, template, targetUsers);
+      const notifications = buildNotifications(
+        campaignId,
+        template,
+        targetUsers,
+        variantsByLocale
+      );
       await prisma.notification.createMany({ data: notifications });
     }
   }
@@ -207,7 +314,13 @@ export async function dispatchImmediateCampaign(
   input: {
     name: string;
     templateId: string;
-    template: { name: string; subject: string; body: string };
+    template: {
+      name: string;
+      locale?: string | null;
+      category?: string | null;
+      subject: string;
+      body: string;
+    };
     targetRole: string;
     createdBy: string;
   },

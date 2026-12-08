@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { LayoutDashboard, Calendar, Users } from 'lucide-react';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
@@ -77,15 +78,17 @@ export default function DoctorLayout({
     }
   };
 
+  const t = useTranslations('portals.doctor');
+
   const sections: PortalNavSection[] = useMemo(
     () => [
       {
-        label: 'Clinical Workspace',
+        label: t('nav.clinicalSection'),
         items: [
-          { label: 'Overview', href: '/doctor/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-          { label: 'Appointments', href: '/doctor/appointments', icon: <Calendar className="w-4 h-4" /> },
+          { label: t('nav.dashboard'), href: '/doctor/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+          { label: t('nav.appointments'), href: '/doctor/appointments', icon: <Calendar className="w-4 h-4" /> },
           {
-            label: 'My Patients',
+            label: t('nav.patients'),
             href: '/doctor/patients',
             icon: <Users className="w-4 h-4" />,
             matchPrefixes: ['/doctor/cases/'],
@@ -93,20 +96,20 @@ export default function DoctorLayout({
         ],
       },
     ],
-    []
+    [t]
   );
 
   const activeBreadcrumbLabel = useMemo(() => {
-    if (pathname.startsWith('/doctor/cases/')) return 'Case Review & Clearance';
+    if (pathname.startsWith('/doctor/cases/')) return t('layout.caseBreadcrumb');
     return undefined;
-  }, [pathname]);
+  }, [pathname, t]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-surface-100 flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-xs text-surface-600">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Verifying specialist session…</span>
+          <span>{t('layout.verifyingSession')}</span>
         </div>
       </div>
     );
@@ -114,14 +117,14 @@ export default function DoctorLayout({
 
   return (
     <PortalShell
-      portalName="Specialist"
-      portalHomeLabel="Specialist Portal"
+      portalName={t('layout.portalName')}
+      portalHomeLabel={t('layout.portalHomeLabel')}
       homeHref="/doctor/dashboard"
       sections={sections}
       user={{
         fullName: userName,
         email: userEmail,
-        roleLabel: 'Attending Physician',
+        roleLabel: t('layout.roleLabel'),
       }}
       activeBreadcrumbLabel={activeBreadcrumbLabel}
       showNotifications
@@ -129,7 +132,7 @@ export default function DoctorLayout({
       headerActions={
         <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 border border-surface-200 text-xs font-medium">
           <span className="w-1.5 h-1.5 rounded-full bg-success-600" aria-hidden="true" />
-          Attending Physician
+          {t('layout.roleLabel')}
         </span>
       }
       onSignOut={() => void handleLogout()}

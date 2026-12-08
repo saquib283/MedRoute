@@ -8,7 +8,8 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { CASE_STATUS_LABELS } from '@/lib/constants';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
 import { resolveRoadmapStepActionState } from '@/lib/validation/lifecycle-schemas';
 import {
   Plane,
@@ -93,6 +94,10 @@ export function ClinicalRoadmapTree({
   hasPendingFollowUp = false,
   onOpenAction,
 }: ClinicalRoadmapTreeProps) {
+  const locale = useLocale();
+  const t = useTranslations('patient.roadmap');
+  const tEnums = useTranslations('enums');
+
   const completedCount = steps.filter((s) => s.status === 'COMPLETED').length;
   const totalCount = steps.length || 1;
   const progressPercent = Math.round((completedCount / totalCount) * 100);
@@ -101,15 +106,11 @@ export function ClinicalRoadmapTree({
     const map = new Map<string, { stageName: string; stageOrder: number; steps: ClinicalStepData[] }>();
 
     steps.forEach((s) => {
-      const name =
-        s.stageName ||
-        (s.category === 'PRE_OP'
-          ? 'Pre-Procedure Assessment & Clearance'
-          : s.category === 'TREATMENT'
-          ? 'Hospital Admission & Procedure'
-          : s.category === 'POST_OP'
-          ? 'In-Hospital Recovery & Monitoring'
-          : 'Travel Clearance & Follow-Up Care');
+      const fallbackKey =
+        s.category === 'PRE_OP' || s.category === 'TREATMENT' || s.category === 'POST_OP'
+          ? s.category
+          : 'DEFAULT';
+      const name = s.stageName || t(`stages.${fallbackKey}`);
       const order =
         s.stageOrder ||
         (s.category === 'PRE_OP' ? 1 : s.category === 'TREATMENT' ? 2 : s.category === 'POST_OP' ? 3 : 4);
@@ -121,7 +122,7 @@ export function ClinicalRoadmapTree({
     });
 
     return Array.from(map.values()).sort((a, b) => a.stageOrder - b.stageOrder);
-  }, [steps]);
+  }, [steps, t]);
 
   const [openStages, setOpenStages] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -276,8 +277,7 @@ export function ClinicalRoadmapTree({
     );
   };
 
-  const humanCurrentStatus =
-    CASE_STATUS_LABELS[currentStatus] || currentStatus.replace(/_/g, ' ');
+  const humanCurrentStatus = localizeEnumLabel(currentStatus, tEnums, 'status');
 
   return (
     <section
@@ -289,7 +289,7 @@ export function ClinicalRoadmapTree({
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 id="care-roadmap-heading" className="text-base font-semibold text-surface-900">
-              Care &amp; Recovery Milestones
+              {t('heading')}
             </h2>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-primary-600" aria-hidden="true" />
@@ -297,15 +297,14 @@ export function ClinicalRoadmapTree({
             </span>
           </div>
           <p className="text-xs text-surface-500">
-            Clinical steps from pre-travel review through hospital care and return travel clearance.
+            {t('subheading')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <div className="flex items-center gap-3 px-3 py-2 rounded-md bg-surface-50 border border-surface-200 text-xs">
             <span className="text-surface-600 tabular-nums">
-              <strong className="font-semibold text-surface-900">{completedCount}</strong> of{' '}
-              {totalCount} completed
+              {t('completedCount', { completed: completedCount, total: totalCount })}
             </span>
             <span className="text-surface-300" aria-hidden="true">
               •
@@ -322,12 +321,12 @@ export function ClinicalRoadmapTree({
               {allExpanded ? (
                 <>
                   <ChevronUp className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                  <span>Collapse completed</span>
+                  <span>{t('collapseCompleted')}</span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                  <span>Expand all</span>
+                  <span>{t('expandAll')}</span>
                 </>
               )}
             </button>
@@ -358,7 +357,7 @@ export function ClinicalRoadmapTree({
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-semibold text-surface-900">
-                    Fit-to-Fly Travel Clearance
+                    {t('fitToFlyTitle')}
                   </h3>
                   <span
                     className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md border ${
@@ -368,17 +367,14 @@ export function ClinicalRoadmapTree({
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    {fitToFly.isCleared ? 'Cleared for Travel' : 'Pending Review'}
+                    {fitToFly.isCleared ? t('clearedForTravel') : t('pendingReview')}
                   </span>
                 </div>
                 {fitToFly.clearanceDate && (
                   <span className="text-xs text-surface-500 flex items-center gap-1 tabular-nums">
                     <CalendarCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    Issued{' '}
-                    {new Date(fitToFly.clearanceDate).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
+                    {t('issuedDate', {
+                      date: formatLocalizedDate(fitToFly.clearanceDate, locale, 'short'),
                     })}
                   </span>
                 )}
@@ -387,20 +383,19 @@ export function ClinicalRoadmapTree({
               {fitToFly.isCleared ? (
                 <div className="text-xs text-surface-600 space-y-1">
                   <p>
-                    <span className="font-medium text-surface-800">Signed by:</span>{' '}
-                    {fitToFly.clearedBy || 'Attending Specialist Physician'}
+                    <span className="font-medium text-surface-800">{t('signedBy')}</span>{' '}
+                    {fitToFly.clearedBy || t('attendingSpecialistDefault')}
                   </p>
                   {fitToFly.restrictions && (
                     <p className="text-surface-600 leading-relaxed">
-                      <span className="font-medium text-surface-800">Travel guidance:</span>{' '}
+                      <span className="font-medium text-surface-800">{t('travelGuidance')}</span>{' '}
                       {fitToFly.restrictions}
                     </p>
                   )}
                 </div>
               ) : (
                 <p className="text-xs text-surface-600 leading-relaxed">
-                  Your attending physician will issue your Fit-to-Fly certificate following your
-                  post-procedure evaluation.
+                  {t('fitToFlyPendingDesc')}
                 </p>
               )}
             </div>
@@ -451,12 +446,12 @@ export function ClinicalRoadmapTree({
                       </h3>
                       {isStageActive && (
                         <span className="bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium px-2 py-0.5 rounded-md">
-                          Current stage
+                          {t('currentStageBadge')}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-                      {completedInGroup} of {totalInGroup} completed
+                      {t('completedCount', { completed: completedInGroup, total: totalInGroup })}
                     </p>
                   </div>
                 </div>
@@ -477,7 +472,9 @@ export function ClinicalRoadmapTree({
                     const isInProgress =
                       step.status === 'IN_PROGRESS' || step.status === 'ACTION_REQUIRED';
                     const outcomeLabel = step.decisionBranch
-                      ? CLINICAL_OUTCOME_LABELS[step.decisionBranch]
+                      ? t.has(`outcomes.${step.decisionBranch}`)
+                        ? t(`outcomes.${step.decisionBranch}`)
+                        : CLINICAL_OUTCOME_LABELS[step.decisionBranch]
                       : null;
                     const actionButton = renderActionButton(step);
 
@@ -506,11 +503,8 @@ export function ClinicalRoadmapTree({
                               </h4>
                               {step.completedAt && isCompleted && (
                                 <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-                                  Completed{' '}
-                                  {new Date(step.completedAt).toLocaleDateString('en-US', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    year: 'numeric',
+                                  {t('completedDate', {
+                                    date: formatLocalizedDate(step.completedAt, locale, 'short'),
                                   })}
                                 </p>
                               )}
@@ -534,7 +528,9 @@ export function ClinicalRoadmapTree({
                               }`}
                             >
                               {!isCompleted && <Clock className="w-3 h-3" aria-hidden="true" />}
-                              {STEP_STATUS_LABELS[step.status] || step.status.replace(/_/g, ' ')}
+                              {t.has(`status.${step.status}`)
+                                ? t(`status.${step.status}`)
+                                : STEP_STATUS_LABELS[step.status] || step.status.replace(/_/g, ' ')}
                             </span>
                           </div>
                         </div>
@@ -543,7 +539,7 @@ export function ClinicalRoadmapTree({
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pl-7">
                             {step.doctorNotes ? (
                               <p className="text-xs text-surface-600 leading-relaxed">
-                                <span className="font-medium text-surface-800">Note:</span>{' '}
+                                <span className="font-medium text-surface-800">{t('noteLabel')}</span>{' '}
                                 {step.doctorNotes}
                               </p>
                             ) : (

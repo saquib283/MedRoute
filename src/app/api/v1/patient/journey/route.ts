@@ -18,6 +18,18 @@ export async function GET(request: Request) {
       where: { patientId: patient.id },
       include: {
         manager: { select: { fullName: true, email: true, phone: true } },
+        hospital: { select: { id: true, name: true, city: true } },
+        primaryDoctor: {
+          select: {
+            id: true,
+            fullName: true,
+            specialisation: { select: { name: true } },
+          },
+        },
+        clinicalSteps: {
+          orderBy: [{ stageOrder: 'asc' }, { stepOrder: 'asc' }],
+        },
+        fitToFlyClearance: true,
         treatmentPlans: {
           include: {
             items: {

@@ -6,13 +6,16 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
+import { translateApiError } from '@/lib/i18n/format';
 import {
   Globe,
   RefreshCw,
@@ -36,7 +39,11 @@ interface RateDetail {
   lastFetchedAt: string;
 }
 
+const PRIORITY_CURRENCY_ORDER = ['UZS', 'RUB', 'USD', 'EUR'];
+
 export default function CurrencySettingsPage() {
+  const t = useTranslations('admin.currency');
+  const tErrors = useTranslations('errors');
   const { supportedCurrencies } = useCurrency();
   const [ratesDetail, setRatesDetail] = useState<RateDetail[]>([]);
   const [globalMarkup, setGlobalMarkup] = useState<number>(0);
@@ -74,11 +81,11 @@ export default function CurrencySettingsPage() {
       }
     } catch (err) {
       console.error('Failed to load rates detail:', err);
-      toast.error('Failed to load currency rates');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     queueMicrotask(() => fetchRates());
@@ -94,13 +101,13 @@ export default function CurrencySettingsPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || 'Exchange rates synced successfully');
+        toast.success(data.message || t('syncSuccess'));
         await fetchRates();
       } else {
-        toast.error(data.error || 'Failed to sync rates');
+        toast.error(translateApiError(data.error, tErrors, t('syncFailed')));
       }
     } catch {
-      toast.error('Error contacting exchange rate service');
+      toast.error(t('syncServiceError'));
     } finally {
       setSyncing(false);
       setPendingForexConfirm(null);
@@ -123,19 +130,15 @@ export default function CurrencySettingsPage() {
       if (data.success) {
         toast.success(
           !currency.isLocked
-            ? `${currency.toCurrency} rate locked from auto-updates`
-            : `${currency.toCurrency} rate unlocked`
+            ? t('lockedToast', { code: currency.toCurrency })
+            : t('unlockedToast', { code: currency.toCurrency })
         );
         await fetchRates();
       } else {
-        toast.error(
-          typeof data.error === 'string'
-            ? data.error
-            : data.error?.message || 'Failed to update lock status'
-        );
+        toast.error(translateApiError(data.error, tErrors, t('lockUpdateFailed')));
       }
     } catch {
-      toast.error('Failed to update rate lock status');
+      toast.error(t('lockUpdateFailed'));
     } finally {
       setTogglingLockCode(null);
       setPendingForexConfirm(null);
@@ -152,11 +155,11 @@ export default function CurrencySettingsPage() {
     const parsedRate = editRate ? parseFloat(editRate) : r.rate;
     const parsedMarkup = editMarkup ? parseFloat(editMarkup) : 0;
     if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
-      toast.error('Enter a valid positive exchange rate.');
+      toast.error(t('invalidRate'));
       return;
     }
     if (!Number.isFinite(parsedMarkup) || parsedMarkup < 0) {
-      toast.error('Enter a valid non-negative markup percentage.');
+      toast.error(t('invalidMarkup'));
       return;
     }
     setPendingForexConfirm({
@@ -183,38 +186,50 @@ export default function CurrencySettingsPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`${currencyCode} configuration updated`);
+        toast.success(t('updatedSuccess', { code: currencyCode }));
         setEditingCurrency(null);
         await fetchRates();
       } else {
-        toast.error(data.error || 'Failed to update currency');
+        toast.error(translateApiError(data.error, tErrors, t('updateFailed')));
       }
     } catch {
-      toast.error('Error saving currency rate');
+      toast.error(t('saveError'));
     } finally {
       setSavingEdit(false);
       setPendingForexConfirm(null);
     }
   };
 
-  const filteredRates = ratesDetail.filter((r) => {
-    const meta = supportedCurrencies[r.toCurrency];
-    const q = search.toLowerCase();
-    return (
-      r.toCurrency.toLowerCase().includes(q) ||
-      (meta?.name && meta.name.toLowerCase().includes(q))
-    );
-  });
+  const filteredRates = ratesDetail
+    .filter((r) => {
+      const meta = supportedCurrencies[r.toCurrency];
+      const q = search.toLowerCase();
+      return (
+        r.toCurrency.toLowerCase().includes(q) ||
+        (meta?.name && meta.name.toLowerCase().includes(q))
+      );
+    })
+    .sort((a, b) => {
+      const ai = PRIORITY_CURRENCY_ORDER.indexOf(a.toCurrency);
+      const bi = PRIORITY_CURRENCY_ORDER.indexOf(b.toCurrency);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.toCurrency.localeCompare(b.toCurrency);
+    });
+
+  const getSourceLabel = (source: string) =>
+    t.has(`sources.${source}`) ? t(`sources.${source}`) : source.replace(/_/g, ' ');
 
   return (
     <div className="space-y-6 animate-fade-in max-w-7xl mx-auto">
       <PageHeader
-        title="Multi-Currency & Forex Management"
-        subtitle="Manage supported currencies, live exchange rates against INR, and conversion markup buffers"
+        title={t('title')}
+        subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: 'Admin', href: '/admin/dashboard' },
-          { label: 'Settings', href: '/admin/settings' },
-          { label: 'Forex & Currencies' },
+          { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
+          { label: t('breadcrumbSettings'), href: '/admin/settings' },
+          { label: t('breadcrumbForex') },
         ]}
         actions={
           <Button
@@ -222,7 +237,7 @@ export default function CurrencySettingsPage() {
             isLoading={syncing}
             disabled={syncing}
           >
-            <RefreshCw className="w-4 h-4 mr-2" /> Sync Live Forex Rates
+            <RefreshCw className="w-4 h-4 mr-2" /> {t('syncBtn')}
           </Button>
         }
       />
@@ -230,30 +245,30 @@ export default function CurrencySettingsPage() {
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Base Currency"
+          title={t('statBaseTitle')}
           value="INR (₹)"
-          subtitle="All hospital/hotel catalog prices stored in INR"
+          subtitle={t('statBaseSub')}
           icon={<DollarSign className="w-5 h-5" />}
           variant="primary"
         />
         <StatCard
-          title="Supported Currencies"
+          title={t('statSupportedTitle')}
           value={Object.keys(supportedCurrencies).length}
-          subtitle="20+ global patient markets"
+          subtitle={t('statSupportedSub')}
           icon={<Globe className="w-5 h-5" />}
           variant="success"
         />
         <StatCard
-          title="Locked Rates"
+          title={t('statLockedTitle')}
           value={ratesDetail.filter((r) => r.isLocked).length}
-          subtitle="Manual fixed corporate rates"
+          subtitle={t('statLockedSub')}
           icon={<Lock className="w-5 h-5" />}
           variant="warning"
         />
         <StatCard
-          title="Forex Buffer"
+          title={t('statBufferTitle')}
           value={`${globalMarkup}%`}
-          subtitle="Hedging volatility spread"
+          subtitle={t('statBufferSub')}
           icon={<Percent className="w-5 h-5" />}
         />
       </div>
@@ -262,9 +277,9 @@ export default function CurrencySettingsPage() {
       <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-surface-100">
           <div>
-            <h2 className="text-base font-bold text-surface-900">Exchange Rates vs INR</h2>
+            <h2 className="text-base font-bold text-surface-900">{t('ratesHeading')}</h2>
             <p className="text-xs text-surface-500">
-              Live conversion rates used across patient portal, inquiry estimates, and treatment plans.
+              {t('ratesSubtitle')}
             </p>
           </div>
 
@@ -272,10 +287,10 @@ export default function CurrencySettingsPage() {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
             <input
               type="text"
-              aria-label="Search currency by code or name"
+              aria-label={t('searchAria')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search currency..."
+              placeholder={t('searchPlaceholder')}
               className="w-full min-h-11 pl-9 pr-3 py-2 text-sm rounded-md bg-white border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 outline-none transition-colors"
             />
           </div>
@@ -290,29 +305,35 @@ export default function CurrencySettingsPage() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-xs uppercase tracking-wider text-surface-600 font-semibold border-b border-surface-200">
-                  <th className="pb-3 px-3">Currency</th>
-                  <th className="pb-3 px-3">Symbol</th>
-                  <th className="pb-3 px-3 text-right">1 INR = (Target)</th>
-                  <th className="pb-3 px-3 text-right">1 Target = (INR)</th>
-                  <th className="pb-3 px-3 text-center">Markup</th>
-                  <th className="pb-3 px-3 text-center">Source</th>
-                  <th className="pb-3 px-3 text-center">Lock</th>
-                  <th className="pb-3 px-3 text-right">Actions</th>
+                  <th className="pb-3 px-3">{t('thCurrency')}</th>
+                  <th className="pb-3 px-3">{t('thSymbol')}</th>
+                  <th className="pb-3 px-3 text-right">{t('thOneInr')}</th>
+                  <th className="pb-3 px-3 text-right">{t('thOneTarget')}</th>
+                  <th className="pb-3 px-3 text-center">{t('thMarkup')}</th>
+                  <th className="pb-3 px-3 text-center">{t('thSource')}</th>
+                  <th className="pb-3 px-3 text-center">{t('thLock')}</th>
+                  <th className="pb-3 px-3 text-right">{t('thActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
                 {filteredRates.map((r) => {
                   const meta = supportedCurrencies[r.toCurrency];
                   const isEditing = editingCurrency === r.toCurrency;
+                  const isCisKey = r.toCurrency === 'UZS' || r.toCurrency === 'RUB';
 
                   return (
-                    <tr key={r.toCurrency} className="hover:bg-surface-50/70 transition-colors">
+                    <tr key={r.toCurrency} className={`hover:bg-surface-50/70 transition-colors ${isCisKey ? 'bg-primary-50/25' : ''}`}>
                       {/* Currency Name & Flag */}
                       <td className="py-3 px-3 font-semibold text-surface-900">
                         <div className="flex items-center gap-2">
                           <span className="text-lg">{meta?.flag || 'FX'}</span>
                           <div>
-                            <p className="font-bold text-surface-900">{r.toCurrency}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-bold text-surface-900">{r.toCurrency}</p>
+                              {isCisKey && (
+                                <Badge variant="primary" size="sm">{t('priorityBadge')}</Badge>
+                              )}
+                            </div>
                             <p className="text-xs text-surface-500">{meta?.name || r.toCurrency}</p>
                           </div>
                         </div>
@@ -329,7 +350,7 @@ export default function CurrencySettingsPage() {
                           <input
                             type="number"
                             step="any"
-                            aria-label={`${r.toCurrency} rate per 1 INR`}
+                            aria-label={t('rateAria', { code: r.toCurrency })}
                             value={editRate}
                             onChange={(e) => setEditRate(e.target.value)}
                             className="w-28 min-h-11 text-right px-2 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
@@ -350,7 +371,7 @@ export default function CurrencySettingsPage() {
                           <input
                             type="number"
                             step="0.1"
-                            aria-label={`${r.toCurrency} markup percentage`}
+                            aria-label={t('markupAria', { code: r.toCurrency })}
                             value={editMarkup}
                             onChange={(e) => setEditMarkup(e.target.value)}
                             className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
@@ -367,7 +388,7 @@ export default function CurrencySettingsPage() {
                       {/* Source */}
                       <td className="py-3 px-3 text-center">
                         <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
-                          {r.source.replace(/_/g, ' ')}
+                          {getSourceLabel(r.source)}
                         </span>
                       </td>
 
@@ -375,7 +396,7 @@ export default function CurrencySettingsPage() {
                       <td className="py-3 px-3 text-center">
                         <button
                           type="button"
-                          aria-label={r.isLocked ? `Unlock ${r.toCurrency} automatic rate updates` : `Lock ${r.toCurrency} rate from automatic updates`}
+                          aria-label={r.isLocked ? t('unlockAria', { code: r.toCurrency }) : t('lockAria', { code: r.toCurrency })}
                           onClick={() => setPendingForexConfirm({ kind: 'LOCK', currency: r })}
                           disabled={togglingLockCode === r.toCurrency}
                           className={`min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors ${
@@ -383,7 +404,7 @@ export default function CurrencySettingsPage() {
                               ? 'text-warning-700 hover:bg-warning-50'
                               : 'text-surface-500 hover:text-surface-800 hover:bg-surface-100'
                           }`}
-                          title={r.isLocked ? 'Rate is locked. Click to unlock.' : 'Rate updates automatically. Click to lock.'}
+                          title={r.isLocked ? t('unlockTooltip') : t('lockTooltip')}
                         >
                           {r.isLocked ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Unlock className="w-4 h-4" aria-hidden="true" />}
                         </button>
@@ -395,7 +416,7 @@ export default function CurrencySettingsPage() {
                           <div className="flex items-center justify-end gap-1">
                             <Button
                               size="sm"
-                              aria-label={`Save ${r.toCurrency} rate`}
+                              aria-label={t('saveAria', { code: r.toCurrency })}
                               onClick={() => requestSaveEdit(r)}
                               isLoading={savingEdit}
                             >
@@ -404,7 +425,7 @@ export default function CurrencySettingsPage() {
                             <Button
                               size="sm"
                               variant="ghost"
-                              aria-label={`Cancel editing ${r.toCurrency} rate`}
+                              aria-label={t('cancelAria', { code: r.toCurrency })}
                               onClick={() => setEditingCurrency(null)}
                               className="text-danger-700"
                             >
@@ -414,10 +435,10 @@ export default function CurrencySettingsPage() {
                         ) : (
                           <button
                             type="button"
-                            aria-label={`Edit ${r.toCurrency} exchange rate`}
+                            aria-label={t('editAria', { code: r.toCurrency })}
                             onClick={() => startEdit(r)}
                             className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
-                            title="Edit exchange rate"
+                            title={t('editTitle')}
                           >
                             <Edit2 className="w-4 h-4" aria-hidden="true" />
                           </button>
@@ -451,19 +472,19 @@ export default function CurrencySettingsPage() {
           return (
             <ConfirmDialog
               open
-              title="Sync Live Forex Rates?"
-              message="Syncing fetches live exchange rates against INR and immediately updates patient-facing currency quotes for all unlocked currencies."
+              title={t('syncTitle')}
+              message={t('syncMsg')}
               details={[
                 {
-                  label: 'Currency Pair / Operation',
-                  value: 'INR → All Unlocked Currencies (Live Sync)',
+                  label: t('syncPairLabel'),
+                  value: t('syncPairVal'),
                 },
                 {
-                  label: 'Impact',
-                  value: `${unlockedCount} unlocked rates refreshed · ${lockedCount} locked corporate rates preserved`,
+                  label: t('syncImpactLabel'),
+                  value: t('syncImpactVal', { unlocked: unlockedCount, locked: lockedCount }),
                 },
               ] satisfies ConfirmDialogDetail[]}
-              confirmLabel="Sync Live Rates"
+              confirmLabel={t('syncConfirmBtn')}
               variant="warning"
               loading={syncing}
               onConfirm={() => void handleSyncLive()}
@@ -479,27 +500,25 @@ export default function CurrencySettingsPage() {
               open
               title={
                 currency.isLocked
-                  ? `Unlock ${currency.toCurrency} Exchange Rate?`
-                  : `Lock ${currency.toCurrency} Exchange Rate?`
+                  ? t('unlockConfirmTitle', { code: currency.toCurrency })
+                  : t('lockConfirmTitle', { code: currency.toCurrency })
               }
-              message={
-                currency.isLocked
-                  ? 'Unlocking resumes automated live forex sync updates for this currency pair.'
-                  : 'Locking freezes this exchange rate at its current value so automated forex syncs will not overwrite it.'
-              }
+              message={currency.isLocked ? t('unlockMsg') : t('lockMsg')}
               details={[
                 {
-                  label: 'Currency Pair',
+                  label: t('pairLabel'),
                   value: `INR → ${currency.toCurrency}`,
                 },
                 {
-                  label: 'New Rate / Impact',
-                  value: `1 INR = ${currency.rate} ${currency.toCurrency} · ${
-                    currency.isLocked ? 'Unlock (Resume Auto-Updates)' : 'Lock (Freeze Rate)'
-                  }`,
+                  label: t('newRateImpactLabel'),
+                  value: t('lockImpact', {
+                    rate: currency.rate,
+                    code: currency.toCurrency,
+                    action: currency.isLocked ? t('actionUnlock') : t('actionLock'),
+                  }),
                 },
               ] satisfies ConfirmDialogDetail[]}
-              confirmLabel={currency.isLocked ? 'Unlock Rate' : 'Lock Rate'}
+              confirmLabel={currency.isLocked ? t('unlockBtn') : t('lockBtn')}
               variant="warning"
               loading={togglingLockCode === currency.toCurrency}
               onConfirm={() => void handleToggleLock(currency)}
@@ -512,21 +531,24 @@ export default function CurrencySettingsPage() {
         return (
           <ConfirmDialog
             open
-            title={`Save Manual Forex Override for ${currencyCode}?`}
-            message="Saving a manual exchange rate or markup buffer immediately alters patient-portal price displays, treatment quotes, and invoice calculations."
+            title={t('overrideTitle', { code: currencyCode })}
+            message={t('overrideMsg')}
             details={[
               {
-                label: 'Currency Pair',
+                label: t('pairLabel'),
                 value: `INR → ${currencyCode}`,
               },
               {
-                label: 'New Rate / Impact',
-                value: `1 INR = ${newRate || currentRate} ${currencyCode} (was ${currentRate}) · +${
-                  markup || '0'
-                }% markup`,
+                label: t('newRateImpactLabel'),
+                value: t('overrideImpact', {
+                  newRate: newRate || currentRate,
+                  code: currencyCode,
+                  currentRate,
+                  markup: markup || '0',
+                }),
               },
             ] satisfies ConfirmDialogDetail[]}
-            confirmLabel="Save Forex Override"
+            confirmLabel={t('overrideBtn')}
             variant="warning"
             loading={savingEdit}
             onConfirm={() => void saveEdit(currencyCode)}

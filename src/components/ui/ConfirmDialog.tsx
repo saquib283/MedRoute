@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useId, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
 
 export interface ConfirmDialogDetail {
@@ -31,13 +32,14 @@ export function ConfirmDialog({
   title,
   message,
   details,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   variant = 'danger',
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const tActions = useTranslations('common.actions');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -148,7 +150,7 @@ export function ConfirmDialog({
             disabled={loading}
             className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 transition-colors disabled:opacity-50"
           >
-            {cancelLabel}
+            {cancelLabel ?? tActions('cancel')}
           </button>
           <button
             type="button"
@@ -156,7 +158,7 @@ export function ConfirmDialog({
             disabled={loading}
             className={`min-h-[44px] px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 ${confirmColor}`}
           >
-            {loading ? 'Processing…' : confirmLabel}
+            {loading ? tActions('processing') : (confirmLabel ?? tActions('confirm'))}
           </button>
         </div>
       </div>

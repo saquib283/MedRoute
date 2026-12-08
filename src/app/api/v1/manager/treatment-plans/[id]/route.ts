@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import { z } from 'zod';
 
 const updatePlanSchema = z.object({
@@ -26,9 +27,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -87,9 +89,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -109,6 +112,9 @@ export async function PUT(
     }
     if (userRole === 'MANAGER' && existing.case.managerId !== userId) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot update treatment plan on a closed case' }, { status: 400 });
     }
 
     const { title, description, estimatedDuration, estimatedHospitalStay, estimatedRecovery, status, items } = parsed.data;

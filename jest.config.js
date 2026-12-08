@@ -6,10 +6,11 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   transform: {
-    '^.+\\.tsx?$': [
+    '^.+\\.m?[tj]sx?$': [
       'ts-jest',
       {
         tsconfig: {
+          allowJs: true,
           module: 'commonjs',
           moduleResolution: 'node',
           esModuleInterop: true,
@@ -18,5 +19,5 @@ module.exports = {
       },
     ],
   },
-  transformIgnorePatterns: ['/node_modules/(?!(jose)/)'],
+  transformIgnorePatterns: ['/node_modules/(?!(jose|next-intl|use-intl|@formatjs|intl-messageformat)/)'],
 };

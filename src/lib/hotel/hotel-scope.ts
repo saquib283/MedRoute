@@ -4,6 +4,8 @@ import { requireAuth, type AuthUser } from '@/lib/api/auth-helper';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { apiError } from '@/lib/api/response';
 
+import { maskPassportNumber } from '@/lib/services/phi.service';
+
 export interface ScopedHotelContext {
   authUser: AuthUser;
   hotelId: string;
@@ -11,36 +13,23 @@ export interface ScopedHotelContext {
 
 /**
  * Shared Prisma include for Hotel Partner booking & concierge views.
- * Deliberately excludes patient ePHI (medical profiles, diagnoses, clinical docs).
+ * Deliberately excludes patient ePHI (diagnoses, treating hospital, case status, docs)
+ * and direct patient contact info (email, phone).
  */
 export const HOTEL_GUEST_BOOKING_INCLUDE = {
   patient: {
     select: {
-      id: true,
       nationality: true,
       primaryLanguage: true,
       user: {
         select: {
           fullName: true,
-          email: true,
-          phone: true,
         },
       },
     },
   },
   case: {
     select: {
-      id: true,
-      status: true,
-      arrivalDate: true,
-      departureDate: true,
-      hospital: {
-        select: {
-          id: true,
-          name: true,
-          city: true,
-        },
-      },
       manager: {
         select: {
           fullName: true,
@@ -146,4 +135,122 @@ export function roundUsd(value: number): number {
 
 export function computeHoursRemaining(deadline: Date, now: Date = new Date()): number {
   return Math.round(((deadline.getTime() - now.getTime()) / (1000 * 60 * 60)) * 10) / 10;
+}
+
+/**
+ * Mask a plaintext document identifier (such as visa number), revealing at most the last 4 characters.
+ */
+export function maskPlainDocumentNumber(val: string | null | undefined): string {
+  const trimmed = typeof val === 'string' ? val.trim() : '';
+  if (!trimmed) return '—';
+  if (trimmed.length <= 4) return '****';
+  return `${'*'.repeat(trimmed.length - 4)}${trimmed.slice(-4)}`;
+}
+
+/**
+ * Strip clinical case metadata (caseId, case status, treating hospital), patientId,
+ * and direct patient contact PII from booking payloads returned to partner hotel desks.
+ */
+export function sanitizeHotelBookingForPartner<T extends Record<string, unknown>>(
+  booking: T
+): Record<string, unknown> {
+  const {
+    patientId: _patientId,
+    caseId: _caseId,
+    patient,
+    case: caseRecord,
+    ...rest
+  } = booking as T & {
+    patientId?: unknown;
+    caseId?: unknown;
+    patient?: Record<string, unknown> | null;
+    case?: Record<string, unknown> | null;
+  };
+  void _patientId;
+  void _caseId;
+
+  let sanitizedPatient: Record<string, unknown> | null | undefined;
+  if (patient && typeof patient === 'object') {
+    const { id: _pid, user, ...patientRest } = patient as Record<string, unknown> & {
+      id?: unknown;
+      user?: Record<string, unknown> | null;
+    };
+    void _pid;
+    sanitizedPatient = {
+      ...patientRest,
+      ...(user && typeof user === 'object'
+        ? {
+            user: {
+              ...(user.fullName !== undefined ? { fullName: user.fullName } : {}),
+            },
+          }
+        : {}),
+    };
+  } else if (patient === null) {
+    sanitizedPatient = null;
+  }
+
+  let sanitizedCase: Record<string, unknown> | null | undefined;
+  if (caseRecord && typeof caseRecord === 'object') {
+    const manager = (caseRecord as { manager?: unknown }).manager;
+    if (manager !== undefined) {
+      sanitizedCase = { manager };
+    }
+  } else if (caseRecord === null) {
+    sanitizedCase = null;
+  }
+
+  return {
+    ...rest,
+    ...(sanitizedPatient !== undefined ? { patient: sanitizedPatient } : {}),
+    ...(sanitizedCase !== undefined ? { case: sanitizedCase } : {}),
+  };
+}
+
+/**
+ * Project a FormCRegistration row for HOTEL viewers without exposing caseId/patientId
+ * or unmasked passport/visa numbers.
+ */
+export function sanitizeFormCRecordForPartner(
+  record: {
+    id: string;
+    bookingId?: string | null;
+    hotelId?: string | null;
+    hotelName?: string;
+    guestFullName?: string;
+    nationality?: string;
+    passportNumber?: string | null;
+    visaNumber?: string | null;
+    visaType?: string;
+    arrivalDate?: Date;
+    departureDate?: Date | null;
+    deadline: Date;
+    status: string;
+    formCApplicationNumber?: string | null;
+    submittedAt?: Date | null;
+    notes?: string | null;
+    booking?: unknown;
+  },
+  now: Date = new Date()
+): Record<string, unknown> {
+  return {
+    id: record.id,
+    bookingId: record.bookingId ?? null,
+    hotelId: record.hotelId ?? null,
+    hotelName: record.hotelName,
+    guestFullName: record.guestFullName,
+    nationality: record.nationality,
+    passportNumber: maskPassportNumber(record.passportNumber),
+    visaNumber: maskPlainDocumentNumber(record.visaNumber),
+    visaType: record.visaType,
+    arrivalDate: record.arrivalDate,
+    departureDate: record.departureDate ?? null,
+    deadline: record.deadline,
+    status: record.status,
+    formCApplicationNumber: record.formCApplicationNumber ?? null,
+    submittedAt: record.submittedAt ?? null,
+    notes: record.notes ?? null,
+    hoursRemaining: computeHoursRemaining(record.deadline, now),
+    ...(record.booking !== undefined ? { booking: record.booking } : {}),
+  };
 }

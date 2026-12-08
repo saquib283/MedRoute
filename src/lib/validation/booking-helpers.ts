@@ -138,14 +138,16 @@ export interface DualTimezoneScheduleLabel {
  * Formats a consultation timestamp into both IST (Hospital Time) and viewer local time.
  */
 export function formatConsultationScheduleDualTz(
-  isoDate: string | Date
+  isoDate: string | Date,
+  intlTag: string = 'en-US',
+  istSuffix: string = 'IST (Hospital)'
 ): DualTimezoneScheduleLabel {
   const date = isoDate instanceof Date ? isoDate : new Date(isoDate);
   if (Number.isNaN(date.getTime())) {
     return { istLabel: '—', localLabel: '—' };
   }
 
-  const istFormatted = new Intl.DateTimeFormat('en-US', {
+  const istFormatted = new Intl.DateTimeFormat(intlTag, {
     timeZone: 'Asia/Kolkata',
     weekday: 'short',
     month: 'short',
@@ -153,21 +155,22 @@ export function formatConsultationScheduleDualTz(
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    hour12: true,
+    hour12: intlTag.startsWith('en'),
   }).format(date);
 
-  const localFormatted = new Intl.DateTimeFormat(undefined, {
+  const localFormatted = new Intl.DateTimeFormat(intlTag === 'en-US' ? undefined : intlTag, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    hour12: intlTag.startsWith('en'),
     timeZoneName: 'short',
   }).format(date);
 
   return {
-    istLabel: `${istFormatted} IST (Hospital)`,
+    istLabel: `${istFormatted} ${istSuffix}`,
     localLabel: localFormatted,
   };
 }

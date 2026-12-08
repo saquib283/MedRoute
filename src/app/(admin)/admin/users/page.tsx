@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -13,7 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { humanizeRole, humanizeStatus } from '@/lib/labels';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 
 interface User {
   id: string;
@@ -52,6 +53,11 @@ interface SourceCase {
 }
 
 export default function AdminUsersPage() {
+  const t = useTranslations('admin.users');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -106,6 +112,7 @@ export default function AdminUsersPage() {
   const userNatId = useId();
   const userPassportId = useId();
   const userDobId = useId();
+  const isActiveId = useId();
 
   // Fetch managers list
   const fetchManagers = useCallback(async () => {
@@ -136,11 +143,11 @@ export default function AdminUsersPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load manager cases');
+      toast.error(t('loadCasesFailed'));
     } finally {
       setLoadingCases(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -150,15 +157,15 @@ export default function AdminUsersPage() {
   const handleBulkReassign = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedCaseIds.length === 0) {
-      toast.error('Please select at least one case to transfer');
+      toast.error(t('selectCaseToTransfer'));
       return;
     }
     if (!destinationManagerId) {
-      toast.error('Please select a destination manager');
+      toast.error(t('selectDestMgrError'));
       return;
     }
     if (sourceManagerId === destinationManagerId) {
-      toast.error('Source and destination managers must be different');
+      toast.error(t('sameMgrError'));
       return;
     }
     setConfirmTransferOpen(true);
@@ -177,13 +184,13 @@ export default function AdminUsersPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Successfully transferred ${data.data.reassignedCount} cases!`);
+        toast.success(t('transferSuccess', { count: data.data.reassignedCount }));
         fetchSourceCases(sourceManagerId); // refresh case list
       } else {
-        toast.error(data.error?.message || 'Transfer failed');
+        toast.error(translateApiError(data.error, tErrors, t('transferFailed')));
       }
     } catch {
-      toast.error('An error occurred during transfer.');
+      toast.error(t('transferError'));
     } finally {
       setTransferring(false);
       setConfirmTransferOpen(false);
@@ -260,7 +267,7 @@ export default function AdminUsersPage() {
   const openEdit = (user: User) => {
     // Non-admins cannot edit admin-level users
     if (user.role === 'ADMIN' && !isSuperAdmin) {
-      toast.error('Only Admin can edit admin-level users.');
+      toast.error(t('onlyAdminEditError'));
       return;
     }
     setEditingUser(user);
@@ -283,11 +290,11 @@ export default function AdminUsersPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formData.role === 'HOSPITAL' && !formData.hospitalId) {
-      toast.error('Please select the Partner Hospital for this portal account.');
+      toast.error(t('selectHospitalError'));
       return;
     }
     if (formData.role === 'HOTEL' && !formData.hotelId) {
-      toast.error('Please select the Partner Hotel for this portal account.');
+      toast.error(t('selectHotelError'));
       return;
     }
     setSaving(true);
@@ -308,8 +315,8 @@ export default function AdminUsersPage() {
           }),
         });
         const data = await res.json();
-        if (!data.success) { toast.error(data.error?.message || 'Failed to update user'); return; }
-        toast.success('User updated successfully');
+        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('updateFailed'))); return; }
+        toast.success(t('updatedSuccess'));
       } else {
         const payload: Record<string, unknown> = {
           email: formData.email,
@@ -335,14 +342,14 @@ export default function AdminUsersPage() {
           body: JSON.stringify(payload),
         });
         const data = await res.json();
-        if (!data.success) { toast.error(data.error?.message || 'Failed to create user'); return; }
-        toast.success(formData.role === 'PATIENT' ? 'Patient onboarded successfully' : 'User created successfully');
+        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('createFailed'))); return; }
+        toast.success(formData.role === 'PATIENT' ? t('patientOnboarded') : t('userCreated'));
       }
       setShowModal(false);
       fetchUsers(pagination.page);
     } catch (err) {
       console.error(err);
-      toast.error('An error occurred while saving.');
+      toast.error(t('saveError'));
     } finally {
       setSaving(false);
     }
@@ -357,12 +364,12 @@ export default function AdminUsersPage() {
         body: JSON.stringify({ id: confirmAction.userId, isActive: false }),
       });
       const data = await res.json();
-      if (!data.success) { toast.error(data.error?.message || 'Failed to deactivate'); return; }
-      toast.success(`${confirmAction.userName} has been deactivated.`);
+      if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('deactivateFailed'))); return; }
+      toast.success(t('deactivatedSuccess', { name: confirmAction.userName }));
       setConfirmAction({ open: false, userId: '', userName: '', action: 'deactivate' });
       fetchUsers(pagination.page);
     } catch {
-      toast.error('Failed to deactivate user.');
+      toast.error(t('deactivateError'));
     } finally {
       setConfirmLoading(false);
     }
@@ -370,7 +377,7 @@ export default function AdminUsersPage() {
 
   const requestResetPassword = (user: User) => {
     if (user.role === 'ADMIN' && !isSuperAdmin) {
-      toast.error('Only Admin can reset admin passwords.');
+      toast.error(t('onlyAdminResetError'));
       return;
     }
     setPendingResetUser(user);
@@ -386,10 +393,10 @@ export default function AdminUsersPage() {
         body: JSON.stringify({ userId: pendingResetUser.id }),
       });
       const data = await res.json();
-      if (!data.success) { toast.error(data.error?.message || 'Failed to reset password'); return; }
+      if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('resetFailed'))); return; }
       setResetResult({ open: true, password: data.data.temporaryPassword, userName: pendingResetUser.fullName });
     } catch {
-      toast.error('Failed to reset password.');
+      toast.error(t('resetError'));
     } finally {
       setResettingPassword(false);
       setPendingResetUser(null);
@@ -408,8 +415,8 @@ export default function AdminUsersPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">User Management</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Create, edit, and manage all platform user accounts.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('pageTitle')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('pageSubtitle')}</p>
         </div>
         <div className="flex gap-2">
           {isSuperAdmin && (
@@ -419,13 +426,13 @@ export default function AdminUsersPage() {
                 const params = new URLSearchParams();
                 if (roleFilter) params.set('role', roleFilter);
                 window.open(`/api/v1/admin/export/users?${params.toString()}`, '_blank');
-                toast.success('Export started — check your downloads.');
+                toast.success(t('exportStarted'));
               }}
             >
-              ↓ Export CSV
+              ↓ {t('exportCsvBtn')}
             </Button>
           )}
-          <Button onClick={openCreate}>+ Create User</Button>
+          <Button onClick={openCreate}>{t('createUserBtn')}</Button>
         </div>
       </div>
 
@@ -441,7 +448,7 @@ export default function AdminUsersPage() {
                 : 'border-transparent text-surface-500 hover:text-surface-900'
             }`}
           >
-            Users Directory
+            {t('tabUsers')}
           </button>
           <button
             type="button"
@@ -452,7 +459,7 @@ export default function AdminUsersPage() {
                 : 'border-transparent text-surface-500 hover:text-surface-900'
             }`}
           >
-            Workload Reassignment
+            {t('tabReassign')}
           </button>
         </div>
       )}
@@ -463,8 +470,8 @@ export default function AdminUsersPage() {
           <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
-              aria-label="Search users by name or email"
-              placeholder="Search by name or email..."
+              aria-label={t('searchAria')}
+              placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
@@ -473,24 +480,24 @@ export default function AdminUsersPage() {
               value={roleFilter}
               onChange={setRoleFilter}
               options={[
-                { value: '', label: 'All Roles' },
-                ...ROLE_OPTIONS.map((r) => ({ value: r, label: humanizeRole(r) }))
+                { value: '', label: t('allRoles') },
+                ...ROLE_OPTIONS.map((r) => ({ value: r, label: localizeEnumLabel(r, tEnums, 'role') }))
               ]}
-              placeholder="All Roles"
+              placeholder={t('allRoles')}
               className="w-full sm:w-48"
             />
             <Select
               value={activeFilter}
               onChange={setActiveFilter}
               options={[
-                { value: '', label: 'All Status' },
-                { value: 'true', label: 'Active' },
-                { value: 'false', label: 'Inactive' }
+                { value: '', label: t('allStatus') },
+                { value: 'true', label: t('statusActive') },
+                { value: 'false', label: t('statusInactive') }
               ]}
-              placeholder="All Status"
+              placeholder={t('allStatus')}
               className="w-full sm:w-48"
             />
-            <Button variant="secondary" size="sm" onClick={() => fetchUsers()}>Search</Button>
+            <Button variant="secondary" size="sm" onClick={() => fetchUsers()}>{t('searchBtn')}</Button>
           </Card>
 
           {/* Table */}
@@ -504,17 +511,17 @@ export default function AdminUsersPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-surface-200 bg-surface-100">
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Name</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Email</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Role</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Status</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">Joined</th>
-                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">Actions</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thName')}</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thEmail')}</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thRole')}</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thJoined')}</th>
+                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-200">
                     {users.length === 0 ? (
-                      <tr><td colSpan={6} className="px-5 py-12 text-center text-surface-500">No users found.</td></tr>
+                      <tr><td colSpan={6} className="px-5 py-12 text-center text-surface-500">{t('emptyUsers')}</td></tr>
                     ) : (
                       users.map((u) => (
                         <tr key={u.id} className="hover:bg-surface-100/60 transition-colors">
@@ -522,7 +529,7 @@ export default function AdminUsersPage() {
                           <td className="px-5 py-3.5 text-surface-600">{u.email}</td>
                           <td className="px-5 py-3.5">
                             <div className="space-y-0.5">
-                              <Badge variant={ROLE_COLORS[u.role] || 'default'}>{humanizeRole(u.role)}</Badge>
+                              <Badge variant={ROLE_COLORS[u.role] || 'default'}>{localizeEnumLabel(u.role, tEnums, 'role')}</Badge>
                               {u.hospital?.name && (
                                 <p className="text-xs text-surface-500 truncate max-w-44">{u.hospital.name}</p>
                               )}
@@ -532,15 +539,15 @@ export default function AdminUsersPage() {
                             </div>
                           </td>
                           <td className="px-5 py-3.5">
-                            <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? 'Active' : 'Inactive'}</Badge>
+                            <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? t('statusActive') : t('statusInactive')}</Badge>
                           </td>
-                          <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">{new Date(u.createdAt).toLocaleDateString()}</td>
+                          <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">{formatLocalizedDate(u.createdAt, locale, 'short')}</td>
                           <td className="px-5 py-3.5 text-right">
                             <div className="flex items-center justify-end gap-1">
                               {canEditUser(u) && (
                                 <>
-                                  <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
-                                  <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>Reset Pwd</Button>
+                                  <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>{t('editBtn')}</Button>
+                                  <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>{t('resetPwdBtn')}</Button>
                                   {u.isActive && (
                                     <Button
                                       variant="ghost"
@@ -548,7 +555,7 @@ export default function AdminUsersPage() {
                                       className="text-danger-600 hover:text-danger-700"
                                       onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'deactivate' })}
                                     >
-                                      Deactivate
+                                      {t('deactivateBtn')}
                                     </Button>
                                   )}
                                 </>
@@ -565,10 +572,10 @@ export default function AdminUsersPage() {
             {/* Pagination */}
             {pagination.totalPages > 1 && (
               <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
-                <span className="text-surface-500 tabular-nums">Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)</span>
+                <span className="text-surface-500 tabular-nums">{t('pageOf', { page: pagination.page, totalPages: pagination.totalPages, total: pagination.total })}</span>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchUsers(pagination.page - 1)}>Previous</Button>
-                  <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchUsers(pagination.page + 1)}>Next</Button>
+                  <Button variant="secondary" size="sm" disabled={pagination.page <= 1} onClick={() => fetchUsers(pagination.page - 1)}>{t('previousBtn')}</Button>
+                  <Button variant="secondary" size="sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchUsers(pagination.page + 1)}>{t('nextBtn')}</Button>
                 </div>
               </div>
             )}
@@ -578,29 +585,29 @@ export default function AdminUsersPage() {
         /* Workload Reassignment Panel */
         <form onSubmit={handleBulkReassign} className="space-y-6">
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Manager load balancer</h2>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('loadBalancerTitle')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Select
-                label="Source Manager (Transfer From)"
+                label={t('sourceMgrLabel')}
                 value={sourceManagerId}
                 onChange={setSourceManagerId}
                 options={[
-                  { value: '', label: 'Select source manager...' },
+                  { value: '', label: t('selectSourceMgr') },
                   ...managers.map((m) => ({ value: m.id, label: `${m.fullName} (${m.email})` }))
                 ]}
-                helperText="Select the manager whose active cases you wish to transfer."
+                helperText={t('sourceMgrHelper')}
                 required
               />
 
               <Select
-                label="Destination Manager (Transfer To)"
+                label={t('destMgrLabel')}
                 value={destinationManagerId}
                 onChange={setDestinationManagerId}
                 options={[
-                  { value: '', label: 'Select destination manager...' },
+                  { value: '', label: t('selectDestMgr') },
                   ...managers.map((m) => ({ value: m.id, label: `${m.fullName} (${m.email})` }))
                 ]}
-                helperText="Select the manager who will receive the reassigned cases."
+                helperText={t('destMgrHelper')}
                 required
               />
             </div>
@@ -609,21 +616,21 @@ export default function AdminUsersPage() {
           {sourceManagerId && (
             <Card padding="lg" className="space-y-4">
               <div className="flex items-center justify-between border-b border-surface-200 pb-3">
-                <h3 className="text-sm sm:text-base font-semibold text-surface-900">Active cases assigned to source manager</h3>
+                <h3 className="text-sm sm:text-base font-semibold text-surface-900">{t('sourceCasesTitle')}</h3>
                 <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setSelectedCaseIds(sourceCases.map((c) => c.id))}
                     className="min-h-11 px-2 text-primary-700 hover:text-primary-800 font-medium"
                   >
-                    Select All
+                    {t('selectAllBtn')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedCaseIds([])}
                     className="min-h-11 px-2 text-surface-600 hover:text-surface-800 font-medium"
                   >
-                    Deselect All
+                    {t('deselectAllBtn')}
                   </button>
                 </div>
               </div>
@@ -633,7 +640,7 @@ export default function AdminUsersPage() {
                   <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
                 </div>
               ) : sourceCases.length === 0 ? (
-                <p className="text-sm text-surface-500 text-center py-6">No active cases assigned to this manager.</p>
+                <p className="text-sm text-surface-500 text-center py-6">{t('noSourceCases')}</p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pr-2">
                   {sourceCases.map((c) => {
@@ -658,10 +665,13 @@ export default function AdminUsersPage() {
                           className="mt-1 accent-primary-600 w-4 h-4 shrink-0 rounded"
                         />
                         <div className="text-xs">
-                          <p className="font-semibold text-surface-900 tabular-nums">Case #{c.id.substring(0, 8)}</p>
-                          <p className="text-surface-600 font-medium mt-0.5">Patient: {c.patient?.user?.fullName || 'Unknown'}</p>
+                          <p className="font-semibold text-surface-900 tabular-nums">{t('caseRefShort', { id: c.id.substring(0, 8) })}</p>
+                          <p className="text-surface-600 font-medium mt-0.5">{t('patientPrefix', { name: c.patient?.user?.fullName || t('unknownPatient') })}</p>
                           <p className="text-xs text-surface-500 mt-0.5">
-                            Status: {humanizeStatus(c.status)} • Urgency: {c.isUrgent ? 'Urgent' : 'Routine'}
+                            {t('caseMetaLine', {
+                              status: localizeEnumLabel(c.status, tEnums, 'status'),
+                              urgency: c.isUrgent ? t('urgencyUrgent') : t('urgencyRoutine'),
+                            })}
                           </p>
                         </div>
                       </label>
@@ -673,7 +683,7 @@ export default function AdminUsersPage() {
               {selectedCaseIds.length > 0 && (
                 <div className="flex justify-end pt-4 border-t border-surface-200">
                   <Button type="submit" isLoading={transferring} className="px-6">
-                    Transfer {selectedCaseIds.length} Selected Cases
+                    {t('transferSelectedBtn', { count: selectedCaseIds.length })}
                   </Button>
                 </div>
               )}
@@ -686,27 +696,27 @@ export default function AdminUsersPage() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editingUser ? 'Edit User' : 'Create New User'}
+        title={editingUser ? t('editUserTitle') : t('createUserTitle')}
         maxWidth="md"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={userNameId} className="block text-xs font-medium text-surface-700">Full Name</label>
+            <label htmlFor={userNameId} className="block text-xs font-medium text-surface-700">{t('labelFullName')}</label>
             <input id={userNameId} type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={userEmailId} className="block text-xs font-medium text-surface-700">Email</label>
+            <label htmlFor={userEmailId} className="block text-xs font-medium text-surface-700">{t('labelEmail')}</label>
             <input id={userEmailId} type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
           </div>
           {!editingUser && (
             <div className="space-y-1.5">
-              <label htmlFor={userPassId} className="block text-xs font-medium text-surface-700">Password</label>
-              <input id={userPassId} type="password" required value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder="Min 8 characters" />
+              <label htmlFor={userPassId} className="block text-xs font-medium text-surface-700">{t('labelPassword')}</label>
+              <input id={userPassId} type="password" required value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder={t('placeholderPassword')} />
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <Select
-              label="Role"
+              label={t('roleLabel')}
               value={formData.role}
               onChange={(val) => setFormData({
                 ...formData,
@@ -714,22 +724,22 @@ export default function AdminUsersPage() {
                 hospitalId: val === 'HOSPITAL' ? formData.hospitalId : '',
                 hotelId: val === 'HOTEL' ? formData.hotelId : '',
               })}
-              options={availableRoles.map((r) => ({ value: r, label: humanizeRole(r) }))}
+              options={availableRoles.map((r) => ({ value: r, label: localizeEnumLabel(r, tEnums, 'role') }))}
               required
               className="col-span-1"
             />
             <div className="space-y-1.5">
-              <label htmlFor={userPhoneId} className="block text-xs font-medium text-surface-700">Phone</label>
+              <label htmlFor={userPhoneId} className="block text-xs font-medium text-surface-700">{t('labelPhone')}</label>
               <input id={userPhoneId} type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
             </div>
           </div>
           {formData.role === 'HOSPITAL' && (
             <Select
-              label="Linked Partner Hospital *"
+              label={t('labelLinkedHospitalReq')}
               value={formData.hospitalId}
               onChange={(val) => setFormData({ ...formData, hospitalId: val })}
               options={[
-                { value: '', label: 'Select accredited hospital...' },
+                { value: '', label: t('selectHospitalOption') },
                 ...hospitals.map((h) => ({ value: h.id, label: h.city ? `${h.name} (${h.city})` : h.name })),
               ]}
               required
@@ -737,11 +747,11 @@ export default function AdminUsersPage() {
           )}
           {formData.role === 'HOTEL' && (
             <Select
-              label="Linked Partner Hotel *"
+              label={t('labelLinkedHotelReq')}
               value={formData.hotelId}
               onChange={(val) => setFormData({ ...formData, hotelId: val })}
               options={[
-                { value: '', label: 'Select partner hotel...' },
+                { value: '', label: t('selectHotelOption') },
                 ...hotels.map((ht) => ({ value: ht.id, label: ht.city ? `${ht.name} (${ht.city})` : ht.name })),
               ]}
               required
@@ -749,10 +759,10 @@ export default function AdminUsersPage() {
           )}
           {!editingUser && formData.role === 'PATIENT' && (
             <div className="space-y-3 pt-3 border-t border-surface-200">
-              <p className="text-xs font-semibold text-surface-700">Patient onboarding details</p>
+              <p className="text-xs font-semibold text-surface-700">{t('patientOnboardingHeading')}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label htmlFor={userNatId} className="block text-xs font-medium text-surface-700">Nationality *</label>
+                  <label htmlFor={userNatId} className="block text-xs font-medium text-surface-700">{t('labelNationalityReq')}</label>
                   <input
                     id={userNatId}
                     type="text"
@@ -763,7 +773,7 @@ export default function AdminUsersPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor={userPassportId} className="block text-xs font-medium text-surface-700">Passport No *</label>
+                  <label htmlFor={userPassportId} className="block text-xs font-medium text-surface-700">{t('labelPassportReq')}</label>
                   <input
                     id={userPassportId}
                     type="text"
@@ -776,7 +786,7 @@ export default function AdminUsersPage() {
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label htmlFor={userDobId} className="block text-xs font-medium text-surface-700">Date of Birth *</label>
+                <label htmlFor={userDobId} className="block text-xs font-medium text-surface-700">{t('labelDobReq')}</label>
                 <input
                   id={userDobId}
                   type="date"
@@ -789,14 +799,14 @@ export default function AdminUsersPage() {
             </div>
           )}
           {editingUser && (
-            <label htmlFor="isActive" className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-              <input type="checkbox" id="isActive" checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
-              <span className="text-sm font-medium text-surface-700">Account Active</span>
+            <label htmlFor={isActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+              <input type="checkbox" id={isActiveId} checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
+              <span className="text-sm font-medium text-surface-700">{t('accountActiveCheckbox')}</span>
             </label>
           )}
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
-            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-            <Button type="submit" className="flex-1" isLoading={saving}>{editingUser ? 'Save Changes' : 'Create User'}</Button>
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>{t('cancelBtn')}</Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>{editingUser ? t('saveChangesBtn') : t('createSubmitBtn')}</Button>
           </div>
         </form>
       </Modal>
@@ -804,9 +814,9 @@ export default function AdminUsersPage() {
       {/* Deactivate Confirm */}
       <ConfirmDialog
         open={confirmAction.open}
-        title="Deactivate User"
-        message={`Are you sure you want to deactivate "${confirmAction.userName}"? They will be logged out and unable to access the platform.`}
-        confirmLabel="Deactivate"
+        title={t('deactivateConfirmTitle')}
+        message={t('deactivateConfirmMsg', { name: confirmAction.userName })}
+        confirmLabel={t('deactivateConfirmBtn')}
         variant="danger"
         loading={confirmLoading}
         onConfirm={handleDeactivate}
@@ -816,18 +826,18 @@ export default function AdminUsersPage() {
       {/* Reset Password Confirm */}
       <ConfirmDialog
         open={Boolean(pendingResetUser)}
-        title="Reset User Password?"
-        message="Generating a temporary password immediately invalidates this user's existing password until they sign in with the new credential."
+        title={t('resetConfirmTitle')}
+        message={t('resetConfirmMsg')}
         details={
           pendingResetUser
             ? ([
-                { label: 'User Name', value: pendingResetUser.fullName },
-                { label: 'Email', value: pendingResetUser.email },
-                { label: 'Role', value: humanizeRole(pendingResetUser.role) },
+                { label: t('detailUserName'), value: pendingResetUser.fullName },
+                { label: t('detailEmail'), value: pendingResetUser.email },
+                { label: t('detailRole'), value: localizeEnumLabel(pendingResetUser.role, tEnums, 'role') },
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
-        confirmLabel="Reset Password"
+        confirmLabel={t('resetConfirmBtn')}
         variant="danger"
         loading={resettingPassword}
         onConfirm={() => void executeResetPassword()}
@@ -837,23 +847,23 @@ export default function AdminUsersPage() {
       {/* Workload Transfer Confirm */}
       <ConfirmDialog
         open={confirmTransferOpen}
-        title="Transfer Selected Cases?"
-        message="Transferring these active cases immediately reassigns coordinator ownership, SLA tracking, and patient messaging access."
+        title={t('transferConfirmTitle')}
+        message={t('transferConfirmMsg')}
         details={(() => {
           const sourceMgr = managers.find((m) => m.id === sourceManagerId);
           const destMgr = managers.find((m) => m.id === destinationManagerId);
           return [
             {
-              label: 'Selected Case Count',
-              value: `${selectedCaseIds.length} active case${selectedCaseIds.length === 1 ? '' : 's'}`,
+              label: t('detailSelectedCount'),
+              value: t('selectedCasesValue', { count: selectedCaseIds.length }),
             },
             {
-              label: 'Coordinator Transfer',
+              label: t('detailCoordinatorTransfer'),
               value: `${sourceMgr?.fullName || sourceManagerId} → ${destMgr?.fullName || destinationManagerId}`,
             },
           ] satisfies ConfirmDialogDetail[];
         })()}
-        confirmLabel={`Transfer ${selectedCaseIds.length} Selected Cases`}
+        confirmLabel={t('transferSelectedBtn', { count: selectedCaseIds.length })}
         variant="warning"
         loading={transferring}
         onConfirm={() => void executeBulkReassign()}
@@ -864,7 +874,7 @@ export default function AdminUsersPage() {
       <Modal
         open={resetResult.open}
         onClose={() => setResetResult({ open: false, password: '', userName: '' })}
-        title="Password Reset"
+        title={t('resetResultTitle')}
         maxWidth="sm"
       >
         <div className="space-y-4">
@@ -874,13 +884,13 @@ export default function AdminUsersPage() {
             </svg>
           </div>
           <div className="text-center">
-            <p className="text-sm text-surface-600">Temporary password for <span className="font-semibold text-surface-900">{resetResult.userName}</span>:</p>
+            <p className="text-sm text-surface-600">{t('resetResultLead')} <span className="font-semibold text-surface-900">{resetResult.userName}</span>:</p>
             <div className="mt-3 p-3 bg-surface-100 rounded-md border border-surface-200">
               <code className="text-base font-mono font-semibold text-primary-700 select-all">{resetResult.password}</code>
             </div>
-            <p className="text-xs text-surface-500 mt-2">This password is shown only once. Share it securely with the user.</p>
+            <p className="text-xs text-surface-500 mt-2">{t('resetResultNote')}</p>
           </div>
-          <Button className="w-full" onClick={() => setResetResult({ open: false, password: '', userName: '' })}>Done</Button>
+          <Button className="w-full" onClick={() => setResetResult({ open: false, password: '', userName: '' })}>{t('doneBtn')}</Button>
         </div>
       </Modal>
     </div>

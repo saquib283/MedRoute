@@ -13,6 +13,7 @@ import { CASE_STATUS_ORDER } from '@/lib/constants';
 import {
   formatPatientForViewer,
   formatTravelLogisticsForViewer,
+  sanitizeCaseForDoctor,
 } from '@/lib/services/phi.service';
 import {
   CLEAN_PRESET_TEMPLATES,
@@ -117,7 +118,7 @@ async function fetchClinicalCase(caseId: string) {
     include: {
       patient: {
         include: {
-          user: { select: { fullName: true, email: true, phone: true } },
+          user: { select: { fullName: true, email: true, phone: true, preferredLocale: true } },
           medicalProfile: true,
         },
       },
@@ -285,18 +286,21 @@ export async function getCasePathwayForViewer(
   const auth = await authorizeCaseClinicalAccess(caseId, actor);
   if (!auth.ok) return auth;
 
-  const formattedCase = {
-    ...auth.targetCase,
-    patient: formatPatientForViewer(auth.targetCase.patient, { maskPassport: true }),
-    ...(auth.targetCase.travelLogistics !== undefined
-      ? {
-          travelLogistics: formatTravelLogisticsForViewer(
-            auth.targetCase.travelLogistics,
-            { maskPassport: true }
-          ),
-        }
-      : {}),
-  };
+  const formattedCase =
+    actor.role === 'DOCTOR'
+      ? sanitizeCaseForDoctor(auth.targetCase as unknown as Record<string, unknown>)
+      : {
+          ...auth.targetCase,
+          patient: formatPatientForViewer(auth.targetCase.patient, { maskPassport: true }),
+          ...(auth.targetCase.travelLogistics !== undefined
+            ? {
+                travelLogistics: formatTravelLogisticsForViewer(
+                  auth.targetCase.travelLogistics,
+                  { maskPassport: true }
+                ),
+              }
+            : {}),
+        };
 
   return { ok: true, data: { case: formattedCase } };
 }
@@ -410,6 +414,63 @@ export async function replaceCasePathway(
         message: guard.message,
         status: 400,
       };
+    }
+  }
+
+  if (params.actor.role === 'MANAGER') {
+    const existingSteps = Array.isArray(auth.targetCase.clinicalSteps)
+      ? auth.targetCase.clinicalSteps
+      : [];
+    const existingRestricted = existingSteps.filter(
+      (s) => s.requiredRole === 'DOCTOR' || s.requiredRole === 'ADMIN'
+    );
+    const stepKey = (s: { actionType?: string | null; title: string }) =>
+      s.actionType && s.actionType.trim() ? `ACT:${s.actionType.trim()}` : `TTL:${s.title.trim()}`;
+
+    const existingMap = new Map(existingRestricted.map((s) => [stepKey(s), s]));
+    const incomingMap = new Map(validatedSteps.map((s) => [stepKey(s), s]));
+
+    for (const [key, prev] of existingMap.entries()) {
+      const next = incomingMap.get(key);
+      if (prev.status === 'COMPLETED') {
+        if (
+          !next ||
+          next.requiredRole !== prev.requiredRole ||
+          next.status !== 'COMPLETED'
+        ) {
+          return {
+            ok: false,
+            code: ERROR_CODES.FORBIDDEN,
+            message: 'Only treating doctors or administrators can alter or remove signed clinical milestones',
+            status: 403,
+          };
+        }
+      }
+    }
+
+    for (const step of validatedSteps) {
+      if (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN') {
+        const prev = existingMap.get(stepKey(step));
+        const isExistingCompleted = prev?.status === 'COMPLETED';
+        if (!isExistingCompleted && step.status === 'COMPLETED') {
+          return {
+            ok: false,
+            code: ERROR_CODES.FORBIDDEN,
+            message: 'Only the treating doctor or admin can sign off a doctor-required milestone',
+            status: 403,
+          };
+        }
+        const prevNotes = prev?.doctorNotes ?? null;
+        const nextNotes = step.doctorNotes ?? null;
+        if (nextNotes !== null && nextNotes !== prevNotes) {
+          return {
+            ok: false,
+            code: ERROR_CODES.FORBIDDEN,
+            message: 'Coordinators cannot author clinical notes on doctor- or admin-required milestones',
+            status: 403,
+          };
+        }
+      }
     }
   }
 

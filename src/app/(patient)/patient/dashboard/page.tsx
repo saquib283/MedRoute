@@ -8,6 +8,8 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { localizeEnumLabel } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -87,6 +89,8 @@ interface LifecycleSnapshotResponse {
 }
 
 export default function PatientDashboard() {
+  const t = useTranslations('patient.dashboard');
+  const tEnums = useTranslations('enums');
   const { fullName } = usePatientSession();
   const [activeCase, setActiveCase] = useState<CaseRecord | null>(null);
   const [lifecycleSnapshot, setLifecycleSnapshot] =
@@ -279,10 +283,10 @@ export default function PatientDashboard() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            {firstName ? `Welcome back, ${firstName}` : 'Care Overview'}
+            {firstName ? t('welcomeBack', { name: firstName }) : t('careOverview')}
           </h1>
           <p className="text-sm text-surface-500 mt-1 leading-relaxed">
-            Review your priority next actions, care team contacts, and clinical milestones.
+            {t('subtitle')}
           </p>
         </div>
 
@@ -290,12 +294,17 @@ export default function PatientDashboard() {
           <div className="flex items-center justify-between text-xs gap-3 mb-1.5">
             <span className="font-medium text-surface-600">
               {activeCase
-                ? `Phase ${activeIndex + 1} of ${CASE_PHASE_GROUPS.length}`
-                : 'Getting Started'}
+                ? t('phaseProgress', {
+                    current: activeIndex + 1,
+                    total: CASE_PHASE_GROUPS.length,
+                  })
+                : t('gettingStarted')}
             </span>
             <span className="font-semibold text-primary-800 tabular-nums">
               {activeCase
-                ? CASE_STATUS_LABELS[effectiveCaseStatus] || effectiveCaseStatus
+                ? localizeEnumLabel(effectiveCaseStatus, tEnums, 'status')
+                : t.has(`phaseLabels.${CASE_PHASE_GROUPS[0].key}.label`)
+                ? t(`phaseLabels.${CASE_PHASE_GROUPS[0].key}.label`)
                 : CASE_PHASE_GROUPS[0].label}
             </span>
           </div>
@@ -306,8 +315,10 @@ export default function PatientDashboard() {
             />
           </div>
           <p className="text-xs text-surface-500 mt-1.5 tabular-nums">
-            {appointmentsCount} upcoming visit{appointmentsCount === 1 ? '' : 's'} ·{' '}
-            {documentsCount} document{documentsCount === 1 ? '' : 's'} in vault
+            {t('upcomingVisitsSummary', {
+              appointments: appointmentsCount,
+              documents: documentsCount,
+            })}
           </p>
         </div>
       </div>
@@ -321,13 +332,13 @@ export default function PatientDashboard() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Unable to load your latest care updates</h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <p className="text-xs text-danger-800 mt-0.5">{t('loadError')}</p>
             </div>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={() => void fetchData()}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retryButton')}</span>
           </Button>
         </div>
       )}
@@ -354,9 +365,9 @@ export default function PatientDashboard() {
         <Card className="lg:col-span-1 p-5 space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">Assigned Care Team</h2>
+              <h2 className="text-sm font-semibold text-surface-900">{t('assignedCareTeamTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Your coordinator, partner hospital, and attending specialist.
+                {t('assignedCareTeamSubtitle')}
               </p>
             </div>
 
@@ -370,7 +381,7 @@ export default function PatientDashboard() {
                     <h3 className="text-sm font-semibold text-surface-900 truncate">
                       {activeCase.manager.fullName}
                     </h3>
-                    <p className="text-xs text-surface-500">Case Coordinator</p>
+                    <p className="text-xs text-surface-500">{t('coordinatorRole')}</p>
                   </div>
                 </div>
 
@@ -397,7 +408,7 @@ export default function PatientDashboard() {
               </div>
             ) : (
               <p className="py-2 text-xs text-surface-500 leading-relaxed">
-                A dedicated care coordinator is being assigned to your case.
+                {t('coordinatorAssigning')}
               </p>
             )}
 
@@ -409,10 +420,10 @@ export default function PatientDashboard() {
                 </div>
                 <div className="min-w-0">
                   <span className="text-xs font-medium text-surface-600 block">
-                    Assigned Hospital
+                    {t('assignedHospitalLabel')}
                   </span>
                   <span className="text-xs font-semibold text-surface-900 block truncate">
-                    {effectiveHospital?.name || 'Evaluating hospital match'}
+                    {effectiveHospital?.name || t('evaluatingHospitalMatch')}
                   </span>
                   {effectiveHospital?.city && (
                     <span className="text-xs text-surface-600 block">
@@ -431,12 +442,12 @@ export default function PatientDashboard() {
                 </div>
                 <div className="min-w-0">
                   <span className="text-xs font-medium text-surface-600 block">
-                    Attending Specialist
+                    {t('doctorRole')}
                   </span>
                   <span className="text-xs font-semibold text-surface-900 block truncate">
                     {effectiveDoctor
                       ? formatDoctorDisplayName(effectiveDoctor.fullName)
-                      : 'Assigning specialist'}
+                      : t('assigningSpecialist')}
                   </span>
                   {effectiveDoctor?.specialisation?.name && (
                     <span className="text-xs text-surface-600 block truncate">
@@ -453,7 +464,7 @@ export default function PatientDashboard() {
             className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
           >
             <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Open Coordinator Chat</span>
+            <span>{t('openCoordinatorChat')}</span>
           </Link>
         </Card>
       </div>
@@ -475,17 +486,17 @@ export default function PatientDashboard() {
         <Card className="p-5 space-y-5">
           <div className="border-b border-surface-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">Your Care Journey</h2>
+              <h2 className="text-base font-semibold text-surface-900">{t('fallbackJourneyTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Progress across each stage from initial review through recovery and return home.
+                {t('fallbackJourneySubtitle')}
               </p>
             </div>
 
             {activeCase && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-surface-500">Current stage:</span>
+                <span className="text-xs text-surface-500">{t('currentStageLabel')}</span>
                 <Badge variant={effectiveCaseStatus === 'CLOSED' ? 'default' : 'primary'} dot>
-                  {CASE_STATUS_LABELS[effectiveCaseStatus] || effectiveCaseStatus}
+                  {localizeEnumLabel(effectiveCaseStatus, tEnums, 'status')}
                 </Badge>
               </div>
             )}
@@ -535,10 +546,14 @@ export default function PatientDashboard() {
                               : 'text-surface-500'
                           }`}
                         >
-                          {step.label}
+                          {t.has(`phaseLabels.${step.key}.label`)
+                            ? t(`phaseLabels.${step.key}.label`)
+                            : step.label}
                         </p>
                         <p className="text-xs text-surface-500 mt-0.5 leading-snug max-w-[160px] sm:mx-auto">
-                          {step.desc}
+                          {t.has(`phaseLabels.${step.key}.desc`)
+                            ? t(`phaseLabels.${step.key}.desc`)
+                            : step.desc}
                         </p>
                       </div>
                     </div>
@@ -553,7 +568,7 @@ export default function PatientDashboard() {
                     aria-hidden="true"
                   />
                   <div>
-                    <p className="text-xs font-medium text-surface-900">Coordinator Update</p>
+                    <p className="text-xs font-medium text-surface-900">{t('coordinatorUpdateLabel')}</p>
                     <p className="text-xs text-surface-600 mt-0.5 leading-relaxed">
                       {activeCase.notes}
                     </p>
@@ -564,11 +579,10 @@ export default function PatientDashboard() {
           ) : (
             <div className="text-center py-8 space-y-2">
               <p className="text-sm font-medium text-surface-800">
-                Your clinical case is being prepared
+                {t('preparingCaseTitle')}
               </p>
               <p className="text-xs text-surface-500 max-w-md mx-auto">
-                Follow your Next Actions card above so our care team can finalize your specialist
-                plan.
+                {t('preparingCaseDesc')}
               </p>
             </div>
           )}

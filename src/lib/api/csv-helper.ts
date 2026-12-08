@@ -58,7 +58,8 @@ export function generateCSV(
  */
 export function csvResponse(csv: string, filename: string): Response {
   const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  return new Response(csv, {
+  const utf8BomCsv = csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`;
+  return new Response(utf8BomCsv, {
     status: 200,
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',

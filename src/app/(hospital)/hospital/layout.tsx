@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   LayoutDashboard,
   FileSpreadsheet,
@@ -13,18 +14,19 @@ import {
 import { PortalShell } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/hospital/dashboard': 'IPS Overview',
-  '/hospital/cases': 'Referrals & Opinions',
-  '/hospital/visa': 'Visa Letters (VIL)',
-  '/hospital/doctors': 'Specialist Roster',
-  '/hospital/finance': 'Billing & Commission',
-};
+const ROUTE_TITLE_KEYS: Array<[string, 'dashboard' | 'cases' | 'visa' | 'doctors' | 'finance']> = [
+  ['/hospital/dashboard', 'dashboard'],
+  ['/hospital/cases', 'cases'],
+  ['/hospital/visa', 'visa'],
+  ['/hospital/doctors', 'doctors'],
+  ['/hospital/finance', 'finance'],
+];
 
 export default function HospitalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [hospitalName, setHospitalName] = useState('Partner Hospital IPS');
+  const tNav = useTranslations('portals.hospital.nav');
+  const [hospitalName, setHospitalName] = useState('');
   const [accreditation, setAccreditation] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [alertBannerText, setAlertBannerText] = useState('');
@@ -85,64 +87,71 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
     }
   };
 
+  const sections = useMemo(
+    () => [
+      {
+        label: tNav('operationsSection'),
+        items: [
+          {
+            label: tNav('dashboard'),
+            href: '/hospital/dashboard',
+            icon: <LayoutDashboard className="w-4 h-4" />,
+          },
+          {
+            label: tNav('cases'),
+            shortLabel: tNav('casesShort'),
+            href: '/hospital/cases',
+            icon: <FileSpreadsheet className="w-4 h-4" />,
+          },
+          {
+            label: tNav('visa'),
+            shortLabel: tNav('visaShort'),
+            href: '/hospital/visa',
+            icon: <Plane className="w-4 h-4" />,
+          },
+          {
+            label: tNav('doctors'),
+            shortLabel: tNav('doctorsShort'),
+            href: '/hospital/doctors',
+            icon: <Stethoscope className="w-4 h-4" />,
+          },
+          {
+            label: tNav('finance'),
+            shortLabel: tNav('financeShort'),
+            href: '/hospital/finance',
+            icon: <Receipt className="w-4 h-4" />,
+          },
+        ],
+      },
+    ],
+    [tNav]
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-100">
         <div className="flex items-center gap-2.5 text-xs text-surface-600">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Verifying hospital IPS session…</span>
+          <span>{tNav('verifyingSession')}</span>
         </div>
       </div>
     );
   }
 
-  const sections = [
-    {
-      label: 'International Patient Desk',
-      items: [
-        {
-          label: 'Overview',
-          href: '/hospital/dashboard',
-          icon: <LayoutDashboard className="w-4 h-4" />,
-        },
-        {
-          label: 'Referrals & Opinions',
-          href: '/hospital/cases',
-          icon: <FileSpreadsheet className="w-4 h-4" />,
-        },
-        {
-          label: 'Visa Letters (VIL)',
-          href: '/hospital/visa',
-          icon: <Plane className="w-4 h-4" />,
-        },
-        {
-          label: 'Specialist Roster',
-          href: '/hospital/doctors',
-          icon: <Stethoscope className="w-4 h-4" />,
-        },
-        {
-          label: 'Billing & Commission',
-          href: '/hospital/finance',
-          icon: <Receipt className="w-4 h-4" />,
-        },
-      ],
-    },
-  ];
-
-  const routeTitle =
-    Object.entries(ROUTE_TITLES).find(([prefix]) => pathname.startsWith(prefix))?.[1] ||
-    'Hospital IPS Desk';
+  const resolvedHospitalName = hospitalName || tNav('defaultHospitalName');
+  const matchedRoute = ROUTE_TITLE_KEYS.find(([prefix]) => pathname.startsWith(prefix))?.[1];
+  const routeTitle = matchedRoute ? tNav(matchedRoute) : tNav('defaultTitle');
 
   return (
     <PortalShell
-      portalName="Hospital IPS"
-      portalHomeLabel={hospitalName}
+      portalName={tNav('portalName')}
+      portalHomeLabel={resolvedHospitalName}
       homeHref="/hospital/dashboard"
       sections={sections}
       user={{
-        fullName: hospitalName,
+        fullName: resolvedHospitalName,
         email: userEmail,
-        roleLabel: 'IPS Desk Coordinator',
+        roleLabel: tNav('roleLabel'),
       }}
       activeBreadcrumbLabel={routeTitle}
       showCurrencySelector

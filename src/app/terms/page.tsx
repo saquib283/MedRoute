@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import { getTranslations } from 'next-intl/server';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import logoImg from '../../../public/assets/logo.png';
 import {
   Shield,
@@ -19,7 +21,8 @@ export const metadata: Metadata = {
     'Terms of service and patient facilitation agreement for Afzal Healthcare / MediRoute India medical coordination services.',
 };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const t = await getTranslations('auth.legalPages');
   return (
     <div className="min-h-screen bg-surface-100 font-sans text-surface-800">
       {/* Top Header */}
@@ -29,17 +32,18 @@ export default function TermsPage() {
             <Image src={logoImg} alt="Afzal Healthcare — MediRoute India" className="h-8 w-auto object-contain" priority />
           </Link>
           <div className="flex items-center gap-3">
+            <LanguageSwitcher variant="compact" />
             <Link
               href="/inquiry"
               className="inline-flex items-center min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-primary-700 hover:text-primary-800"
             >
-              Request Estimate
+              {t('requestEstimate')}
             </Link>
             <Link
               href="/login"
               className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
             >
-              Sign In
+              {t('signIn')}
             </Link>
           </div>
         </div>
@@ -50,13 +54,16 @@ export default function TermsPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-semibold border border-surface-200">
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Effective Date: August 28, 2026</span>
+            <span>{t('effectiveDate')}</span>
           </div>
           <h1 className="text-3xl font-bold text-surface-900 tracking-tight">
-            Terms &amp; Conditions
+            {t('termsTitle')}
           </h1>
           <p className="text-sm sm:text-base text-surface-600 max-w-prose leading-relaxed">
-            Terms governing Afzal Healthcare (MediRoute India)&apos;s medical travel coordination, hospital liaison, and support services.
+            {t('termsSubtitle')}
+          </p>
+          <p className="text-xs sm:text-sm text-primary-800 bg-primary-50 border border-primary-200 rounded-lg px-3.5 py-2.5 max-w-prose">
+            {t('effectiveNotice')}
           </p>
         </div>
       </section>
@@ -186,15 +193,15 @@ export default function TermsPage() {
           </p>
           <div className="flex justify-center gap-4 pt-2">
             <Link href="/privacy" className="text-primary-600 hover:underline py-2 px-1">
-              Privacy Policy
+              {t('privacyTitle')}
             </Link>
             <span className="py-2">•</span>
             <Link href="/inquiry" className="text-primary-600 hover:underline py-2 px-1">
-              Inquire Treatment
+              {t('inquireTreatment')}
             </Link>
             <span className="py-2">•</span>
             <Link href="/login" className="text-primary-600 hover:underline py-2 px-1">
-              Portal Sign In
+              {t('portalSignIn')}
             </Link>
           </div>
         </div>

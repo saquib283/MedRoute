@@ -7,6 +7,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -35,6 +37,11 @@ interface ConsentRecord {
 }
 
 export default function PatientPrivacyPage() {
+  const locale = useLocale();
+  const t = useTranslations('patient.privacy');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -49,11 +56,11 @@ export default function PatientPrivacyPage() {
         setConsents(d.data.consents);
       }
     } catch {
-      toast.error('Failed to load your privacy consents');
+      toast.error(t('fetchError'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     queueMicrotask(() => fetchConsents());
@@ -65,7 +72,7 @@ export default function PatientPrivacyPage() {
       const res = await fetch('/api/v1/patient/privacy/export');
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
-        toast.apiError(errJson, 'Unable to generate your personal data export right now.');
+        toast.error(translateApiError(errJson?.error, tErrors, t('exportError')));
         return;
       }
 
@@ -79,9 +86,9 @@ export default function PatientPrivacyPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      toast.success('Your health and privacy records packet has been downloaded.');
+      toast.success(t('exportSuccessToast'));
     } catch {
-      toast.error('Network error while preparing your privacy data export. Please retry.');
+      toast.error(t('exportNetworkError'));
     } finally {
       setDownloading(false);
       setConfirmExportOpen(false);
@@ -91,8 +98,8 @@ export default function PatientPrivacyPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Privacy, Consents &amp; Data Exports"
-        subtitle="Review signed agreements and download a full copy of your personal and medical records at any time."
+        title={t('title')}
+        subtitle={t('subtitle')}
         actions={
           <Button
             onClick={() => setConfirmExportOpen(true)}
@@ -101,7 +108,7 @@ export default function PatientPrivacyPage() {
             size="sm"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Export My Health Data</span>
+            <span>{t('exportBtn')}</span>
           </Button>
         }
       />
@@ -111,12 +118,12 @@ export default function PatientPrivacyPage() {
           <div className="inline-flex items-center gap-1.5 text-primary-900 text-xs font-semibold">
             <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
-              Protected under Indian DPDP Act &amp; HIPAA{' '}
-              <GlossaryTerm glossaryKey="DSAR" label="(Right of Access)" />
+              {t('bannerTitlePrefix')}
+              <GlossaryTerm glossaryKey="DSAR" label={t('dsarGlossaryLabel')} />
             </span>
           </div>
           <p className="text-xs text-primary-900 leading-relaxed">
-            You have the full right to review, download, correct, or withdraw consent for your personal and medical records. Sensitive identity fields such as passport details are encrypted at rest (AES-256).
+            {t('bannerDesc')}
           </p>
         </div>
       </Card>
@@ -127,9 +134,9 @@ export default function PatientPrivacyPage() {
           <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
             <Lock className="w-4 h-4" />
           </div>
-          <h3 className="text-sm font-semibold text-surface-900">AES-256 Encryption</h3>
+          <h3 className="text-sm font-semibold text-surface-900">{t('card1Title')}</h3>
           <p className="text-surface-600 leading-relaxed">
-            Passport records and sensitive fields are encrypted at rest with per-record initialization vectors.
+            {t('card1Desc')}
           </p>
         </Card>
 
@@ -137,9 +144,9 @@ export default function PatientPrivacyPage() {
           <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
             <Eye className="w-4 h-4" />
           </div>
-          <h3 className="text-sm font-semibold text-surface-900">Access Audit Trail</h3>
+          <h3 className="text-sm font-semibold text-surface-900">{t('card2Title')}</h3>
           <p className="text-surface-600 leading-relaxed">
-            Clinical views, consultations, and file downloads are recorded in an audit log per HIPAA § 164.312(b).
+            {t('card2Desc')}
           </p>
         </Card>
 
@@ -147,9 +154,9 @@ export default function PatientPrivacyPage() {
           <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
             <Database className="w-4 h-4" />
           </div>
-          <h3 className="text-sm font-semibold text-surface-900">Hospital-Scoped Sharing</h3>
+          <h3 className="text-sm font-semibold text-surface-900">{t('card3Title')}</h3>
           <p className="text-surface-600 leading-relaxed">
-            Medical records are shared only with partner hospitals and coordinators assigned to your care.
+            {t('card3Desc')}
           </p>
         </Card>
       </div>
@@ -157,9 +164,9 @@ export default function PatientPrivacyPage() {
       {/* Signed Consent History */}
       <Card className="space-y-4">
         <div className="pb-3 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">Signed Consents &amp; Proofs</h2>
+          <h2 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h2>
           <p className="text-xs text-surface-500">
-            Electronic authorizations attested during your care journey
+            {t('consentsSubtitle')}
           </p>
         </div>
 
@@ -167,8 +174,8 @@ export default function PatientPrivacyPage() {
           <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : consents.length === 0 ? (
           <EmptyState
-            title="No signed consents on file"
-            description="Digital consent records will appear here once signed."
+            title={t('emptyTitle')}
+            description={t('emptyDesc')}
             className="py-8"
           />
         ) : (
@@ -179,12 +186,15 @@ export default function PatientPrivacyPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-semibold text-primary-700 tabular-nums">{c.verificationCode}</span>
                     <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
-                      {humanizeLabel(c.consentType)}
+                      {localizeEnumLabel(c.consentType, tEnums, 'label')}
                     </span>
                   </div>
                   <p className="text-surface-700 font-serif">&ldquo;{c.statement}&rdquo;</p>
                   <p className="text-xs text-surface-500 font-mono tabular-nums">
-                    Signed: {new Date(c.signedAt).toLocaleDateString()} · Verification Hash: {c.documentHash.slice(0, 16)}…
+                    {t('signedMeta', {
+                      date: formatLocalizedDate(c.signedAt, locale, 'short'),
+                      hash: c.documentHash.slice(0, 16),
+                    })}
                   </p>
                 </div>
 
@@ -193,7 +203,7 @@ export default function PatientPrivacyPage() {
                   target="_blank"
                   className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Verify Proof
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> {t('verifyProof')}
                 </Link>
               </div>
             ))}
@@ -204,34 +214,34 @@ export default function PatientPrivacyPage() {
       {/* DPO Contact Card */}
       <Card className="bg-surface-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
         <div className="space-y-1">
-          <h3 className="font-semibold text-surface-900 text-sm">Consent Revocation &amp; Privacy Requests</h3>
+          <h3 className="font-semibold text-surface-900 text-sm">{t('dpoTitle')}</h3>
           <p className="text-surface-600">
-            Contact our Data Protection Officer at <a href="mailto:privacy@afzalhealthcare.in" className="text-primary-700 underline font-semibold">privacy@afzalhealthcare.in</a> or message your assigned care coordinator.
+            {t('dpoPrefix')}<a href="mailto:privacy@afzalhealthcare.in" className="text-primary-700 underline font-semibold">privacy@afzalhealthcare.in</a>{t('dpoSuffix')}
           </p>
         </div>
         <Link
           href="/privacy"
           className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md text-surface-700 hover:bg-surface-100 hover:text-surface-900 text-xs font-medium transition-colors shrink-0"
         >
-          Privacy Policy
+          {t('privacyPolicyLink')}
         </Link>
       </Card>
 
       <ConfirmDialog
         open={confirmExportOpen}
-        title="Download Unencrypted PHI Data Export?"
-        message="Important Privacy Notice: The downloaded DSAR file contains unencrypted personal health information (PHI), clinical history, and signed consent records. Store this file securely in an encrypted or private folder and avoid saving it on shared devices."
+        title={t('confirmTitle')}
+        message={t('confirmMessage')}
         details={[
           {
-            label: 'Export Type',
-            value: 'Personal Health & Consent DSAR Export (Unencrypted PHI)',
+            label: t('confirmDetailTypeLabel'),
+            value: t('confirmDetailTypeValue'),
           },
           {
-            label: 'Format',
-            value: 'JSON (.json)',
+            label: t('confirmDetailFormatLabel'),
+            value: t('confirmDetailFormatValue'),
           },
         ] satisfies ConfirmDialogDetail[]}
-        confirmLabel="Download Unencrypted JSON"
+        confirmLabel={t('confirmButton')}
         variant="warning"
         loading={downloading}
         onConfirm={() => void handleDownloadDsar()}

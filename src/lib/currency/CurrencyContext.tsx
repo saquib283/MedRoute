@@ -32,7 +32,7 @@ interface CurrencyContextValue {
   countries: Record<CountryCode, CountryMeta>;
   setCurrency: (currency: CurrencyCode) => void;
   setCountry: (countryCode: CountryCode) => void;
-  convert: (amountInINR: number | string | null | undefined, targetCurrency?: CurrencyCode) => number;
+  convert: (amountInINR: number | string | null | undefined, targetCurrency?: CurrencyCode, sourceCurrency?: CurrencyCode) => number;
   format: (amountInINR: number | string | null | undefined, targetCurrency?: CurrencyCode, options?: FormatCurrencyOptions) => string;
   formatExact: (amount: number | string | null | undefined, currencyCode: CurrencyCode) => string;
   getInverseRate: (currencyCode?: CurrencyCode) => number;

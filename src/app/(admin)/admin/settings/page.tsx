@@ -5,13 +5,15 @@
  * Global system configurations, restricted to Admin only.
  */
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useCallback } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { translateApiError } from '@/lib/i18n/format';
 
 interface SystemSettings {
   maxPatientsPerManager: number;
@@ -24,6 +26,9 @@ interface SystemSettings {
 }
 
 export default function AdminSettingsPage() {
+  const t = useTranslations('admin.settings');
+  const tErrors = useTranslations('errors');
+
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,7 +41,7 @@ export default function AdminSettingsPage() {
   const maintenanceId = useId();
   const alertBannerId = useId();
 
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/v1/admin/settings');
@@ -45,11 +50,11 @@ export default function AdminSettingsPage() {
         setSettings(data.data.settings);
       }
     } catch {
-      toast.error('Failed to load settings.');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     // Check permission
@@ -67,7 +72,7 @@ export default function AdminSettingsPage() {
         }
       })
       .catch(() => setLoading(false));
-  }, []);
+  }, [fetchSettings]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,12 +86,12 @@ export default function AdminSettingsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to save settings.');
+        toast.error(translateApiError(data, tErrors, t('saveFailed')));
         return;
       }
-      toast.success('System settings updated successfully.');
+      toast.success(t('saveSuccess'));
     } catch {
-      toast.error('An error occurred while saving.');
+      toast.error(t('saveError'));
     } finally {
       setSaving(false);
     }
@@ -108,8 +113,8 @@ export default function AdminSettingsPage() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
         </div>
-        <h2 className="text-base font-semibold text-surface-900">Access denied</h2>
-        <p className="text-sm text-surface-500 mt-1.5">Only administrators are authorized to view or edit system settings.</p>
+        <h2 className="text-base font-semibold text-surface-900">{t('accessDeniedTitle')}</h2>
+        <p className="text-sm text-surface-500 mt-1.5">{t('accessDeniedDesc')}</p>
       </div>
     );
   }
@@ -118,8 +123,8 @@ export default function AdminSettingsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">System Settings</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Configure global application variables, business limits, and deployment states.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
       </div>
 
@@ -127,7 +132,7 @@ export default function AdminSettingsPage() {
       <Card padding="md" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-surface-600">
-            Related Configuration &amp; Communications Tools
+            {t('hubHeading')}
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -135,29 +140,29 @@ export default function AdminSettingsPage() {
             href="/admin/settings/currency"
             className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
           >
-            <span className="text-xs font-semibold text-surface-900">Exchange Rates</span>
-            <span className="text-xs text-surface-500 mt-0.5">Forex sync &amp; markup rates</span>
+            <span className="text-xs font-semibold text-surface-900">{t('cardExchangeTitle')}</span>
+            <span className="text-xs text-surface-500 mt-0.5">{t('cardExchangeDesc')}</span>
           </Link>
           <Link
             href="/admin/notifications"
             className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
           >
-            <span className="text-xs font-semibold text-surface-900">Notification Center</span>
-            <span className="text-xs text-surface-500 mt-0.5">Role broadcasts &amp; delivery logs</span>
+            <span className="text-xs font-semibold text-surface-900">{t('cardNotificationsTitle')}</span>
+            <span className="text-xs text-surface-500 mt-0.5">{t('cardNotificationsDesc')}</span>
           </Link>
           <Link
             href="/admin/email-campaigns"
             className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
           >
-            <span className="text-xs font-semibold text-surface-900">Email Campaigns</span>
-            <span className="text-xs text-surface-500 mt-0.5">Audience outreach &amp; scheduling</span>
+            <span className="text-xs font-semibold text-surface-900">{t('cardCampaignsTitle')}</span>
+            <span className="text-xs text-surface-500 mt-0.5">{t('cardCampaignsDesc')}</span>
           </Link>
           <Link
             href="/admin/email-templates"
             className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
           >
-            <span className="text-xs font-semibold text-surface-900">Email Templates</span>
-            <span className="text-xs text-surface-500 mt-0.5">Reusable HTML &amp; variables</span>
+            <span className="text-xs font-semibold text-surface-900">{t('cardTemplatesTitle')}</span>
+            <span className="text-xs text-surface-500 mt-0.5">{t('cardTemplatesDesc')}</span>
           </Link>
         </div>
       </Card>
@@ -165,10 +170,10 @@ export default function AdminSettingsPage() {
       {settings && (
         <form onSubmit={handleSave} className="space-y-6">
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Operational thresholds</h2>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionThresholds')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={maxPatientsId} className="block text-xs font-medium text-surface-700">Max Patients Per Coordinator</label>
+                <label htmlFor={maxPatientsId} className="block text-xs font-medium text-surface-700">{t('maxPatientsLabel')}</label>
                 <input
                   id={maxPatientsId}
                   type="number"
@@ -177,11 +182,11 @@ export default function AdminSettingsPage() {
                   onChange={(e) => setSettings({ ...settings, maxPatientsPerManager: parseInt(e.target.value, 10) })}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
-                <p className="text-xs text-surface-500">Hard limit on total patients assignable to an operations coordinator.</p>
+                <p className="text-xs text-surface-500">{t('maxPatientsHint')}</p>
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={defaultCommId} className="block text-xs font-medium text-surface-700">Default Commission Rate (%)</label>
+                <label htmlFor={defaultCommId} className="block text-xs font-medium text-surface-700">{t('defaultCommLabel')}</label>
                 <input
                   id={defaultCommId}
                   type="number"
@@ -191,16 +196,16 @@ export default function AdminSettingsPage() {
                   onChange={(e) => setSettings({ ...settings, defaultCommissionRate: parseFloat(e.target.value) })}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
-                <p className="text-xs text-surface-500">Default rate applied to new hospital bookings if no custom commission is set.</p>
+                <p className="text-xs text-surface-500">{t('defaultCommHint')}</p>
               </div>
             </div>
           </Card>
 
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Security &amp; operations</h2>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSecurity')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={sessionTimeoutId} className="block text-xs font-medium text-surface-700">Session Idle Timeout (Minutes)</label>
+                <label htmlFor={sessionTimeoutId} className="block text-xs font-medium text-surface-700">{t('sessionTimeoutLabel')}</label>
                 <input
                   id={sessionTimeoutId}
                   type="number"
@@ -209,7 +214,7 @@ export default function AdminSettingsPage() {
                   onChange={(e) => setSettings({ ...settings, sessionTimeoutMinutes: parseInt(e.target.value, 10) })}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
                 />
-                <p className="text-xs text-surface-500">Idle duration before active JSON Web Tokens are invalidated.</p>
+                <p className="text-xs text-surface-500">{t('sessionTimeoutHint')}</p>
               </div>
 
               <label
@@ -221,11 +226,11 @@ export default function AdminSettingsPage() {
                 }`}
               >
                 <div className="space-y-0.5 pr-4">
-                  <p className="text-sm font-medium text-surface-900">System Maintenance Mode</p>
+                  <p className="text-sm font-medium text-surface-900">{t('maintenanceTitle')}</p>
                   <p className="text-xs text-surface-600">
                     {settings.maintenanceMode
-                      ? 'Active — regular patient, doctor, and coordinator logins/APIs are locked.'
-                      : 'Locks login and APIs for regular users when enabled.'}
+                      ? t('maintenanceActiveDesc')
+                      : t('maintenanceInactiveDesc')}
                   </p>
                 </div>
                 <input
@@ -246,38 +251,38 @@ export default function AdminSettingsPage() {
           </Card>
 
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">Scheduled maintenance &amp; alert banner</h2>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSchedule')}</h2>
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor={alertBannerId} className="block text-xs font-medium text-surface-700">Global Alert Banner Text</label>
+                <label htmlFor={alertBannerId} className="block text-xs font-medium text-surface-700">{t('alertBannerLabel')}</label>
                 <input
                   id={alertBannerId}
                   type="text"
                   value={settings.alertBannerText}
                   onChange={(e) => setSettings({ ...settings, alertBannerText: e.target.value })}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  placeholder="e.g., Scheduled maintenance this Sunday from 2 AM to 4 AM IST."
+                  placeholder={t('alertBannerPlaceholder')}
                 />
-                <p className="text-xs text-surface-500">If set, this warning message will be rendered as a global header alert across all admin dashboards.</p>
+                <p className="text-xs text-surface-500">{t('alertBannerHint')}</p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <DatePicker
-                  label="Maintenance Start Time"
+                  label={t('startTimeLabel')}
                   value={settings.maintenanceStart ? settings.maintenanceStart.substring(0, 16) : ''}
                   onChange={(val) => setSettings({ ...settings, maintenanceStart: val })}
                   showTimePicker={true}
-                  placeholder="Pick start time"
-                  helperText="Date/Time when system access restrictions automatically apply."
+                  placeholder={t('startTimePlaceholder')}
+                  helperText={t('startTimeHint')}
                 />
 
                 <DatePicker
-                  label="Maintenance End Time"
+                  label={t('endTimeLabel')}
                   value={settings.maintenanceEnd ? settings.maintenanceEnd.substring(0, 16) : ''}
                   onChange={(val) => setSettings({ ...settings, maintenanceEnd: val })}
                   showTimePicker={true}
-                  placeholder="Pick end time"
-                  helperText="Date/Time when system access automatic restrictions lift."
+                  placeholder={t('endTimePlaceholder')}
+                  helperText={t('endTimeHint')}
                 />
               </div>
             </div>
@@ -285,7 +290,7 @@ export default function AdminSettingsPage() {
 
           <div className="flex justify-end">
             <Button type="submit" isLoading={saving} className="px-6">
-              Save Global Configuration
+              {t('saveBtn')}
             </Button>
           </div>
         </form>
@@ -293,9 +298,9 @@ export default function AdminSettingsPage() {
 
       <ConfirmDialog
         open={maintenanceConfirmOpen}
-        title="Enable System Maintenance Mode?"
-        message="Enabling Maintenance Mode will immediately lock out non-admin patients, doctors, coordinators, and hospital partners after you save configuration. Continue?"
-        confirmLabel="Enable Maintenance Mode"
+        title={t('confirmMaintenanceTitle')}
+        message={t('confirmMaintenanceMsg')}
+        confirmLabel={t('confirmMaintenanceBtn')}
         variant="danger"
         onConfirm={() => {
           setSettings((prev) => (prev ? { ...prev, maintenanceMode: true } : prev));

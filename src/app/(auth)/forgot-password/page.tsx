@@ -7,11 +7,15 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
+  const t = useTranslations('auth.forgotPassword');
+  const tErrors = useTranslations('errors');
   const [step, setStep] = useState<'email' | 'otp' | 'success'>('email');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -34,13 +38,13 @@ export default function ForgotPasswordPage() {
       const data = await res.json();
 
       if (!data.success) {
-        setError(data.error?.message || 'Failed to send OTP');
+        setError(translateApiError(data.error, tErrors, t('sendFailed')));
         return;
       }
 
       setStep('otp');
     } catch {
-      setError('Network error. Please try again.');
+      setError(t('networkError'));
     } finally {
       setIsLoading(false);
     }
@@ -60,13 +64,13 @@ export default function ForgotPasswordPage() {
       const data = await res.json();
 
       if (!data.success) {
-        setError(data.error?.message || 'Password reset failed');
+        setError(translateApiError(data.error, tErrors, t('resetFailed')));
         return;
       }
 
       setStep('success');
     } catch {
-      setError('Network error. Please try again.');
+      setError(t('networkError'));
     } finally {
       setIsLoading(false);
     }
@@ -77,17 +81,17 @@ export default function ForgotPasswordPage() {
       {step === 'email' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Reset password</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h2>
             <p className="text-sm text-surface-500">
-              Enter your account email and we&apos;ll send a 6-digit verification code.
+              {t('subtitle')}
             </p>
           </div>
 
           <form onSubmit={handleRequestOTP} className="space-y-4">
             <Input
-              label="Email address"
+              label={t('emailLabel')}
               type="email"
-              placeholder="you@example.com"
+              placeholder={t('emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -101,7 +105,7 @@ export default function ForgotPasswordPage() {
             )}
 
             <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-              Send Verification Code
+              {t('sendCode')}
             </Button>
           </form>
         </>
@@ -110,17 +114,17 @@ export default function ForgotPasswordPage() {
       {step === 'otp' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Enter verification code</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('otpTitle')}</h2>
             <p className="text-sm text-surface-500">
-              We sent a 6-digit code to <span className="text-surface-800 font-medium">{email}</span>.
+              {t('otpSubtitle', { email })}
             </p>
           </div>
 
           <form onSubmit={handleResetPassword} className="space-y-4">
             <Input
-              label="Verification code"
+              label={t('codeLabel')}
               type="text"
-              placeholder="000000"
+              placeholder={t('otpPlaceholder')}
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               required
@@ -130,21 +134,21 @@ export default function ForgotPasswordPage() {
 
             <div className="relative">
               <Input
-                label="New password"
+                label={t('newPasswordLabel')}
                 type={showPassword ? 'text' : 'password'}
-                placeholder="At least 8 characters"
+                placeholder={t('passwordPlaceholder')}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 autoComplete="new-password"
-                helperText="Must include uppercase, lowercase, number, and special character"
+                helperText={t('passwordHelper')}
                 className="pe-11"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
               </button>
@@ -157,7 +161,7 @@ export default function ForgotPasswordPage() {
             )}
 
             <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-              Reset Password
+              {t('resetButton')}
             </Button>
           </form>
         </>
@@ -169,9 +173,9 @@ export default function ForgotPasswordPage() {
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">Password updated</h2>
+            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('successHeading')}</h2>
             <p className="text-sm text-surface-500">
-              Your account password has been reset. You may now sign in with your new credentials.
+              {t('successSubtext')}
             </p>
           </div>
           <div className="pt-1">
@@ -179,7 +183,7 @@ export default function ForgotPasswordPage() {
               href="/login"
               className="w-full min-h-[44px] px-6 py-3 text-base font-medium rounded-md inline-flex items-center justify-center gap-2 bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
             >
-              Sign In
+              {t('backToLogin')}
             </Link>
           </div>
         </div>
@@ -190,7 +194,7 @@ export default function ForgotPasswordPage() {
           href="/login"
           className="min-h-9 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
+          <ArrowLeft className="w-3.5 h-3.5" /> {t('backToLogin')}
         </Link>
       </div>
     </div>

@@ -1,31 +1,32 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { resolveScopedHospitalContext } from '@/lib/hospital/hospital-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const { user: authUser, error: authError } = requireAuth(request);
-    if (authError) return authError;
-
-    if (authUser!.role !== 'HOSPITAL' && authUser!.role !== 'ADMIN') {
-      return apiError(ERROR_CODES.FORBIDDEN, 'Hospital IPS Desk or Admin access required', 403);
-    }
-
-    let hospitalId = authUser!.hospitalId;
-    if (authUser!.role === 'ADMIN' && !hospitalId) {
-      const firstHosp = await prisma.hospital.findFirst();
-      hospitalId = firstHosp?.id || null;
-    }
-
-    if (!hospitalId) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'No hospital assigned', 400);
-    }
+    const { context, error } = await resolveScopedHospitalContext(request);
+    if (error || !context) return error!;
 
     const doctors = await prisma.doctor.findMany({
-      where: { hospitalId },
-      include: { specialisation: true },
+      where: { hospitalId: context.hospitalId },
+      select: {
+        id: true,
+        fullName: true,
+        qualification: true,
+        languages: true,
+        consultationFee: true,
+        availableDays: true,
+        isActive: true,
+        specialisation: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+          },
+        },
+      },
       orderBy: { fullName: 'asc' },
     });
 

@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -14,8 +15,9 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
-import { humanizeLabel, humanizeStatus } from '@/lib/labels';
-import { APPOINTMENT_MODES, APPOINTMENT_MODE_LABELS } from '@/lib/constants';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { APPOINTMENT_MODES } from '@/lib/constants';
 import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
@@ -99,6 +101,12 @@ interface Appointment {
 }
 
 export default function AppointmentsManager() {
+  const locale = useLocale();
+  const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  const t = useTranslations('portals.manager.appointments');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -181,12 +189,12 @@ export default function AppointmentsManager() {
     const activeCase = patient?.cases[0];
 
     if (!activeCase) {
-      setFormError('Patient must have an active case open to schedule encounters.');
+      setFormError(t('bookModal.errNoCase'));
       return;
     }
 
     if (!targetHospitalId || !targetDoctorId || !scheduledAtStr) {
-      setFormError('Please fill out hospital, clinical doctor, and scheduled time.');
+      setFormError(t('bookModal.errMissingFields'));
       return;
     }
 
@@ -224,12 +232,12 @@ export default function AppointmentsManager() {
         setTargetInterpreterLanguage('');
         setScheduledAtStr('');
       } else {
-        const errData = await res.json();
-        setFormError(errData.error || 'Failed to schedule appointment.');
+        const errData = await res.json().catch(() => null);
+        setFormError(translateApiError(errData, tErrors, t('bookModal.errCreateFailed')));
       }
     } catch (err) {
       console.error('Appointment schedule failed:', err);
-      setFormError('Appointment registration encountered error.');
+      setFormError(t('bookModal.errCreateNet'));
     } finally {
       setSubmitting(false);
     }
@@ -327,15 +335,11 @@ export default function AppointmentsManager() {
         setEditInterpreterLanguage('');
         setFormError('');
       } else {
-        const errMessage =
-          data?.error?.message ||
-          (typeof data?.error === 'string' ? data.error : null) ||
-          'Failed to update appointment.';
-        setFormError(errMessage);
+        setFormError(translateApiError(data, tErrors, t('rescheduleModal.errUpdateFailed')));
       }
     } catch (err) {
       console.error('Reschedule failed:', err);
-      setFormError('Network error updating appointment. Please try again.');
+      setFormError(t('rescheduleModal.errNetwork'));
     } finally {
       setSubmitting(false);
     }
@@ -399,7 +403,7 @@ export default function AppointmentsManager() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">Loading appointments schedule...</span>
+          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
@@ -409,9 +413,9 @@ export default function AppointmentsManager() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Clinical Appointments</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Schedule, confirm, complete, reschedule, or cancel patient hospital consultations, assessments, and surgeries.
+            {t('subtitle')}
           </p>
         </div>
         <Button
@@ -421,7 +425,7 @@ export default function AppointmentsManager() {
             setIsBookModalOpen(true);
           }}
         >
-          Book Appointment
+          {t('bookBtn')}
         </Button>
       </div>
 
@@ -437,7 +441,7 @@ export default function AppointmentsManager() {
             }`}
             onClick={() => setActiveTab('UPCOMING')}
           >
-            <span>Upcoming Appointments</span>
+            <span>{t('tabUpcoming')}</span>
             <span
               className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
                 activeTab === 'UPCOMING'
@@ -457,7 +461,7 @@ export default function AppointmentsManager() {
             }`}
             onClick={() => setActiveTab('PAST')}
           >
-            <span>Past / Completed / Cancelled</span>
+            <span>{t('tabPast')}</span>
             <span
               className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
                 activeTab === 'PAST'
@@ -478,21 +482,21 @@ export default function AppointmentsManager() {
             />
             <input
               type="search"
-              aria-label="Search appointments"
+              aria-label={t('searchAria')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Patient, specialist, case..."
+              placeholder={t('searchPlaceholder')}
               className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
 
           <select
-            aria-label="Filter appointments by hospital"
+            aria-label={t('filterHospitalAria')}
             value={hospitalFilterId}
             onChange={(e) => setHospitalFilterId(e.target.value)}
             className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
           >
-            <option value="">All Hospitals</option>
+            <option value="">{t('allHospitals')}</option>
             {hospitals.map((h) => (
               <option key={h.id} value={h.name}>
                 {h.name} ({h.city})
@@ -508,30 +512,36 @@ export default function AppointmentsManager() {
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-surface-50 border-b border-surface-200">
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Patient</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Doctor / Hospital</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Type &amp; Mode</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Scheduled Date (IST / Local)</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">Status &amp; Notes</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">Actions</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colPatient')}</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colDoctorHospital')}</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colTypeMode')}</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colSchedule')}</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colStatusNotes')}</th>
+                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">{t('colActions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-200">
               {activeRoster.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-sm text-surface-500">
-                    No matching appointments scheduled.
+                    {t('emptyTable')}
                   </td>
                 </tr>
               ) : (
                 activeRoster.map((appt) => {
-                  const dualTz = formatConsultationScheduleDualTz(appt.scheduledAt);
+                  const dualTz = formatConsultationScheduleDualTz(
+                    appt.scheduledAt,
+                    intlTag,
+                    t('istSuffix')
+                  );
                   const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
                   return (
                     <tr key={appt.id} className="hover:bg-surface-50 transition-colors">
                       <td className="px-5 py-3.5">
                         <p className="text-sm font-semibold text-surface-900">{appt.patient.user.fullName}</p>
-                        <p className="text-xs text-surface-500 font-mono">Case ID: {appt.caseId}</p>
+                        <p className="text-xs text-surface-500 font-mono">
+                          {t('caseIdPrefix', { id: appt.caseId })}
+                        </p>
                       </td>
                       <td className="px-5 py-3.5">
                         <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(appt.doctor.fullName)}</p>
@@ -542,23 +552,25 @@ export default function AppointmentsManager() {
                       <td className="px-5 py-3.5 space-y-1.5">
                         <div className="flex flex-wrap gap-1.5">
                           <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
-                            {humanizeLabel(appt.appointmentType)}
+                            {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
                           </span>
                           <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
                             {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
-                            <span>{APPOINTMENT_MODE_LABELS[appt.mode || 'IN_PERSON'] || 'In-Person'}</span>
+                            <span>{localizeEnumLabel(appt.mode || 'IN_PERSON', tEnums, 'label')}</span>
                           </Badge>
                         </div>
                         {appt.interpreterLanguage && (
                           <Badge variant="info" size="sm">
                             <Languages className="w-3 h-3" aria-hidden="true" />
-                            <span>Interpreter: {appt.interpreterLanguage}</span>
+                            <span>{t('interpreterLabel', { language: appt.interpreterLanguage })}</span>
                           </Badge>
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-surface-700 tabular-nums">
                         <p className="font-medium text-surface-900">{dualTz.istLabel}</p>
-                        <p className="text-xs text-surface-500">Local: {dualTz.localLabel}</p>
+                        <p className="text-xs text-surface-500">
+                          {t('localPrefix', { time: dualTz.localLabel })}
+                        </p>
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -570,16 +582,16 @@ export default function AppointmentsManager() {
                               : 'bg-primary-50 text-primary-700 border-primary-200'
                           }`}
                         >
-                          {humanizeStatus(appt.status)}
+                          {localizeEnumLabel(appt.status, tEnums, 'status')}
                         </span>
                         {appt.cancellationReason && (
                           <p className="text-xs text-danger-600 mt-1 max-w-[180px] truncate" title={appt.cancellationReason}>
-                            Reason: {appt.cancellationReason}
+                            {t('reasonPrefix', { reason: appt.cancellationReason })}
                           </p>
                         )}
                         {appt.clinicalNotes && (
                           <p className="text-xs text-surface-600 mt-1 max-w-[200px] truncate" title={appt.clinicalNotes}>
-                            Notes: {appt.clinicalNotes}
+                            {t('notesPrefix', { notes: appt.clinicalNotes })}
                           </p>
                         )}
                       </td>
@@ -597,7 +609,7 @@ export default function AppointmentsManager() {
                                 className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                               >
                                 <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Join Video Consultation</span>
+                                <span>{t('joinVideoBtn')}</span>
                                 <ExternalLink className="w-3 h-3" aria-hidden="true" />
                               </a>
                             )}
@@ -615,7 +627,7 @@ export default function AppointmentsManager() {
                                     })
                                   }
                                 >
-                                  Confirm
+                                  {t('confirmBtn')}
                                 </Button>
                               )}
                               <Button
@@ -629,7 +641,7 @@ export default function AppointmentsManager() {
                                   })
                                 }
                               >
-                                Complete
+                                {t('completeBtn')}
                               </Button>
                               <Button
                                 size="sm"
@@ -642,10 +654,10 @@ export default function AppointmentsManager() {
                                   setEditInterpreterLanguage(appt.interpreterLanguage || '');
                                 }}
                               >
-                                Reschedule / Video
+                                {t('rescheduleVideoBtn')}
                               </Button>
                               <Button size="sm" variant="secondary" onClick={() => setCancellingAppt(appt)}>
-                                Cancel
+                                {t('cancelBtn')}
                               </Button>
                             </>
                           )}
@@ -668,8 +680,8 @@ export default function AppointmentsManager() {
           setIsBookModalOpen(false);
         }}
         preventClose={submitting}
-        title="Schedule Clinic Appointment"
-        subtitle="Select patient, hospital, attending specialist, and preferred IST slot."
+        title={t('bookModal.title')}
+        subtitle={t('bookModal.subtitle')}
         maxWidth="md"
       >
         <form onSubmit={handleCreateAppointment} className="space-y-4 text-sm text-surface-700">
@@ -680,14 +692,14 @@ export default function AppointmentsManager() {
           )}
 
           <Select
-            label="Patient Selection"
+            label={t('bookModal.patientLabel')}
             value={targetPatientId}
             onChange={setTargetPatientId}
             options={[
-              { value: '', label: '-- Choose patient --' },
+              { value: '', label: t('bookModal.choosePatient') },
               ...patients.map((p) => ({
                 value: p.id,
-                label: `${p.user.fullName} ${p.cases.length === 0 ? '(No active cases)' : ''}`,
+                label: `${p.user.fullName}${p.cases.length === 0 ? ` ${t('bookModal.noActiveCases')}` : ''}`,
               })),
             ]}
             searchable
@@ -695,14 +707,14 @@ export default function AppointmentsManager() {
           />
 
           <Select
-            label="Partner Hospital"
+            label={t('bookModal.hospitalLabel')}
             value={targetHospitalId}
             onChange={(val) => {
               setTargetHospitalId(val);
               setTargetDoctorId('');
             }}
             options={[
-              { value: '', label: '-- Choose hospital --' },
+              { value: '', label: t('bookModal.chooseHospital') },
               ...hospitals.map((h) => ({
                 value: h.id,
                 label: `${h.name} (${h.city})`,
@@ -713,7 +725,7 @@ export default function AppointmentsManager() {
           />
 
           <Select
-            label="Assigned Doctor"
+            label={t('bookModal.doctorLabel')}
             value={targetDoctorId}
             onChange={(val) => {
               setTargetDoctorId(val);
@@ -723,7 +735,7 @@ export default function AppointmentsManager() {
               }
             }}
             options={[
-              { value: '', label: '-- Choose doctor --' },
+              { value: '', label: t('bookModal.chooseDoctor') },
               ...doctors
                 .filter((d) => !targetHospitalId || d.hospitalId === targetHospitalId)
                 .map((d) => ({
@@ -736,30 +748,30 @@ export default function AppointmentsManager() {
           />
 
           <Select
-            label="Appointment Type"
+            label={t('bookModal.typeLabel')}
             value={targetApptType}
             onChange={(val) => setTargetApptType(val as AppointmentType)}
             options={[
-              { value: AppointmentType.CONSULTATION, label: 'Clinical Consultation' },
-              { value: AppointmentType.PRE_OP_ASSESSMENT, label: 'Pre-Op Assessment' },
-              { value: AppointmentType.SURGERY, label: 'Scheduled Surgery' },
-              { value: AppointmentType.POST_OP_REVIEW, label: 'Post-Op Review' },
+              { value: AppointmentType.CONSULTATION, label: localizeEnumLabel('CONSULTATION', tEnums, 'label') },
+              { value: AppointmentType.PRE_OP_ASSESSMENT, label: localizeEnumLabel('PRE_OP_ASSESSMENT', tEnums, 'label') },
+              { value: AppointmentType.SURGERY, label: localizeEnumLabel('SURGERY', tEnums, 'label') },
+              { value: AppointmentType.POST_OP_REVIEW, label: localizeEnumLabel('POST_OP_REVIEW', tEnums, 'label') },
             ]}
             required
           />
 
           <Select
-            label="Consultation Mode"
+            label={t('bookModal.modeLabel')}
             value={targetMode}
             onChange={setTargetMode}
             options={[
               {
                 value: APPOINTMENT_MODES.IN_PERSON,
-                label: APPOINTMENT_MODE_LABELS.IN_PERSON,
+                label: localizeEnumLabel('IN_PERSON', tEnums, 'label'),
               },
               {
                 value: APPOINTMENT_MODES.TELECONSULTATION,
-                label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
+                label: localizeEnumLabel('TELECONSULTATION', tEnums, 'label'),
               },
             ]}
             required
@@ -767,34 +779,34 @@ export default function AppointmentsManager() {
 
           {targetMode === APPOINTMENT_MODES.TELECONSULTATION && (
             <Input
-              label="Video Consultation URL"
+              label={t('bookModal.urlLabel')}
               type="url"
-              placeholder="https://meet.google.com/..."
+              placeholder={t('bookModal.urlPlaceholder')}
               value={targetMeetingUrl}
               onChange={(e) => setTargetMeetingUrl(e.target.value)}
             />
           )}
 
           <DatePicker
-            label="Scheduled Date & Time"
-            timezoneLabel="IST (Asia/Kolkata)"
+            label={t('bookModal.scheduledLabel')}
+            timezoneLabel={t('bookModal.tzLabel')}
             value={scheduledAtStr}
             onChange={setScheduledAtStr}
             showTimePicker={true}
-            placeholder="Pick date & time"
+            placeholder={t('bookModal.pickDatePlaceholder')}
           />
 
           <Input
-            label="Medical Interpreter Language (Optional)"
+            label={t('bookModal.interpreterLabel')}
             type="text"
-            placeholder="e.g. Arabic, French, Swahili"
+            placeholder={t('bookModal.interpreterPlaceholder')}
             value={targetInterpreterLanguage}
             onChange={(e) => setTargetInterpreterLanguage(e.target.value)}
           />
 
           <div className="pt-3 border-t border-surface-200 flex gap-2">
             <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>
-              {submitting ? 'Scheduling encounter...' : 'Book Appointment'}
+              {submitting ? t('bookModal.submittingBtn') : t('bookModal.bookBtn')}
             </Button>
             <Button
               className="flex-1"
@@ -807,7 +819,7 @@ export default function AppointmentsManager() {
               }}
               disabled={submitting}
             >
-              Cancel
+              {t('bookModal.cancelBtn')}
             </Button>
           </div>
         </form>
@@ -821,7 +833,7 @@ export default function AppointmentsManager() {
           setFormError('');
         }}
         preventClose={submitting}
-        title="Update Teleconsultation & Schedule"
+        title={t('rescheduleModal.title')}
         subtitle={reschedulingAppt ? `${reschedulingAppt.patient.user.fullName} · ${formatDoctorDisplayName(reschedulingAppt.doctor.fullName)}` : undefined}
         maxWidth="md"
       >
@@ -836,17 +848,17 @@ export default function AppointmentsManager() {
           )}
 
           <Select
-            label="Consultation Mode"
+            label={t('rescheduleModal.modeLabel')}
             value={editMode}
             onChange={setEditMode}
             options={[
               {
                 value: APPOINTMENT_MODES.IN_PERSON,
-                label: APPOINTMENT_MODE_LABELS.IN_PERSON,
+                label: localizeEnumLabel('IN_PERSON', tEnums, 'label'),
               },
               {
                 value: APPOINTMENT_MODES.TELECONSULTATION,
-                label: APPOINTMENT_MODE_LABELS.TELECONSULTATION,
+                label: localizeEnumLabel('TELECONSULTATION', tEnums, 'label'),
               },
             ]}
             required
@@ -854,34 +866,34 @@ export default function AppointmentsManager() {
 
           {editMode === APPOINTMENT_MODES.TELECONSULTATION && (
             <Input
-              label="Video Meeting URL"
+              label={t('rescheduleModal.urlLabel')}
               type="url"
-              placeholder="https://meet.google.com/..."
+              placeholder={t('rescheduleModal.urlPlaceholder')}
               value={editMeetingUrl}
               onChange={(e) => setEditMeetingUrl(e.target.value)}
             />
           )}
 
           <Input
-            label="Medical Interpreter Language (Optional)"
+            label={t('rescheduleModal.interpreterLabel')}
             type="text"
-            placeholder="e.g. Arabic, French, Swahili"
+            placeholder={t('rescheduleModal.interpreterPlaceholder')}
             value={editInterpreterLanguage}
             onChange={(e) => setEditInterpreterLanguage(e.target.value)}
           />
 
           <DatePicker
-            label="New Date & Time (Leave empty to keep current slot)"
-            timezoneLabel="IST (Asia/Kolkata)"
+            label={t('rescheduleModal.newDateLabel')}
+            timezoneLabel={t('rescheduleModal.tzLabel')}
             value={rescheduleDateStr}
             onChange={setRescheduleDateStr}
             showTimePicker={true}
-            placeholder="Pick new date & time"
+            placeholder={t('rescheduleModal.pickNewPlaceholder')}
           />
 
           <div className="flex gap-2 pt-3 border-t border-surface-200">
             <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>
-              {submitting ? 'Saving...' : 'Save Updates'}
+              {submitting ? t('rescheduleModal.savingBtn') : t('rescheduleModal.saveBtn')}
             </Button>
             <Button
               className="flex-1"
@@ -894,7 +906,7 @@ export default function AppointmentsManager() {
               }}
               disabled={submitting}
             >
-              Cancel
+              {t('rescheduleModal.cancelBtn')}
             </Button>
           </div>
         </form>
@@ -905,20 +917,20 @@ export default function AppointmentsManager() {
         open={Boolean(cancellingAppt)}
         onClose={() => setCancellingAppt(null)}
         preventClose={submitting}
-        title="Cancel Appointment"
+        title={t('cancelModal.title')}
         subtitle={cancellingAppt ? `${cancellingAppt.patient.user.fullName} · ${formatDoctorDisplayName(cancellingAppt.doctor.fullName)}` : undefined}
         maxWidth="sm"
       >
         <form onSubmit={handleCancel} className="space-y-4 text-sm text-surface-700">
           <div className="space-y-1.5">
             <label htmlFor="reason" className="block text-[13px] font-medium text-surface-700">
-              Cancellation Reason
+              {t('cancelModal.reasonLabel')}
             </label>
             <textarea
               id="reason"
               rows={3}
               className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
-              placeholder="Explain why consultation is being cancelled (e.g. visa delay, patient request)..."
+              placeholder={t('cancelModal.reasonPlaceholder')}
               value={cancellationReason}
               onChange={(e) => setCancellationReason(e.target.value)}
               required
@@ -934,7 +946,7 @@ export default function AppointmentsManager() {
               isLoading={submitting}
               disabled={submitting}
             >
-              {submitting ? 'Cancelling...' : 'Confirm Cancel'}
+              {submitting ? t('cancelModal.cancellingBtn') : t('cancelModal.confirmBtn')}
             </Button>
             <Button
               className="flex-1"
@@ -944,7 +956,7 @@ export default function AppointmentsManager() {
               onClick={() => setCancellingAppt(null)}
               disabled={submitting}
             >
-              Keep Slot
+              {t('cancelModal.keepBtn')}
             </Button>
           </div>
         </form>
@@ -954,47 +966,49 @@ export default function AppointmentsManager() {
         open={Boolean(pendingQuickAction)}
         title={
           pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
-            ? 'Confirm Clinical Appointment?'
-            : 'Mark Appointment Completed?'
+            ? t('confirmQuick.confirmTitle')
+            : t('confirmQuick.completeTitle')
         }
         message={
           pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
-            ? 'Confirming locks this appointment slot and notifies the patient and attending specialist.'
-            : 'Marking this encounter completed moves the appointment to Past / Completed and concludes active scheduling for this slot.'
+            ? t('confirmQuick.confirmMsg')
+            : t('confirmQuick.completeMsg')
         }
         details={
           pendingQuickAction
             ? ([
                 {
-                  label: 'Patient',
+                  label: t('confirmQuick.detailPatient'),
                   value: pendingQuickAction.appt.patient.user.fullName,
                 },
                 {
-                  label: 'Doctor / Type',
+                  label: t('confirmQuick.detailDoctorType'),
                   value: `${formatDoctorDisplayName(
                     pendingQuickAction.appt.doctor.fullName
-                  )} · ${humanizeLabel(pendingQuickAction.appt.appointmentType)}`,
+                  )} · ${localizeEnumLabel(pendingQuickAction.appt.appointmentType, tEnums, 'label')}`,
                 },
                 {
-                  label: 'Scheduled Time',
+                  label: t('confirmQuick.detailTime'),
                   value: formatConsultationScheduleDualTz(
-                    pendingQuickAction.appt.scheduledAt
+                    pendingQuickAction.appt.scheduledAt,
+                    intlTag,
+                    t('istSuffix')
                   ).istLabel,
                 },
                 {
-                  label: 'Action',
+                  label: t('confirmQuick.detailAction'),
                   value:
                     pendingQuickAction.targetStatus === AppointmentStatus.CONFIRMED
-                      ? 'Confirm appointment'
-                      : 'Mark appointment completed',
+                      ? t('confirmQuick.actionConfirm')
+                      : t('confirmQuick.actionComplete'),
                 },
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
         confirmLabel={
           pendingQuickAction?.targetStatus === AppointmentStatus.CONFIRMED
-            ? 'Confirm Appointment'
-            : 'Mark Completed'
+            ? t('confirmQuick.btnConfirm')
+            : t('confirmQuick.btnComplete')
         }
         variant={
           pendingQuickAction?.targetStatus === AppointmentStatus.COMPLETED

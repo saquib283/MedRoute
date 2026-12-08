@@ -5,6 +5,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -47,6 +48,7 @@ interface LedgerItem {
 }
 
 export default function HospitalFinancePage() {
+  const t = useTranslations('portals.hospital.finance');
   const { convert, format } = useCurrency();
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerItem[]>([]);
@@ -63,11 +65,11 @@ export default function HospitalFinancePage() {
         setLedger(json.data.ledger);
       }
     } catch {
-      toast.error('Failed to load finance ledger');
+      toast.error(t('loadError'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     queueMicrotask(() => fetchFinance());
@@ -101,8 +103,18 @@ export default function HospitalFinancePage() {
   }, [ledger, convert]);
 
   const handleExportCsv = () => {
-    toast.success('Downloading B2B commission settlement statement...');
-    const headers = ['Invoice No', 'Patient', 'Nationality', 'Currency', 'Gross Billed', 'Commission %', 'Facilitation Fee', 'Net Hospital Payout', 'Status'];
+    toast.success(t('exportToast'));
+    const headers = [
+      t('csvHeaders.invoiceNo'),
+      t('csvHeaders.patient'),
+      t('csvHeaders.nationality'),
+      t('csvHeaders.currency'),
+      t('csvHeaders.grossBilled'),
+      t('csvHeaders.commissionPercent'),
+      t('csvHeaders.facilitationFee'),
+      t('csvHeaders.netPayout'),
+      t('csvHeaders.status'),
+    ];
     const csvCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
     const rows = filteredLedger.map((l) => [
       csvCell(l.invoiceNumber),
@@ -116,24 +128,26 @@ export default function HospitalFinancePage() {
       csvCell(l.settlementStatus),
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `B2B-Hospital-Settlement-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.href = url;
+    link.download = `B2B-Hospital-Settlement-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Billing &amp; Commission Reconciliation"
-        subtitle="Reconcile patient hospital billings, facilitation fees, and net hospital payouts"
+        title={t('title')}
+        subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: 'Hospital IPS', href: '/hospital/dashboard' },
-          { label: 'Billing & Commission' },
+          { label: t('breadcrumbRoot'), href: '/hospital/dashboard' },
+          { label: t('breadcrumbFinance') },
         ]}
       />
 
@@ -141,7 +155,7 @@ export default function HospitalFinancePage() {
       {summary && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
-            title="Gross Patient Billings"
+            title={t('grossTitle')}
             value={
               ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.grossINR, 'INR')}</span>
@@ -155,14 +169,14 @@ export default function HospitalFinancePage() {
             }
             subtitle={
               normalizedTotals.isMixedCurrency
-                ? `${summary.totalInvoices} invoices (mixed currencies converted)`
-                : `${summary.totalInvoices} invoices`
+                ? t('grossMixedSub', { count: summary.totalInvoices })
+                : t('grossSub', { count: summary.totalInvoices })
             }
             variant="default"
             icon={<Receipt className="w-5 h-5" />}
           />
           <StatCard
-            title="Facilitation Fee"
+            title={t('feeTitle')}
             value={
               ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.commissionINR, 'INR')}</span>
@@ -174,12 +188,12 @@ export default function HospitalFinancePage() {
                 />
               )
             }
-            subtitle={`${summary.commissionRate}% contracted rate`}
+            subtitle={t('feeSub', { rate: summary.commissionRate })}
             variant="primary"
             icon={<Percent className="w-5 h-5" />}
           />
           <StatCard
-            title="Net Hospital Payout"
+            title={t('netTitle')}
             value={
               ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.netINR, 'INR')}</span>
@@ -191,14 +205,14 @@ export default function HospitalFinancePage() {
                 />
               )
             }
-            subtitle="Retained hospital realization"
+            subtitle={t('netSub')}
             variant="success"
             icon={<CheckCircle2 className="w-5 h-5" />}
           />
           <StatCard
-            title="Invoice Filter"
+            title={t('filterCountTitle')}
             value={filteredLedger.length}
-            subtitle={`Showing ${filter.toLowerCase()} records`}
+            subtitle={t('showingSub', { filter: t(`filters.${filter}`) })}
             variant="default"
             icon={<Clock className="w-5 h-5" />}
           />
@@ -209,37 +223,28 @@ export default function HospitalFinancePage() {
       <Card className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-surface-200">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">Patient Billing &amp; Reconciliation Ledger</h2>
-            <p className="text-xs text-surface-500">Patient payments, facilitation deductions, and settlement status</p>
+            <h2 className="text-base font-semibold text-surface-900">{t('ledgerTitle')}</h2>
+            <p className="text-xs text-surface-500">{t('ledgerSubtitle')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg bg-surface-100 p-1 text-xs font-semibold border border-surface-200">
-              <button
-                type="button"
-                onClick={() => setFilter('ALL')}
-                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'ALL' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilter('SETTLED')}
-                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'SETTLED' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
-              >
-                Settled
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilter('PENDING')}
-                className={`min-h-10 px-3 py-1 rounded-md transition-colors ${filter === 'PENDING' ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'}`}
-              >
-                Pending
-              </button>
+              {(['ALL', 'SETTLED', 'PENDING'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`min-h-10 px-3 py-1 rounded-md transition-colors ${
+                    filter === key ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'
+                  }`}
+                >
+                  {t(`filters.${key}`)}
+                </button>
+              ))}
             </div>
 
             <Button size="sm" variant="secondary" onClick={handleExportCsv}>
-              <Download className="w-4 h-4" /> Export CSV
+              <Download className="w-4 h-4" /> {t('exportCsvBtn')}
             </Button>
           </div>
         </div>
@@ -248,8 +253,8 @@ export default function HospitalFinancePage() {
           <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : filteredLedger.length === 0 ? (
           <EmptyState
-            title="No invoices found"
-            description="No ledger records match the selected settlement filter."
+            title={t('emptyTitle')}
+            description={t('emptyDesc')}
             className="py-10"
           />
         ) : (
@@ -257,13 +262,13 @@ export default function HospitalFinancePage() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="uppercase text-surface-500 font-semibold border-b border-surface-200">
-                  <th className="pb-2.5 px-3">Invoice No</th>
-                  <th className="pb-2.5 px-3">Patient</th>
-                  <th className="pb-2.5 px-3">Gross Billed</th>
-                  <th className="pb-2.5 px-3">Fee ({summary?.commissionRate}%)</th>
-                  <th className="pb-2.5 px-3">Net Hospital Payout</th>
-                  <th className="pb-2.5 px-3">Invoice Status</th>
-                  <th className="pb-2.5 px-3 text-right">Settlement</th>
+                  <th className="pb-2.5 px-3">{t('colInvoiceNo')}</th>
+                  <th className="pb-2.5 px-3">{t('colPatient')}</th>
+                  <th className="pb-2.5 px-3">{t('colGrossBilled')}</th>
+                  <th className="pb-2.5 px-3">{t('colFeeRate', { rate: summary?.commissionRate ?? 0 })}</th>
+                  <th className="pb-2.5 px-3">{t('colNetPayout')}</th>
+                  <th className="pb-2.5 px-3">{t('colInvoiceStatus')}</th>
+                  <th className="pb-2.5 px-3 text-right">{t('colSettlement')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-200">
@@ -287,11 +292,11 @@ export default function HospitalFinancePage() {
                     <td className="py-3 px-3 text-right">
                       {item.settlementStatus === 'SETTLED' ? (
                         <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Settled
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('settledStatus')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-warning-700 font-semibold text-xs">
-                          <Clock className="w-3.5 h-3.5" /> Pending Collection
+                          <Clock className="w-3.5 h-3.5" /> {t('pendingCollectionStatus')}
                         </span>
                       )}
                     </td>

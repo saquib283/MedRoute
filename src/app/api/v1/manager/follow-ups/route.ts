@@ -1,5 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 import { z } from 'zod';
 
 const createFollowUpSchema = z.object({
@@ -7,7 +9,12 @@ const createFollowUpSchema = z.object({
   doctorId: z.string().optional(),
   followUpType: z.enum(['IN_PERSON', 'VIDEO_CALL', 'PHONE_CALL']),
   scheduledAt: z.string(),
-  meetingLink: z.string().optional(),
+  meetingLink: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((val) => val.length === 0 || isSafeHttpUrl(val), 'Meeting link must use http:// or https://')
+    .optional(),
   notes: z.string().optional(),
 });
 
@@ -24,11 +31,12 @@ const updateFollowUpSchema = z.object({
   patientFeedback: z.string().optional(),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -66,11 +74,12 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -81,11 +90,18 @@ export async function POST(request: Request) {
     }
 
     const { caseId, doctorId, followUpType, scheduledAt, meetingLink, notes } = parsed.data;
+    const scheduledDate = new Date(scheduledAt);
+    if (Number.isNaN(scheduledDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid scheduledAt date' }, { status: 400 });
+    }
 
     const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
     if (!caseRecord) return NextResponse.json({ error: 'Case not found' }, { status: 404 });
     if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot schedule follow-up on a closed case' }, { status: 400 });
     }
 
     const followUp = await prisma.followUp.create({
@@ -93,8 +109,8 @@ export async function POST(request: Request) {
         caseId,
         doctorId,
         followUpType: followUpType as 'IN_PERSON' | 'VIDEO_CALL' | 'PHONE_CALL',
-        scheduledAt: new Date(scheduledAt),
-        meetingLink,
+        scheduledAt: scheduledDate,
+        meetingLink: meetingLink || undefined,
         notes,
       },
       include: {
@@ -109,11 +125,12 @@ export async function POST(request: Request) {
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -128,6 +145,7 @@ export async function PUT(request: Request) {
       include: {
         case: {
           select: {
+            status: true,
             managerId: true,
             patient: { select: { assignedManagerId: true } },
           },
@@ -143,6 +161,9 @@ export async function PUT(request: Request) {
       existing.case.patient?.assignedManagerId !== userId
     ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot update follow-up on a closed case' }, { status: 400 });
     }
 
     const updateData: Record<string, unknown> = {};

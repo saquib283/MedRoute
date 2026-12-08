@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 const createTemplateSchema = z.object({
   name: z.string().min(1).max(100),
+  locale: z.enum(['en', 'uz', 'ru']).default('en'),
   subject: z.string().min(1).max(200),
   body: z.string().min(1),
   category: z.string().min(1).default('general'),
@@ -23,6 +24,7 @@ const createTemplateSchema = z.object({
 const updateTemplateSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(100).optional(),
+  locale: z.enum(['en', 'uz', 'ru']).optional(),
   subject: z.string().min(1).max(200).optional(),
   body: z.string().min(1).optional(),
   category: z.string().min(1).optional(),
@@ -41,6 +43,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const category = searchParams.get('category') || '';
+    const locale = searchParams.get('locale') || '';
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
 
@@ -53,6 +56,9 @@ export async function GET(request: NextRequest) {
     }
     if (category) {
       where.category = category;
+    }
+    if (locale && ['en', 'uz', 'ru'].includes(locale)) {
+      where.locale = locale;
     }
 
     const [templates, total] = await Promise.all([
@@ -98,6 +104,7 @@ export async function POST(request: NextRequest) {
     const template = await prisma.emailTemplate.create({
       data: {
         name: result.data.name,
+        locale: result.data.locale,
         subject: result.data.subject,
         body: sanitizeEmailHtml(result.data.body),
         category: result.data.category,
@@ -159,7 +166,7 @@ export async function PUT(request: NextRequest) {
       action: AUDIT_ACTIONS.TEMPLATE_UPDATE,
       entityType: 'EmailTemplate',
       entityId: id,
-      oldValue: { name: existing.name, subject: existing.subject },
+      oldValue: { name: existing.name, subject: existing.subject, locale: existing.locale },
       newValue: updateData,
       ipAddress: getClientIP(request),
     });

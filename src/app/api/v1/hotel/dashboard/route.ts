@@ -8,6 +8,7 @@ import {
   HOTEL_GUEST_BOOKING_INCLUDE,
   resolveScopedHotelContext,
   roundUsd,
+  sanitizeHotelBookingForPartner,
 } from '@/lib/hotel/hotel-scope';
 
 export async function GET(request: NextRequest) {
@@ -101,9 +102,12 @@ export async function GET(request: NextRequest) {
 
     const upcomingArrivals = bookings
       .filter((b) => b.status === 'PENDING' || b.status === 'CONFIRMED')
-      .slice(0, 8);
+      .slice(0, 8)
+      .map((b) => sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>));
 
-    const inHouseGuests = bookings.filter((b) => b.status === 'CHECKED_IN');
+    const inHouseGuests = bookings
+      .filter((b) => b.status === 'CHECKED_IN')
+      .map((b) => sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>));
 
     return apiSuccess({
       hotel: {

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import { z } from 'zod';
+import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
 
 const updateInvoiceSchema = z.object({
   status: z.enum(['DRAFT', 'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED', 'REFUNDED']).optional(),
@@ -13,9 +15,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -57,7 +60,12 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    return NextResponse.json({ success: true, data: { invoice } });
+    return NextResponse.json({
+      success: true,
+      data: {
+        invoice: sanitizeInvoiceForViewer(invoice as unknown as Record<string, unknown>, userRole),
+      },
+    });
   } catch (err) {
     console.error('Failed to get invoice:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -69,9 +77,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'MANAGER' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -81,6 +90,7 @@ export async function PUT(
       include: {
         case: {
           select: {
+            status: true,
             managerId: true,
             patient: { select: { assignedManagerId: true } },
           },
@@ -97,11 +107,18 @@ export async function PUT(
     ) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
+    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
+      return NextResponse.json({ error: 'Cannot update invoice on a closed case' }, { status: 400 });
+    }
 
     const body = await request.json();
     const parsed = updateInvoiceSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
+    }
+
+    if (parsed.data.dueDate !== undefined && Number.isNaN(new Date(parsed.data.dueDate).getTime())) {
+      return NextResponse.json({ error: 'Invalid dueDate' }, { status: 400 });
     }
 
     const updateData: Record<string, unknown> = {};
@@ -121,7 +138,12 @@ export async function PUT(
       },
     });
 
-    return NextResponse.json({ success: true, data: { invoice: updated } });
+    return NextResponse.json({
+      success: true,
+      data: {
+        invoice: sanitizeInvoiceForViewer(updated as unknown as Record<string, unknown>, userRole),
+      },
+    });
   } catch (err) {
     console.error('Failed to update invoice:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

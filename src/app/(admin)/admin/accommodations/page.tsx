@@ -9,7 +9,7 @@ import PartnerAccommodationsWorkspace from '@/components/accommodations/PartnerA
 export default function AdminAccommodationsPage() {
   return (
     <div className="space-y-6">
-      <PartnerAccommodationsWorkspace />
+      <PartnerAccommodationsWorkspace role="ADMIN" />
     </div>
   );
 }

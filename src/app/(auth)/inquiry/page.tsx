@@ -5,8 +5,11 @@
  * Low-friction international patient intake without requiring passport or portal registration upfront.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { localeToLanguageName, normalizeLocale } from '@/i18n/config';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -41,51 +44,16 @@ import {
   User,
 } from 'lucide-react';
 
-const TRAVEL_WINDOW_LABELS: Record<PreferredTravelWindowValue, string> = {
-  IMMEDIATE_7D: 'Immediate (Within 7 days)',
-  WITHIN_30D: 'Within 30 days',
-  WITHIN_90D: 'Within 90 days',
-  EXPLORING: 'Exploring options / Flexible',
-};
-
-const LANGUAGE_OPTIONS = COMMON_LANGUAGES.map((lang) => ({
-  value: lang,
-  label: lang,
-}));
-
-const SPECIALTY_OPTIONS = MVT_SPECIALTY_OPTIONS.map((item) => ({
-  value: item.value,
-  label: item.label,
-}));
-
-const TRAVEL_WINDOW_OPTIONS = PREFERRED_TRAVEL_WINDOWS.map((win) => ({
-  value: win,
-  label: TRAVEL_WINDOW_LABELS[win],
-}));
-
-const TEMPERATURE_STYLES: Record<LeadTemperatureValue, { label: string; className: string }> = {
-  HOT: {
-    label: 'Priority Triage',
-    className: 'bg-danger-50 text-danger-700 border-danger-200',
-  },
-  WARM: {
-    label: 'Expedited Review',
-    className: 'bg-warning-50 text-warning-800 border-warning-200',
-  },
-  COLD: {
-    label: 'Standard Review',
-    className: 'bg-surface-100 text-surface-700 border-surface-200',
-  },
-};
-
-function formatSlaLabel(slaMinutes: number): string {
-  if (slaMinutes === 15) return '15 mins';
-  if (slaMinutes === 60) return '60 mins';
-  if (slaMinutes === 240) return '4 hours';
+function formatSlaLabel(
+  slaMinutes: number,
+  tInquiry: (key: string, values?: Record<string, string | number>) => string
+): string {
+  if (slaMinutes === 15) return tInquiry('slaMinutes', { count: 15 });
+  if (slaMinutes === 60) return tInquiry('slaMinutes', { count: 60 });
   if (slaMinutes >= 60 && slaMinutes % 60 === 0) {
-    return `${slaMinutes / 60} hours`;
+    return tInquiry('slaHours', { count: slaMinutes / 60 });
   }
-  return `${slaMinutes} mins`;
+  return tInquiry('slaMinutes', { count: slaMinutes });
 }
 
 interface InquiryReceipt {
@@ -127,7 +95,37 @@ const INITIAL_FORM_STATE: InquiryFormState = {
 };
 
 export default function PublicInquiryPage() {
-  const [formData, setFormData] = useState<InquiryFormState>(INITIAL_FORM_STATE);
+  const locale = normalizeLocale(useLocale());
+  const t = useTranslations('auth.inquiry');
+  const tLogin = useTranslations('auth.login');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
+  const [formData, setFormData] = useState<InquiryFormState>(() => ({
+    ...INITIAL_FORM_STATE,
+    preferredLanguage: localeToLanguageName(locale),
+  }));
+
+  const languageOptions = useMemo(
+    () => COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
+    []
+  );
+  const specialtyOptions = useMemo(
+    () =>
+      MVT_SPECIALTY_OPTIONS.map((item) => ({
+        value: item.value,
+        label: item.label,
+      })),
+    []
+  );
+  const travelWindowOptions = useMemo(
+    () =>
+      PREFERRED_TRAVEL_WINDOWS.map((win) => ({
+        value: win,
+        label: t(`travelWindows.${win}`),
+      })),
+    [t]
+  );
   const [attribution, setAttribution] = useState({
     referralCode: '',
     utmSource: '',
@@ -208,7 +206,7 @@ export default function PublicInquiryPage() {
         }
       }
       setFieldErrors(nextErrors);
-      setFormError(parsed.error.issues[0]?.message || 'Please review the highlighted fields.');
+      setFormError(parsed.error.issues[0]?.message || t('reviewHighlighted'));
       return;
     }
 
@@ -240,10 +238,13 @@ export default function PublicInquiryPage() {
             setFieldErrors(nextErrors);
           }
         }
-        const errMsg =
-          data.error?.message || 'Unable to submit your medical opinion request. Please try again.';
+        const errMsg = translateApiError(
+          data.error,
+          tErrors,
+          t('failedFallback')
+        );
         setFormError(errMsg);
-        toast.apiError(data, errMsg, 'Submission Failed');
+        toast.error(errMsg);
         return;
       }
 
@@ -252,9 +253,9 @@ export default function PublicInquiryPage() {
         slaMinutes: data.data.slaMinutes,
         temperature: data.data.temperature,
       });
-      toast.success('Medical opinion request submitted.');
+      toast.success(t('successToast'));
     } catch {
-      const msg = 'Network error while submitting your inquiry. Please try again.';
+      const msg = t('networkError');
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -263,7 +264,14 @@ export default function PublicInquiryPage() {
   };
 
   if (receipt) {
-    const tempMeta = TEMPERATURE_STYLES[receipt.temperature] ?? TEMPERATURE_STYLES.WARM;
+    const tempClassMap: Record<LeadTemperatureValue, string> = {
+      HOT: 'bg-danger-50 text-danger-700 border-danger-200',
+      WARM: 'bg-warning-50 text-warning-800 border-warning-200',
+      COLD: 'bg-surface-100 text-surface-700 border-surface-200',
+    };
+    const tempClass = tempClassMap[receipt.temperature] ?? tempClassMap.WARM;
+    const tempLabel = t(`temperatures.${receipt.temperature ?? 'WARM'}`);
+    const formattedSla = formatSlaLabel(receipt.slaMinutes, t);
 
     return (
       <div className="space-y-5 animate-fade-in">
@@ -273,28 +281,28 @@ export default function PublicInquiryPage() {
           </div>
           <div className="space-y-1">
             <h2 className="text-xl font-semibold text-surface-900 tracking-tight">
-              Medical opinion request received
+              {t('receiptHeading')}
             </h2>
             <p className="text-sm font-normal text-surface-500">
-              An international patient coordinator has been assigned to review your case.
+              {t('receiptSubtitle')}
             </p>
           </div>
         </div>
 
         <Card padding="md" className="bg-surface-50 border-surface-200 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
-            <span className="text-xs font-medium text-surface-500">Inquiry reference</span>
+            <span className="text-xs font-medium text-surface-500">{t('receiptCardTitle')}</span>
             <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${tempMeta.className}`}
+              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${tempClass}`}
             >
-              {tempMeta.label}
+              {tempLabel}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="bg-white border border-surface-200 rounded-md p-3">
               <span className="block text-xs font-medium text-surface-500">
-                Reference number
+                {t('referenceNumberLabel')}
               </span>
               <span className="mt-1 block text-base font-semibold font-mono text-surface-900 tabular-nums select-all">
                 {receipt.referenceNo}
@@ -303,31 +311,27 @@ export default function PublicInquiryPage() {
 
             <div className="bg-white border border-surface-200 rounded-md p-3">
               <span className="block text-xs font-medium text-surface-500">
-                Guaranteed response SLA
+                {t('responseSlaLabel')}
               </span>
               <span className="mt-1 inline-flex items-center gap-1.5 text-base font-semibold text-primary-700 tabular-nums">
                 <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {formatSlaLabel(receipt.slaMinutes)}
+                {formattedSla}
               </span>
             </div>
           </div>
 
           <p className="text-xs font-normal text-surface-600 leading-relaxed">
-            Save your reference number <span className="font-mono font-medium tabular-nums text-surface-900">{receipt.referenceNo}</span>. Our clinical coordination desk will contact you within{' '}
-            <span className="font-semibold text-surface-900 tabular-nums">
-              {formatSlaLabel(receipt.slaMinutes)}
-            </span>{' '}
-            with preliminary specialist options and an itemized treatment estimate.
+            {t('receiptInstruction', { ref: receipt.referenceNo, sla: formattedSla })}
           </p>
         </Card>
 
         <div className="bg-primary-50 border border-primary-200 rounded-lg p-4 space-y-3">
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-surface-900">
-              Ready to upload diagnostic scans &amp; passport?
+              {t('portalBannerTitle')}
             </h3>
             <p className="text-xs font-normal text-surface-600 leading-relaxed">
-              Create your encrypted patient portal account anytime to upload PDF/JPG/PNG scan reports, track your visa invitation letter, and message your care team.
+              {t('portalBannerDesc')}
             </p>
           </div>
           <Link
@@ -335,7 +339,7 @@ export default function PublicInquiryPage() {
             className="block"
           >
             <Button fullWidth size="lg">
-              <span>Create Full Patient Portal Account</span>
+              <span>{t('createPortalAccount')}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
           </Link>
@@ -346,13 +350,16 @@ export default function PublicInquiryPage() {
             type="button"
             onClick={() => {
               setReceipt(null);
-              setFormData(INITIAL_FORM_STATE);
+              setFormData({
+                ...INITIAL_FORM_STATE,
+                preferredLanguage: localeToLanguageName(locale),
+              });
               setFieldErrors({});
               setFormError('');
             }}
             className="min-h-11 inline-flex items-center text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
           >
-            Submit another inquiry
+            {t('submitAnother')}
           </button>
 
           <Link
@@ -360,7 +367,7 @@ export default function PublicInquiryPage() {
             className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Back to sign in</span>
+            <span>{t('backToLogin')}</span>
           </Link>
         </div>
       </div>
@@ -372,15 +379,15 @@ export default function PublicInquiryPage() {
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-semibold text-surface-900 tracking-tight">
-            60-second medical opinion
+            {t('headingShort')}
           </h2>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 border border-primary-200 text-primary-700 text-xs font-medium">
             <Clock className="w-3 h-3" aria-hidden="true" />
-            Free Estimate
+            {t('badgeFreeEstimate')}
           </span>
         </div>
         <p className="text-sm font-normal text-surface-500">
-          Request a specialist review and treatment cost estimate — no passport or account required.
+          {t('subheadingShort')}
         </p>
       </div>
 
@@ -413,9 +420,9 @@ export default function PublicInquiryPage() {
         )}
 
         <Input
-          label="Full name"
+          label={t('fullNameLabel')}
           type="text"
-          placeholder="Fatima Al-Balushi"
+          placeholder={t('fullNamePlaceholder')}
           value={formData.fullName}
           onChange={(e) => {
             setFormData((prev) => ({ ...prev, fullName: e.target.value }));
@@ -428,7 +435,7 @@ export default function PublicInquiryPage() {
         />
 
         <PhoneInput
-          label="WhatsApp / Phone"
+          label={t('phoneLabel')}
           countryCode={formData.countryCode}
           onCountryCodeChange={(code) => {
             setFormData((prev) => ({ ...prev, countryCode: code }));
@@ -439,14 +446,14 @@ export default function PublicInquiryPage() {
             setFormData((prev) => ({ ...prev, phoneNumber: num }));
             clearFieldError('phone');
           }}
-          placeholder="50 123 4567"
+          placeholder={t('phonePlaceholder')}
           error={fieldErrors.phone}
         />
 
         <Input
-          label="Email address"
+          label={t('emailLabel')}
           type="email"
-          placeholder="patient@example.com (optional if phone provided)"
+          placeholder={t('emailPlaceholder')}
           value={formData.email}
           onChange={(e) => {
             setFormData((prev) => ({ ...prev, email: e.target.value }));
@@ -459,9 +466,9 @@ export default function PublicInquiryPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input
-            label="Nationality"
+            label={t('countryLabel')}
             type="text"
-            placeholder="e.g., Oman, UAE, Kenya"
+            placeholder={t('countryPlaceholder')}
             value={formData.nationality}
             onChange={(e) => {
               setFormData((prev) => ({ ...prev, nationality: e.target.value }));
@@ -473,14 +480,14 @@ export default function PublicInquiryPage() {
           />
 
           <Select
-            label="Preferred language"
-            options={LANGUAGE_OPTIONS}
+            label={t('preferredLanguageLabel')}
+            options={languageOptions}
             value={formData.preferredLanguage}
             onChange={(val) => {
               setFormData((prev) => ({ ...prev, preferredLanguage: val }));
               clearFieldError('preferredLanguage');
             }}
-            placeholder="Select language..."
+            placeholder={t('languagePlaceholder')}
             searchable
             error={fieldErrors.preferredLanguage}
             icon={<Languages className="w-4 h-4" />}
@@ -489,27 +496,27 @@ export default function PublicInquiryPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Select
-            label="Medical specialty"
-            options={SPECIALTY_OPTIONS}
+            label={t('specialtyLabel')}
+            options={specialtyOptions}
             value={formData.specialtyInterest}
             onChange={(val) => {
               setFormData((prev) => ({ ...prev, specialtyInterest: val }));
               clearFieldError('specialtyInterest');
             }}
-            placeholder="Select specialty..."
+            placeholder={t('specialtyPlaceholder')}
             error={fieldErrors.specialtyInterest}
             icon={<Stethoscope className="w-4 h-4" />}
           />
 
           <Select
-            label="Preferred travel window"
-            options={TRAVEL_WINDOW_OPTIONS}
+            label={t('travelWindowLabel')}
+            options={travelWindowOptions}
             value={formData.preferredTravelWindow}
             onChange={(val) => {
               setFormData((prev) => ({ ...prev, preferredTravelWindow: val }));
               clearFieldError('preferredTravelWindow');
             }}
-            placeholder="Select timeframe..."
+            placeholder={t('travelWindowPlaceholder')}
             error={fieldErrors.preferredTravelWindow}
             icon={<Calendar className="w-4 h-4" />}
           />
@@ -517,9 +524,9 @@ export default function PublicInquiryPage() {
 
         <div className="space-y-1.5">
           <span className="block text-xs font-medium text-surface-700">
-            Clinical urgency
+            {t('urgencyLabel')}
           </span>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Clinical urgency">
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('urgencyLabel')}>
             {LEAD_URGENCY_LEVELS.map((level) => {
               const isSelected = formData.urgencyLevel === level;
               return (
@@ -535,7 +542,7 @@ export default function PublicInquiryPage() {
                       : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-500'
                   }`}
                 >
-                  {URGENCY_LEVEL_LABELS[level] ?? level}
+                  {localizeEnumLabel(level, tEnums, 'label') || URGENCY_LEVEL_LABELS[level]}
                 </button>
               );
             })}
@@ -547,12 +554,12 @@ export default function PublicInquiryPage() {
             htmlFor="inquiry-medical-condition"
             className="block text-xs font-medium text-surface-700"
           >
-            Medical condition / treatment goal <span className="text-danger-500">*</span>
+            {t('notesLabel')} <span className="text-danger-500">*</span>
           </label>
           <textarea
             id="inquiry-medical-condition"
             rows={3}
-            placeholder="Describe your diagnosis, symptoms, or desired procedure (e.g., mitral valve repair, knee replacement, second opinion)..."
+            placeholder={t('conditionPlaceholder')}
             value={formData.medicalCondition}
             onChange={(e) => {
               setFormData((prev) => ({ ...prev, medicalCondition: e.target.value }));
@@ -583,7 +590,7 @@ export default function PublicInquiryPage() {
               }
               className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
             />
-            <span>Diagnostic reports / recent scans ready</span>
+            <span>{t('hasReportsLabel')}</span>
           </label>
 
           <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
@@ -595,18 +602,18 @@ export default function PublicInquiryPage() {
               }
               className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
             />
-            <span>Valid passport ready for travel</span>
+            <span>{t('passportReadyLabel')}</span>
           </label>
         </div>
 
         <Button type="submit" fullWidth size="lg" isLoading={isSubmitting}>
-          <span>Request Free Medical Opinion &amp; Estimate</span>
+          <span>{t('submitButton')}</span>
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Button>
 
         <div className="flex items-center justify-center gap-1.5 text-xs font-normal text-surface-500">
           <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
-          <span>Confidential clinical intake · Encrypted &amp; HIPAA-aligned</span>
+          <span>{t('confidentialNote')}</span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surface-100 text-xs text-surface-500">
@@ -615,13 +622,13 @@ export default function PublicInquiryPage() {
             className="min-h-11 inline-flex items-center gap-1 font-medium text-surface-600 hover:text-surface-900 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sign in</span>
+            <span>{tLogin('signInButton')}</span>
           </Link>
           <Link
             href="/register"
             className="min-h-11 inline-flex items-center font-medium text-primary-600 hover:text-primary-700 transition-colors"
           >
-            Have a passport? Full registration
+            {t('havePassportLink')}
           </Link>
         </div>
       </form>

@@ -3,6 +3,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { localeToLanguageName, normalizeLocale } from '@/i18n/config';
+import { translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
@@ -33,11 +36,15 @@ import {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const locale = normalizeLocale(useLocale());
+  const t = useTranslations('auth.register');
+  const tLogin = useTranslations('auth.login');
+  const tErrors = useTranslations('errors');
   const [step, setStep] = useState<1 | 2>(1);
   const [showPassword, setShowPassword] = useState(false);
   const [deferPassport, setDeferPassport] = useState(false);
   const [inquiryRef, setInquiryRef] = useState('');
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => ({
     fullName: '',
     email: '',
     password: '',
@@ -46,9 +53,9 @@ export default function RegisterPage() {
     passportNo: '',
     passportExpiry: '',
     dob: '',
-    primaryLanguage: '',
+    primaryLanguage: localeToLanguageName(locale),
     medicalCondition: '',
-  });
+  }));
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -125,11 +132,11 @@ export default function RegisterPage() {
     setError('');
     const nextStepTwoErrors: typeof stepTwoErrors = {};
     if (formData.nationality.trim().length < 2) {
-      nextStepTwoErrors.nationality = 'Nationality is required';
+      nextStepTwoErrors.nationality = t('nationalityError');
     }
     if (!deferPassport) {
       if (formData.passportNo.trim().length < 5) {
-        nextStepTwoErrors.passportNo = 'Passport number must be at least 5 characters';
+        nextStepTwoErrors.passportNo = t('passportError');
       }
       if (formData.passportExpiry.trim()) {
         const expiryCheck = validatePassportSixMonthValidity(formData.passportExpiry);
@@ -139,13 +146,13 @@ export default function RegisterPage() {
       }
     }
     if (!formData.dob || Number.isNaN(Date.parse(formData.dob))) {
-      nextStepTwoErrors.dob = 'Enter a valid date of birth';
+      nextStepTwoErrors.dob = t('dobError');
     }
 
     if (Object.keys(nextStepTwoErrors).length > 0) {
       setStepTwoErrors(nextStepTwoErrors);
       setError(
-        Object.values(nextStepTwoErrors)[0] || 'Please verify your passport and birth details.'
+        Object.values(nextStepTwoErrors)[0] || t('validationFallback')
       );
       return;
     }
@@ -183,17 +190,16 @@ export default function RegisterPage() {
           : [];
         const errMsg =
           fieldErrors[0] ||
-          data.error?.message ||
-          'Registration failed. Please verify your details.';
+          translateApiError(data.error, tErrors, t('failedFallback'));
         setError(errMsg);
         toast.error(errMsg);
         return;
       }
 
-      toast.success('Account created! Redirecting to your Care Portal...');
+      toast.success(t('successToast'));
       router.push('/patient/dashboard');
     } catch {
-      const msg = 'Network error during registration. Please try again.';
+      const msg = t('networkError');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -206,25 +212,25 @@ export default function RegisterPage() {
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-semibold text-surface-900 tracking-tight">
-            Patient registration
+            {t('title')}
           </h2>
           <span className="text-xs font-medium text-surface-500 tabular-nums">
-            Step {step} of 2
+            {t('stepCounter', { step })}
           </span>
         </div>
         <p className="text-sm font-normal text-surface-500">
-          Create your Afzal Healthcare (MediRoute India) account to begin your medical care inquiry.
+          {t('subtitle')}
         </p>
       </div>
 
       {inquiryRef && (
         <div className="p-3 rounded-lg bg-info-50 border border-info-200 text-xs text-info-900">
-          Linking inquiry reference <strong className="font-mono">{inquiryRef}</strong> — complete registration below to access your portal.
+          {t('linkingInquiry', { ref: inquiryRef })}
         </div>
       )}
 
       {/* ─── Clean 2-Step Institutional Progress Indicator ──────────────── */}
-      <nav aria-label="Registration steps" className="grid grid-cols-2 gap-2">
+      <nav aria-label={t('stepsAria')} className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => {
@@ -246,7 +252,7 @@ export default function RegisterPage() {
           >
             {step === 2 ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : '1'}
           </span>
-          <span className="text-xs font-medium truncate">1. Account &amp; Contact</span>
+          <span className="text-xs font-medium truncate">{t('step1Heading')}</span>
         </button>
 
         <div
@@ -265,7 +271,7 @@ export default function RegisterPage() {
           >
             2
           </span>
-          <span className="text-xs font-medium truncate">2. Passport &amp; Inquiry</span>
+          <span className="text-xs font-medium truncate">{t('step2Heading')}</span>
         </div>
       </nav>
 
@@ -283,9 +289,9 @@ export default function RegisterPage() {
         {step === 1 ? (
           <div className="space-y-3.5">
             <Input
-              label="Full name (as on passport)"
+              label={t('fullNameLabel')}
               type="text"
-              placeholder="Sara Ali"
+              placeholder={t('fullNamePlaceholder')}
               value={formData.fullName}
               onChange={(e) => {
                 setFormData({ ...formData, fullName: e.target.value });
@@ -300,9 +306,9 @@ export default function RegisterPage() {
             />
 
             <Input
-              label="Email address"
+              label={t('emailLabel')}
               type="email"
-              placeholder="patient@example.com"
+              placeholder={t('emailPlaceholder')}
               value={formData.email}
               onChange={(e) => {
                 setFormData({ ...formData, email: e.target.value });
@@ -317,9 +323,9 @@ export default function RegisterPage() {
             />
 
             <Input
-              label="Phone / WhatsApp number"
+              label={t('phoneLabel')}
               type="tel"
-              placeholder="+96891234567"
+              placeholder={t('phonePlaceholder')}
               value={formData.phone}
               onChange={(e) => {
                 setFormData({ ...formData, phone: e.target.value });
@@ -328,16 +334,16 @@ export default function RegisterPage() {
                 }
               }}
               error={stepOneErrors.phone}
-              helperText="Include country code for coordinator WhatsApp & arrival support"
+              helperText={t('phoneHelper')}
               autoComplete="tel"
               icon={<Phone className="w-4 h-4" />}
             />
 
             <div className="relative">
               <Input
-                label="Password"
+                label={t('passwordLabel')}
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Min 8 chars (upper, lower, number, symbol)"
+                placeholder={t('passwordPlaceholder')}
                 value={formData.password}
                 onChange={(e) => {
                   setFormData({ ...formData, password: e.target.value });
@@ -355,7 +361,7 @@ export default function RegisterPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? tLogin('hidePassword') : tLogin('showPassword')}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
               </button>
@@ -367,7 +373,7 @@ export default function RegisterPage() {
               size="lg"
               onClick={handleAdvanceToStepTwo}
             >
-              <span>Continue to Passport &amp; Inquiry</span>
+              <span>{t('continueButton')}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
@@ -391,13 +397,13 @@ export default function RegisterPage() {
                 className="mt-0.5 w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 shrink-0"
               />
               <span>
-                I don&apos;t have my passport handy right now — add later in Document Vault
+                {t('deferPassportLabel')}
               </span>
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <Select
-                label="Nationality"
+                label={t('nationalityLabel')}
                 options={countryOptions}
                 value={formData.nationality}
                 onChange={(val) => {
@@ -406,7 +412,7 @@ export default function RegisterPage() {
                     setStepTwoErrors((prev) => ({ ...prev, nationality: undefined }));
                   }
                 }}
-                placeholder="Select country..."
+                placeholder={t('nationalityPlaceholder')}
                 searchable
                 error={stepTwoErrors.nationality}
                 required
@@ -414,7 +420,7 @@ export default function RegisterPage() {
               />
 
               <Input
-                label="Date of birth"
+                label={t('dobLabel')}
                 type="date"
                 value={formData.dob}
                 onChange={(e) => {
@@ -433,9 +439,9 @@ export default function RegisterPage() {
             {!deferPassport && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <Input
-                  label="Passport number"
+                  label={t('passportLabel')}
                   type="text"
-                  placeholder="OM998877"
+                  placeholder={t('passportPlaceholder')}
                   value={formData.passportNo}
                   onChange={(e) => {
                     setFormData({ ...formData, passportNo: e.target.value });
@@ -449,7 +455,7 @@ export default function RegisterPage() {
                 />
 
                 <Input
-                  label="Passport expiry date"
+                  label={t('passportExpiryLabel')}
                   type="date"
                   value={formData.passportExpiry}
                   onChange={(e) => {
@@ -459,7 +465,7 @@ export default function RegisterPage() {
                     }
                   }}
                   error={stepTwoErrors.passportExpiry}
-                  helperText="Recommended ≥ 6 months validity for Medical Visa"
+                  helperText={t('passportExpiryHelper')}
                   className="tabular-nums"
                   icon={<Calendar className="w-4 h-4" />}
                 />
@@ -467,11 +473,11 @@ export default function RegisterPage() {
             )}
 
             <Select
-              label="Primary language"
+              label={t('languageLabel')}
               options={languageOptions}
               value={formData.primaryLanguage}
               onChange={(val) => setFormData({ ...formData, primaryLanguage: val })}
-              placeholder="Select preferred language..."
+              placeholder={t('languagePlaceholder')}
               searchable
               icon={<Languages className="w-4 h-4" />}
             />
@@ -481,12 +487,12 @@ export default function RegisterPage() {
                 htmlFor="medical-condition"
                 className="block text-xs font-medium text-surface-700"
               >
-                Medical condition / inquiry notes
+                {t('conditionLabel')}
               </label>
               <textarea
                 id="medical-condition"
                 rows={3}
-                placeholder="Briefly describe your symptoms, diagnosis, or desired treatment..."
+                placeholder={t('conditionPlaceholder')}
                 value={formData.medicalCondition}
                 onChange={(e) => setFormData({ ...formData, medicalCondition: e.target.value })}
                 className="w-full px-3.5 py-2.5 bg-white border border-surface-400 hover:border-surface-500 rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 transition-colors"
@@ -505,22 +511,22 @@ export default function RegisterPage() {
                 className="sm:w-1/3"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>Back</span>
+                <span>{t('back')}</span>
               </Button>
               <Button type="submit" isLoading={isLoading} size="lg" className="sm:flex-1">
-                Create Patient Account
+                {t('createAccountButton')}
               </Button>
             </div>
           </div>
         )}
 
         <p className="text-xs text-center text-surface-500 pt-1">
-          Already have an account?{' '}
+          {t('alreadyHaveAccount')}{' '}
           <Link
             href="/login"
             className="font-medium text-primary-600 hover:text-primary-700 transition-colors"
           >
-            Sign in here
+            {t('signInLink')}
           </Link>
         </p>
 
@@ -530,9 +536,9 @@ export default function RegisterPage() {
             className="min-h-11 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:text-primary-700 transition-colors"
           >
             <span className="leading-relaxed">
-              Exploring treatment options or don&apos;t have your passport yet?{' '}
+              {t('inquiryPrompt')}{' '}
               <span className="text-primary-600 font-semibold">
-                Request a Free Medical Opinion &amp; Cost Estimate &rarr;
+                {t('inquiryCta')}
               </span>
             </span>
           </Link>

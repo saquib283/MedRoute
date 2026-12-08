@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
 
@@ -18,6 +19,7 @@ interface DashboardMetrics {
 }
 
 export default function ManagerDashboard() {
+  const t = useTranslations('portals.manager.dashboard');
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -50,7 +52,7 @@ export default function ManagerDashboard() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">Loading operational counts...</span>
+          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
@@ -60,9 +62,9 @@ export default function ManagerDashboard() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">Operations Overview</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            Real-time status of your assigned medical travelers and treatment pipelines.
+            {t('subtitle')}
           </p>
         </div>
       </div>
@@ -71,7 +73,7 @@ export default function ManagerDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Assigned Cohort</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiAssignedCohort')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics?.totalPatients ?? 0}
             </p>
@@ -85,7 +87,7 @@ export default function ManagerDashboard() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Active Cases</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiActiveCases')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics?.activeCases ?? 0}
             </p>
@@ -99,7 +101,7 @@ export default function ManagerDashboard() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">Upcoming Appointments</p>
+            <p className="text-xs font-medium text-surface-500">{t('kpiUpcomingAppts')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics?.upcomingAppointments ?? 0}
             </p>
@@ -114,7 +116,7 @@ export default function ManagerDashboard() {
         <Card className="p-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-surface-500">Active Leads</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiActiveLeads')}</p>
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
                 {metrics?.openLeads ?? 0}
               </p>
@@ -129,14 +131,14 @@ export default function ManagerDashboard() {
             href="/manager/leads"
             className="inline-flex items-center min-h-11 mt-2 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
           >
-            Open Leads CRM →
+            {t('openLeadsCrm')}
           </Link>
         </Card>
 
         <Card className="p-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-surface-500">SLA Attention</p>
+              <p className="text-xs font-medium text-surface-500">{t('kpiSlaAttention')}</p>
               <p
                 className={`text-2xl font-semibold tracking-tight tabular-nums mt-1.5 ${
                   (metrics?.slaBreachedLeads ?? 0) > 0 ? 'text-danger-700' : 'text-surface-900'
@@ -161,7 +163,7 @@ export default function ManagerDashboard() {
             href="/manager/leads"
             className="inline-flex items-center min-h-11 mt-2 text-xs font-medium text-primary-700 hover:text-primary-800 transition-colors"
           >
-            {(metrics?.slaBreachedLeads ?? 0) > 0 ? 'Respond to overdue leads →' : 'View lead SLA queue →'}
+            {(metrics?.slaBreachedLeads ?? 0) > 0 ? t('respondOverdue') : t('viewSlaQueue')}
           </Link>
         </Card>
       </div>
@@ -170,9 +172,9 @@ export default function ManagerDashboard() {
         {/* Core Actions Card */}
         <Card className="p-5 flex flex-col justify-between">
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">Coordinator Quick Actions</h2>
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900">{t('quickActionsTitle')}</h2>
             <p className="text-xs text-surface-500 mt-1 leading-relaxed">
-              Accelerate treatment logistics by directly booking clinical encounters and sending messages.
+              {t('quickActionsSubtitle')}
             </p>
           </div>
           <div className="space-y-2.5 mt-5">
@@ -183,7 +185,7 @@ export default function ManagerDashboard() {
               <svg className="w-4 h-4 text-primary-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
               </svg>
-              Open Leads CRM Pipeline
+              {t('actionLeads')}
             </Link>
             <Link
               href="/manager/appointments"
@@ -192,7 +194,7 @@ export default function ManagerDashboard() {
               <svg className="w-4 h-4 text-surface-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
-              Schedule Clinic Appointment
+              {t('actionAppointments')}
             </Link>
             <Link
               href="/manager/chat"
@@ -201,29 +203,31 @@ export default function ManagerDashboard() {
               <svg className="w-4 h-4 text-surface-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
               </svg>
-              Open Communication Chat
+              {t('actionChat')}
             </Link>
           </div>
         </Card>
 
         {/* Operational Overview description */}
         <Card className="lg:col-span-2 p-5">
-          <h2 className="text-sm sm:text-base font-semibold text-surface-900 mb-3">Workspace Guidelines</h2>
+          <h2 className="text-sm sm:text-base font-semibold text-surface-900 mb-3">{t('guidelinesTitle')}</h2>
           <div className="space-y-3 text-xs sm:text-sm text-surface-600 leading-relaxed">
             <p>
-              As a <span className="font-semibold text-surface-800">MediRoute India Case Manager</span>, you oversee the clinical and travel logistics of international patient care journeys in India.
+              {t('guidelinesIntroPrefix')}
+              <span className="font-semibold text-surface-800">{t('guidelinesIntroBold')}</span>
+              {t('guidelinesIntroSuffix')}
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-surface-600">
-              <li>Review incoming medical records and update the patient&apos;s case pipeline status.</li>
-              <li>Schedule JCI-accredited hospital consultations, assessments, and surgeries.</li>
-              <li>Use the secure coordination chat to maintain continuous messaging with patients.</li>
+              <li>{t('guideline1')}</li>
+              <li>{t('guideline2')}</li>
+              <li>{t('guideline3')}</li>
             </ul>
             <div className="p-3 bg-surface-50 rounded-md border border-surface-200 flex items-start gap-2.5 mt-4">
               <svg className="w-4 h-4 text-surface-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <p className="text-xs text-surface-600">
-                To maintain patient record accuracy, ensure patient medical history profiles are updated regularly with clinical consultation reports.
+                {t('guidelinesNote')}
               </p>
             </div>
           </div>

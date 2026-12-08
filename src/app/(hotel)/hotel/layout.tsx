@@ -5,8 +5,9 @@
  * Shared navigation for hotel concierge, reservation desk, e-FRRO Form 'C', and settlements.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   BedDouble,
   Building2,
@@ -18,13 +19,13 @@ import {
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/hotel/dashboard': 'Hotel Overview',
-  '/hotel/bookings': 'Reservations & Check-In',
-  '/hotel/form-c': "FRRO Form 'C' Desk",
-  '/hotel/finance': 'Billing & Settlements',
-  '/hotel/property': 'Property & Rates',
-};
+const ROUTE_TITLE_KEYS: Array<[string, 'dashboard' | 'bookings' | 'formC' | 'finance' | 'property']> = [
+  ['/hotel/dashboard', 'dashboard'],
+  ['/hotel/bookings', 'bookings'],
+  ['/hotel/form-c', 'formC'],
+  ['/hotel/finance', 'finance'],
+  ['/hotel/property', 'property'],
+];
 
 interface HotelSummary {
   id: string;
@@ -45,6 +46,7 @@ interface AuthUser {
 export default function HotelLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const tNav = useTranslations('portals.hotel.nav');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [pendingBookings, setPendingBookings] = useState(0);
   const [pendingFormC, setPendingFormC] = useState(0);
@@ -146,75 +148,77 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
     }
   };
 
+  const navSections: PortalNavSection[] = useMemo(
+    () => [
+      {
+        id: 'operations',
+        label: tNav('operationsSection'),
+        items: [
+          {
+            label: tNav('overview'),
+            href: '/hotel/dashboard',
+            icon: <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+          },
+          {
+            label: tNav('bookings'),
+            shortLabel: tNav('bookingsShort'),
+            href: '/hotel/bookings',
+            badge: pendingBookings > 0 ? pendingBookings : undefined,
+            icon: <BedDouble className="w-4 h-4 shrink-0" aria-hidden="true" />,
+          },
+          {
+            label: tNav('formC'),
+            shortLabel: tNav('formCShort'),
+            href: '/hotel/form-c',
+            badge: pendingFormC > 0 ? pendingFormC : undefined,
+            badgeTone: overdueFormC > 0 ? 'danger' : 'primary',
+            icon: <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+          },
+        ],
+      },
+      {
+        id: 'management',
+        label: tNav('managementSection'),
+        items: [
+          {
+            label: tNav('finance'),
+            shortLabel: tNav('financeShort'),
+            href: '/hotel/finance',
+            icon: <Receipt className="w-4 h-4 shrink-0" aria-hidden="true" />,
+          },
+          {
+            label: tNav('property'),
+            shortLabel: tNav('propertyShort'),
+            href: '/hotel/property',
+            icon: <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+          },
+        ],
+      },
+    ],
+    [tNav, pendingBookings, pendingFormC, overdueFormC]
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-100">
         <div className="flex items-center gap-2.5 text-xs text-surface-600">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Verifying partner hotel session…</span>
+          <span>{tNav('verifyingSession')}</span>
         </div>
       </div>
     );
   }
 
-  const navSections: PortalNavSection[] = [
-    {
-      id: 'operations',
-      label: 'Hotel Operations',
-      items: [
-        {
-          label: 'Overview',
-          href: '/hotel/dashboard',
-          icon: <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />,
-        },
-        {
-          label: 'Reservations & Check-In',
-          shortLabel: 'Bookings',
-          href: '/hotel/bookings',
-          badge: pendingBookings > 0 ? pendingBookings : undefined,
-          icon: <BedDouble className="w-4 h-4 shrink-0" aria-hidden="true" />,
-        },
-        {
-          label: "FRRO Form 'C' Desk",
-          shortLabel: "Form 'C'",
-          href: '/hotel/form-c',
-          badge: pendingFormC > 0 ? pendingFormC : undefined,
-          badgeTone: overdueFormC > 0 ? 'danger' : 'primary',
-          icon: <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
-        },
-      ],
-    },
-    {
-      id: 'management',
-      label: 'Finance & Property',
-      items: [
-        {
-          label: 'Billing & Settlements',
-          shortLabel: 'Billing',
-          href: '/hotel/finance',
-          icon: <Receipt className="w-4 h-4 shrink-0" aria-hidden="true" />,
-        },
-        {
-          label: 'Property & Rates',
-          shortLabel: 'Property',
-          href: '/hotel/property',
-          icon: <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
-        },
-      ],
-    },
-  ];
-
   const hotelLabel = hotelSummary
     ? `${hotelSummary.name} · ${hotelSummary.city}`
-    : 'Partner Hotel Concierge';
-  const routeTitle =
-    Object.entries(ROUTE_TITLES).find(([prefix]) => pathname.startsWith(prefix))?.[1] ||
-    'Partner Hotel Desk';
+    : tNav('conciergeDefault');
+  const matchedRoute = ROUTE_TITLE_KEYS.find(([prefix]) => pathname.startsWith(prefix))?.[1];
+  const routeTitle = matchedRoute ? tNav(`routes.${matchedRoute}`) : tNav('portalName');
 
   return (
     <PortalShell
-      portalName="Partner Hotel Desk"
-      portalHomeLabel="Hotel Desk"
+      portalName={tNav('portalName')}
+      portalHomeLabel={tNav('portalHomeLabel')}
       homeHref="/hotel/dashboard"
       sections={navSections}
       user={
@@ -227,7 +231,7 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
           : { isLoading: true }
       }
       activeBreadcrumbLabel={routeTitle}
-      roleBadge="Partner Hotel"
+      roleBadge={tNav('roleBadge')}
       showCurrencySelector={true}
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={

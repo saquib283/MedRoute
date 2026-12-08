@@ -8,6 +8,7 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -16,13 +17,9 @@ import { Modal } from '@/components/ui/Modal';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import {
-  COMMON_LANGUAGES,
-  LEAD_SOURCE_LABELS,
-  LEAD_STATUS_LABELS,
-  MVT_SPECIALTY_OPTIONS,
-} from '@/lib/constants';
-import { humanizeLabel } from '@/lib/labels';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { COMMON_LANGUAGES, MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
 import {
   LEAD_SOURCES,
   LEAD_STATUSES,
@@ -35,7 +32,6 @@ import {
   LeadSlaBadge,
   LeadStatusBadge,
   LeadTemperatureBadge,
-  TRAVEL_WINDOW_LABELS,
   formatCurrencyUsd,
   formatDateTimeShort,
   type CoordinatorOption,
@@ -180,8 +176,69 @@ const INITIAL_NEW_LEAD = {
   passportReady: false,
 };
 
+const KNOWN_CRM_LANGUAGES = new Set([
+  'English',
+  'Uzbek',
+  'Russian',
+  'Arabic',
+  'French',
+  'Hindi',
+  'Urdu',
+  'Bengali',
+  'Swahili',
+  'Somali',
+  'Amharic',
+  'Portuguese',
+  'Spanish',
+]);
+
 export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
+  const locale = useLocale();
+  const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  const t = useTranslations('clinical.crm');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
   const basePath = role === 'ADMIN' ? '/admin/leads' : '/manager/leads';
+
+  const getStatusLabel = useCallback(
+    (s: string) =>
+      (LEAD_STATUSES as readonly string[]).includes(s)
+        ? t(`statuses.${s}`)
+        : localizeEnumLabel(s, tEnums, 'status'),
+    [t, tEnums]
+  );
+
+  const getSourceLabel = useCallback(
+    (s: string) =>
+      (LEAD_SOURCES as readonly string[]).includes(s)
+        ? t(`sources.${s}`)
+        : localizeEnumLabel(s, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getSpecialtyLabel = useCallback(
+    (s: string) =>
+      MVT_SPECIALTY_OPTIONS.some((o) => o.value === s)
+        ? t(`specialties.${s}`)
+        : localizeEnumLabel(s, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getLanguageLabel = useCallback(
+    (lang: string) => (KNOWN_CRM_LANGUAGES.has(lang) ? t(`languages.${lang}`) : lang),
+    [t]
+  );
+
+  const formatMatchedBy = useCallback(
+    (matchedBy: ('EMAIL' | 'PHONE')[]) =>
+      matchedBy
+        .map((m) =>
+          m === 'EMAIL' ? t('dossier.emailLabel') : m === 'PHONE' ? t('dossier.phoneLabel') : m
+        )
+        .join(' & '),
+    [t]
+  );
 
   const [viewMode, setViewMode] = useState<'KANBAN' | 'TABLE'>('KANBAN');
   const [leads, setLeads] = useState<LeadRecord[]>([]);
@@ -273,7 +330,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         const json = await res.json();
         if (seq !== fetchSeqRef.current) return;
         if (!res.ok || !json.success) {
-          toast.apiError(json, 'Failed to load leads pipeline.');
+          toast.error(translateApiError(json, tErrors, t('pipeline.loadFailed')));
           return;
         }
         setLeads(json.data?.leads || []);
@@ -282,7 +339,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         setMeta(json.meta || { page, limit, total: 0 });
       } catch (err) {
         if (seq !== fetchSeqRef.current) return;
-        toast.apiError(err, 'Network error loading leads.');
+        toast.error(translateApiError(err, tErrors, t('pipeline.loadNetError')));
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoading(false);
@@ -300,6 +357,8 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       partnerFilter,
       assignedFilter,
       followUpsDueOnly,
+      t,
+      tErrors,
     ]
   );
 
@@ -449,13 +508,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Unable to claim lead.');
+        toast.error(translateApiError(json, tErrors, t('pipeline.claimFailed')));
         return;
       }
-      toast.success('Lead claimed and assigned to your pipeline.', 'Lead Claimed');
+      toast.success(t('pipeline.claimSuccessToast'), t('pipeline.claimSuccessTitle'));
       await fetchLeads(meta.page);
     } catch (err) {
-      toast.apiError(err, 'Network error claiming lead.');
+      toast.error(translateApiError(err, tErrors, t('pipeline.claimNetError')));
     } finally {
       setClaimingId(null);
     }
@@ -468,7 +527,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     setCreatedDuplicateInfo(null);
 
     if (!newLead.email.trim() && !newLead.phone.trim() && !newLead.whatsappNumber.trim()) {
-      setCreateError('Provide at least a phone number, WhatsApp number, or email address.');
+      setCreateError(t('pipeline.contactRequiredError'));
       return;
     }
 
@@ -503,15 +562,20 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        const msg = json?.error?.message || 'Failed to log inquiry.';
+        const msg = translateApiError(json, tErrors, t('pipeline.createFailedFallback'));
         setCreateError(msg);
-        toast.apiError(json, msg);
+        toast.error(msg);
         return;
       }
 
       const createdLead = json.data?.lead as LeadRecord;
       const duplicates = (json.data?.potentialDuplicates || []) as DuplicateMatchItem[];
-      toast.success(`Inquiry ${createdLead.referenceNo} logged (Score ${createdLead.leadScore}/100).`);
+      toast.success(
+        t('pipeline.createSuccessToast', {
+          ref: createdLead.referenceNo,
+          score: createdLead.leadScore,
+        })
+      );
       setNewLead(INITIAL_NEW_LEAD);
       await fetchLeads(1);
 
@@ -525,7 +589,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         setIsCreateOpen(false);
       }
     } catch (err) {
-      toast.apiError(err, 'Network error logging inquiry.');
+      toast.error(translateApiError(err, tErrors, t('pipeline.createNetError')));
     } finally {
       setCreating(false);
     }
@@ -541,16 +605,16 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Unable to update pipeline stage.');
+        toast.error(translateApiError(json, tErrors, t('pipeline.stageMoveFailed')));
         return;
       }
       toast.success(
-        `Moved lead to ${LEAD_STATUS_LABELS[nextStatus] || humanizeLabel(nextStatus)}.`,
-        'Stage Updated'
+        t('pipeline.stageMoveSuccess', { stage: getStatusLabel(nextStatus) }),
+        t('pipeline.stageMoveTitle')
       );
       await fetchLeads(meta.page);
     } catch (err) {
-      toast.apiError(err, 'Network error updating lead stage.');
+      toast.error(translateApiError(err, tErrors, t('pipeline.stageMoveNetError')));
     } finally {
       setMovingStageId(null);
       setPendingConfirm(null);
@@ -591,7 +655,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         l.status !== 'LOST'
     );
     if (targets.length === 0) {
-      toast.info('None of the selected leads are unclaimed active leads.');
+      toast.info(t('pipeline.bulkNoUnclaimed'));
       setPendingConfirm(null);
       return;
     }
@@ -611,14 +675,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0) {
+        const skippedText =
+          failCount > 0 ? t('pipeline.bulkClaimSkipped', { count: failCount }) : '';
         toast.success(
-          `Claimed ${okCount} lead${okCount === 1 ? '' : 's'}${
-            failCount > 0 ? ` (${failCount} skipped)` : ''
-          }.`,
-          'Bulk Claim Complete'
+          t(okCount === 1 ? 'pipeline.bulkClaimSuccessOne' : 'pipeline.bulkClaimSuccessMany', {
+            ok: okCount,
+            skipped: skippedText,
+          }),
+          t('pipeline.bulkClaimTitle')
         );
       } else {
-        toast.error('Unable to claim the selected leads.');
+        toast.error(t('pipeline.bulkClaimError'));
       }
       setSelectedLeadIds([]);
       await fetchLeads(meta.page);
@@ -637,7 +704,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         l.status !== 'LOST'
     );
     if (targets.length === 0) {
-      toast.info('None of the selected leads are unclaimed active leads.');
+      toast.info(t('pipeline.bulkNoUnclaimed'));
       return;
     }
     setPendingConfirm({
@@ -655,7 +722,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         l.status !== bulkTargetStage
     );
     if (targets.length === 0) {
-      toast.info('Selected leads are already in that stage or locked.');
+      toast.info(t('pipeline.bulkAlreadyStage'));
       setPendingConfirm(null);
       return;
     }
@@ -675,21 +742,20 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       const okCount = results.filter((r) => r.status === 'fulfilled').length;
       const failCount = results.length - okCount;
       if (okCount > 0 && failCount === 0) {
+        const targetStageLabel = getStatusLabel(bulkTargetStage);
         toast.success(
-          `Updated ${okCount} lead${okCount === 1 ? '' : 's'} to ${
-            LEAD_STATUS_LABELS[bulkTargetStage] || humanizeLabel(bulkTargetStage)
-          }.`,
-          'Bulk Stage Update'
+          okCount === 1
+            ? t('pipeline.bulkStageSuccessOne', { stage: targetStageLabel })
+            : t('pipeline.bulkStageSuccessMany', { count: okCount, stage: targetStageLabel }),
+          t('pipeline.bulkStageTitle')
         );
       } else if (okCount > 0) {
         toast.warning(
-          `Updated ${okCount} lead(s); ${failCount} skipped due to stage guardrails.`,
-          'Partial Bulk Update'
+          t('pipeline.bulkStagePartial', { ok: okCount, fail: failCount }),
+          t('pipeline.bulkStagePartialTitle')
         );
       } else {
-        toast.error(
-          'Stage guardrails prevented updating the selected leads. Open individual dossiers for missing quote/hospital info.'
-        );
+        toast.error(t('pipeline.bulkStageBlocked'));
       }
       setSelectedLeadIds([]);
       await fetchLeads(meta.page);
@@ -707,7 +773,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         l.status !== bulkTargetStage
     );
     if (targets.length === 0) {
-      toast.info('Selected leads are already in that stage or locked.');
+      toast.info(t('pipeline.bulkAlreadyStage'));
       return;
     }
     setPendingConfirm({
@@ -730,7 +796,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
     if (assignedFilter) params.set('assignedManagerId', assignedFilter);
     const qs = params.toString();
     window.open(`/api/v1/admin/export/leads${qs ? `?${qs}` : ''}`, '_blank');
-    toast.success('Leads CSV export started.');
+    toast.success(t('pipeline.exportStartedToast'));
   };
 
   const parsedImportRows = useMemo(() => parseCsvToObjects(csvText), [csvText]);
@@ -767,17 +833,20 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Bulk CSV import failed.');
+        toast.error(translateApiError(json, tErrors, t('pipeline.importModal.importFailed')));
         return;
       }
       setImportResult(json.data);
       toast.success(
-        `Imported ${json.data.createdCount} leads (${json.data.skippedCount} skipped).`,
-        'Bulk Import Complete'
+        t('pipeline.importModal.importSuccess', {
+          created: json.data.createdCount,
+          skipped: json.data.skippedCount,
+        }),
+        t('pipeline.importModal.importCompleteTitle')
       );
       await fetchLeads(1);
     } catch (err) {
-      toast.apiError(err, 'Network error importing CSV.');
+      toast.error(translateApiError(err, tErrors, t('pipeline.importModal.importNetError')));
     } finally {
       setImporting(false);
       setPendingConfirm(null);
@@ -787,85 +856,91 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const handleBulkImportSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (parsedImportRows.length === 0) {
-      toast.error('Upload or paste a valid CSV with at least one data row.');
+      toast.error(t('pipeline.importModal.emptyCsvError'));
       return;
     }
     setPendingConfirm({
       kind: 'BULK_IMPORT',
       rowCount: parsedImportRows.length,
       validCount: validImportRowsCount,
-      sourceLabel: csvFilename || 'Pasted CSV content',
+      sourceLabel: csvFilename || t('pipeline.importModal.pastedSource'),
     });
   };
 
   const statusFilterOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All Stages' },
-      ...LEAD_STATUSES.map((s) => ({ value: s, label: LEAD_STATUS_LABELS[s] || s })),
+      { value: '', label: t('pipeline.allStages') },
+      ...LEAD_STATUSES.map((s) => ({ value: s, label: getStatusLabel(s) })),
     ],
-    []
+    [t, getStatusLabel]
   );
 
   const temperatureOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All Temperatures' },
-      ...LEAD_TEMPERATURES.map((t) => ({
-        value: t,
-        label: t === 'HOT' ? 'Priority / Hot' : t === 'WARM' ? 'Warm' : 'Nurture / Cold',
+      { value: '', label: t('pipeline.allTemperatures') },
+      ...LEAD_TEMPERATURES.map((temp) => ({
+        value: temp,
+        label: t(`temperatures.${temp}`),
       })),
     ],
-    []
+    [t]
   );
 
   const slaOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All SLA States' },
-      { value: 'ATTENTION', label: 'Breached / Due Soon' },
-      { value: 'BREACHED', label: 'SLA Breached Only' },
-      { value: 'DUE_SOON', label: 'Due Within 15m' },
+      { value: '', label: t('pipeline.allSlaStates') },
+      { value: 'ATTENTION', label: t('pipeline.slaAttention') },
+      { value: 'BREACHED', label: t('pipeline.slaBreachedOnly') },
+      { value: 'DUE_SOON', label: t('pipeline.slaDue15m') },
     ],
-    []
+    [t]
   );
 
   const sourceOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All Sources' },
-      ...LEAD_SOURCES.map((s) => ({ value: s, label: LEAD_SOURCE_LABELS[s] || s })),
+      { value: '', label: t('pipeline.allSources') },
+      ...LEAD_SOURCES.map((s) => ({ value: s, label: getSourceLabel(s) })),
     ],
-    []
+    [t, getSourceLabel]
   );
 
   const specialtyOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All Specialties' },
-      ...MVT_SPECIALTY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
+      { value: '', label: t('pipeline.allSpecialties') },
+      ...MVT_SPECIALTY_OPTIONS.map((opt) => ({
+        value: opt.value,
+        label: t(`specialties.${opt.value}`),
+      })),
     ],
-    []
+    [t]
   );
 
   const partnerOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'All B2B Partners' },
+      { value: '', label: t('pipeline.allPartners') },
       ...partners.map((p) => ({
         value: p.id,
         label: `${p.name} (${p.code})`,
         description: p.country,
       })),
     ],
-    [partners]
+    [partners, t]
   );
 
   const coordinatorFilterOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: role === 'ADMIN' ? 'All Coordinators' : 'All Assigned / Pool' },
-      { value: 'UNASSIGNED', label: 'Unclaimed Pool Only' },
+      {
+        value: '',
+        label: role === 'ADMIN' ? t('pipeline.allCoordinators') : t('pipeline.allAssignedPool'),
+      },
+      { value: 'UNASSIGNED', label: t('pipeline.unclaimedPoolOnly') },
       ...coordinators.map((c) => ({
         value: c.id,
         label: c.fullName,
         description: c.email,
       })),
     ],
-    [coordinators, role]
+    [coordinators, role, t]
   );
 
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / (meta.limit || 25)));
@@ -876,12 +951,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            International Patient Leads CRM
+            {t('pipeline.title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            {role === 'ADMIN'
-              ? 'Platform-wide inquiry triage, speed-to-lead SLAs, B2B partner attribution, and 1-click case conversion.'
-              : 'Manage assigned inquiries, claim unassigned pool leads, log omnichannel touchpoints, and convert qualified patients.'}
+            {role === 'ADMIN' ? t('pipeline.subtitleAdmin') : t('pipeline.subtitleManager')}
           </p>
         </div>
 
@@ -893,7 +966,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             onClick={() => void fetchLeads(meta.page)}
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Refresh</span>
+            <span>{t('pipeline.refreshBtn')}</span>
           </Button>
 
           {role === 'ADMIN' && (
@@ -908,11 +981,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 }}
               >
                 <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Import CSV</span>
+                <span>{t('pipeline.importCsvBtn')}</span>
               </Button>
               <Button type="button" variant="secondary" size="sm" onClick={handleAdminExportCsv}>
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Export CSV</span>
+                <span>{t('pipeline.exportCsvBtn')}</span>
               </Button>
             </>
           )}
@@ -923,7 +996,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             onClick={openCreateModal}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Log Inquiry</span>
+            <span>{t('pipeline.logInquiryBtn')}</span>
           </Button>
         </div>
       </div>
@@ -944,7 +1017,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           }`}
         >
           <p className="text-xs font-medium text-surface-500 uppercase tracking-wide">
-            New Unclaimed
+            {t('pipeline.kpiNewUnclaimed')}
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {kpis.newUnclaimed}
@@ -967,7 +1040,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         >
           <p className="text-xs font-medium text-danger-700 uppercase tracking-wide flex items-center gap-1">
             <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>SLA Breached / Soon</span>
+            <span>{t('pipeline.kpiSlaAttention')}</span>
           </p>
           <p className="text-2xl font-semibold text-danger-700 mt-1 tabular-nums">
             {kpis.slaAttention}
@@ -988,7 +1061,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         >
           <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-warning-600" aria-hidden="true" />
-            <span>Follow-Ups Due</span>
+            <span>{t('pipeline.kpiFollowUpsDue')}</span>
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {kpis.followUpsDue}
@@ -1009,7 +1082,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         >
           <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-danger-600" aria-hidden="true" />
-            <span>Priority / Hot</span>
+            <span>{t('pipeline.kpiHot')}</span>
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {kpis.hotCount}
@@ -1029,7 +1102,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           }`}
         >
           <p className="text-xs font-medium text-surface-500 uppercase tracking-wide">
-            Quotes Shared
+            {t('pipeline.kpiQuoteShared')}
           </p>
           <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
             {kpis.quoteSharedCount}
@@ -1050,7 +1123,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         >
           <p className="text-xs font-medium text-surface-500 uppercase tracking-wide flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-            <span>Converted</span>
+            <span>{t('pipeline.kpiConverted')}</span>
           </p>
           <p className="text-2xl font-semibold text-success-700 mt-1 tabular-nums">
             {kpis.convertedCount}
@@ -1068,10 +1141,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             />
             <input
               type="text"
-              aria-label="Search leads by reference number, name, phone, email, nationality, or medical condition"
+              aria-label={t('pipeline.searchAria')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reference, name, phone, email, or condition..."
+              placeholder={t('pipeline.searchPlaceholder')}
               className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
@@ -1081,7 +1154,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               value={statusFilter}
               onChange={setStatusFilter}
               options={statusFilterOptions}
-              placeholder="All Stages"
+              placeholder={t('pipeline.allStages')}
             />
           </div>
           <div className="w-full sm:w-44">
@@ -1089,7 +1162,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               value={slaFilter}
               onChange={setSlaFilter}
               options={slaOptions}
-              placeholder="All SLA States"
+              placeholder={t('pipeline.allSlaStates')}
             />
           </div>
           <div className="w-full sm:w-48">
@@ -1098,7 +1171,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               onChange={setAssignedFilter}
               options={coordinatorFilterOptions}
               searchable={role === 'ADMIN'}
-              placeholder="Owner"
+              placeholder={t('pipeline.ownerPlaceholder')}
             />
           </div>
 
@@ -1116,7 +1189,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>More Filters</span>
+              <span>{t('pipeline.moreFiltersBtn')}</span>
               {activeSecondaryFilterCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-md bg-primary-600 text-white text-xs font-semibold tabular-nums">
                   {activeSecondaryFilterCount}
@@ -1128,19 +1201,21 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               <div
                 id={moreFiltersPopoverId}
                 role="region"
-                aria-label="Secondary lead filters"
+                aria-label={t('pipeline.moreFiltersAria')}
                 className="absolute left-0 xl:left-auto xl:right-0 top-full mt-2 w-[min(calc(100vw-3rem),30rem)] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
               >
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
                   <div>
-                    <h3 className="text-sm font-semibold text-surface-900">More Filters</h3>
+                    <h3 className="text-sm font-semibold text-surface-900">
+                      {t('pipeline.moreFiltersBtn')}
+                    </h3>
                     <p className="text-xs text-surface-500">
-                      Filter by acquisition source, specialty, B2B partner, or priority temperature.
+                      {t('pipeline.moreFiltersDesc')}
                     </p>
                   </div>
                   <button
                     type="button"
-                    aria-label="Close secondary filters"
+                    aria-label={t('pipeline.closeFiltersAria')}
                     onClick={() => {
                       setMoreFiltersOpen(false);
                       moreFiltersButtonRef.current?.focus();
@@ -1153,26 +1228,26 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Select
-                    label="Source"
+                    label={t('pipeline.sourceLabel')}
                     value={sourceFilter}
                     onChange={setSourceFilter}
                     options={sourceOptions}
                   />
                   <Select
-                    label="Specialty"
+                    label={t('pipeline.specialtyLabel')}
                     value={specialtyFilter}
                     onChange={setSpecialtyFilter}
                     options={specialtyOptions}
                   />
                   <Select
-                    label="Partner"
+                    label={t('pipeline.partnerLabel')}
                     value={partnerFilter}
                     onChange={setPartnerFilter}
                     options={partnerOptions}
                     searchable
                   />
                   <Select
-                    label="Temperature"
+                    label={t('pipeline.temperatureLabel')}
                     value={temperatureFilter}
                     onChange={setTemperatureFilter}
                     options={temperatureOptions}
@@ -1186,7 +1261,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                     disabled={activeSecondaryFilterCount === 0}
                     className="min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent transition-colors"
                   >
-                    Clear secondary filters
+                    {t('pipeline.clearSecondaryFilters')}
                   </button>
                   <Button
                     type="button"
@@ -1197,7 +1272,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                       moreFiltersButtonRef.current?.focus();
                     }}
                   >
-                    Done
+                    {t('pipeline.doneBtn')}
                   </Button>
                 </div>
               </div>
@@ -1216,7 +1291,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 }`}
               >
                 <Kanban className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Kanban Board</span>
+                <span>{t('pipeline.kanbanViewBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1228,7 +1303,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 }`}
               >
                 <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Triage Table</span>
+                <span>{t('pipeline.tableViewBtn')}</span>
               </button>
             </div>
           </div>
@@ -1237,7 +1312,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         {selectedLeadIds.length > 0 && (
           <div className="p-3 rounded-md bg-primary-50/70 border border-primary-200 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-primary-900 tabular-nums">
-              {selectedLeadIds.length} lead{selectedLeadIds.length === 1 ? '' : 's'} selected
+              {selectedLeadIds.length === 1
+                ? t('pipeline.selectedOne')
+                : t('pipeline.selectedMany', { count: selectedLeadIds.length })}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -1248,11 +1325,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 onClick={handleBulkClaim}
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Claim Selected</span>
+                <span>{t('pipeline.claimSelectedBtn')}</span>
               </Button>
               <div className="flex items-center gap-1.5">
                 <select
-                  aria-label="Bulk target pipeline stage"
+                  aria-label={t('pipeline.bulkStageAria')}
                   value={bulkTargetStage}
                   onChange={(e) => setBulkTargetStage(e.target.value)}
                   disabled={bulkBusy}
@@ -1260,7 +1337,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 >
                   {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => (
                     <option key={st} value={st}>
-                      {LEAD_STATUS_LABELS[st] || st}
+                      {getStatusLabel(st)}
                     </option>
                   ))}
                 </select>
@@ -1270,7 +1347,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   isLoading={bulkBusy}
                   onClick={handleBulkStageMove}
                 >
-                  Apply Stage
+                  {t('pipeline.applyStageBtn')}
                 </Button>
               </div>
               <Button
@@ -1280,7 +1357,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 disabled={bulkBusy}
                 onClick={() => setSelectedLeadIds([])}
               >
-                Clear
+                {t('pipeline.clearBtn')}
               </Button>
             </div>
           </div>
@@ -1289,14 +1366,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         {hasActiveFilters && (
           <div className="flex items-center justify-between pt-1 text-xs text-surface-600">
             <span className="tabular-nums">
-              Showing {leads.length} of {meta.total} lead{meta.total === 1 ? '' : 's'}
+              {t(meta.total === 1 ? 'pipeline.showingOfTotalOne' : 'pipeline.showingOfTotalMany', {
+                count: leads.length,
+                total: meta.total,
+              })}
             </span>
             <button
               type="button"
               onClick={clearAllFilters}
               className="text-primary-700 hover:text-primary-800 font-medium min-h-11 px-2"
             >
-              Clear all filters
+              {t('pipeline.clearAllFilters')}
             </button>
           </div>
         )}
@@ -1307,7 +1387,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         <Card className="py-16 text-center">
           <div className="inline-flex items-center gap-2.5 text-xs text-surface-500">
             <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-            <span>Loading leads pipeline...</span>
+            <span>{t('pipeline.loading')}</span>
           </div>
         </Card>
       ) : viewMode === 'KANBAN' ? (
@@ -1315,7 +1395,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           {meta.total > leads.length && (
             <div className="p-3 rounded-md bg-info-50 border border-info-200 text-xs text-info-900 flex flex-wrap items-center justify-between gap-2">
               <span className="tabular-nums">
-                Showing the latest {leads.length} of {meta.total} matching leads on the Kanban board. Switch to Triage Table or narrow filters to view all.
+                {t('pipeline.kanbanOverflowBanner', {
+                  count: leads.length,
+                  total: meta.total,
+                })}
               </span>
               <Button
                 type="button"
@@ -1323,7 +1406,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 variant="secondary"
                 onClick={() => setViewMode('TABLE')}
               >
-                Switch to Triage Table
+                {t('pipeline.switchToTableBtn')}
               </Button>
             </div>
           )}
@@ -1338,7 +1421,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 >
                   <div className="px-3.5 py-3 border-b border-surface-200 bg-white rounded-t-lg flex items-center justify-between gap-2 shrink-0">
                     <span className="text-xs font-semibold text-surface-900 truncate">
-                      {LEAD_STATUS_LABELS[colStatus] || colStatus}
+                      {getStatusLabel(colStatus)}
                     </span>
                     <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 tabular-nums">
                       {columnLeads.length}
@@ -1348,7 +1431,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   <div className="p-2.5 space-y-2.5 overflow-y-auto flex-1">
                     {columnLeads.length === 0 ? (
                       <div className="py-8 px-3 text-center text-xs text-surface-500">
-                        No leads in stage
+                        {t('pipeline.noLeadsInStage')}
                       </div>
                     ) : (
                       columnLeads.map((lead) => (
@@ -1361,7 +1444,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                               {lead.status !== 'CONVERTED' && (
                                 <input
                                   type="checkbox"
-                                  aria-label={`Select lead ${lead.fullName}`}
+                                  aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
                                   checked={selectedLeadIds.includes(lead.id)}
                                   onChange={() => toggleSelectLead(lead.id)}
                                   className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
@@ -1386,7 +1469,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                             </Link>
                             <p className="text-xs text-surface-500 mt-0.5 truncate">
                               {lead.nationality}
-                              {lead.preferredLanguage ? ` · ${lead.preferredLanguage}` : ''}
+                              {lead.preferredLanguage
+                                ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
+                                : ''}
                             </p>
                           </div>
 
@@ -1403,7 +1488,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                               nowMs={nowMs}
                             />
                             <Badge variant="default" size="sm">
-                              {LEAD_SOURCE_LABELS[lead.source] || lead.source}
+                              {getSourceLabel(lead.source)}
                             </Badge>
                             {lead.referralPartner && (
                               <Badge variant="primary" size="sm">
@@ -1414,10 +1499,14 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
                           {(lead.preliminaryQuoteUsd || lead.specialtyInterest) && (
                             <div className="text-xs text-surface-600 flex items-center justify-between gap-2 pt-1 border-t border-surface-100 tabular-nums">
-                              <span className="truncate">{lead.specialtyInterest || 'General'}</span>
+                              <span className="truncate">
+                                {lead.specialtyInterest
+                                  ? getSpecialtyLabel(lead.specialtyInterest)
+                                  : t('pipeline.generalLabel')}
+                              </span>
                               {lead.preliminaryQuoteUsd && (
                                 <span className="font-medium text-surface-800">
-                                  {formatCurrencyUsd(lead.preliminaryQuoteUsd)}
+                                  {formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag)}
                                 </span>
                               )}
                             </div>
@@ -1426,7 +1515,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                           {lead.status !== 'CONVERTED' && (
                             <div className="pt-1">
                               <select
-                                aria-label={`Move stage for ${lead.fullName}`}
+                                aria-label={t('pipeline.moveStageAria', { name: lead.fullName })}
                                 value={lead.status}
                                 disabled={movingStageId === lead.id}
                                 onChange={(e) => {
@@ -1439,7 +1528,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                               >
                                 {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => (
                                   <option key={st} value={st}>
-                                    Stage: {LEAD_STATUS_LABELS[st] || st}
+                                    {t('pipeline.stagePrefix', { stage: getStatusLabel(st) })}
                                   </option>
                                 ))}
                               </select>
@@ -1457,11 +1546,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                                 className="flex-1"
                               >
                                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Claim</span>
+                                <span>{t('pipeline.claimBtn')}</span>
                               </Button>
                             ) : (
                               <span className="text-xs text-surface-500 truncate flex-1">
-                                {lead.assignedManager?.fullName || 'Assigned'}
+                                {lead.assignedManager?.fullName || t('pipeline.assignedFallback')}
                               </span>
                             )}
 
@@ -1469,7 +1558,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                               href={`${basePath}/${lead.id}`}
                               className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors shrink-0"
                             >
-                              Open Dossier
+                              {t('pipeline.openDossierBtn')}
                             </Link>
                           </div>
                         </div>
@@ -1490,7 +1579,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   <th className="px-4 py-3 text-left w-10">
                     <input
                       type="checkbox"
-                      aria-label="Select all visible active leads"
+                      aria-label={t('pipeline.selectAllAria')}
                       checked={
                         selectableLeads.length > 0 &&
                         selectedLeadIds.length === selectableLeads.length
@@ -1500,25 +1589,25 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                     />
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Lead &amp; Nationality
+                    {t('pipeline.colLeadNationality')}
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Clinical &amp; Quote
+                    {t('pipeline.colClinicalQuote')}
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Score
+                    {t('pipeline.colScore')}
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    SLA &amp; Follow-Up
+                    {t('pipeline.colSlaFollowUp')}
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Stage &amp; Source
+                    {t('pipeline.colStageSource')}
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Coordinator
+                    {t('pipeline.colCoordinator')}
                   </th>
                   <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    Actions
+                    {t('pipeline.colActions')}
                   </th>
                 </tr>
               </thead>
@@ -1526,7 +1615,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 {leads.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-5 py-12 text-center text-xs text-surface-500">
-                      No leads match your current filters.
+                      {t('pipeline.emptyTable')}
                     </td>
                   </tr>
                 ) : (
@@ -1536,7 +1625,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                         {lead.status !== 'CONVERTED' && (
                           <input
                             type="checkbox"
-                            aria-label={`Select lead ${lead.fullName}`}
+                            aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
                             checked={selectedLeadIds.includes(lead.id)}
                             onChange={() => toggleSelectLead(lead.id)}
                             className="w-4 h-4 mt-1 rounded accent-primary-600 cursor-pointer"
@@ -1553,19 +1642,25 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                         </Link>
                         <p className="text-xs text-surface-500 mt-0.5">
                           {lead.nationality}
-                          {lead.preferredLanguage ? ` · ${lead.preferredLanguage}` : ''}
+                          {lead.preferredLanguage
+                            ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
+                            : ''}
                         </p>
                       </td>
                       <td className="px-4 py-3.5 align-top max-w-xs">
                         <p className="text-xs font-medium text-surface-800">
-                          {lead.specialtyInterest || 'General Inquiry'}
+                          {lead.specialtyInterest
+                            ? getSpecialtyLabel(lead.specialtyInterest)
+                            : t('pipeline.generalInquiry')}
                         </p>
                         <p className="text-xs text-surface-500 line-clamp-2 mt-0.5">
                           {lead.medicalCondition}
                         </p>
                         {lead.preliminaryQuoteUsd && (
                           <p className="text-xs font-medium text-primary-800 mt-1 tabular-nums">
-                            Est: {formatCurrencyUsd(lead.preliminaryQuoteUsd)}
+                            {t('pipeline.estPrefix', {
+                              amount: formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag),
+                            })}
                           </p>
                         )}
                       </td>
@@ -1585,7 +1680,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                         />
                         {lead.nextFollowUpAt && (
                           <p className="text-xs text-surface-500 tabular-nums">
-                            Next: {formatDateTimeShort(lead.nextFollowUpAt)}
+                            {t('pipeline.nextFollowUpPrefix', {
+                              date: formatDateTimeShort(lead.nextFollowUpAt, locale),
+                            })}
                           </p>
                         )}
                       </td>
@@ -1595,7 +1692,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                         </div>
                         <div className="flex flex-wrap gap-1">
                           <Badge variant="default" size="sm">
-                            {LEAD_SOURCE_LABELS[lead.source] || lead.source}
+                            {getSourceLabel(lead.source)}
                           </Badge>
                           {lead.referralPartner && (
                             <Badge variant="primary" size="sm">
@@ -1607,7 +1704,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                       <td className="px-4 py-3.5 align-top text-sm text-surface-700">
                         {lead.assignedManager?.fullName || (
                           <Badge variant="warning" size="sm">
-                            Unclaimed Pool
+                            {t('pipeline.unclaimedPoolBadge')}
                           </Badge>
                         )}
                       </td>
@@ -1621,14 +1718,14 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                               isLoading={claimingId === lead.id}
                               onClick={() => void handleClaimLead(lead.id)}
                             >
-                              Claim
+                              {t('pipeline.claimBtn')}
                             </Button>
                           )}
                           <Link
                             href={`${basePath}/${lead.id}`}
                             className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors whitespace-nowrap"
                           >
-                            Open Dossier
+                            {t('pipeline.openDossierBtn')}
                           </Link>
                         </div>
                       </td>
@@ -1642,7 +1739,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           {totalPages > 1 && (
             <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-xs text-surface-600">
               <span className="tabular-nums">
-                Page {meta.page} of {totalPages} ({meta.total} total)
+                {t('pipeline.paginationText', {
+                  page: meta.page,
+                  totalPages,
+                  total: meta.total,
+                })}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -1652,7 +1753,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   disabled={meta.page <= 1}
                   onClick={() => void fetchLeads(meta.page - 1)}
                 >
-                  Previous
+                  {t('pipeline.previousBtn')}
                 </Button>
                 <Button
                   type="button"
@@ -1661,7 +1762,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   disabled={meta.page >= totalPages}
                   onClick={() => void fetchLeads(meta.page + 1)}
                 >
-                  Next
+                  {t('pipeline.nextBtn')}
                 </Button>
               </div>
             </div>
@@ -1673,20 +1774,28 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       <Modal
         open={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        title="Log New Patient Inquiry"
-        subtitle="Creates a scored CRM lead with automatic SLA countdown and duplicate detection."
+        title={t('pipeline.createModal.title')}
+        subtitle={t('pipeline.createModal.subtitle')}
         maxWidthClass="max-w-2xl"
       >
         {createdDuplicateInfo ? (
           <div className="space-y-4">
             <div className="p-3.5 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 space-y-2">
               <p className="font-semibold">
-                Inquiry {createdDuplicateInfo.referenceNo} logged — Potential Duplicate(s) Detected
+                {t('pipeline.createModal.dupAlertTitle', {
+                  ref: createdDuplicateInfo.referenceNo,
+                })}
               </p>
               <ul className="space-y-1 text-warning-800">
                 {createdDuplicateInfo.duplicates.map((dup) => (
                   <li key={`${dup.kind}-${dup.id}`}>
-                    {dup.kind}: {dup.fullName} ({dup.matchedBy.join(' & ')}) · {dup.status}
+                    {dup.kind === 'LEAD'
+                      ? t('pipeline.createModal.dupKindLead')
+                      : t('pipeline.createModal.dupKindPatient')}
+                    : {dup.fullName} ({formatMatchedBy(dup.matchedBy)}) ·{' '}
+                    {dup.kind === 'LEAD'
+                      ? getStatusLabel(dup.status)
+                      : localizeEnumLabel(dup.status, tEnums, 'status')}
                   </li>
                 ))}
               </ul>
@@ -1698,7 +1807,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 variant="secondary"
                 onClick={() => setIsCreateOpen(false)}
               >
-                Close
+                {t('pipeline.createModal.closeBtn')}
               </Button>
               <Button
                 type="button"
@@ -1709,13 +1818,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   setNewLead(INITIAL_NEW_LEAD);
                 }}
               >
-                Log Another Inquiry
+                {t('pipeline.createModal.logAnotherBtn')}
               </Button>
               <Link
                 href={`${basePath}/${createdDuplicateInfo.leadId}`}
                 className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors"
               >
-                Open Lead Dossier
+                {t('pipeline.createModal.openDossierBtn')}
               </Link>
             </div>
           </div>
@@ -1723,93 +1832,99 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           <form onSubmit={handleCreateLead} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
-              label="Patient Full Name"
+              label={t('pipeline.createModal.fullNameLabel')}
               required
               value={newLead.fullName}
               onChange={(e) => setNewLead((p) => ({ ...p, fullName: e.target.value }))}
-              placeholder="e.g. Tariq Al-Said"
+              placeholder={t('pipeline.createModal.fullNamePlaceholder')}
             />
             <Input
-              label="Nationality"
+              label={t('pipeline.createModal.nationalityLabel')}
               required
               value={newLead.nationality}
               onChange={(e) => setNewLead((p) => ({ ...p, nationality: e.target.value }))}
-              placeholder="e.g. Oman"
+              placeholder={t('pipeline.createModal.nationalityPlaceholder')}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Input
-              label="Phone Number"
+              label={t('pipeline.createModal.phoneLabel')}
               type="tel"
               value={newLead.phone}
               onChange={(e) => setNewLead((p) => ({ ...p, phone: e.target.value }))}
-              placeholder="+968 9123 4567"
+              placeholder={t('pipeline.createModal.phonePlaceholder')}
             />
             <Input
-              label="WhatsApp Number"
+              label={t('pipeline.createModal.whatsappLabel')}
               type="tel"
               value={newLead.whatsappNumber}
               onChange={(e) => setNewLead((p) => ({ ...p, whatsappNumber: e.target.value }))}
-              placeholder="+968 9123 4567"
+              placeholder={t('pipeline.createModal.phonePlaceholder')}
             />
             <Input
-              label="Email Address"
+              label={t('pipeline.createModal.emailLabel')}
               type="email"
               value={newLead.email}
               onChange={(e) => setNewLead((p) => ({ ...p, email: e.target.value }))}
-              placeholder="patient@example.com"
+              placeholder={t('pipeline.createModal.emailPlaceholder')}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Select
-              label="Preferred Language"
+              label={t('pipeline.createModal.languageLabel')}
               value={newLead.preferredLanguage}
               onChange={(val) => setNewLead((p) => ({ ...p, preferredLanguage: val }))}
-              options={COMMON_LANGUAGES.map((l) => ({ value: l, label: l }))}
+              options={COMMON_LANGUAGES.map((l) => ({ value: l, label: getLanguageLabel(l) }))}
             />
             <Select
-              label="Inquiry Source"
+              label={t('pipeline.createModal.sourceLabel')}
               value={newLead.source}
               onChange={(val) => setNewLead((p) => ({ ...p, source: val }))}
               options={LEAD_SOURCES.map((s) => ({
                 value: s,
-                label: LEAD_SOURCE_LABELS[s] || s,
+                label: getSourceLabel(s),
               }))}
             />
             <Select
-              label="Urgency Level"
+              label={t('pipeline.createModal.urgencyLabel')}
               value={newLead.urgencyLevel}
               onChange={(val) => setNewLead((p) => ({ ...p, urgencyLevel: val }))}
-              options={LEAD_URGENCY_LEVELS.map((u) => ({ value: u, label: humanizeLabel(u) }))}
+              options={LEAD_URGENCY_LEVELS.map((u) => ({
+                value: u,
+                label: t(`urgencies.${u}`),
+              }))}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Select
-              label="Specialty Interest"
+              label={t('pipeline.createModal.specialtyLabel')}
               value={newLead.specialtyInterest}
               onChange={(val) => setNewLead((p) => ({ ...p, specialtyInterest: val }))}
               options={[
-                { value: '', label: 'Select Specialty...' },
-                ...MVT_SPECIALTY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+                { value: '', label: t('pipeline.createModal.selectSpecialtyPlaceholder') },
+                ...MVT_SPECIALTY_OPTIONS.map((o) => ({
+                  value: o.value,
+                  label: t(`specialties.${o.value}`),
+                })),
               ]}
             />
             <Select
-              label="Travel Window"
+              label={t('pipeline.createModal.travelWindowLabel')}
               value={newLead.preferredTravelWindow}
               onChange={(val) => setNewLead((p) => ({ ...p, preferredTravelWindow: val }))}
               options={[
-                { value: '', label: 'Not Specified' },
+                { value: '', label: t('pipeline.createModal.notSpecified') },
                 ...PREFERRED_TRAVEL_WINDOWS.map((w) => ({
                   value: w,
-                  label: TRAVEL_WINDOW_LABELS[w] || w,
+                  label: t(`travelWindows.${w}`),
                 })),
               ]}
             />
             <Input
-              label="Est. Budget (USD)"
+              label={t('pipeline.createModal.budgetLabel')}
               type="number"
               min="0"
               value={newLead.estimatedBudgetUsd}
@@ -1820,11 +1935,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Select
-              label="B2B Referral Partner (Optional)"
+              label={t('pipeline.createModal.partnerLabel')}
               value={newLead.referralPartnerId}
               onChange={(val) => setNewLead((p) => ({ ...p, referralPartnerId: val }))}
               options={[
-                { value: '', label: 'Direct / No Partner' },
+                { value: '', label: t('pipeline.createModal.directNoPartner') },
                 ...partners
                   .filter((p) => p.isActive !== false)
                   .map((p) => ({ value: p.id, label: `${p.name} (${p.code})` })),
@@ -1833,30 +1948,30 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             />
             {role === 'ADMIN' ? (
               <Select
-                label="Assign Coordinator (Optional)"
+                label={t('pipeline.createModal.assignCoordinatorLabel')}
                 value={newLead.assignedManagerId}
                 onChange={(val) => setNewLead((p) => ({ ...p, assignedManagerId: val }))}
                 options={[
-                  { value: '', label: 'Auto-Route by Language & Workload' },
+                  { value: '', label: t('pipeline.createModal.autoRouteOption') },
                   ...coordinators.map((c) => ({ value: c.id, label: c.fullName })),
                 ]}
                 searchable
               />
             ) : (
               <Input
-                label="Country of Residence (Optional)"
+                label={t('pipeline.createModal.residenceLabel')}
                 value={newLead.countryOfResidence}
                 onChange={(e) =>
                   setNewLead((p) => ({ ...p, countryOfResidence: e.target.value }))
                 }
-                placeholder="e.g. UAE"
+                placeholder={t('pipeline.createModal.residencePlaceholder')}
               />
             )}
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="new-lead-condition" className="block text-xs font-medium text-surface-700">
-              Medical Condition &amp; Inquiry Details <span className="text-danger-500">*</span>
+              {t('pipeline.createModal.conditionLabel')} <span className="text-danger-500">*</span>
             </label>
             <textarea
               id="new-lead-condition"
@@ -1864,7 +1979,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               rows={3}
               value={newLead.medicalCondition}
               onChange={(e) => setNewLead((p) => ({ ...p, medicalCondition: e.target.value }))}
-              placeholder="Describe diagnosis, requested procedure, symptoms, and companion count..."
+              placeholder={t('pipeline.createModal.conditionPlaceholder')}
               className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
@@ -1879,7 +1994,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 }
                 className="w-4 h-4 rounded accent-primary-600"
               />
-              <span>Diagnostic reports available</span>
+              <span>{t('pipeline.createModal.reportsAvail')}</span>
             </label>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
               <input
@@ -1888,7 +2003,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 onChange={(e) => setNewLead((p) => ({ ...p, passportReady: e.target.checked }))}
                 className="w-4 h-4 rounded accent-primary-600"
               />
-              <span>Valid passport ready</span>
+              <span>{t('pipeline.createModal.passportReady')}</span>
             </label>
           </div>
 
@@ -1908,10 +2023,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               onClick={() => setIsCreateOpen(false)}
               disabled={creating}
             >
-              Cancel
+              {t('pipeline.createModal.cancelBtn')}
             </Button>
             <Button type="submit" isLoading={creating}>
-              Save &amp; Score Lead
+              {t('pipeline.createModal.submitBtn')}
             </Button>
           </div>
           </form>
@@ -1924,13 +2039,13 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           open={isImportOpen}
           onClose={() => setIsImportOpen(false)}
           preventClose={importing || pendingConfirm?.kind === 'BULK_IMPORT'}
-          title="Bulk Import Leads from CSV"
-          subtitle="Validates up to 500 rows with per-row Zod schema checks and auto-routing."
+          title={t('pipeline.importModal.title')}
+          subtitle={t('pipeline.importModal.subtitle')}
           maxWidthClass="max-w-2xl"
         >
           <form onSubmit={handleBulkImportSubmit} className="space-y-4">
             <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600 space-y-1">
-              <p className="font-medium text-surface-800">Supported CSV Headers</p>
+              <p className="font-medium text-surface-800">{t('pipeline.importModal.headersHeading')}</p>
               <p className="font-mono text-xs break-all">
                 fullName,nationality,phone,whatsappNumber,email,medicalCondition,specialtyInterest,urgencyLevel,preferredLanguage,source,preferredTravelWindow,estimatedBudgetUsd,hasDiagnosticReports,passportReady
               </p>
@@ -1941,7 +2056,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 htmlFor="csv-upload-input"
                 className="block text-xs font-medium text-surface-700 mb-1.5"
               >
-                Upload CSV File
+                {t('pipeline.importModal.uploadLabel')}
               </label>
               <input
                 id="csv-upload-input"
@@ -1954,8 +2069,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
             <div className="space-y-1.5">
               <label htmlFor="csv-paste-area" className="block text-xs font-medium text-surface-700">
-                Or Paste CSV Content ({parsedImportRows.length} data row
-                {parsedImportRows.length === 1 ? '' : 's'} detected)
+                {parsedImportRows.length === 1
+                  ? t('pipeline.importModal.pasteLabelOne')
+                  : t('pipeline.importModal.pasteLabelMany', { count: parsedImportRows.length })}
               </label>
               <textarea
                 id="csv-paste-area"
@@ -1967,7 +2083,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   if (!val.trim()) setCsvFilename(null);
                   setImportResult(null);
                 }}
-                placeholder={`fullName,nationality,phone,medicalCondition,source\nTariq Al-Said,Oman,+96891234567,Coronary bypass evaluation,WHATSAPP`}
+                placeholder={`fullName,nationality,phone,medicalCondition,source\nDilshod Rakhimov,Uzbekistan,+998901234567,Coronary bypass evaluation,WHATSAPP`}
                 className="w-full p-2.5 rounded-md border border-surface-400 bg-white font-mono text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
               />
             </div>
@@ -1975,13 +2091,19 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             {importResult && (
               <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs space-y-2">
                 <p className="font-semibold text-surface-900 tabular-nums">
-                  Created: {importResult.createdCount} · Skipped: {importResult.skippedCount}
+                  {t('pipeline.importModal.resultSummary', {
+                    created: importResult.createdCount,
+                    skipped: importResult.skippedCount,
+                  })}
                 </p>
                 {importResult.errors.length > 0 && (
                   <ul className="max-h-32 overflow-y-auto space-y-1 text-danger-700">
                     {importResult.errors.map((errItem) => (
                       <li key={errItem.row}>
-                        Row {errItem.row}: {errItem.error}
+                        {t('pipeline.importModal.rowError', {
+                          row: errItem.row,
+                          error: errItem.error,
+                        })}
                       </li>
                     ))}
                   </ul>
@@ -1996,10 +2118,12 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 onClick={() => setIsImportOpen(false)}
                 disabled={importing}
               >
-                Close
+                {t('pipeline.importModal.closeBtn')}
               </Button>
               <Button type="submit" isLoading={importing} disabled={parsedImportRows.length === 0}>
-                Import {parsedImportRows.length > 0 ? `${parsedImportRows.length} Rows` : 'CSV'}
+                {parsedImportRows.length > 0
+                  ? t('pipeline.importModal.importRowsBtn', { count: parsedImportRows.length })
+                  : t('pipeline.importModal.importCsvBtn')}
               </Button>
             </div>
           </form>
@@ -2020,34 +2144,33 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         }
 
         if (pendingConfirm.kind === 'STAGE_MOVE') {
-          const fromLabel =
-            LEAD_STATUS_LABELS[pendingConfirm.lead.status] ||
-            humanizeLabel(pendingConfirm.lead.status);
-          const toLabel =
-            LEAD_STATUS_LABELS[pendingConfirm.nextStatus] ||
-            humanizeLabel(pendingConfirm.nextStatus);
+          const fromLabel = getStatusLabel(pendingConfirm.lead.status);
+          const toLabel = getStatusLabel(pendingConfirm.nextStatus);
           const isTerminal =
             pendingConfirm.nextStatus === 'LOST' ||
             pendingConfirm.nextStatus === 'CONVERTED';
           const details: ConfirmDialogDetail[] = [
             {
-              label: 'Lead Name',
+              label: t('pipeline.confirmStageMove.leadNameLabel'),
               value: `${pendingConfirm.lead.fullName} (${pendingConfirm.lead.referenceNo})`,
             },
-            { label: 'Stage Change', value: `${fromLabel} → ${toLabel}` },
+            {
+              label: t('pipeline.confirmStageMove.stageChangeLabel'),
+              value: `${fromLabel} → ${toLabel}`,
+            },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Confirm Pipeline Stage Move?"
+              title={t('pipeline.confirmStageMove.title')}
               message={
                 isTerminal
-                  ? 'Moving a lead to a terminal stage removes it from active triage queues. Stage guardrails will be checked before saving.'
-                  : 'Confirm moving this inquiry to the selected pipeline stage. Stage guardrails (such as preliminary quote or target hospital requirements) will be validated.'
+                  ? t('pipeline.confirmStageMove.msgTerminal')
+                  : t('pipeline.confirmStageMove.msgStandard')
               }
               details={details}
-              confirmLabel="Move Stage"
+              confirmLabel={t('pipeline.confirmStageMove.confirmBtn')}
               variant={isTerminal ? 'danger' : 'warning'}
               loading={movingStageId === pendingConfirm.lead.id}
               onConfirm={() =>
@@ -2061,19 +2184,25 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         if (pendingConfirm.kind === 'BULK_CLAIM') {
           const details: ConfirmDialogDetail[] = [
             {
-              label: 'Selected Leads',
-              value: `${pendingConfirm.eligibleCount} unclaimed (${pendingConfirm.selectedCount} selected)`,
+              label: t('pipeline.confirmBulkClaim.selectedLabel'),
+              value: t('pipeline.confirmBulkClaim.selectedValue', {
+                eligible: pendingConfirm.eligibleCount,
+                selected: pendingConfirm.selectedCount,
+              }),
             },
-            { label: 'Action', value: 'Claim & assign to your pipeline' },
+            {
+              label: t('pipeline.confirmBulkClaim.actionLabel'),
+              value: t('pipeline.confirmBulkClaim.actionValue'),
+            },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Claim Selected Unclaimed Leads?"
-              message="All eligible unclaimed leads in your selection will be assigned directly to your coordinator pipeline."
+              title={t('pipeline.confirmBulkClaim.title')}
+              message={t('pipeline.confirmBulkClaim.message')}
               details={details}
-              confirmLabel="Claim Leads"
+              confirmLabel={t('pipeline.confirmBulkClaim.confirmBtn')}
               variant="primary"
               loading={bulkBusy}
               onConfirm={() => void executeBulkClaim()}
@@ -2083,24 +2212,28 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         }
 
         if (pendingConfirm.kind === 'BULK_STAGE') {
-          const targetLabel =
-            LEAD_STATUS_LABELS[pendingConfirm.targetStage] ||
-            humanizeLabel(pendingConfirm.targetStage);
+          const targetLabel = getStatusLabel(pendingConfirm.targetStage);
           const details: ConfirmDialogDetail[] = [
             {
-              label: 'Selected Leads',
-              value: `${pendingConfirm.eligibleCount} eligible (${pendingConfirm.selectedCount} selected)`,
+              label: t('pipeline.confirmBulkStage.selectedLabel'),
+              value: t('pipeline.confirmBulkStage.selectedValue', {
+                eligible: pendingConfirm.eligibleCount,
+                selected: pendingConfirm.selectedCount,
+              }),
             },
-            { label: 'Target Stage', value: targetLabel },
+            {
+              label: t('pipeline.confirmBulkStage.targetStageLabel'),
+              value: targetLabel,
+            },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Apply Bulk Pipeline Stage Update?"
-              message="Eligible selected leads will transition to the chosen stage. Leads missing required stage-gate fields (e.g., preliminary quote or hospital target) will be skipped."
+              title={t('pipeline.confirmBulkStage.title')}
+              message={t('pipeline.confirmBulkStage.message')}
               details={details}
-              confirmLabel="Apply Stage"
+              confirmLabel={t('pipeline.confirmBulkStage.confirmBtn')}
               variant="warning"
               loading={bulkBusy}
               onConfirm={() => void executeBulkStageMove()}
@@ -2111,23 +2244,32 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
         const details: ConfirmDialogDetail[] = [
           {
-            label: 'Rows Detected',
-            value: `${pendingConfirm.rowCount} row${pendingConfirm.rowCount === 1 ? '' : 's'}`,
+            label: t('pipeline.confirmImport.rowsDetectedLabel'),
+            value:
+              pendingConfirm.rowCount === 1
+                ? t('pipeline.confirmImport.rowsOne')
+                : t('pipeline.confirmImport.rowsMany', { count: pendingConfirm.rowCount }),
           },
           {
-            label: 'Valid Leads Preview',
-            value: `${pendingConfirm.validCount} of ${pendingConfirm.rowCount} ready`,
+            label: t('pipeline.confirmImport.validPreviewLabel'),
+            value: t('pipeline.confirmImport.validPreviewValue', {
+              valid: pendingConfirm.validCount,
+              total: pendingConfirm.rowCount,
+            }),
           },
-          { label: 'Source / File', value: pendingConfirm.sourceLabel },
+          {
+            label: t('pipeline.confirmImport.sourceFileLabel'),
+            value: pendingConfirm.sourceLabel,
+          },
         ];
 
         return (
           <ConfirmDialog
             open
-            title="Confirm Bulk CSV Lead Import?"
-            message="Importing creates CRM lead records, scores inquiries, initializes response SLA timers, and auto-routes leads to coordinators."
+            title={t('pipeline.confirmImport.title')}
+            message={t('pipeline.confirmImport.message')}
             details={details}
-            confirmLabel="Confirm & Import Leads"
+            confirmLabel={t('pipeline.confirmImport.confirmBtn')}
             variant="warning"
             loading={importing}
             onConfirm={() => void executeBulkImport()}

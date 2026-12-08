@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { CASE_STATUS_LABELS } from '@/lib/constants';
+import { useTranslations } from 'next-intl';
+import { localizeEnumLabel } from '@/lib/i18n/format';
 import { Badge, type BadgeVariant } from './Badge';
 
 interface StatusBadgeProps {
@@ -82,17 +83,10 @@ const statusVariantMap: Record<string, BadgeVariant> = {
   UNCHANGED: 'warning',
 };
 
-function formatLabel(status: string): string {
-  if (CASE_STATUS_LABELS[status]) return CASE_STATUS_LABELS[status];
-  return status
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (l) => l.toUpperCase())
-    .replace('To Patient', 'to Patient');
-}
-
 export function StatusBadge({ status, label, size = 'sm', className = '' }: StatusBadgeProps) {
+  const tEnums = useTranslations('enums');
   const variant = statusVariantMap[status] || 'default';
-  const displayLabel = label || formatLabel(status);
+  const displayLabel = label || localizeEnumLabel(status, tEnums, 'status');
 
   return (
     <Badge variant={variant} size={size} dot className={className}>

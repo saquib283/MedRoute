@@ -2,10 +2,13 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { ShieldCheck, Building2, ClipboardCheck } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import logoImg from '../../../public/assets/logo.png';
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
+  const tShell = useTranslations('auth.shell');
   return (
     <div className="min-h-screen flex bg-surface-100 font-sans antialiased">
       {/* Left Column — Authentication Form */}
@@ -19,10 +22,13 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
                 className="h-7 w-auto object-contain"
                 priority
               />
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-medium border border-surface-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                Care &amp; Operations Portal
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-medium border border-surface-200">
+                  <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                  {tShell('portalBadge')}
+                </span>
+                <LanguageSwitcher variant="compact" />
+              </div>
             </div>
 
             {children}
@@ -30,21 +36,21 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="text-xs text-center text-surface-600 mt-6 space-y-1">
-          <p>© 2026 Afzal Healthcare (MediRoute India). All rights reserved.</p>
+          <p>{tShell('copyright')}</p>
           <div className="flex items-center justify-center gap-3">
             <Link href="/terms" className="hover:text-primary-700 transition-colors underline py-2 px-1">
-              Terms &amp; Conditions
+              {tShell('termsLink')}
             </Link>
             <span>•</span>
             <Link href="/privacy" className="hover:text-primary-700 transition-colors underline py-2 px-1">
-              Privacy Policy
+              {tShell('privacyLink')}
             </Link>
           </div>
         </div>
       </main>
 
       {/* Right Column — Matte Institutional Clinical Summary */}
-      <aside aria-label="Platform overview" className="hidden lg:flex lg:w-[46%] xl:w-[50%] bg-surface-900 border-s border-surface-800 flex-col justify-between p-12 text-white">
+      <aside aria-label={tShell('operationsLabel')} className="hidden lg:flex lg:w-[46%] xl:w-[50%] bg-surface-900 border-s border-surface-800 flex-col justify-between p-12 text-white">
         <div className="flex items-center justify-between border-b border-surface-800 pb-6">
           <Image
             src={logoImg}
@@ -53,16 +59,16 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             priority
           />
           <span className="text-xs text-surface-300 font-medium">
-            International Patient Operations
+            {tShell('operationsLabel')}
           </span>
         </div>
 
         <div className="my-auto max-w-md space-y-6">
           <h2 className="text-2xl xl:text-3xl font-semibold tracking-tight leading-snug text-white">
-            Coordinated cross-border clinical care and hospital operations.
+            {tShell('heroTitle')}
           </h2>
           <p className="text-sm text-surface-200 leading-relaxed">
-            A unified workspace connecting international patients, case coordinators, and accredited hospital specialists from pre-travel review through recovery.
+            {tShell('heroDescription')}
           </p>
 
           <div className="space-y-4 pt-2 border-t border-surface-800">
@@ -71,9 +77,9 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
                 <Building2 className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-sm font-medium text-white">Accredited Hospital Network</h3>
+                <h3 className="text-sm font-medium text-white">{tShell('feature1Title')}</h3>
                 <p className="text-xs text-surface-300 mt-0.5 leading-relaxed">
-                  Direct scheduling and specialist review across JCI and NABH accredited Indian hospitals.
+                  {tShell('feature1Desc')}
                 </p>
               </div>
             </div>
@@ -83,9 +89,9 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
                 <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-sm font-medium text-white">Encrypted Medical Records &amp; 2FA</h3>
+                <h3 className="text-sm font-medium text-white">{tShell('feature2Title')}</h3>
                 <p className="text-xs text-surface-300 mt-0.5 leading-relaxed">
-                  Encrypted private medical records (ePHI), role-based access control, and full audit logging.
+                  {tShell('feature2Desc')}
                 </p>
               </div>
             </div>
@@ -95,9 +101,9 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
                 <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-sm font-medium text-white">Structured Milestone Tracking</h3>
+                <h3 className="text-sm font-medium text-white">{tShell('feature3Title')}</h3>
                 <p className="text-xs text-surface-300 mt-0.5 leading-relaxed">
-                  Clear visibility across medical visa letters, itemized invoices, recovery stays, and Fit-to-Fly travel sign-off.
+                  {tShell('feature3Desc')}
                 </p>
               </div>
             </div>
@@ -105,8 +111,8 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="flex items-center justify-between border-t border-surface-800 pt-5 text-xs text-surface-300">
-          <span>JCI &amp; NABH Partner Network</span>
-          <span>HIPAA &amp; DPDP Compliant Security</span>
+          <span>{tShell('networkBadge')}</span>
+          <span>{tShell('securityBadge')}</span>
         </div>
       </aside>
     </div>

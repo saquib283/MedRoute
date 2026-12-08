@@ -9,6 +9,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -17,16 +18,13 @@ import { Select, type SelectOption } from '@/components/ui/Select';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
-import {
-  LEAD_LOST_REASON_LABELS,
-  LEAD_SOURCE_LABELS,
-  LEAD_STATUS_LABELS,
-  MVT_SPECIALTY_OPTIONS,
-} from '@/lib/constants';
-import { humanizeLabel, humanizeStatus } from '@/lib/labels';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   LEAD_LOST_REASONS,
+  LEAD_SOURCES,
   LEAD_STATUSES,
   LEAD_URGENCY_LEVELS,
   PREFERRED_TRAVEL_WINDOWS,
@@ -35,11 +33,9 @@ import {
 } from '@/lib/validation/leads-crm-schemas';
 import { ConvertLeadModal } from './ConvertLeadModal';
 import {
-  ACTIVITY_TYPE_LABELS,
   LeadSlaBadge,
   LeadStatusBadge,
   LeadTemperatureBadge,
-  TRAVEL_WINDOW_LABELS,
   formatCurrencyUsd,
   formatDateTimeShort,
   toDateTimeLocalInput,
@@ -93,35 +89,125 @@ type RightRailField =
   | 'lostNotes';
 
 const COMPOSER_TYPES = [
-  { value: 'WHATSAPP', label: 'WhatsApp', Icon: MessageCircle },
-  { value: 'PHONE_CALL', label: 'Phone Call', Icon: Phone },
-  { value: 'EMAIL', label: 'Email', Icon: Mail },
-  { value: 'QUOTE_ESTIMATE', label: 'Quote Estimate', Icon: Receipt },
-  { value: 'FOLLOW_UP_SCHEDULED', label: 'Follow-Up', Icon: CalendarClock },
-  { value: 'NOTE', label: 'Note', Icon: FileText },
+  { value: 'WHATSAPP', labelKey: 'activityTypes.WHATSAPP', Icon: MessageCircle },
+  { value: 'PHONE_CALL', labelKey: 'activityTypes.PHONE_CALL', Icon: Phone },
+  { value: 'EMAIL', labelKey: 'activityTypes.EMAIL', Icon: Mail },
+  { value: 'QUOTE_ESTIMATE', labelKey: 'activityTypes.QUOTE_ESTIMATE', Icon: Receipt },
+  { value: 'FOLLOW_UP_SCHEDULED', labelKey: 'activityTypes.FOLLOW_UP_SHORT', Icon: CalendarClock },
+  { value: 'NOTE', labelKey: 'activityTypes.NOTE_SHORT', Icon: FileText },
 ] as const;
 
-const QUICK_SUMMARY_TEMPLATES: Record<string, string[]> = {
-  WHATSAPP: [
-    'Sent WhatsApp intro and requested recent diagnostic reports',
-    'Shared hospital estimate & visa checklist on WhatsApp',
-  ],
-  PHONE_CALL: [
-    'Spoke with patient/family to confirm clinical timeline',
-    'No answer on initial call — left WhatsApp follow-up message',
-  ],
-  EMAIL: [
-    'Emailed preliminary treatment quote and doctor profile',
-    'Requested DICOM/pathology reports via email',
-  ],
-  QUOTE_ESTIMATE: ['Shared preliminary USD surgical package estimate'],
-  FOLLOW_UP_SCHEDULED: ['Follow up on diagnostic report upload'],
-  NOTE: ['Reviewed clinical history with medical triage desk'],
+const QUICK_SUMMARY_TEMPLATE_KEYS: Record<string, readonly string[]> = {
+  WHATSAPP: ['dossier.quickTemplates.WHATSAPP_1', 'dossier.quickTemplates.WHATSAPP_2'],
+  PHONE_CALL: ['dossier.quickTemplates.PHONE_1', 'dossier.quickTemplates.PHONE_2'],
+  EMAIL: ['dossier.quickTemplates.EMAIL_1', 'dossier.quickTemplates.EMAIL_2'],
+  QUOTE_ESTIMATE: ['dossier.quickTemplates.QUOTE_1'],
+  FOLLOW_UP_SCHEDULED: ['dossier.quickTemplates.FOLLOWUP_1'],
+  NOTE: ['dossier.quickTemplates.NOTE_1'],
 };
 
+const GUARDRAIL_MSG_TO_KEY: Record<string, string> = {
+  'Converted leads cannot be moved back into the pre-conversion pipeline.':
+    'guardrails.convertedLocked',
+  'Leads can only transition to CONVERTED through the Patient & Case conversion workflow.':
+    'guardrails.onlyViaConversion',
+  'A valid lostReason is required when marking a lead as LOST.':
+    'guardrails.lostReasonRequired',
+  'Provide a preliminary quote estimate (USD) or target hospital before marking QUOTE_SHARED.':
+    'guardrails.quoteOrHospitalRequired',
+};
+
+const KNOWN_CRM_LANGUAGES = new Set([
+  'English',
+  'Uzbek',
+  'Russian',
+  'Arabic',
+  'French',
+  'Hindi',
+  'Urdu',
+  'Bengali',
+  'Swahili',
+  'Somali',
+  'Amharic',
+  'Portuguese',
+  'Spanish',
+]);
+
+const KNOWN_ACTIVITY_TYPES = new Set([
+  'WHATSAPP',
+  'PHONE_CALL',
+  'EMAIL',
+  'QUOTE_ESTIMATE',
+  'FOLLOW_UP_SCHEDULED',
+  'NOTE',
+  'STATUS_CHANGE',
+  'CONVERSION',
+]);
+
 export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWorkspaceProps) {
+  const locale = useLocale();
+  const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  const t = useTranslations('clinical.crm');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+
   const basePath = role === 'ADMIN' ? '/admin/leads' : '/manager/leads';
   const caseBasePath = role === 'ADMIN' ? '/admin/cases' : '/manager/cases';
+
+  const getStatusLabel = useCallback(
+    (s: string) =>
+      (LEAD_STATUSES as readonly string[]).includes(s)
+        ? t(`statuses.${s}`)
+        : localizeEnumLabel(s, tEnums, 'status'),
+    [t, tEnums]
+  );
+
+  const getSourceLabel = useCallback(
+    (s: string) =>
+      (LEAD_SOURCES as readonly string[]).includes(s)
+        ? t(`sources.${s}`)
+        : localizeEnumLabel(s, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getLostReasonLabel = useCallback(
+    (r: string) =>
+      (LEAD_LOST_REASONS as readonly string[]).includes(r)
+        ? t(`lostReasons.${r}`)
+        : localizeEnumLabel(r, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getSpecialtyLabel = useCallback(
+    (s: string) =>
+      MVT_SPECIALTY_OPTIONS.some((o) => o.value === s)
+        ? t(`specialties.${s}`)
+        : localizeEnumLabel(s, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getTravelWindowLabel = useCallback(
+    (w: string) =>
+      (PREFERRED_TRAVEL_WINDOWS as readonly string[]).includes(w)
+        ? t(`travelWindows.${w}`)
+        : localizeEnumLabel(w, tEnums, 'label'),
+    [t, tEnums]
+  );
+
+  const getLanguageLabel = useCallback(
+    (lang: string) => (KNOWN_CRM_LANGUAGES.has(lang) ? t(`languages.${lang}`) : lang),
+    [t]
+  );
+
+  const formatMatchedBy = useCallback(
+    (matchedBy: ('EMAIL' | 'PHONE')[]) =>
+      matchedBy
+        .map((m) =>
+          m === 'EMAIL' ? t('dossier.emailLabel') : m === 'PHONE' ? t('dossier.phoneLabel') : m
+        )
+        .join(' & '),
+    [t]
+  );
 
   const [lead, setLead] = useState<LeadRecord | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateMatchItem[]>([]);
@@ -222,7 +308,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         const res = await fetch(`/api/v1/leads/${leadId}`);
         const json = await res.json();
         if (!res.ok || !json.success) {
-          const msg = json?.error?.message || 'Failed to load lead dossier.';
+          const msg = translateApiError(json, tErrors, t('dossier.loadFailed'));
           setLoadError(msg);
           return;
         }
@@ -236,12 +322,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
         hydrateRightRail(loadedLead, options.hydrateScope === 'ALL');
       } catch {
-        setLoadError('Network error loading lead dossier.');
+        setLoadError(t('dossier.loadNetError'));
       } finally {
         if (!options.silent) setLoading(false);
       }
     },
-    [leadId, hydrateRightRail]
+    [leadId, hydrateRightRail, t, tErrors]
   );
 
   const fetchPartners = useCallback(async () => {
@@ -313,26 +399,26 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
   const hospitalOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Unassigned Hospital' },
+      { value: '', label: t('dossier.unassignedHospital') },
       ...hospitals.map((h) => ({
         value: h.id,
         label: h.name,
         description: [h.city, h.accreditation].filter(Boolean).join(' · ') || undefined,
       })),
     ],
-    [hospitals]
+    [hospitals, t]
   );
 
   const doctorOptions: SelectOption[] = useMemo(
     () => [
-      { value: '', label: 'Unassigned Specialist' },
+      { value: '', label: t('dossier.unassignedDoctor') },
       ...filteredDoctors.map((d) => ({
         value: d.id,
         label: formatDoctorDisplayName(d.fullName),
         description: [d.specialisation?.name, d.qualification].filter(Boolean).join(' · ') || undefined,
       })),
     ],
-    [filteredDoctors]
+    [filteredDoctors, t]
   );
 
   const partnerOptions: SelectOption[] = useMemo(() => {
@@ -345,20 +431,20 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     if (assignedPartner && !partners.some((p) => p.id === assignedPartner.id)) {
       options.unshift({
         value: assignedPartner.id,
-        label: `${assignedPartner.name} (${assignedPartner.code} — Inactive)`,
+        label: `${assignedPartner.name} (${assignedPartner.code} — ${t('dossier.inactiveSuffix')})`,
       });
     }
 
-    return [{ value: '', label: 'Direct / No Partner' }, ...options];
-  }, [partners, lead?.referralPartner]);
+    return [{ value: '', label: t('dossier.directNoPartner') }, ...options];
+  }, [partners, lead?.referralPartner, t]);
 
   const statusOptions: SelectOption[] = useMemo(
     () =>
       LEAD_STATUSES.filter((s) => s !== 'CONVERTED' || lead?.status === 'CONVERTED').map((s) => ({
         value: s,
-        label: LEAD_STATUS_LABELS[s] || s,
+        label: getStatusLabel(s),
       })),
-    [lead?.status]
+    [lead?.status, getStatusLabel]
   );
 
   const transitionGuard = useMemo(() => {
@@ -373,6 +459,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     });
   }, [lead, targetStatus, lostReason, preliminaryQuoteUsd, targetHospitalId]);
 
+  const translatedGuardReason = useMemo(() => {
+    if (transitionGuard.allowed) return null;
+    const key = GUARDRAIL_MSG_TO_KEY[transitionGuard.reason];
+    return key ? t(key) : transitionGuard.reason;
+  }, [transitionGuard, t]);
+
   const handleClaim = async () => {
     if (!lead) return;
     setClaiming(true);
@@ -384,13 +476,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Unable to claim lead.');
+        toast.error(translateApiError(json, tErrors, t('dossier.claimFailed')));
         return;
       }
-      toast.success('Lead claimed into your pipeline.');
+      toast.success(t('dossier.claimSuccess'));
       await fetchDossier({ hydrateScope: 'NONE', silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error claiming lead.');
+      toast.error(translateApiError(err, tErrors, t('dossier.claimNetError')));
     } finally {
       setClaiming(false);
     }
@@ -400,7 +492,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     e.preventDefault();
     if (!lead) return;
     if (activitySummary.trim().length < 2) {
-      toast.error('Please enter an activity summary (at least 2 characters).');
+      toast.error(t('dossier.summaryMinError'));
       return;
     }
 
@@ -419,17 +511,17 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to log touchpoint.');
+        toast.error(translateApiError(json, tErrors, t('dossier.logFailed')));
         return;
       }
 
-      toast.success('Activity logged to timeline.');
+      toast.success(t('dossier.logSuccess'));
       setActivitySummary('');
       setActivityDueAt('');
       setMarkResponded(false);
       await fetchDossier({ hydrateScope: 'NONE', silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error logging activity.');
+      toast.error(translateApiError(err, tErrors, t('dossier.logNetError')));
     } finally {
       setLoggingActivity(false);
     }
@@ -446,23 +538,20 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to complete follow-up.');
+        toast.error(translateApiError(json, tErrors, t('dossier.followUpCompleteFailed')));
         return;
       }
-      toast.success('Follow-up task marked completed.');
+      toast.success(t('dossier.followUpCompleteSuccess'));
       await fetchDossier({ hydrateScope: 'NONE', silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error completing follow-up.');
+      toast.error(translateApiError(err, tErrors, t('dossier.followUpCompleteNetError')));
     } finally {
       setCompletingId(null);
     }
   };
 
   const isDirty = dirtyCount > 0 || activitySummary.trim().length > 0;
-  useUnsavedChangesGuard(
-    isDirty,
-    'You have unsaved triage, quote, or touchpoint edits on this lead dossier.'
-  );
+  useUnsavedChangesGuard(isDirty, t('dossier.unsavedGuard'));
 
   const executeSaveTriage = async (payload: Record<string, unknown>) => {
     if (!lead) return;
@@ -475,16 +564,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.apiError(json, 'Failed to save lead triage & quote.');
+        toast.error(translateApiError(json, tErrors, t('dossier.saveTriageFailed')));
         return;
       }
 
       dirtyFieldsRef.current.clear();
       setDirtyCount(0);
-      toast.success('Lead triage, quote, and stage saved.', 'Dossier Updated');
+      toast.success(t('dossier.saveTriageSuccess'), t('dossier.saveTriageTitle'));
       await fetchDossier({ hydrateScope: 'ALL', silent: true });
     } catch (err) {
-      toast.apiError(err, 'Network error saving lead.');
+      toast.error(translateApiError(err, tErrors, t('dossier.saveTriageNetError')));
     } finally {
       setSavingTriage(false);
       setPendingLostPayload(null);
@@ -495,13 +584,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     e.preventDefault();
     if (!lead) return;
     if (!transitionGuard.allowed) {
-      toast.error(transitionGuard.reason, 'Stage Guardrail');
+      toast.error(translatedGuardReason || transitionGuard.reason, t('dossier.stageGuardrailTitle'));
       return;
     }
 
     const dirty = dirtyFieldsRef.current;
     if (dirty.size === 0) {
-      toast.info('No unsaved changes');
+      toast.info(t('dossier.noUnsavedChanges'));
       return;
     }
 
@@ -537,7 +626,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     }
 
     if (Object.keys(payload).length === 0) {
-      toast.info('No unsaved changes');
+      toast.info(t('dossier.noUnsavedChanges'));
       return;
     }
 
@@ -561,7 +650,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       <Card className="py-20 text-center">
         <div className="inline-flex items-center gap-2.5 text-xs text-surface-500">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Loading lead dossier...</span>
+          <span>{t('dossier.loading')}</span>
         </div>
       </Card>
     );
@@ -570,13 +659,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   if (loadError || !lead) {
     return (
       <Card className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-danger-700">{loadError || 'Lead not found.'}</p>
+        <p className="text-sm font-medium text-danger-700">{loadError || t('dossier.notFound')}</p>
         <Link
           href={backHref}
           className="inline-flex items-center gap-2 min-h-11 px-4 rounded-md bg-white border border-surface-300 text-xs font-medium text-surface-700 hover:bg-surface-50"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Back to Leads Pipeline</span>
+          <span>{t('dossier.backToLeadsPipeline')}</span>
         </Link>
       </Card>
     );
@@ -594,7 +683,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             className="inline-flex items-center gap-1.5 min-h-11 px-2.5 -ml-2.5 rounded-md text-xs font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Back to Pipeline</span>
+            <span>{t('dossier.backToPipeline')}</span>
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -607,7 +696,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 onClick={() => void handleClaim()}
               >
                 <UserCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Claim Lead</span>
+                <span>{t('dossier.claimLead')}</span>
               </Button>
             )}
 
@@ -619,7 +708,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-md bg-success-600 hover:bg-success-700 text-white text-xs font-medium border border-success-700/20 shadow-2xs transition-colors"
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                <span>Open WhatsApp</span>
+                <span>{t('dossier.openWhatsApp')}</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             )}
@@ -630,7 +719,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                <span>View Converted Case</span>
+                <span>{t('dossier.viewConvertedCase')}</span>
               </Link>
             ) : (
               lead.status !== 'LOST' && (
@@ -644,7 +733,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   }}
                 >
                   <UserPlus className="w-4 h-4" aria-hidden="true" />
-                  <span>Convert to Patient &amp; Case</span>
+                  <span>{t('dossier.convertBtn')}</span>
                 </Button>
               )
             )}
@@ -673,9 +762,15 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-0.5">
               {lead.nationality}
-              {lead.countryOfResidence ? ` (Resides in ${lead.countryOfResidence})` : ''}
-              {lead.preferredLanguage ? ` · Language: ${lead.preferredLanguage}` : ''}
-              {lead.assignedManager ? ` · Coordinator: ${lead.assignedManager.fullName}` : ' · Unassigned Pool'}
+              {lead.countryOfResidence
+                ? ` ${t('dossier.residesIn', { country: lead.countryOfResidence })}`
+                : ''}
+              {lead.preferredLanguage
+                ? ` · ${t('dossier.languageMeta', { language: getLanguageLabel(lead.preferredLanguage) })}`
+                : ''}
+              {lead.assignedManager
+                ? ` · ${t('dossier.coordinatorMeta', { name: lead.assignedManager.fullName })}`
+                : ` · ${t('dossier.unassignedPool')}`}
             </p>
           </div>
 
@@ -686,7 +781,9 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               className="self-start inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white border border-surface-200 hover:border-surface-300 text-xs font-medium text-surface-700 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-              <span>{showScoreBreakdown ? 'Hide Score Breakdown' : 'Score Breakdown'}</span>
+              <span>
+                {showScoreBreakdown ? t('dossier.hideScoreBreakdown') : t('dossier.scoreBreakdown')}
+              </span>
             </button>
           )}
         </div>
@@ -694,7 +791,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         {showScoreBreakdown && lead.scoreBreakdown && (
           <Card padding="sm" className="bg-surface-50">
             <p className="text-xs font-semibold text-surface-800 mb-2">
-              Deterministic Lead Score Factors ({lead.leadScore}/100)
+              {t('dossier.scoreBreakdownHeading', { score: lead.leadScore })}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {lead.scoreBreakdown.map((item) => (
@@ -714,10 +811,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <h2 className="text-sm font-semibold text-warning-900">
-                Potential Duplicate Records Found
+                {t('dossier.duplicateTitle')}
               </h2>
               <p className="text-xs text-warning-800 mt-0.5">
-                Matching email or last-9 phone digits detected. Review before creating a duplicate patient account.
+                {t('dossier.duplicateDesc')}
               </p>
             </div>
           </div>
@@ -731,14 +828,21 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 <div className="text-xs">
                   <div className="flex items-center gap-2">
                     <Badge variant="primary" size="sm">
-                      Existing Patient
+                      {t('dossier.existingPatientBadge')}
                     </Badge>
                     <span className="font-semibold text-surface-900">{pat.fullName}</span>
-                    <span className="text-surface-500">({humanizeStatus(pat.status)})</span>
+                    <span className="text-surface-500">
+                      ({localizeEnumLabel(pat.status, tEnums, 'status')})
+                    </span>
                   </div>
                   <p className="text-surface-600 mt-1">
-                    {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} · Matched by{' '}
-                    {pat.matchedBy.join(' & ')}
+                    {[
+                      pat.maskedEmail,
+                      pat.maskedPhone,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}{' '}
+                    · {t('dossier.matchedByLabel', { fields: formatMatchedBy(pat.matchedBy) })}
                   </p>
                 </div>
 
@@ -752,7 +856,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       setConvertModalOpen(true);
                     }}
                   >
-                    Convert Under Existing Patient
+                    {t('dossier.convertUnderExisting')}
                   </Button>
                 )}
               </div>
@@ -766,15 +870,15 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 <div className="text-xs">
                   <div className="flex items-center gap-2">
                     <Badge variant="warning" size="sm">
-                      Related Lead
+                      {t('dossier.relatedLeadBadge')}
                     </Badge>
                     <span className="font-mono text-surface-600">{dupLead.referenceNo}</span>
                     <span className="font-semibold text-surface-900">{dupLead.fullName}</span>
-                    <span className="text-surface-500">({humanizeStatus(dupLead.status)})</span>
+                    <span className="text-surface-500">({getStatusLabel(dupLead.status)})</span>
                   </div>
                   <p className="text-surface-600 mt-1">
-                    {[dupLead.maskedEmail, dupLead.maskedPhone].filter(Boolean).join(' · ')} · Matched
-                    by {dupLead.matchedBy.join(' & ')}
+                    {[dupLead.maskedEmail, dupLead.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
+                    {t('dossier.matchedByLabel', { fields: formatMatchedBy(dupLead.matchedBy) })}
                   </p>
                 </div>
 
@@ -782,7 +886,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   href={`${basePath}/${dupLead.id}`}
                   className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-white border border-surface-300 hover:bg-surface-50 text-xs font-medium text-surface-700 shrink-0"
                 >
-                  Open Lead
+                  {t('dossier.openLead')}
                 </Link>
               </div>
             ))}
@@ -798,11 +902,11 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-200">
               <h2 className="text-base font-semibold text-surface-900">
-                Patient Inquiry &amp; Intake Profile
+                {t('dossier.intakeProfileTitle')}
               </h2>
               <div className="flex items-center gap-1.5">
                 <Badge variant="default" size="sm">
-                  {LEAD_SOURCE_LABELS[lead.source] || lead.source}
+                  {getSourceLabel(lead.source)}
                 </Badge>
                 {lead.referralPartner && (
                   <Badge variant="primary" size="sm">
@@ -814,54 +918,60 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
               <div>
-                <p className="text-surface-500 font-medium">Email</p>
+                <p className="text-surface-500 font-medium">{t('dossier.emailLabel')}</p>
                 <p className="text-surface-900 mt-0.5 break-all">{lead.email || '—'}</p>
               </div>
               <div>
-                <p className="text-surface-500 font-medium">Phone</p>
+                <p className="text-surface-500 font-medium">{t('dossier.phoneLabel')}</p>
                 <p className="text-surface-900 mt-0.5 tabular-nums">{lead.phone || '—'}</p>
               </div>
               <div>
-                <p className="text-surface-500 font-medium">WhatsApp</p>
+                <p className="text-surface-500 font-medium">{t('dossier.whatsappLabel')}</p>
                 <p className="text-surface-900 mt-0.5 tabular-nums">
                   {lead.whatsappNumber || lead.phone || '—'}
                 </p>
               </div>
               <div>
-                <p className="text-surface-500 font-medium">Declared Budget</p>
+                <p className="text-surface-500 font-medium">{t('dossier.declaredBudgetLabel')}</p>
                 <p className="text-surface-900 mt-0.5 tabular-nums">
-                  {formatCurrencyUsd(lead.estimatedBudgetUsd)}
+                  {formatCurrencyUsd(lead.estimatedBudgetUsd, intlTag)}
                 </p>
               </div>
               <div>
-                <p className="text-surface-500 font-medium">Preliminary Quote</p>
+                <p className="text-surface-500 font-medium">{t('dossier.preliminaryQuoteLabel')}</p>
                 <p className="text-primary-800 font-medium mt-0.5 tabular-nums">
-                  {formatCurrencyUsd(lead.preliminaryQuoteUsd)}
+                  {formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag)}
                 </p>
               </div>
               <div>
-                <p className="text-surface-500 font-medium">Created</p>
+                <p className="text-surface-500 font-medium">{t('dossier.createdLabel')}</p>
                 <p className="text-surface-900 mt-0.5 tabular-nums">
-                  {formatDateTimeShort(lead.createdAt)}
+                  {formatDateTimeShort(lead.createdAt, locale)}
                 </p>
               </div>
             </div>
 
             <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-2">
-              <p className="text-xs font-medium text-surface-500">Medical Condition Summary</p>
+              <p className="text-xs font-medium text-surface-500">
+                {t('dossier.conditionSummaryLabel')}
+              </p>
               <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-wrap">
                 {lead.medicalCondition}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Badge variant={lead.hasDiagnosticReports ? 'success' : 'default'} size="sm">
-                  {lead.hasDiagnosticReports ? 'Diagnostics Ready' : 'Diagnostics Pending'}
+                  {lead.hasDiagnosticReports
+                    ? t('dossier.diagnosticsReady')
+                    : t('dossier.diagnosticsPending')}
                 </Badge>
                 <Badge variant={lead.passportReady ? 'success' : 'default'} size="sm">
-                  {lead.passportReady ? 'Passport Ready' : 'Passport Pending'}
+                  {lead.passportReady
+                    ? t('dossier.passportReady')
+                    : t('dossier.passportPending')}
                 </Badge>
                 {lead.preferredTravelWindow && (
                   <Badge variant="info" size="sm">
-                    {TRAVEL_WINDOW_LABELS[lead.preferredTravelWindow] || lead.preferredTravelWindow}
+                    {getTravelWindowLabel(lead.preferredTravelWindow)}
                   </Badge>
                 )}
               </div>
@@ -869,8 +979,11 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
             {(lead.utmSource || lead.utmMedium || lead.utmCampaign) && (
               <p className="text-xs text-surface-500">
-                Attribution UTM:{' '}
-                {[lead.utmSource, lead.utmMedium, lead.utmCampaign].filter(Boolean).join(' / ')}
+                {t('dossier.utmAttribution', {
+                  utm: [lead.utmSource, lead.utmMedium, lead.utmCampaign]
+                    .filter(Boolean)
+                    .join(' / '),
+                })}
               </p>
             )}
           </Card>
@@ -879,10 +992,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <Card className="space-y-4">
             <div className="pb-3 border-b border-surface-200">
               <h2 className="text-base font-semibold text-surface-900">
-                Log Omnichannel Touchpoint
+                {t('dossier.composerTitle')}
               </h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Outbound WhatsApp, calls, emails, or quotes automatically stamp first-response SLA and advance NEW inquiries to CONTACTED.
+                {t('dossier.composerSubtitle')}
               </p>
             </div>
 
@@ -903,41 +1016,44 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{t(item.labelKey)}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {(QUICK_SUMMARY_TEMPLATES[activityType] || []).length > 0 && (
+              {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  {(QUICK_SUMMARY_TEMPLATES[activityType] || []).map((tpl) => (
-                    <button
-                      key={tpl}
-                      type="button"
-                      onClick={() => setActivitySummary(tpl)}
-                      className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
-                    >
-                      + {tpl}
-                    </button>
-                  ))}
+                  {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).map((tplKey) => {
+                    const tplText = t(tplKey);
+                    return (
+                      <button
+                        key={tplKey}
+                        type="button"
+                        onClick={() => setActivitySummary(tplText)}
+                        className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
+                      >
+                        + {tplText}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
               <Input
-                label="Touchpoint Summary"
+                label={t('dossier.touchpointSummaryLabel')}
                 required
                 value={activitySummary}
                 onChange={(e) => setActivitySummary(e.target.value)}
-                placeholder="Summarize call outcome, WhatsApp discussion, or follow-up action..."
+                placeholder={t('dossier.touchpointPlaceholder')}
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                 <Input
                   label={
                     activityType === 'FOLLOW_UP_SCHEDULED'
-                      ? 'Follow-Up Due Date & Time'
-                      : 'Schedule Next Follow-Up (Optional)'
+                      ? t('dossier.dueDateTimeLabel')
+                      : t('dossier.scheduleFollowUpLabel')
                   }
                   type="datetime-local"
                   value={activityDueAt}
@@ -953,12 +1069,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       onChange={(e) => setMarkResponded(e.target.checked)}
                       className="w-4 h-4 rounded accent-primary-600"
                     />
-                    <span>Also mark SLA first response completed</span>
+                    <span>{t('dossier.markSlaResponded')}</span>
                   </label>
                 ) : (
                   <div className="flex justify-end">
                     <Button type="submit" isLoading={loggingActivity} className="w-full sm:w-auto">
-                      Log Touchpoint
+                      {t('dossier.logTouchpointBtn')}
                     </Button>
                   </div>
                 )}
@@ -968,7 +1084,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 !lead.firstRespondedAt && (
                   <div className="flex justify-end">
                     <Button type="submit" isLoading={loggingActivity}>
-                      Log Touchpoint
+                      {t('dossier.logTouchpointBtn')}
                     </Button>
                   </div>
                 )}
@@ -979,16 +1095,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <Card className="space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-surface-200">
               <h2 className="text-base font-semibold text-surface-900">
-                Activity &amp; Follow-Up Timeline
+                {t('dossier.timelineTitle')}
               </h2>
               <Badge variant="default" className="tabular-nums">
-                {(lead.activities || []).length} events
+                {t('dossier.eventsCount', { count: (lead.activities || []).length })}
               </Badge>
             </div>
 
             {!lead.activities || lead.activities.length === 0 ? (
               <p className="text-xs text-surface-500 py-6 text-center">
-                No activities recorded yet. Log the first outreach touchpoint above.
+                {t('dossier.emptyActivities')}
               </p>
             ) : (
               <div className="space-y-3">
@@ -1013,14 +1129,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                             }
                             size="sm"
                           >
-                            {ACTIVITY_TYPE_LABELS[act.activityType] || act.activityType}
+                            {KNOWN_ACTIVITY_TYPES.has(act.activityType)
+                              ? t(`activityTypes.${act.activityType}`)
+                              : localizeEnumLabel(act.activityType, tEnums, 'label')}
                           </Badge>
                           <span className="text-xs font-medium text-surface-700">
-                            {act.actor?.fullName || 'System'}
+                            {act.actor?.fullName || t('dossier.systemActor')}
                           </span>
                         </div>
                         <span className="text-xs text-surface-500 tabular-nums">
-                          {formatDateTimeShort(act.createdAt)}
+                          {formatDateTimeShort(act.createdAt, locale)}
                         </span>
                       </div>
 
@@ -1029,14 +1147,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       {hasFollowUpTask && (
                         <div className="pt-2 border-t border-surface-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="text-surface-600 tabular-nums">
-                            Due: {formatDateTimeShort(act.dueAt)}
+                            {t('dossier.duePrefix', { date: formatDateTimeShort(act.dueAt, locale) })}
                             {isCompleted && act.completedAt
-                              ? ` · Completed ${formatDateTimeShort(act.completedAt)}`
+                              ? ` · ${t('dossier.completedSuffix', {
+                                  date: formatDateTimeShort(act.completedAt, locale),
+                                })}`
                               : ''}
                           </span>
                           {isCompleted ? (
                             <Badge variant="success" size="sm">
-                              Completed
+                              {t('dossier.completedBadge')}
                             </Badge>
                           ) : (
                             <Button
@@ -1046,7 +1166,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                               isLoading={completingId === act.id}
                               onClick={() => void handleCompleteFollowUp(act.id)}
                             >
-                              Mark Complete
+                              {t('dossier.markCompleteBtn')}
                             </Button>
                           )}
                         </div>
@@ -1064,16 +1184,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <Card className="space-y-4">
             <div className="pb-3 border-b border-surface-200">
               <h2 className="text-base font-semibold text-surface-900">
-                Triage, Quote &amp; Pipeline Stage
+                {t('dossier.rightRailTitle')}
               </h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Assign hospital/doctor targets, prepare preliminary quotes, and manage stage guardrails.
+                {t('dossier.rightRailSubtitle')}
               </p>
             </div>
 
             {isLockedConverted && (
               <div className="p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900">
-                This lead has been converted to an active Patient &amp; Case and is locked from pre-conversion pipeline moves.
+                {t('dossier.convertedLockedNotice')}
               </div>
             )}
 
@@ -1084,7 +1204,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 className="group rounded-lg border border-surface-200 bg-surface-50/50"
               >
                 <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
-                  <span>Pipeline &amp; Follow-Up</span>
+                  <span>{t('dossier.sectionPipelineTitle')}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <LeadTemperatureBadge
                       temperature={lead.temperature}
@@ -1099,7 +1219,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
                 <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
                   <Select
-                    label="Pipeline Stage"
+                    label={t('dossier.pipelineStageLabel')}
                     value={targetStatus}
                     onChange={(val) => {
                       markFieldDirty('status');
@@ -1112,7 +1232,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   {targetStatus === 'LOST' && (
                     <div className="p-3 rounded-md bg-danger-50/50 border border-danger-200 space-y-3">
                       <Select
-                        label="Lost Reason"
+                        label={t('dossier.lostReasonLabel')}
                         required
                         value={lostReason}
                         onChange={(val) => {
@@ -1120,10 +1240,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                           setLostReason(val);
                         }}
                         options={[
-                          { value: '', label: 'Select reason...' },
+                          { value: '', label: t('dossier.selectReasonPlaceholder') },
                           ...LEAD_LOST_REASONS.map((r) => ({
                             value: r,
-                            label: LEAD_LOST_REASON_LABELS[r] || r,
+                            label: getLostReasonLabel(r),
                           })),
                         ]}
                         disabled={isLockedConverted}
@@ -1133,7 +1253,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                           htmlFor="lost-notes"
                           className="block text-xs font-medium text-surface-700"
                         >
-                          Lost Notes (Optional)
+                          {t('dossier.lostNotesLabel')}
                         </label>
                         <textarea
                           id="lost-notes"
@@ -1152,14 +1272,14 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
                   {role === 'ADMIN' ? (
                     <Select
-                      label="Assigned Coordinator"
+                      label={t('dossier.assignedCoordinatorLabel')}
                       value={assignedManagerId}
                       onChange={(val) => {
                         markFieldDirty('assignedManagerId');
                         setAssignedManagerId(val);
                       }}
                       options={[
-                        { value: '', label: 'Unassigned Pool' },
+                        { value: '', label: t('dossier.unassignedPool') },
                         ...coordinators.map((c) => ({ value: c.id, label: c.fullName })),
                       ]}
                       searchable
@@ -1168,16 +1288,16 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   ) : (
                     <div className="space-y-1">
                       <span className="block text-xs font-medium text-surface-700">
-                        Owner / Assigned Coordinator
+                        {t('dossier.ownerCoordinatorLabel')}
                       </span>
                       <div className="min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 text-sm text-surface-800 flex items-center">
-                        {lead.assignedManager?.fullName || 'Unassigned Pool'}
+                        {lead.assignedManager?.fullName || t('dossier.unassignedPool')}
                       </div>
                     </div>
                   )}
 
                   <Input
-                    label="Next Follow-Up Date & Time"
+                    label={t('dossier.nextFollowUpLabel')}
                     type="datetime-local"
                     value={nextFollowUpAt}
                     onChange={(e) => {
@@ -1192,15 +1312,15 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               {/* Section 2: Clinical Triage & Quote (Collapsed by default) */}
               <details className="group rounded-lg border border-surface-200 bg-surface-50/50">
                 <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
-                  <span>Clinical Triage &amp; Quote</span>
+                  <span>{t('dossier.sectionTriageQuoteTitle')}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     {preliminaryQuoteUsd.trim() ? (
                       <Badge variant="primary" size="sm" className="tabular-nums">
-                        {formatCurrencyUsd(Number(preliminaryQuoteUsd))}
+                        {formatCurrencyUsd(Number(preliminaryQuoteUsd), intlTag)}
                       </Badge>
                     ) : specialtyInterest ? (
                       <Badge variant="default" size="sm">
-                        {specialtyInterest}
+                        {getSpecialtyLabel(specialtyInterest)}
                       </Badge>
                     ) : null}
                     <ChevronDown
@@ -1212,7 +1332,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
                 <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
                   <Select
-                    label="Target Partner Hospital"
+                    label={t('dossier.targetHospitalLabel')}
                     value={targetHospitalId}
                     onChange={(val) => {
                       markFieldDirty('targetHospitalId');
@@ -1232,7 +1352,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   />
 
                   <Select
-                    label="Target Attending Doctor"
+                    label={t('dossier.targetDoctorLabel')}
                     value={targetDoctorId}
                     onChange={(val) => {
                       markFieldDirty('targetDoctorId');
@@ -1244,7 +1364,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   />
 
                   <Input
-                    label="Preliminary Quote Estimate (USD)"
+                    label={t('dossier.preliminaryQuoteUsdLabel')}
                     type="number"
                     min="0"
                     value={preliminaryQuoteUsd}
@@ -1252,7 +1372,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       markFieldDirty('preliminaryQuoteUsd');
                       setPreliminaryQuoteUsd(e.target.value);
                     }}
-                    placeholder="e.g. 11500"
+                    placeholder={t('dossier.preliminaryQuotePlaceholder')}
                     disabled={isLockedConverted}
                   />
 
@@ -1261,7 +1381,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       htmlFor="quote-notes"
                       className="block text-xs font-medium text-surface-700"
                     >
-                      Quote Breakdown &amp; Inclusions
+                      {t('dossier.quoteBreakdownLabel')}
                     </label>
                     <textarea
                       id="quote-notes"
@@ -1272,28 +1392,31 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         setPreliminaryQuoteNotes(e.target.value);
                       }}
                       disabled={isLockedConverted}
-                      placeholder="e.g. 7d ICU/ward stay, pre-op workup, airport transfer..."
+                      placeholder={t('dossier.quoteBreakdownPlaceholder')}
                       className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
                     <Select
-                      label="Specialty Interest"
+                      label={t('dossier.specialtyInterestLabel')}
                       value={specialtyInterest}
                       onChange={(val) => {
                         markFieldDirty('specialtyInterest');
                         setSpecialtyInterest(val);
                       }}
                       options={[
-                        { value: '', label: 'General / Unspecified' },
-                        ...MVT_SPECIALTY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+                        { value: '', label: t('dossier.generalUnspecified') },
+                        ...MVT_SPECIALTY_OPTIONS.map((o) => ({
+                          value: o.value,
+                          label: t(`specialties.${o.value}`),
+                        })),
                       ]}
                       disabled={isLockedConverted}
                     />
 
                     <Select
-                      label="Urgency Level"
+                      label={t('dossier.urgencyLevelLabel')}
                       value={urgencyLevel}
                       onChange={(val) => {
                         markFieldDirty('urgencyLevel');
@@ -1301,30 +1424,30 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       }}
                       options={LEAD_URGENCY_LEVELS.map((u) => ({
                         value: u,
-                        label: humanizeLabel(u),
+                        label: t(`urgencies.${u}`),
                       }))}
                       disabled={isLockedConverted}
                     />
 
                     <Select
-                      label="Preferred Travel Window"
+                      label={t('dossier.preferredTravelWindowLabel')}
                       value={preferredTravelWindow}
                       onChange={(val) => {
                         markFieldDirty('preferredTravelWindow');
                         setPreferredTravelWindow(val);
                       }}
                       options={[
-                        { value: '', label: 'Not Specified' },
+                        { value: '', label: t('dossier.notSpecified') },
                         ...PREFERRED_TRAVEL_WINDOWS.map((w) => ({
                           value: w,
-                          label: TRAVEL_WINDOW_LABELS[w] || w,
+                          label: getTravelWindowLabel(w),
                         })),
                       ]}
                       disabled={isLockedConverted}
                     />
 
                     <Select
-                      label="B2B Referral Partner"
+                      label={t('dossier.b2bPartnerLabel')}
                       value={referralPartnerId}
                       onChange={(val) => {
                         markFieldDirty('referralPartnerId');
@@ -1348,7 +1471,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         disabled={isLockedConverted}
                         className="w-4 h-4 rounded accent-primary-600"
                       />
-                      <span>Diagnostic reports uploaded / verified</span>
+                      <span>{t('dossier.reportsUploadedCheck')}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
                       <input
@@ -1361,7 +1484,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         disabled={isLockedConverted}
                         className="w-4 h-4 rounded accent-primary-600"
                       />
-                      <span>Valid passport ready (6m+ validity)</span>
+                      <span>{t('dossier.passportReadyCheck')}</span>
                     </label>
                   </div>
                 </div>
@@ -1369,7 +1492,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
               {!transitionGuard.allowed && (
                 <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900">
-                  {transitionGuard.reason}
+                  {translatedGuardReason}
                 </div>
               )}
 
@@ -1382,7 +1505,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       onClick={() => hydrateRightRail(lead, true)}
                       disabled={savingTriage}
                     >
-                      Reset
+                      {t('dossier.resetBtn')}
                     </Button>
                   )}
                   <Button
@@ -1391,7 +1514,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     isLoading={savingTriage}
                     disabled={!transitionGuard.allowed}
                   >
-                    Save Triage &amp; Quote
+                    {t('dossier.saveTriageBtn')}
                   </Button>
                 </div>
               )}
@@ -1415,30 +1538,27 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
       <ConfirmDialog
         open={Boolean(pendingLostPayload)}
-        title="Mark Lead as Lost?"
-        message="Marking this lead as Lost removes it from active coordinator conversion queues and stops follow-up SLA reminders."
+        title={t('dossier.confirmLostTitle')}
+        message={t('dossier.confirmLostMessage')}
         details={
           pendingLostPayload
             ? ([
-                { label: 'Lead Name', value: `${lead.fullName} (${lead.referenceNo})` },
+                { label: t('dossier.leadNameLabel'), value: `${lead.fullName} (${lead.referenceNo})` },
                 {
-                  label: 'Lost Reason',
-                  value:
-                    LEAD_LOST_REASON_LABELS[lostReason] || lostReason || 'Not specified',
+                  label: t('dossier.lostReasonLabel'),
+                  value: lostReason ? getLostReasonLabel(lostReason) : t('dossier.notSpecified'),
                 },
                 {
-                  label: 'Stage Transition',
-                  value: `${LEAD_STATUS_LABELS[lead.status] || lead.status} → ${
-                    LEAD_STATUS_LABELS['LOST'] || 'Lost'
-                  }`,
+                  label: t('dossier.stageTransitionLabel'),
+                  value: `${getStatusLabel(lead.status)} → ${getStatusLabel('LOST')}`,
                 },
                 ...(lostNotes.trim()
-                  ? [{ label: 'Lost Notes', value: lostNotes.trim() }]
+                  ? [{ label: t('dossier.lostNotesLabel'), value: lostNotes.trim() }]
                   : []),
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
-        confirmLabel="Confirm Mark as Lost"
+        confirmLabel={t('dossier.confirmLostBtn')}
         variant="danger"
         loading={savingTriage}
         onConfirm={() => {

@@ -8,14 +8,16 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import {
-  APPOINTMENT_STATUS_LABELS,
-  APPOINTMENT_TYPE_LABELS,
-} from '@/lib/constants';
+  formatLocalizedDate,
+  localizeEnumLabel,
+  translateApiError,
+} from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   Calendar,
@@ -85,22 +87,30 @@ interface PendingClinicalCase {
 }
 
 export default function DoctorDashboardPage() {
+  const t = useTranslations('portals.doctor.dashboard');
+  const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
+  const locale = useLocale();
+
   const [doctorProfile, setDoctorProfile] = useState<DoctorProfile | null>(null);
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [upcomingSchedule, setUpcomingSchedule] = useState<UpcomingAppointment[]>([]);
   const [pendingCases, setPendingCases] = useState<PendingClinicalCase[]>([]);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    raw?: unknown;
+    fallbackKey: 'loadFailed' | 'loadNetworkError';
+  } | null>(null);
 
   const loadDashboard = useCallback(async (isCancelled?: () => boolean) => {
     try {
-      setErrorMsg(null);
+      setErrorState(null);
       const res = await fetch('/api/v1/doctor/dashboard');
       const json = await res.json();
       if (isCancelled?.()) return;
 
       if (!res.ok || !json.success) {
-        setErrorMsg(json?.error?.message || 'Failed to load doctor dashboard');
+        setErrorState({ raw: json, fallbackKey: 'loadFailed' });
         return;
       }
 
@@ -111,7 +121,7 @@ export default function DoctorDashboardPage() {
     } catch (err) {
       console.error('Failed to load doctor dashboard:', err);
       if (!isCancelled?.()) {
-        setErrorMsg('Network error loading dashboard data');
+        setErrorState({ raw: err, fallbackKey: 'loadNetworkError' });
       }
     } finally {
       if (!isCancelled?.()) {
@@ -136,19 +146,21 @@ export default function DoctorDashboardPage() {
       <div className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm font-medium text-surface-500">Loading clinical overview...</span>
+          <span className="text-sm font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
     );
   }
 
-  if (errorMsg) {
+  if (errorState) {
     return (
       <Card className="p-5 border-danger-200 bg-danger-50/50">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm font-medium text-danger-800">{errorMsg}</p>
+          <p className="text-sm font-medium text-danger-800">
+            {translateApiError(errorState.raw, tErrors, t(errorState.fallbackKey))}
+          </p>
           <Button size="sm" variant="secondary" onClick={() => void loadDashboard()}>
-            Retry
+            {t('retry')}
           </Button>
         </div>
       </Card>
@@ -161,7 +173,7 @@ export default function DoctorDashboardPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-surface-200">
         <div className="space-y-1">
           <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
-            Welcome, {formatDoctorDisplayName(doctorProfile?.fullName || '')}
+            {t('welcome', { name: formatDoctorDisplayName(doctorProfile?.fullName || '') })}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-surface-500">
             {doctorProfile?.specialisation?.name && (
@@ -189,13 +201,13 @@ export default function DoctorDashboardPage() {
             className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
           >
             <Calendar className="w-4 h-4" />
-            View Schedule
+            {t('viewSchedule')}
           </Link>
           <Link
             href="/doctor/patients"
             className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
           >
-            My Patients
+            {t('myPatients')}
           </Link>
         </div>
       </div>
@@ -205,7 +217,7 @@ export default function DoctorDashboardPage() {
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-surface-500">
-              Today&apos;s encounters
+              {t('todayVisits')}
             </p>
             <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
               {metrics?.todayAppointments ?? 0}
@@ -219,7 +231,7 @@ export default function DoctorDashboardPage() {
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-surface-500">
-              Pending assessments
+              {t('pendingAssessments')}
             </p>
             <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
               {metrics?.pendingAssessments ?? 0}
@@ -233,7 +245,7 @@ export default function DoctorDashboardPage() {
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-surface-500">
-              Upcoming surgeries
+              {t('upcomingSurgeries')}
             </p>
             <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
               {metrics?.upcomingSurgeries ?? 0}
@@ -247,7 +259,7 @@ export default function DoctorDashboardPage() {
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-surface-500">
-              Active clinical cases
+              {t('activePatients')}
             </p>
             <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
               {metrics?.activeCases ?? 0}
@@ -265,22 +277,22 @@ export default function DoctorDashboardPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">Today &amp; upcoming schedule</h2>
+              <h2 className="text-base font-semibold text-surface-900">{t('upcomingTitle')}</h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Next clinical encounters assigned to you
+                {t('upcomingSubtitle')}
               </p>
             </div>
             <Link
               href="/doctor/appointments"
               className="min-h-9 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
-              All appointments <ArrowRight className="w-3.5 h-3.5" />
+              {t('allAppointments')} <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {upcomingSchedule.length === 0 ? (
             <div className="py-10 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-              No upcoming appointments scheduled.
+              {t('noUpcoming')}
             </div>
           ) : (
             <div className="space-y-3">
@@ -301,18 +313,20 @@ export default function DoctorDashboardPage() {
                         </span>
                         {appt.case?.isUrgent && (
                           <Badge variant="danger" size="sm">
-                            <AlertTriangle className="w-3 h-3" /> Urgent
+                            <AlertTriangle className="w-3 h-3" /> {t('urgent')}
                           </Badge>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-surface-600">
                         <span className="font-medium text-primary-700">
-                          {APPOINTMENT_TYPE_LABELS[appt.appointmentType] || appt.appointmentType}
+                          {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
                         </span>
                         <span>•</span>
-                        <span className="tabular-nums">{new Date(appt.scheduledAt).toLocaleString()}</span>
+                        <span className="tabular-nums">
+                          {formatLocalizedDate(appt.scheduledAt, locale, 'dateTime')}
+                        </span>
                         <span>•</span>
-                        <span>{APPOINTMENT_STATUS_LABELS[appt.status] || appt.status}</span>
+                        <span>{localizeEnumLabel(appt.status, tEnums, 'status')}</span>
                       </div>
                     </div>
 
@@ -321,7 +335,7 @@ export default function DoctorDashboardPage() {
                         href={`/doctor/cases/${targetCaseId}`}
                         className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
                       >
-                        Open Case
+                        {t('openCase')}
                       </Link>
                     )}
                   </div>
@@ -336,23 +350,23 @@ export default function DoctorDashboardPage() {
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
             <div>
               <h2 className="text-base font-semibold text-surface-900">
-                Cases requiring physician review
+                {t('reviewTitle')}
               </h2>
               <p className="text-xs text-surface-500 mt-0.5">
-                Sign pathway milestones, issue medical opinions, or certify Fit-to-Fly
+                {t('reviewSubtitle')}
               </p>
             </div>
             <Link
               href="/doctor/patients"
               className="min-h-9 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
-              Patient roster <ArrowRight className="w-3.5 h-3.5" />
+              {t('patientRoster')} <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {pendingCases.length === 0 ? (
             <div className="py-10 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-              No active clinical cases currently assigned.
+              {t('noActiveCases')}
             </div>
           ) : (
             <div className="space-y-3">
@@ -376,7 +390,7 @@ export default function DoctorDashboardPage() {
                           </span>
                           {c.isUrgent && (
                             <Badge variant="danger" size="sm">
-                              Urgent
+                              {t('urgent')}
                             </Badge>
                           )}
                         </div>
@@ -384,25 +398,27 @@ export default function DoctorDashboardPage() {
                           <CaseStatusBadge status={c.status} />
                           {(c.status === 'INQUIRY_RECEIVED' || c.status === 'UNDER_REVIEW') && (
                             <Badge variant="primary" size="sm">
-                              Pre-Travel File Review
+                              {t('preTravelReview')}
                             </Badge>
                           )}
                           {c.fitToFlyClearance?.isCleared ? (
                             <Badge variant="success" size="sm">
-                              <Plane className="w-3 h-3" /> Fit-to-Fly Cleared
+                              <Plane className="w-3 h-3" /> {t('fitToFlyCleared')}
                             </Badge>
                           ) : (
                             <Badge variant="warning" size="sm">
-                              <Plane className="w-3 h-3" /> Fit-to-Fly Pending
+                              <Plane className="w-3 h-3" /> {t('fitToFlyPending')}
                             </Badge>
                           )}
                         </div>
                         {c.treatmentPlan?.procedureName && (
                           <p className="text-xs text-surface-600">
-                            Plan: <span className="font-medium text-surface-800">{c.treatmentPlan.procedureName}</span>
+                            {t('planPrefix')}{' '}
+                            <span className="font-medium text-surface-800">{c.treatmentPlan.procedureName}</span>
+                            {' • '}
                             {c.treatmentPlan.consentAcceptedAt
-                              ? ' • Consent confirmed'
-                              : ' • Awaiting patient consent'}
+                              ? t('consentConfirmed')
+                              : t('awaitingConsent')}
                           </p>
                         )}
                       </div>
@@ -411,14 +427,14 @@ export default function DoctorDashboardPage() {
                         href={`/doctor/cases/${c.id}`}
                         className="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
                       >
-                        Open Case
+                        {t('openCase')}
                       </Link>
                     </div>
 
                     {doctorPendingSteps.length > 0 && (
                       <div className="pt-2.5 border-t border-surface-200/80">
                         <p className="text-xs font-medium text-surface-500 mb-1.5">
-                          Pending physician milestones ({doctorPendingSteps.length})
+                          {t('pendingMilestones', { count: doctorPendingSteps.length })}
                         </p>
                         <ul className="space-y-1">
                           {doctorPendingSteps.slice(0, 3).map((step) => (

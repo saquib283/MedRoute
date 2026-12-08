@@ -73,7 +73,7 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
     expect(sameDayPreview.totalUsd).toBe(0);
   });
 
-  it('strips commissionPercent on GET /api/v1/accommodations for PATIENT, DOCTOR, and anonymous callers while keeping it for MANAGER/ADMIN', async () => {
+  it('strips commissionPercent on GET /api/v1/accommodations for MANAGER, PATIENT, DOCTOR, and anonymous callers while keeping it only for ADMIN', async () => {
     mockedPrisma.hotel.findMany.mockResolvedValue([
       {
         id: 'h-1',
@@ -118,7 +118,19 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
     });
     const mgrRes = await getAccommodations(mgrReq);
     const mgrJson = await mgrRes.json();
-    expect(mgrJson.data.hotels[0].commissionPercent).toBe(18);
+    expect(mgrJson.data.hotels[0].commissionPercent).toBeUndefined();
+    expect(mockedPrisma.hotel.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ isActive: true }),
+      })
+    );
+
+    const admReq = new NextRequest('http://localhost/api/v1/accommodations?includeInactive=true', {
+      headers: { 'x-user-id': 'adm-1', 'x-user-email': 'a@example.com', 'x-user-role': 'ADMIN' },
+    });
+    const admRes = await getAccommodations(admReq);
+    const admJson = await admRes.json();
+    expect(admJson.data.hotels[0].commissionPercent).toBe(18);
     expect(mockedPrisma.hotel.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
         where: {},
@@ -182,9 +194,8 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
       })
     );
 
-    // Reactivate / deactivate toggle via PUT
-    mockedPrisma.hotel.update.mockResolvedValueOnce({ id: 'h-1', isActive: true });
-    const reactivateReq = new NextRequest('http://localhost/api/v1/accommodations', {
+    // Reactivate / deactivate toggle via PUT is ADMIN-only (MANAGER blocked with 403)
+    const mgrReactivateReq = new NextRequest('http://localhost/api/v1/accommodations', {
       method: 'PUT',
       headers: {
         'content-type': 'application/json',
@@ -194,8 +205,20 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
       },
       body: JSON.stringify({ id: 'h-1', isActive: true }),
     });
-    const reactivateRes = await putAccommodation(reactivateReq);
-    expect(reactivateRes.status).toBe(200);
+    expect((await putAccommodation(mgrReactivateReq)).status).toBe(403);
+
+    mockedPrisma.hotel.update.mockResolvedValueOnce({ id: 'h-1', isActive: true });
+    const admReactivateReq = new NextRequest('http://localhost/api/v1/accommodations', {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        'x-user-id': 'adm-1',
+        'x-user-email': 'a@example.com',
+        'x-user-role': 'ADMIN',
+      },
+      body: JSON.stringify({ id: 'h-1', isActive: true }),
+    });
+    expect((await putAccommodation(admReactivateReq)).status).toBe(200);
 
     // Soft-deactivate via DELETE
     mockedPrisma.hotel.update.mockResolvedValueOnce({ id: 'h-1', isActive: false });
@@ -522,6 +545,16 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
     expect(mgrPatchRes.status).toBe(200);
     expect(mgrPatchJson.data.booking.numNights).toBe(6);
     expect(mgrPatchJson.data.booking.totalAmountUsd).toBe(600);
-    expect(mgrPatchJson.data.booking.commissionAmountUsd).toBe(120);
+    // Commission recalculated internally on DB write, yet stripped from MANAGER response
+    expect(mockedPrisma.hotelBooking.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          numNights: 6,
+          totalAmountUsd: 600,
+          commissionAmountUsd: 120,
+        }),
+      })
+    );
+    expect(mgrPatchJson.data.booking.commissionAmountUsd).toBeUndefined();
   });
 });

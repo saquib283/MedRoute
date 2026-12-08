@@ -8,6 +8,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 import {
@@ -28,6 +29,7 @@ export default function ManagerLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const t = useTranslations('portals.manager');
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [alertBannerText, setAlertBannerText] = useState('');
@@ -53,7 +55,7 @@ export default function ManagerLayout({
             return;
           }
           if (!cancelled) {
-            setUserName(data.data?.user?.fullName || 'Coordinator');
+            setUserName(data.data?.user?.fullName || '');
             setUserEmail(data.data?.user?.email || '');
             setAlertBannerText(data.data?.alertBannerText || '');
           }
@@ -107,66 +109,66 @@ export default function ManagerLayout({
   const sections: PortalNavSection[] = useMemo(
     () => [
       {
-        label: 'Case Management',
+        label: t('nav.operationsSection'),
         items: [
-          { label: 'Overview', href: '/manager/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+          { label: t('nav.dashboard'), href: '/manager/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
           {
-            label: 'Leads CRM',
+            label: t('nav.leads'),
             href: '/manager/leads',
             icon: <UserPlus className="w-4 h-4" />,
             badge: leadsBadgeCount > 0 ? leadsBadgeCount : undefined,
             badgeTone: leadsHasSlaAlert ? 'danger' : 'primary',
           },
-          { label: 'Patient Cohort', href: '/manager/patients', icon: <Users className="w-4 h-4" /> },
-          { label: 'Case Files', href: '/manager/cases', icon: <Briefcase className="w-4 h-4" /> },
+          { label: t('nav.patients'), href: '/manager/patients', icon: <Users className="w-4 h-4" /> },
+          { label: t('nav.cases'), href: '/manager/cases', icon: <Briefcase className="w-4 h-4" /> },
         ],
       },
       {
-        label: 'Operations & Logistics',
+        label: t('nav.coordinationSection'),
         items: [
-          { label: 'Appointments', href: '/manager/appointments', icon: <Calendar className="w-4 h-4" /> },
-          { label: 'Patient Invoices', href: '/manager/billing', icon: <Receipt className="w-4 h-4" /> },
-          { label: 'Partner Hotels', href: '/manager/accommodations', icon: <Building2 className="w-4 h-4" /> },
+          { label: t('nav.appointments'), href: '/manager/appointments', icon: <Calendar className="w-4 h-4" /> },
+          { label: t('nav.billing'), href: '/manager/billing', icon: <Receipt className="w-4 h-4" /> },
+          { label: t('nav.accommodations'), href: '/manager/accommodations', icon: <Building2 className="w-4 h-4" /> },
         ],
       },
       {
-        label: 'Communication',
+        label: t('nav.communicationSection'),
         items: [
-          { label: 'Chat Center', href: '/manager/chat', icon: <MessageSquare className="w-4 h-4" /> },
+          { label: t('nav.chat'), href: '/manager/chat', icon: <MessageSquare className="w-4 h-4" /> },
         ],
       },
     ],
-    [leadsBadgeCount, leadsHasSlaAlert]
+    [leadsBadgeCount, leadsHasSlaAlert, t]
   );
 
   const activeBreadcrumbLabel = useMemo(() => {
     if (pathname.startsWith('/manager/cases/') && pathname.endsWith('/pathway')) {
-      return 'Clinical Pathway';
+      return t('layout.breadcrumbs.pathway');
     }
     if (pathname.startsWith('/manager/cases/') && pathname.endsWith('/treatment-plan')) {
-      return 'Case Treatment Plan';
+      return t('layout.breadcrumbs.treatmentPlan');
     }
     if (pathname.startsWith('/manager/cases/') && pathname.endsWith('/visa')) {
-      return 'Case Visa Letters';
+      return t('layout.breadcrumbs.visa');
     }
     if (pathname.startsWith('/manager/cases/') && pathname.endsWith('/billing')) {
-      return 'Case Invoice Builder';
+      return t('layout.breadcrumbs.billing');
     }
     if (pathname.startsWith('/manager/cases/')) {
-      return 'Case Workspace';
+      return t('layout.breadcrumbs.caseWorkspace');
     }
     if (pathname.startsWith('/manager/leads/')) {
-      return 'Lead Dossier';
+      return t('layout.breadcrumbs.leadDossier');
     }
     return undefined;
-  }, [pathname]);
+  }, [pathname, t]);
 
   if (loading) {
     return (
       <div className="min-h-screen bg-surface-100 flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-xs text-surface-600">
           <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>Verifying coordinator session…</span>
+          <span>{t('layout.verifyingSession')}</span>
         </div>
       </div>
     );
@@ -174,14 +176,14 @@ export default function ManagerLayout({
 
   return (
     <PortalShell
-      portalName="Coordinator"
-      portalHomeLabel="Coordinator Desk"
+      portalName={t('layout.portalName')}
+      portalHomeLabel={t('layout.portalHomeLabel')}
       homeHref="/manager/dashboard"
       sections={sections}
       user={{
-        fullName: userName,
+        fullName: userName || t('layout.coordinatorFallback'),
         email: userEmail,
-        roleLabel: 'Case Coordinator',
+        roleLabel: t('layout.roleLabel'),
       }}
       activeBreadcrumbLabel={activeBreadcrumbLabel}
       showCurrencySelector
@@ -193,8 +195,8 @@ export default function ManagerLayout({
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
         >
           <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span className="sm:hidden">Schedule</span>
-          <span className="hidden sm:inline">Schedule Appointment</span>
+          <span className="sm:hidden">{t('layout.scheduleShort')}</span>
+          <span className="hidden sm:inline">{t('layout.scheduleFull')}</span>
         </Link>
       }
       onSignOut={handleLogout}

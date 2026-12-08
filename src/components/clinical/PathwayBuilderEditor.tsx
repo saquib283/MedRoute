@@ -6,13 +6,15 @@
  * or configure custom stages, action buttons, and responsible roles.
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
+import { translateApiError } from '@/lib/i18n/format';
 import {
   Plus,
   Trash2,
@@ -67,51 +69,48 @@ interface PathwayBuilderEditorProps {
   backHref: string;
   backLabel: string;
   embedded?: boolean;
+  role?: 'ADMIN' | 'MANAGER';
 }
 
-const CATEGORY_OPTIONS = [
-  { value: 'PRE_OP', label: 'Pre-Procedure & Triage' },
-  { value: 'TREATMENT', label: 'Surgery & Intervention' },
-  { value: 'POST_OP', label: 'Ward & CCU Recovery' },
-  { value: 'DISCHARGE', label: 'Discharge & Fit-to-Fly' },
-  { value: 'REHAB', label: 'Outpatient Follow-Up' },
-];
+const CATEGORY_VALUES = ['PRE_OP', 'TREATMENT', 'POST_OP', 'DISCHARGE', 'REHAB'] as const;
 
-const DECISION_BRANCHES = [
-  { value: '', label: 'None' },
-  { value: 'APPROVED_FOR_SURGERY', label: 'MDT Board Cleared' },
-  { value: 'FIT_FOR_ANESTHESIA', label: 'PAC Anesthesia Fit' },
-  { value: 'UNCOMPLICATED_PROCEDURE', label: 'Intervention Successful' },
-  { value: 'STABLE_STEARN_HEMODYNAMICS', label: 'Hemodynamics Stable' },
-  { value: 'NORMAL_RECOVERY_TRACK', label: 'Standard Recovery Track' },
-  { value: 'FIT_TO_FLY_GRANTED', label: 'Fit-to-Fly Certified' },
-];
+const DECISION_BRANCH_PAIRS = [
+  { value: '', key: 'NONE' },
+  { value: 'APPROVED_FOR_SURGERY', key: 'APPROVED_FOR_SURGERY' },
+  { value: 'FIT_FOR_ANESTHESIA', key: 'FIT_FOR_ANESTHESIA' },
+  { value: 'UNCOMPLICATED_PROCEDURE', key: 'UNCOMPLICATED_PROCEDURE' },
+  { value: 'STABLE_STEARN_HEMODYNAMICS', key: 'STABLE_STEARN_HEMODYNAMICS' },
+  { value: 'NORMAL_RECOVERY_TRACK', key: 'NORMAL_RECOVERY_TRACK' },
+  { value: 'FIT_TO_FLY_GRANTED', key: 'FIT_TO_FLY_GRANTED' },
+] as const;
 
-const ACTION_TYPES = [
-  { value: '', label: 'No Specific Action' },
-  { value: 'ISSUE_VIL', label: 'Issue / Download Visa Invitation (VIL)' },
-  { value: 'SIGN_FIT_TO_FLY', label: 'Issue / View Fit-to-Fly Certificate' },
-  { value: 'ISSUE_PROFORMA', label: 'Pro-Forma Invoice & Billing Settlement' },
-  { value: 'UPLOAD_DOCS', label: 'Upload Medical Scans & Reports (PDF/JPG/PNG)' },
-  { value: 'RECORD_FORM_C', label: 'Statutory 24h FRRO Form C Filing' },
-  { value: 'SIGN_PAC', label: 'Sign Pre-Anesthesia Fitness (PAC)' },
-  { value: 'OPERATIVE_SUMMARY', label: 'Record Surgical Operative Summary' },
-  { value: 'VOTE_MDT', label: 'MDT Board Consensus Vote' },
-  { value: 'RESERVE_BED', label: 'Reserve Hospital Bed / OT' },
-  { value: 'ARRANGE_LOGISTICS', label: 'Arrange Flight & Airport Transfer' },
-  { value: 'HEMODYNAMICS_CLEARANCE', label: 'CCU Telemetry / Hemodynamics Clearance' },
-  { value: 'DISCHARGE_SUMMARY', label: 'Issue / Download Discharge Summary' },
-  { value: 'SETTLE_BILL', label: 'Discharge & Final Bill Settlement' },
-  { value: 'SCHEDULE_TELE_REHAB', label: 'Schedule Outpatient Tele-Rehab' },
-];
+const ACTION_TYPE_PAIRS = [
+  { value: '', key: 'NONE' },
+  { value: 'ISSUE_VIL', key: 'ISSUE_VIL' },
+  { value: 'SIGN_FIT_TO_FLY', key: 'SIGN_FIT_TO_FLY' },
+  { value: 'ISSUE_PROFORMA', key: 'ISSUE_PROFORMA' },
+  { value: 'UPLOAD_DOCS', key: 'UPLOAD_DOCS' },
+  { value: 'RECORD_FORM_C', key: 'RECORD_FORM_C' },
+  { value: 'SIGN_PAC', key: 'SIGN_PAC' },
+  { value: 'OPERATIVE_SUMMARY', key: 'OPERATIVE_SUMMARY' },
+  { value: 'VOTE_MDT', key: 'VOTE_MDT' },
+  { value: 'RESERVE_BED', key: 'RESERVE_BED' },
+  { value: 'ARRANGE_LOGISTICS', key: 'ARRANGE_LOGISTICS' },
+  { value: 'HEMODYNAMICS_CLEARANCE', key: 'HEMODYNAMICS_CLEARANCE' },
+  { value: 'DISCHARGE_SUMMARY', key: 'DISCHARGE_SUMMARY' },
+  { value: 'SETTLE_BILL', key: 'SETTLE_BILL' },
+  { value: 'SCHEDULE_TELE_REHAB', key: 'SCHEDULE_TELE_REHAB' },
+] as const;
 
-const ROLE_OPTIONS = [
-  { value: '', label: 'Any Clinical / Staff Role' },
-  { value: 'PATIENT', label: 'Patient' },
-  { value: 'MANAGER', label: 'Case Manager' },
-  { value: 'DOCTOR', label: 'Treating Doctor' },
-  { value: 'ADMIN', label: 'Admin' },
-];
+const ROLE_OPTION_PAIRS = [
+  { value: '', key: 'ANY' },
+  { value: 'PATIENT', key: 'PATIENT' },
+  { value: 'MANAGER', key: 'MANAGER' },
+  { value: 'DOCTOR', key: 'DOCTOR' },
+  { value: 'ADMIN', key: 'ADMIN' },
+] as const;
+
+const STEP_STATUS_VALUES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'ACTION_REQUIRED'] as const;
 
 const INITIAL_DEFAULT_STAGES: StageGroup[] = [
   {
@@ -124,8 +123,8 @@ const INITIAL_DEFAULT_STAGES: StageGroup[] = [
         stepOrder: 1,
         title: 'Inquiry & Initial Medical File Review',
         category: 'PRE_OP',
-        status: 'COMPLETED',
-        doctorNotes: 'Medical records reviewed by lead case physician.',
+        status: 'IN_PROGRESS',
+        doctorNotes: '',
         actionType: 'UPLOAD_DOCS',
         requiredRole: 'PATIENT',
       },
@@ -135,9 +134,9 @@ const INITIAL_DEFAULT_STAGES: StageGroup[] = [
         stepOrder: 2,
         title: 'Multi-Disciplinary Team (MDT) Board Clearance',
         category: 'PRE_OP',
-        status: 'COMPLETED',
-        decisionBranch: 'APPROVED_FOR_SURGERY',
-        doctorNotes: 'MDT board approved surgical intervention.',
+        status: 'PENDING',
+        decisionBranch: '',
+        doctorNotes: '',
         actionType: 'VOTE_MDT',
         requiredRole: 'DOCTOR',
       },
@@ -190,11 +189,21 @@ export function PathwayBuilderEditor({
   backHref,
   backLabel,
   embedded = false,
+  role = 'MANAGER',
 }: PathwayBuilderEditorProps) {
+  const t = useTranslations('clinical.pathwayBuilder');
+  const tErrors = useTranslations('errors');
+  const tRef = useRef(t);
+  const tErrorsRef = useRef(tErrors);
+  useEffect(() => {
+    tRef.current = t;
+    tErrorsRef.current = tErrors;
+  }, [t, tErrors]);
+
   const [caseDetails, setCaseDetails] = useState<CaseDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorState, setLoadErrorState] = useState<{ raw?: unknown } | null>(null);
   const [presetTemplates, setPresetTemplates] = useState<PathwayTemplate[]>([]);
   const [savedSnapshotJson, setSavedSnapshotJson] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingPathwayConfirm | null>(null);
@@ -206,10 +215,7 @@ export function PathwayBuilderEditor({
     [stages, savedSnapshotJson]
   );
 
-  useUnsavedChangesGuard(
-    isDirty,
-    'You have unsaved clinical pathway stage or milestone edits.'
-  );
+  useUnsavedChangesGuard(isDirty, t('unsavedGuard'));
 
   const fetchPresetTemplates = useCallback(async () => {
     try {
@@ -225,13 +231,15 @@ export function PathwayBuilderEditor({
 
   const fetchCasePathway = useCallback(async () => {
     try {
-      setLoadError(null);
+      setLoadErrorState(null);
       const res = await fetch(`/api/v1/cases/${caseId}/pathway`);
       const data = await res.json();
       if (!res.ok || !data.success) {
-        const msg = data?.error?.message || 'Failed to load case pathway';
-        setLoadError(msg);
-        toast.apiError(data, msg, 'Load Error');
+        setLoadErrorState({ raw: data });
+        toast.error(
+          translateApiError(data, tErrorsRef.current, tRef.current('toasts.loadFailed')),
+          tRef.current('toasts.loadErrorTitle')
+        );
         return;
       }
 
@@ -249,8 +257,11 @@ export function PathwayBuilderEditor({
       }
     } catch (err) {
       console.error('Failed to load pathway builder', err);
-      setLoadError('Failed to load case pathway');
-      toast.apiError(err, 'Failed to load case pathway', 'Load Error');
+      setLoadErrorState({ raw: err });
+      toast.error(
+        translateApiError(err, tErrorsRef.current, tRef.current('toasts.loadFailed')),
+        tRef.current('toasts.loadErrorTitle')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -274,8 +285,12 @@ export function PathwayBuilderEditor({
     setStages(grouped);
     setPendingConfirm(null);
     toast.success(
-      `Applied ${template.specialtyName} (${grouped.length} Stages, ${presetSteps.length} Milestones)!`,
-      'Preset Applied'
+      t('toasts.presetApplied', {
+        name: template.specialtyName,
+        stages: grouped.length,
+        milestones: presetSteps.length,
+      }),
+      t('toasts.presetAppliedTitle')
     );
   };
 
@@ -286,8 +301,8 @@ export function PathwayBuilderEditor({
   ) => {
     const nextOrder = stages.length + 1;
     const newStageName = customTitle
-      ? `Stage ${nextOrder}: ${customTitle}`
-      : `Stage ${nextOrder}: Custom Medical Stage`;
+      ? t('titledStageName', { order: nextOrder, title: customTitle })
+      : t('customStageName', { order: nextOrder });
     setStages([
       ...stages,
       {
@@ -299,17 +314,17 @@ export function PathwayBuilderEditor({
             stageOrder: nextOrder,
             stepOrder: 1,
             title: customTitle
-              ? `${customTitle} Evaluation Milestone`
-              : 'Initial Stage Evaluation Milestone',
+              ? t('evalMilestone', { title: customTitle })
+              : t('initialEvalMilestone'),
             category: customCategory,
             status: 'PENDING',
-            doctorNotes: customNotes || 'Added by Case Manager/Admin for medical situation.',
+            doctorNotes: customNotes || t('defaultStageNote'),
             requiredRole: '',
           },
         ],
       },
     ]);
-    toast.info(`Added stage: ${newStageName}`, 'Stage Added');
+    toast.info(t('toasts.stageAdded', { name: newStageName }), t('toasts.stageAddedTitle'));
   };
 
   const moveStageUp = (stageIdx: number) => {
@@ -361,7 +376,10 @@ export function PathwayBuilderEditor({
               stageName: stage.stageName,
               stageOrder: stage.stageOrder,
               stepOrder: nextStepOrder,
-              title: `Sub-Step ${stage.stageOrder}.${nextStepOrder}: Clinical Milestone`,
+              title: t('subStepDefaultTitle', {
+                stageOrder: stage.stageOrder,
+                stepOrder: nextStepOrder,
+              }),
               category: 'PRE_OP',
               status: 'PENDING',
               doctorNotes: '',
@@ -389,7 +407,7 @@ export function PathwayBuilderEditor({
 
   const removeStage = (stageIdx: number) => {
     if (stages.length === 1) {
-      toast.error('At least 1 stage is required for a patient pathway.', 'Action Blocked');
+      toast.error(t('toasts.minStageError'), t('toasts.actionBlockedTitle'));
       return;
     }
     const target = stages[stageIdx];
@@ -438,7 +456,7 @@ export function PathwayBuilderEditor({
   const removeSubStep = (stageIdx: number, stepIdx: number) => {
     const targetStage = stages[stageIdx];
     if (targetStage.steps.length === 1) {
-      toast.error('Each stage must have at least 1 sub-step.', 'Action Blocked');
+      toast.error(t('toasts.minStepError'), t('toasts.actionBlockedTitle'));
       return;
     }
     const targetStep = targetStage.steps[stepIdx];
@@ -494,15 +512,21 @@ export function PathwayBuilderEditor({
       const data = await res.json();
       if (data.success) {
         toast.success(
-          `Successfully saved ${allSteps.length} milestones across ${stages.length} custom stages!`,
-          'Pathway Saved'
+          t('toasts.saved', { milestones: allSteps.length, stages: stages.length }),
+          t('toasts.savedTitle')
         );
         await fetchCasePathway();
       } else {
-        toast.apiError(data, 'Failed to save patient pathway', 'Save Error');
+        toast.error(
+          translateApiError(data, tErrors, t('toasts.saveFailed')),
+          t('toasts.saveErrorTitle')
+        );
       }
     } catch (err) {
-      toast.apiError(err, 'Network error saving pathway', 'Connection Error');
+      toast.error(
+        translateApiError(err, tErrors, t('toasts.saveNetError')),
+        t('toasts.connectionErrorTitle')
+      );
     } finally {
       setIsSaving(false);
     }
@@ -512,12 +536,12 @@ export function PathwayBuilderEditor({
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
         <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-medium text-surface-500">Loading clinical pathway builder...</p>
+        <p className="text-xs font-medium text-surface-500">{t('loading')}</p>
       </div>
     );
   }
 
-  if (loadError && !caseDetails) {
+  if (loadErrorState && !caseDetails) {
     return (
       <div className="space-y-4">
         <Link
@@ -527,8 +551,10 @@ export function PathwayBuilderEditor({
           <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
         </Link>
         <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-1.5">
-          <h2 className="text-sm sm:text-base font-semibold text-danger-900">Unable to Open Pathway Builder</h2>
-          <p className="text-xs text-danger-700">{loadError}</p>
+          <h2 className="text-sm sm:text-base font-semibold text-danger-900">{t('unableTitle')}</h2>
+          <p className="text-xs text-danger-700">
+            {translateApiError(loadErrorState.raw, tErrors, t('toasts.loadFailed'))}
+          </p>
         </Card>
       </div>
     );
@@ -542,10 +568,10 @@ export function PathwayBuilderEditor({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-surface-200">
           <div>
             <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-              Clinical Pathway &amp; Milestone Orchestration
+              {t('embeddedTitle')}
             </h2>
             <p className="text-xs font-normal text-surface-500 mt-0.5">
-              Apply specialty 7-stage presets or customize stage milestones and responsible clinical roles.
+              {t('embeddedSubtitle')}
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -555,7 +581,7 @@ export function PathwayBuilderEditor({
               size="sm"
               disabled={isClosed}
             >
-              <Plus className="w-4 h-4" /> Add Custom Stage
+              <Plus className="w-4 h-4" /> {t('addCustomStage')}
             </Button>
             <Button
               onClick={handleSavePathway}
@@ -564,7 +590,7 @@ export function PathwayBuilderEditor({
               disabled={isSaving || isClosed}
             >
               {!isSaving && <Save className="w-4 h-4" />}
-              <span>{isSaving ? 'Saving Pathway...' : 'Save Patient Pathway'}</span>
+              <span>{isSaving ? t('savingPathway') : t('savePathway')}</span>
             </Button>
           </div>
         </div>
@@ -578,10 +604,11 @@ export function PathwayBuilderEditor({
               <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
             </Link>
             <h1 className="text-xl font-semibold tracking-tight text-surface-900">
-              Configurable Patient Pathway &amp; Action Builder
+              {t('pageTitle')}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-1">
-              Patient: <span className="font-medium text-surface-900">{caseDetails?.patient?.user?.fullName}</span> (
+              {t('patientLabel')}{' '}
+              <span className="font-medium text-surface-900">{caseDetails?.patient?.user?.fullName}</span> (
               {caseDetails?.patient?.user?.email})
             </p>
           </div>
@@ -593,7 +620,7 @@ export function PathwayBuilderEditor({
               size="sm"
               disabled={isClosed}
             >
-              <Plus className="w-4 h-4" /> Add Custom Stage
+              <Plus className="w-4 h-4" /> {t('addCustomStage')}
             </Button>
             <Button
               onClick={handleSavePathway}
@@ -602,7 +629,7 @@ export function PathwayBuilderEditor({
               disabled={isSaving || isClosed}
             >
               {!isSaving && <Save className="w-4 h-4" />}
-              <span>{isSaving ? 'Saving Pathway...' : 'Save Patient Pathway'}</span>
+              <span>{isSaving ? t('savingPathway') : t('savePathway')}</span>
             </Button>
           </div>
         </div>
@@ -610,17 +637,17 @@ export function PathwayBuilderEditor({
 
       {isClosed && (
         <Card className="p-4 border-warning-200 bg-warning-50 text-xs font-medium text-warning-900">
-          This case is closed. Pathway stages and milestones are read-only.
+          {t('closedBanner')}
         </Card>
       )}
 
       <Card className="p-5 bg-surface-50 border-surface-200 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
           <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-            Apply Specialty Preset Templates or Add Situational Stages
+            {t('presetsTitle')}
           </h2>
           <span className="text-xs font-medium text-surface-500">
-            Configurable by Admin &amp; Case Manager
+            {t('presetsScope')}
           </span>
         </div>
 
@@ -643,69 +670,77 @@ export function PathwayBuilderEditor({
 
         <div className="pt-3 border-t border-surface-200 flex items-center gap-2 flex-wrap">
           <span className="text-xs font-medium text-surface-600">
-            Quick-add stage:
+            {t('quickAddLabel')}
           </span>
           <button
             type="button"
             disabled={isClosed}
             onClick={() =>
               addCustomStage(
-                'Emergency Complication Triage',
+                t('quickAdd.complicationTitle'),
                 'PRE_OP',
-                'Added for unexpected complication triage.'
+                t('quickAdd.complicationNotes')
               )
             }
             className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
-            Emergency Complication Stage
+            {t('quickAdd.complicationBtn')}
           </button>
           <button
             type="button"
             disabled={isClosed}
             onClick={() =>
               addCustomStage(
-                'Secondary Chemotherapy Cycle',
+                t('quickAdd.chemoTitle'),
                 'TREATMENT',
-                'Added for additional chemotherapy cycle.'
+                t('quickAdd.chemoNotes')
               )
             }
             className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
-            Secondary Chemotherapy Stage
+            {t('quickAdd.chemoBtn')}
           </button>
           <button
             type="button"
             disabled={isClosed}
             onClick={() =>
               addCustomStage(
-                'Revision Surgical Procedure',
+                t('quickAdd.revisionTitle'),
                 'TREATMENT',
-                'Added for secondary revision procedure.'
+                t('quickAdd.revisionNotes')
               )
             }
             className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
-            Revision Surgery Stage
+            {t('quickAdd.revisionBtn')}
           </button>
           <button
             type="button"
             disabled={isClosed}
             onClick={() =>
               addCustomStage(
-                'Extended ICU Care Stay',
+                t('quickAdd.icuTitle'),
                 'POST_OP',
-                'Added for extended CCU/ICU telemetry monitoring.'
+                t('quickAdd.icuNotes')
               )
             }
             className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
           >
-            Extended ICU Telemetry Stage
+            {t('quickAdd.icuBtn')}
           </button>
         </div>
       </Card>
 
       <div className="space-y-5">
-        {stages.map((stage, stageIdx) => (
+        {stages.map((stage, stageIdx) => {
+          const stageHasLockedCompletedStep =
+            role !== 'ADMIN' &&
+            stage.steps.some(
+              (s) =>
+                (s.requiredRole === 'DOCTOR' || s.requiredRole === 'ADMIN') &&
+                s.status === 'COMPLETED'
+            );
+          return (
           <Card key={stageIdx} className="p-5 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-200 pb-4">
               <div className="flex items-center gap-3 flex-1">
@@ -714,16 +749,16 @@ export function PathwayBuilderEditor({
                 </span>
                 <div className="flex-1">
                   <label className="text-xs font-medium text-surface-500 block mb-1">
-                    Stage Name
+                    {t('stageNameLabel')}
                   </label>
                   <input
                     type="text"
-                    aria-label={`Stage ${stageIdx + 1} name`}
+                    aria-label={t('stageNameAria', { order: stageIdx + 1 })}
                     value={stage.stageName}
                     onChange={(e) => updateStageName(stageIdx, e.target.value)}
                     disabled={isClosed}
                     className="w-full min-h-11 text-sm font-semibold text-surface-900 bg-white border border-surface-400 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                    placeholder="Enter stage title (e.g. Stage 1: Pre-Procedure Triage)"
+                    placeholder={t('stageNamePlaceholder')}
                   />
                 </div>
               </div>
@@ -734,8 +769,8 @@ export function PathwayBuilderEditor({
                   onClick={() => moveStageUp(stageIdx)}
                   disabled={stageIdx === 0 || isClosed}
                   className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
-                  aria-label={`Move stage ${stageIdx + 1} up`}
-                  title="Move Stage Up"
+                  aria-label={t('moveUpAria', { order: stageIdx + 1 })}
+                  title={t('moveUpTitle')}
                 >
                   <MoveUp className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -744,8 +779,8 @@ export function PathwayBuilderEditor({
                   onClick={() => moveStageDown(stageIdx)}
                   disabled={stageIdx === stages.length - 1 || isClosed}
                   className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
-                  aria-label={`Move stage ${stageIdx + 1} down`}
-                  title="Move Stage Down"
+                  aria-label={t('moveDownAria', { order: stageIdx + 1 })}
+                  title={t('moveDownTitle')}
                 >
                   <MoveDown className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -757,15 +792,15 @@ export function PathwayBuilderEditor({
                   variant="secondary"
                   disabled={isClosed}
                 >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add Milestone
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" /> {t('addMilestone')}
                 </Button>
-                {stages.length > 1 && !isClosed && (
+                {stages.length > 1 && !isClosed && !stageHasLockedCompletedStep && (
                   <button
                     type="button"
                     onClick={() => removeStage(stageIdx)}
                     className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                    aria-label={`Delete stage ${stageIdx + 1}`}
-                    title="Delete Stage"
+                    aria-label={t('deleteStageAria', { order: stageIdx + 1 })}
+                    title={t('deleteStageTitle')}
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -774,7 +809,14 @@ export function PathwayBuilderEditor({
             </div>
 
             <div className="space-y-3 relative border-s border-surface-200 ms-4 ps-4">
-              {stage.steps.map((step, stepIdx) => (
+              {stage.steps.map((step, stepIdx) => {
+                const isRestrictedRoleStep =
+                  role !== 'ADMIN' &&
+                  (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN');
+                const lockRestrictedFields = isClosed || isRestrictedRoleStep;
+                const lockCompletedRestricted =
+                  isClosed || (isRestrictedRoleStep && step.status === 'COMPLETED');
+                return (
                 <div
                   key={step.id || stepIdx}
                   className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-3 relative"
@@ -782,36 +824,36 @@ export function PathwayBuilderEditor({
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                     <div className="md:col-span-5 space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Milestone Title
+                        {t('milestoneTitleLabel')}
                       </label>
                       <input
                         type="text"
-                        aria-label={`Milestone ${stepIdx + 1} title`}
+                        aria-label={t('milestoneTitleAria', { order: stepIdx + 1 })}
                         value={step.title}
                         onChange={(e) => updateSubStep(stageIdx, stepIdx, 'title', e.target.value)}
-                        disabled={isClosed}
+                        disabled={lockCompletedRestricted}
                         className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                        placeholder="e.g. MDT Board Clearance"
+                        placeholder={t('milestoneTitlePlaceholder')}
                         required
                       />
                     </div>
 
                     <div className="md:col-span-3 space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Category
+                        {t('categoryLabel')}
                       </label>
                       <select
-                        aria-label={`Milestone ${stepIdx + 1} category`}
+                        aria-label={t('categoryAria', { order: stepIdx + 1 })}
                         value={step.category}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'category', e.target.value)
                         }
-                        disabled={isClosed}
+                        disabled={lockCompletedRestricted}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        {CATEGORY_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                        {CATEGORY_VALUES.map((val) => (
+                          <option key={val} value={val}>
+                            {t(`categories.${val}`)}
                           </option>
                         ))}
                       </select>
@@ -819,29 +861,32 @@ export function PathwayBuilderEditor({
 
                     <div className="md:col-span-3 space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Milestone Status
+                        {t('statusLabel')}
                       </label>
                       <select
-                        aria-label={`Milestone ${stepIdx + 1} status`}
+                        aria-label={t('statusAria', { order: stepIdx + 1 })}
                         value={step.status}
                         onChange={(e) => updateSubStep(stageIdx, stepIdx, 'status', e.target.value)}
-                        disabled={isClosed}
+                        disabled={lockRestrictedFields}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        <option value="PENDING">Pending</option>
-                        <option value="IN_PROGRESS">In Progress (Active)</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="ACTION_REQUIRED">Action Required</option>
+                        {STEP_STATUS_VALUES.map((val) => (
+                          <option key={val} value={val}>
+                            {t(`stepStatuses.${val}`)}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
                     <div className="md:col-span-1 flex items-center justify-end pt-4">
-                      {stage.steps.length > 1 && !isClosed && (
+                      {stage.steps.length > 1 && !lockCompletedRestricted && (
                         <button
                           type="button"
                           onClick={() => removeSubStep(stageIdx, stepIdx)}
-                          aria-label={`Delete milestone ${step.title || stepIdx + 1}`}
-                          title="Delete Milestone"
+                          aria-label={t('deleteMilestoneAria', {
+                            target: step.title || String(stepIdx + 1),
+                          })}
+                          title={t('deleteMilestoneTitle')}
                           className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -853,20 +898,20 @@ export function PathwayBuilderEditor({
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2 border-t border-surface-200">
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Decision Clearance Tag
+                        {t('decisionLabel')}
                       </label>
                       <select
-                        aria-label={`Milestone ${stepIdx + 1} decision clearance tag`}
+                        aria-label={t('decisionAria', { order: stepIdx + 1 })}
                         value={step.decisionBranch || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'decisionBranch', e.target.value)
                         }
-                        disabled={isClosed}
+                        disabled={lockRestrictedFields}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        {DECISION_BRANCHES.map((b) => (
+                        {DECISION_BRANCH_PAIRS.map((b) => (
                           <option key={b.value} value={b.value}>
-                            {b.label}
+                            {t(`decisionBranches.${b.key}`)}
                           </option>
                         ))}
                       </select>
@@ -874,20 +919,20 @@ export function PathwayBuilderEditor({
 
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Interactive Action Button
+                        {t('actionLabel')}
                       </label>
                       <select
-                        aria-label={`Milestone ${stepIdx + 1} interactive action`}
+                        aria-label={t('actionAria', { order: stepIdx + 1 })}
                         value={step.actionType || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'actionType', e.target.value)
                         }
-                        disabled={isClosed}
+                        disabled={lockCompletedRestricted}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-primary-700 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        {ACTION_TYPES.map((a) => (
+                        {ACTION_TYPE_PAIRS.map((a) => (
                           <option key={a.value} value={a.value}>
-                            {a.label}
+                            {t(`actionTypes.${a.key}`)}
                           </option>
                         ))}
                       </select>
@@ -895,20 +940,20 @@ export function PathwayBuilderEditor({
 
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Responsible Role
+                        {t('roleLabel')}
                       </label>
                       <select
-                        aria-label={`Milestone ${stepIdx + 1} responsible role`}
+                        aria-label={t('roleAria', { order: stepIdx + 1 })}
                         value={step.requiredRole || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'requiredRole', e.target.value)
                         }
-                        disabled={isClosed}
+                        disabled={lockCompletedRestricted}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
                       >
-                        {ROLE_OPTIONS.map((r) => (
+                        {ROLE_OPTION_PAIRS.map((r) => (
                           <option key={r.value} value={r.value}>
-                            {r.label}
+                            {t(`roles.${r.key}`)}
                           </option>
                         ))}
                       </select>
@@ -916,26 +961,28 @@ export function PathwayBuilderEditor({
 
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-surface-600 block">
-                        Doctor&apos;s Clinical Notes
+                        {t('notesLabel')}
                       </label>
                       <input
                         type="text"
-                        aria-label={`Milestone ${stepIdx + 1} clinical notes`}
+                        aria-label={t('notesAria', { order: stepIdx + 1 })}
                         value={step.doctorNotes || ''}
                         onChange={(e) =>
                           updateSubStep(stageIdx, stepIdx, 'doctorNotes', e.target.value)
                         }
-                        disabled={isClosed}
+                        disabled={lockRestrictedFields}
                         className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                        placeholder="Log clinical notes for patient view..."
+                        placeholder={t('notesPlaceholder')}
                       />
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       {(() => {
@@ -953,26 +1000,29 @@ export function PathwayBuilderEditor({
 
         if (pendingConfirm.kind === 'APPLY_PRESET') {
           const details: ConfirmDialogDetail[] = [
-            { label: 'Preset Name', value: pendingConfirm.template.specialtyName },
+            { label: t('confirmPreset.presetLabel'), value: pendingConfirm.template.specialtyName },
             {
-              label: 'Stage Replacement',
-              value: `${stages.length} current stage${stages.length === 1 ? '' : 's'} → ${
-                pendingConfirm.grouped.length
-              } template stage${pendingConfirm.grouped.length === 1 ? '' : 's'}`,
+              label: t('confirmPreset.replacementLabel'),
+              value: t('confirmPreset.replacementValue', {
+                currentCount: stages.length,
+                templateCount: pendingConfirm.grouped.length,
+              }),
             },
             {
-              label: 'Template Milestones',
-              value: `${(pendingConfirm.template.steps || []).length} milestones`,
+              label: t('confirmPreset.milestonesLabel'),
+              value: t('confirmPreset.milestonesValue', {
+                count: (pendingConfirm.template.steps || []).length,
+              }),
             },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Apply Specialty Preset Template?"
-              message="Applying this preset template will overwrite all existing custom stages and sub-step milestones currently configured in the pathway builder."
+              title={t('confirmPreset.title')}
+              message={t('confirmPreset.message')}
               details={details}
-              confirmLabel="Apply & Overwrite"
+              confirmLabel={t('confirmPreset.confirmLabel')}
               variant="warning"
               onConfirm={() =>
                 executeApplyPresetTemplate(pendingConfirm.template, pendingConfirm.grouped)
@@ -985,25 +1035,26 @@ export function PathwayBuilderEditor({
         if (pendingConfirm.kind === 'REMOVE_STAGE') {
           const details: ConfirmDialogDetail[] = [
             {
-              label: 'Stage Title',
+              label: t('confirmRemoveStage.stageTitleLabel'),
               value:
-                pendingConfirm.stageName.trim() || `Stage ${pendingConfirm.stageIdx + 1}`,
+                pendingConfirm.stageName.trim() ||
+                t('stageFallback', { order: pendingConfirm.stageIdx + 1 }),
             },
             {
-              label: 'Sub-Steps Count',
-              value: `${pendingConfirm.stepCount} milestone${
-                pendingConfirm.stepCount === 1 ? '' : 's'
-              }`,
+              label: t('confirmRemoveStage.subStepsLabel'),
+              value: t('confirmRemoveStage.subStepsValue', {
+                count: pendingConfirm.stepCount,
+              }),
             },
           ];
 
           return (
             <ConfirmDialog
               open
-              title="Remove Pathway Stage?"
-              message="Removing this stage deletes the stage and all milestone sub-steps inside it from your current pathway draft."
+              title={t('confirmRemoveStage.title')}
+              message={t('confirmRemoveStage.message')}
               details={details}
-              confirmLabel="Remove Stage"
+              confirmLabel={t('confirmRemoveStage.confirmLabel')}
               variant="danger"
               onConfirm={() => executeRemoveStage(pendingConfirm.stageIdx)}
               onCancel={() => setPendingConfirm(null)}
@@ -1013,24 +1064,26 @@ export function PathwayBuilderEditor({
 
         const details: ConfirmDialogDetail[] = [
           {
-            label: 'Stage',
+            label: t('confirmRemoveStep.stageLabel'),
             value:
-              pendingConfirm.stageName.trim() || `Stage ${pendingConfirm.stageIdx + 1}`,
+              pendingConfirm.stageName.trim() ||
+              t('stageFallback', { order: pendingConfirm.stageIdx + 1 }),
           },
           {
-            label: 'Sub-Step Title',
+            label: t('confirmRemoveStep.subStepTitleLabel'),
             value:
-              pendingConfirm.stepTitle.trim() || `Sub-Step ${pendingConfirm.stepIdx + 1}`,
+              pendingConfirm.stepTitle.trim() ||
+              t('subStepFallback', { order: pendingConfirm.stepIdx + 1 }),
           },
         ];
 
         return (
           <ConfirmDialog
             open
-            title="Remove Milestone Sub-Step?"
-            message="Deleting this milestone removes it from the stage in your pathway draft."
+            title={t('confirmRemoveStep.title')}
+            message={t('confirmRemoveStep.message')}
             details={details}
-            confirmLabel="Remove Sub-Step"
+            confirmLabel={t('confirmRemoveStep.confirmLabel')}
             variant="danger"
             onConfirm={() =>
               executeRemoveSubStep(pendingConfirm.stageIdx, pendingConfirm.stepIdx)

@@ -167,6 +167,17 @@ export async function DELETE(request: NextRequest) {
       if (document.patient.assignedManagerId !== authUser!.userId) {
         return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
       }
+      if (
+        document.verificationStatus === 'VERIFIED' ||
+        document.verificationStatus === 'ISSUED_BY_HOSPITAL' ||
+        ['FIT_TO_FLY_CERTIFICATE', 'DISCHARGE_SUMMARY', 'PRESCRIPTION'].includes(document.category)
+      ) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          'Coordinators cannot delete verified identity or hospital-issued clinical documents',
+          403
+        );
+      }
     } else if (authUser!.role !== 'ADMIN') {
       return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
     }

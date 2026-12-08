@@ -5,7 +5,10 @@
  * Clean 8px/6px clinical invoice layout, container-adaptive mobile table, and restrained typography.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -107,7 +110,38 @@ const PAYMENT_METHOD_OPTIONS: SelectOption[] = [
 ];
 
 export default function PatientBillingPage() {
+  const locale = normalizeLocale(useLocale());
+  const t = useTranslations('patient.billing');
+  const tActions = useTranslations('common.actions');
+  const tErrors = useTranslations('errors');
   const { format } = useCurrency();
+
+  const paymentMethodOptions: SelectOption[] = useMemo(
+    () => [
+      {
+        value: 'CARD',
+        label: t('paymentMethods.CARD.label'),
+        description: t('paymentMethods.CARD.desc'),
+      },
+      {
+        value: 'WIRE_TRANSFER',
+        label: t('paymentMethods.WIRE_TRANSFER.label'),
+        description: t('paymentMethods.WIRE_TRANSFER.desc'),
+      },
+      {
+        value: 'INSURANCE_DIRECT',
+        label: t('paymentMethods.INSURANCE_DIRECT.label'),
+        description: t('paymentMethods.INSURANCE_DIRECT.desc'),
+      },
+    ],
+    [t]
+  );
+
+  const resolveCategoryLabel = (raw?: string | null) => {
+    if (!raw) return t('categories.GENERAL');
+    return t.has(`categories.${raw}`) ? t(`categories.${raw}`) : formatBillCategory(raw);
+  };
+
   const [bills, setBills] = useState<MedicalBill[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -128,9 +162,9 @@ export default function PatientBillingPage() {
   const copyToClipboard = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      toast.success(`${label} copied (${value}).`);
+      toast.success(t('copiedToast', { label, value }));
     } catch {
-      toast.error(`Could not copy ${label.toLowerCase()}.`);
+      toast.error(t('copyError', { label: label.toLowerCase() }));
     }
   };
 
@@ -143,18 +177,19 @@ export default function PatientBillingPage() {
       if (res.ok && data.success) {
         setBills(data.data.bills || []);
       } else {
-        const msg = data?.error?.message || 'Unable to load your hospital invoices.';
+        const msg = translateApiError(data?.error, tErrors, t('fetchError'));
         setLoadError(msg);
-        toast.apiError(data, 'Failed to fetch medical bills', 'Fetch Error');
+        toast.error(msg);
       }
     } catch (err) {
       console.error('Error loading patient bills', err);
-      setLoadError('Could not connect to the billing service. Please check your connection and retry.');
-      toast.apiError(err, 'Failed to connect to billing server', 'Connection Error');
+      const msg = t('fetchConnectionError');
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t, tErrors]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -184,7 +219,7 @@ export default function PatientBillingPage() {
     const amount = paymentMode === 'FULL' ? remainingDue : parseFloat(customAmount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error('Please enter a valid payment amount greater than zero.', 'Validation Error');
+      toast.error(t('validationInvalidAmount'));
       return;
     }
 
@@ -192,10 +227,7 @@ export default function PatientBillingPage() {
       const formattedDue = format(remainingDue, undefined, {
         sourceCurrency: (paymentModalBill.currency as CurrencyCode) || 'USD',
       });
-      toast.error(
-        `Payment amount cannot exceed remaining balance (${formattedDue}).`,
-        'Validation Error'
-      );
+      toast.error(t('validationExceedsDue', { due: formattedDue }));
       return;
     }
 
@@ -229,16 +261,15 @@ export default function PatientBillingPage() {
           sourceCurrency: (bill.currency as CurrencyCode) || 'USD',
         });
         toast.success(
-          `Payment of ${formattedPaid} recorded for ${bill.billNumber}.`,
-          'Payment Recorded'
+          t('paymentSuccessToast', { amount: formattedPaid, billNo: bill.billNumber })
         );
         setPaymentModalBill(null);
         await fetchPatientBills();
       } else {
-        toast.apiError(data, 'Failed to process medical bill payment', 'Payment Error');
+        toast.error(translateApiError(data?.error, tErrors, t('paymentError')));
       }
-    } catch (err) {
-      toast.apiError(err, 'Network error while submitting payment', 'Connection Error');
+    } catch {
+      toast.error(t('paymentNetworkError'));
     } finally {
       setIsPaying(false);
       setPendingPaymentConfirm(null);
@@ -248,15 +279,15 @@ export default function PatientBillingPage() {
   const renderStatusBadge = (status: string) => {
     switch (status) {
       case 'PAID':
-        return <Badge variant="success" dot>Settled in Full</Badge>;
+        return <Badge variant="success" dot>{t('statusLabels.PAID')}</Badge>;
       case 'PARTIALLY_PAID':
-        return <Badge variant="info" dot>Deposit Received</Badge>;
+        return <Badge variant="info" dot>{t('statusLabels.PARTIALLY_PAID')}</Badge>;
       case 'OVERDUE':
-        return <Badge variant="danger" dot>Payment Overdue</Badge>;
+        return <Badge variant="danger" dot>{t('statusLabels.OVERDUE')}</Badge>;
       case 'CANCELLED':
-        return <Badge variant="default">Cancelled</Badge>;
+        return <Badge variant="default">{t('statusLabels.CANCELLED')}</Badge>;
       default:
-        return <Badge variant="warning" dot>Pending Payment</Badge>;
+        return <Badge variant="warning" dot>{t('statusLabels.PENDING')}</Badge>;
     }
   };
 
@@ -276,8 +307,8 @@ export default function PatientBillingPage() {
   return (
     <div className="space-y-6 pb-10 animate-fade-in">
       <PageHeader
-        title="Invoices & Receipts"
-        subtitle="Review verified hospital statements, inspect itemized department charges in your preferred currency, and download official tax receipts."
+        title={t('title')}
+        subtitle={t('subtitle')}
         className="pb-5 border-b border-surface-200"
       />
 
@@ -289,7 +320,7 @@ export default function PatientBillingPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">Could not load your invoices</h2>
+              <h2 className="text-sm font-semibold">{t('loadErrorTitle')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
             </div>
           </div>
@@ -300,7 +331,7 @@ export default function PatientBillingPage() {
             onClick={() => void fetchPatientBills()}
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Retry</span>
+            <span>{t('retry')}</span>
           </Button>
         </div>
       ) : bills.length === 0 ? (
@@ -308,9 +339,9 @@ export default function PatientBillingPage() {
           <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
             <Receipt className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h2 className="text-sm font-semibold text-surface-900">No hospital invoices issued yet</h2>
+          <h2 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h2>
           <p className="text-xs text-surface-500 max-w-sm mx-auto">
-            Your case coordinator will post pro-forma cost estimates and itemized hospital bills here as your care plan is finalized.
+            {t('emptyDesc')}
           </p>
         </Card>
       ) : (
@@ -337,17 +368,14 @@ export default function PatientBillingPage() {
                       {bill.title}
                     </h2>
                     <p className="text-xs text-surface-500 tabular-nums">
-                      Issued{' '}
-                      {new Date(bill.createdAt).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
+                      {t('issuedDate', {
+                        date: formatLocalizedDate(bill.createdAt, locale, 'short'),
                       })}
                     </p>
                   </div>
 
                   <div className="sm:text-end sm:border-s sm:border-surface-200 sm:ps-6">
-                    <p className="text-xs font-medium text-surface-500">Total Invoice</p>
+                    <p className="text-xs font-medium text-surface-500">{t('totalInvoice')}</p>
                     <div className="mt-0.5">
                       <PriceTag
                         amountInINR={total}
@@ -359,7 +387,7 @@ export default function PatientBillingPage() {
                     </div>
                     {due > 0 ? (
                       <div className="text-xs font-medium text-warning-800 mt-1 flex items-center sm:justify-end gap-1 flex-wrap">
-                        <span>Balance due:</span>
+                        <span>{t('balanceDue')}</span>
                         <PriceTag
                           amountInINR={due}
                           sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
@@ -369,7 +397,7 @@ export default function PatientBillingPage() {
                       </div>
                     ) : (
                       <p className="text-xs font-medium text-success-700 mt-1 tabular-nums">
-                        Paid in full (0.00 due)
+                        {t('paidInFull')}
                       </p>
                     )}
                   </div>
@@ -378,15 +406,15 @@ export default function PatientBillingPage() {
                 {/* Settlement Progress */}
                 <div className="bg-surface-50 px-4 py-3 rounded-md border border-surface-200 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                    <span className="font-medium text-surface-600">Settlement Progress</span>
+                    <span className="font-medium text-surface-600">{t('settlementProgress')}</span>
                     <span className="font-medium text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
-                      <span>{paidPercent}% settled (</span>
+                      <span>{t('percentSettledPrefix', { percent: paidPercent })}</span>
                       <PriceTag
                         amountInINR={paid}
                         sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
                         size="xs"
                       />
-                      <span>of</span>
+                      <span>{t('ofWord')}</span>
                       <PriceTag
                         amountInINR={total}
                         sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
@@ -406,7 +434,7 @@ export default function PatientBillingPage() {
                 {/* Container-Adaptive Itemized Breakdown Table */}
                 <div className="space-y-2.5">
                   <h3 id={breakdownHeadingId} className="text-xs font-medium text-surface-600">
-                    Itemized Department Charges
+                    {t('itemizedCharges')}
                   </h3>
 
                   <div
@@ -419,19 +447,19 @@ export default function PatientBillingPage() {
                       <thead className="bg-surface-50 border-b border-surface-200 text-xs font-semibold uppercase tracking-wide text-surface-600">
                         <tr>
                           <th scope="col" className="px-4 py-3">
-                            Description
+                            {t('colDescription')}
                           </th>
                           <th scope="col" className="px-4 py-3">
-                            Department
+                            {t('colDepartment')}
                           </th>
                           <th scope="col" className="px-4 py-3 text-center">
-                            Qty
+                            {t('colQty')}
                           </th>
                           <th scope="col" className="px-4 py-3 text-end">
-                            Unit Rate
+                            {t('colUnitRate')}
                           </th>
                           <th scope="col" className="px-4 py-3 text-end">
-                            Amount
+                            {t('colAmount')}
                           </th>
                         </tr>
                       </thead>
@@ -441,19 +469,19 @@ export default function PatientBillingPage() {
                             <th scope="row" className="px-4 py-3 font-medium text-surface-900">
                               {item.description}
                             </th>
-                            <td data-label="Department" className="px-4 py-3">
+                            <td data-label={t('colDepartment')} className="px-4 py-3">
                               <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
-                                {formatBillCategory(item.category)}
+                                {resolveCategoryLabel(item.category)}
                               </span>
                             </td>
                             <td
-                              data-label="Qty"
+                              data-label={t('colQty')}
                               className="px-4 py-3 text-center text-surface-700 tabular-nums"
                             >
                               {item.quantity}
                             </td>
                             <td
-                              data-label="Unit Rate"
+                              data-label={t('colUnitRate')}
                               className="px-4 py-3 text-end text-surface-700 tabular-nums"
                             >
                               <PriceTag
@@ -464,7 +492,7 @@ export default function PatientBillingPage() {
                               />
                             </td>
                             <td
-                              data-label="Amount"
+                              data-label={t('colAmount')}
                               className="px-4 py-3 text-end font-semibold text-surface-900 tabular-nums"
                             >
                               <PriceTag
@@ -479,7 +507,7 @@ export default function PatientBillingPage() {
                       <tfoot className="bg-surface-50 border-t border-surface-200">
                         <tr>
                           <td colSpan={4} className="px-4 py-3 sm:text-end font-medium text-surface-600 text-xs">
-                            Net Invoiced Total
+                            {t('netInvoicedTotal')}
                           </td>
                           <td className="px-4 py-3 text-end text-sm text-surface-900 font-semibold tabular-nums">
                             <PriceTag
@@ -508,7 +536,7 @@ export default function PatientBillingPage() {
                     )}
                     {bill.notes && (
                       <p className="text-surface-600">
-                        <span className="font-medium text-surface-800">Note:</span> {bill.notes}
+                        <span className="font-medium text-surface-800">{t('notePrefix')}</span> {bill.notes}
                       </p>
                     )}
                   </div>
@@ -518,7 +546,7 @@ export default function PatientBillingPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                   <div className="text-xs text-surface-500 flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
-                    <span>Official hospital statement — receipts update upon settlement</span>
+                    <span>{t('officialFooter')}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -530,7 +558,7 @@ export default function PatientBillingPage() {
                         className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 font-medium rounded-md text-xs transition-colors shadow-2xs"
                       >
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Download PDF Invoice</span>
+                        <span>{t('downloadPdf')}</span>
                       </a>
                     )}
 
@@ -541,7 +569,7 @@ export default function PatientBillingPage() {
                         onClick={() => openPaymentModal(bill)}
                       >
                         <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Pay Balance</span>
+                        <span>{t('payBalance')}</span>
                       </Button>
                     )}
                   </div>
@@ -560,7 +588,7 @@ export default function PatientBillingPage() {
           setPaymentModalBill(null);
         }}
         preventClose={isPaying || Boolean(pendingPaymentConfirm)}
-        title="Settle Hospital Invoice"
+        title={t('modalTitle')}
         subtitle={
           paymentModalBill
             ? `${paymentModalBill.billNumber} • ${paymentModalBill.title}`
@@ -571,7 +599,7 @@ export default function PatientBillingPage() {
         {paymentModalBill && (
           <form onSubmit={handlePaymentSubmit} className="space-y-4">
             <div className="px-3.5 py-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between text-xs">
-              <span className="font-medium text-surface-600">Remaining Balance Due</span>
+              <span className="font-medium text-surface-600">{t('remainingDue')}</span>
               <PriceTag
                 amountInINR={modalDue}
                 sourceCurrency={(paymentModalBill.currency as CurrencyCode) || 'USD'}
@@ -582,7 +610,7 @@ export default function PatientBillingPage() {
             </div>
 
             <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-surface-700">Payment Amount</legend>
+              <legend className="text-xs font-medium text-surface-700">{t('paymentAmountLegend')}</legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -596,7 +624,7 @@ export default function PatientBillingPage() {
                       : 'border-surface-400 bg-white text-surface-700 hover:bg-surface-50'
                   }`}
                 >
-                  <span className="text-xs font-medium block">Full Remaining Balance</span>
+                  <span className="text-xs font-medium block">{t('fullBalanceOption')}</span>
                   <span className="mt-0.5 block">
                     <PriceTag
                       amountInINR={modalDue}
@@ -617,9 +645,9 @@ export default function PatientBillingPage() {
                       : 'border-surface-400 bg-white text-surface-700 hover:bg-surface-50'
                   }`}
                 >
-                  <span className="text-xs font-medium block">Custom Deposit</span>
+                  <span className="text-xs font-medium block">{t('customDepositOption')}</span>
                   <span className="text-xs text-surface-500 mt-0.5 block">
-                    Enter partial installment
+                    {t('customDepositDesc')}
                   </span>
                 </button>
               </div>
@@ -630,7 +658,7 @@ export default function PatientBillingPage() {
                     htmlFor="custom-payment-amount"
                     className="block text-xs font-medium text-surface-700 mb-1"
                   >
-                    Installment Amount ({paymentModalBill.currency})
+                    {t('installmentAmountLabel', { currency: paymentModalBill.currency })}
                   </label>
                   <input
                     id="custom-payment-amount"
@@ -640,7 +668,7 @@ export default function PatientBillingPage() {
                     max={modalDue.toFixed(2)}
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
-                    placeholder={`Up to ${modalDue.toFixed(2)}`}
+                    placeholder={t('upToPlaceholder', { max: modalDue.toFixed(2) })}
                     className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
                     required
                   />
@@ -649,8 +677,8 @@ export default function PatientBillingPage() {
             </fieldset>
 
             <Select
-              label="Settlement Method"
-              options={PAYMENT_METHOD_OPTIONS}
+              label={t('settlementMethodLabel')}
+              options={paymentMethodOptions}
               value={paymentMethod}
               onChange={(val) => setPaymentMethod(val as PaymentMethodOption)}
               required
@@ -660,25 +688,25 @@ export default function PatientBillingPage() {
               <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 space-y-2">
                 <div className="flex items-center gap-2 font-medium text-surface-900">
                   <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
-                  <span>International Wire Beneficiary Details</span>
+                  <span>{t('wireDetailsTitle')}</span>
                 </div>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
                   <div>
-                    <dt className="text-surface-500">Beneficiary</dt>
-                    <dd className="font-medium text-surface-900">Afzal Healthcare Escrow</dd>
+                    <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
+                    <dd className="font-medium text-surface-900">{t('beneficiaryValue')}</dd>
                   </div>
                   <div>
-                    <dt className="text-surface-500">Bank &amp; Branch</dt>
-                    <dd className="font-medium text-surface-900">HDFC Bank, Fort Mumbai</dd>
+                    <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
+                    <dd className="font-medium text-surface-900">{t('bankBranchValue')}</dd>
                   </div>
                   <div>
-                    <dt className="text-surface-500">SWIFT / BIC Code</dt>
+                    <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
                     <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
                       <span>HDFCINBBXXX</span>
                       <button
                         type="button"
-                        onClick={() => void copyToClipboard('HDFCINBBXXX', 'SWIFT code')}
-                        aria-label="Copy SWIFT code"
+                        onClick={() => void copyToClipboard('HDFCINBBXXX', t('swiftLabel'))}
+                        aria-label={t('swiftCopyAria')}
                         className="p-1 text-primary-700 hover:bg-primary-50 rounded"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -686,13 +714,13 @@ export default function PatientBillingPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-surface-500">Escrow Account</dt>
+                    <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
                     <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
                       <span>50200078419204</span>
                       <button
                         type="button"
-                        onClick={() => void copyToClipboard('50200078419204', 'Escrow account number')}
-                        aria-label="Copy escrow account number"
+                        onClick={() => void copyToClipboard('50200078419204', t('escrowLabel'))}
+                        aria-label={t('escrowCopyAria')}
                         className="p-1 text-primary-700 hover:bg-primary-50 rounded"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -701,9 +729,9 @@ export default function PatientBillingPage() {
                   </div>
                 </dl>
                 <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
-                  Include invoice reference{' '}
-                  <strong className="font-medium text-surface-900">{paymentModalBill.billNumber}</strong>{' '}
-                  in the transfer memo, then enter your bank UTR/SWIFT reference below to notify our finance team.
+                  {t('wireMemoNotePrefix')}
+                  <strong className="font-medium text-surface-900">{paymentModalBill.billNumber}</strong>
+                  {t('wireMemoNoteSuffix')}
                 </p>
               </div>
             )}
@@ -712,7 +740,7 @@ export default function PatientBillingPage() {
               <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 flex items-start gap-2.5">
                 <FileCheck className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="leading-relaxed">
-                  Enter your insurer&apos;s Guarantee of Payment (GOP) or pre-authorization claim number below so hospital billing can reconcile coverage directly.
+                  {t('insuranceNote')}
                 </p>
               </div>
             )}
@@ -723,10 +751,10 @@ export default function PatientBillingPage() {
                 className="text-xs font-medium text-surface-700 block"
               >
                 {paymentMethod === 'WIRE_TRANSFER'
-                  ? 'SWIFT / Bank Wire Reference'
+                  ? t('refLabelWire')
                   : paymentMethod === 'INSURANCE_DIRECT'
-                  ? 'Policy / Pre-Authorization Claim Number'
-                  : 'Payment Reference (Optional)'}
+                  ? t('refLabelInsurance')
+                  : t('refLabelCard')}
               </label>
               <input
                 id="payment-reference-input"
@@ -736,10 +764,10 @@ export default function PatientBillingPage() {
                 onChange={(e) => setReferenceNo(e.target.value)}
                 placeholder={
                   paymentMethod === 'WIRE_TRANSFER'
-                    ? 'e.g. SWIFT-882190'
+                    ? t('refPlaceholderWire')
                     : paymentMethod === 'INSURANCE_DIRECT'
-                    ? 'e.g. GOP-AXA-44109'
-                    : 'Optional card receipt or authorization code'
+                    ? t('refPlaceholderInsurance')
+                    : t('refPlaceholderCard')
                 }
                 className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
@@ -753,16 +781,16 @@ export default function PatientBillingPage() {
                 onClick={() => setPaymentModalBill(null)}
                 disabled={isPaying}
               >
-                Cancel
+                {tActions('cancel')}
               </Button>
               <Button type="submit" size="sm" isLoading={isPaying}>
                 <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>
                   {isPaying
-                    ? 'Submitting…'
+                    ? t('submitting')
                     : paymentMethod === 'CARD'
-                    ? 'Confirm Card Payment'
-                    : 'Submit Settlement Reference'}
+                    ? t('confirmCardBtn')
+                    : t('submitRefBtn')}
                 </span>
               </Button>
             </div>
@@ -772,39 +800,41 @@ export default function PatientBillingPage() {
 
       <ConfirmDialog
         open={Boolean(pendingPaymentConfirm)}
-        title="Confirm Final Invoice Payment?"
-        message="Submitting this payment authorizes settlement against your hospital statement and updates your official billing receipt."
+        title={t('confirmTitle')}
+        message={t('confirmMessage')}
         details={
           pendingPaymentConfirm
             ? (() => {
                 const { bill, amount, paymentMethod: method, referenceNo: ref } =
                   pendingPaymentConfirm;
                 const billCurr = (bill.currency || 'USD').toUpperCase();
-                const locale = billCurr === 'INR' ? 'en-IN' : 'en-US';
-                const exactAmount = `${billCurr} ${amount.toLocaleString(locale, {
+                const numTag = LOCALE_META[locale].intlTag;
+                const exactAmount = `${billCurr} ${amount.toLocaleString(numTag, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}`;
                 const methodLabel =
-                  PAYMENT_METHOD_OPTIONS.find((m) => m.value === method)?.label || method;
+                  paymentMethodOptions.find((m) => m.value === method)?.label || method;
                 return [
                   {
-                    label: 'Invoice #',
+                    label: t('confirmDetailInvoice'),
                     value: `${bill.billNumber} · ${bill.title}`,
                   },
                   {
-                    label: 'Exact Currency & Payable Amount',
+                    label: t('confirmDetailAmount'),
                     value: exactAmount,
                   },
                   {
-                    label: 'Payment Method',
-                    value: ref ? `${methodLabel} · Ref ${ref}` : methodLabel,
+                    label: t('confirmDetailMethod'),
+                    value: ref
+                      ? `${methodLabel} · ${t('confirmMethodRefSuffix', { ref })}`
+                      : methodLabel,
                   },
                 ] satisfies ConfirmDialogDetail[];
               })()
             : undefined
         }
-        confirmLabel="Confirm & Submit Payment"
+        confirmLabel={t('confirmBtn')}
         variant="warning"
         loading={isPaying}
         onConfirm={() => void executePaymentSubmit()}

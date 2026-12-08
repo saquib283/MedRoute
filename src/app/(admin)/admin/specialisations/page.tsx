@@ -7,12 +7,14 @@
 
 import { useState, useEffect, useCallback, useId } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { translateApiError } from '@/lib/i18n/format';
 
 interface Specialisation {
   id: string;
@@ -23,6 +25,8 @@ interface Specialisation {
 }
 
 export default function AdminSpecialisationsPage() {
+  const t = useTranslations('admin.specialisations');
+  const tErrors = useTranslations('errors');
   const [specs, setSpecs] = useState<Specialisation[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -57,11 +61,11 @@ export default function AdminSpecialisationsPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error('Failed to load specialisations');
+      toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, t]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -100,15 +104,15 @@ export default function AdminSpecialisationsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to save specialisation');
+        toast.error(translateApiError(data, tErrors, t('saveFailed')));
         return;
       }
-      toast.success(editing ? 'Specialisation updated successfully' : 'Specialisation created successfully');
+      toast.success(editing ? t('updateSuccess') : t('createSuccess'));
       setShowModal(false);
       fetchSpecs();
     } catch (err) {
       console.error(err);
-      toast.error('An error occurred while saving.');
+      toast.error(t('saveError'));
     } finally {
       setSaving(false);
     }
@@ -122,14 +126,14 @@ export default function AdminSpecialisationsPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        toast.error(data.error?.message || 'Failed to deactivate specialisation');
+        toast.error(translateApiError(data, tErrors, t('deactivateFailed')));
         return;
       }
-      toast.success('Specialisation deactivated successfully');
+      toast.success(t('deactivateSuccess'));
       setDeactivateConfirm({ open: false, id: '', name: '' });
       fetchSpecs();
     } catch {
-      toast.error('An error occurred.');
+      toast.error(t('deactivateError'));
     } finally {
       setDeactivating(false);
     }
@@ -137,7 +141,7 @@ export default function AdminSpecialisationsPage() {
 
   const startDeactivate = (s: Specialisation) => {
     if (s._count.doctors > 0) {
-      toast.error('Cannot deactivate a specialisation that has active associated doctors.');
+      toast.error(t('hasDoctorsError'));
       return;
     }
     setDeactivateConfirm({ open: true, id: s.id, name: s.name });
@@ -147,17 +151,17 @@ export default function AdminSpecialisationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">Specialisations</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">Manage medical classifications used across partner hospitals and doctors.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/admin/doctors"
             className="inline-flex items-center min-h-11 px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
           >
-            ← Doctors Directory
+            {t('backDoctorsBtn')}
           </Link>
-          <Button onClick={openCreate}>+ Add Specialisation</Button>
+          <Button onClick={openCreate}>{t('addBtn')}</Button>
         </div>
       </div>
 
@@ -165,14 +169,14 @@ export default function AdminSpecialisationsPage() {
       <Card padding="sm" className="flex flex-col sm:flex-row gap-3">
         <input
           type="text"
-          aria-label="Search specialisation name"
-          placeholder="Search specialisation name..."
+          aria-label={t('searchAria')}
+          placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchSpecs()}>
-          Search
+          {t('searchBtn')}
         </Button>
       </Card>
 
@@ -184,7 +188,7 @@ export default function AdminSpecialisationsPage() {
         ) : (
           <div className="divide-y divide-surface-200">
             {specs.length === 0 ? (
-              <div className="px-6 py-12 text-center text-sm text-surface-500">No specialisations found.</div>
+              <div className="px-6 py-12 text-center text-sm text-surface-500">{t('emptyText')}</div>
             ) : (
               specs.map((s) => (
                 <div
@@ -198,18 +202,20 @@ export default function AdminSpecialisationsPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-surface-900 truncate">{s.name}</p>
                       <p className="text-xs text-surface-500 truncate">
-                        {s.description || 'No description'} • <span className="tabular-nums">{s._count.doctors}</span> doctor
-                        {s._count.doctors !== 1 ? 's' : ''}
+                        {s.description || t('noDescription')} ·{' '}
+                        {s._count.doctors === 1
+                          ? t('doctorCountOne')
+                          : t('doctorCountMany', { count: s._count.doctors })}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <Badge variant={s.isActive ? 'success' : 'danger'} dot>
-                      {s.isActive ? 'Active' : 'Inactive'}
+                      {s.isActive ? t('activeBadge') : t('inactiveBadge')}
                     </Badge>
                     <div className="flex items-center gap-1">
                       <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
-                        Edit
+                        {t('editBtn')}
                       </Button>
                       {s.isActive && (
                         <Button
@@ -218,7 +224,7 @@ export default function AdminSpecialisationsPage() {
                           className="text-danger-600 hover:text-danger-700"
                           onClick={() => startDeactivate(s)}
                         >
-                          Deactivate
+                          {t('deactivateBtn')}
                         </Button>
                       )}
                     </div>
@@ -233,13 +239,13 @@ export default function AdminSpecialisationsPage() {
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? 'Edit Specialisation' : 'Add Specialisation'}
+        title={editing ? t('modalEditTitle') : t('modalAddTitle')}
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={specNameId} className="block text-xs font-medium text-surface-700">
-              Name
+              {t('nameLabel')}
             </label>
             <input
               id={specNameId}
@@ -252,7 +258,7 @@ export default function AdminSpecialisationsPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor={specDescId} className="block text-xs font-medium text-surface-700">
-              Description
+              {t('descriptionLabel')}
             </label>
             <textarea
               id={specDescId}
@@ -271,15 +277,15 @@ export default function AdminSpecialisationsPage() {
                 onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 className="w-4 h-4 rounded accent-primary-600"
               />
-              <span>Active</span>
+              <span>{t('activeCheckbox')}</span>
             </label>
           )}
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
-              Cancel
+              {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? 'Save' : 'Create'}
+              {editing ? t('saveBtn') : t('createBtn')}
             </Button>
           </div>
         </form>
@@ -288,9 +294,9 @@ export default function AdminSpecialisationsPage() {
       {/* Confirm Deactivation */}
       <ConfirmDialog
         open={deactivateConfirm.open}
-        title="Deactivate Specialisation"
-        message={`Are you sure you want to deactivate "${deactivateConfirm.name}"?`}
-        confirmLabel="Deactivate"
+        title={t('confirmDeactivateTitle')}
+        message={t('confirmDeactivateMsg', { name: deactivateConfirm.name })}
+        confirmLabel={t('confirmDeactivateBtn')}
         variant="danger"
         loading={deactivating}
         onConfirm={handleDeactivate}

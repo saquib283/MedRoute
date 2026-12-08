@@ -8,6 +8,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
 import { PatientSessionContext } from './patient-session-context';
@@ -31,6 +32,8 @@ export default function PatientLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const tNav = useTranslations('patient.nav');
+  const tCommon = useTranslations('common');
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
@@ -87,95 +90,95 @@ export default function PatientLayout({
   const sections: PortalNavSection[] = useMemo(
     () => [
       {
-        label: 'Care Plan & Visits',
+        label: tNav('sections.carePlan'),
         items: [
           {
-            label: 'Home Overview',
-            shortLabel: 'Home',
+            label: tNav('overview'),
+            shortLabel: tNav('homeShort'),
             href: '/patient/dashboard',
             icon: <LayoutDashboard className="w-4 h-4" />,
           },
           {
-            label: 'Treatment & Travel Steps',
-            shortLabel: 'Care Steps',
+            label: tNav('journey'),
+            shortLabel: tNav('journeyShort'),
             href: '/patient/journey',
             icon: <Milestone className="w-4 h-4" />,
           },
           {
-            label: 'Appointments',
-            shortLabel: 'Visits',
+            label: tNav('appointments'),
+            shortLabel: tNav('visitsShort'),
             href: '/patient/appointments',
             icon: <Calendar className="w-4 h-4" />,
           },
         ],
       },
       {
-        label: 'Team & Records',
+        label: tNav('sections.teamRecords'),
         items: [
           {
-            label: 'Coordinator Messages',
-            shortLabel: 'Messages',
+            label: tNav('messages'),
+            shortLabel: tNav('messagesShort'),
             href: '/patient/messages',
             icon: <MessageSquare className="w-4 h-4" />,
           },
           {
-            label: 'Medical Records & Passport',
-            shortLabel: 'Records',
+            label: tNav('documents'),
+            shortLabel: tNav('documentsShort'),
             href: '/patient/documents',
             icon: <FolderLock className="w-4 h-4" />,
           },
           {
-            label: 'Health Profile',
-            shortLabel: 'Profile',
+            label: tNav('profile'),
+            shortLabel: tNav('profileShort'),
             href: '/patient/profile',
             icon: <User className="w-4 h-4" />,
           },
         ],
       },
       {
-        label: 'Payments & Stays',
+        label: tNav('sections.paymentsStays'),
         items: [
           {
-            label: 'Invoices & Payments',
-            shortLabel: 'Billing',
+            label: tNav('billing'),
+            shortLabel: tNav('billingShort'),
             href: '/patient/billing',
             icon: <Receipt className="w-4 h-4" />,
           },
           {
-            label: 'Recovery Stays',
-            shortLabel: 'Stays',
+            label: tNav('accommodations'),
+            shortLabel: tNav('accommodationsShort'),
             href: '/patient/accommodations',
             icon: <Building2 className="w-4 h-4" />,
           },
         ],
       },
       {
-        label: 'Support & Privacy',
+        label: tNav('sections.supportPrivacy'),
         items: [
           {
-            label: 'Help & Urgent Concerns',
-            shortLabel: 'Support',
+            label: tNav('grievance'),
+            shortLabel: tNav('supportShort'),
             href: '/patient/grievance',
             icon: <AlertTriangle className="w-4 h-4" />,
           },
           {
-            label: 'Privacy & Data Exports',
-            shortLabel: 'Privacy',
+            label: tNav('privacy'),
+            shortLabel: tNav('privacyShort'),
             href: '/patient/privacy',
             icon: <Shield className="w-4 h-4" />,
           },
         ],
       },
     ],
-    []
+    [tNav]
   );
 
   const activeBreadcrumbLabel = useMemo(() => {
     if (pathname.startsWith('/patient/accommodations/')) {
-      return 'Recovery Stay Details';
+      return tNav('stayDetails');
     }
     return undefined;
-  }, [pathname]);
+  }, [pathname, tNav]);
 
   const sessionValue = useMemo(
     () => ({
@@ -190,13 +193,13 @@ export default function PatientLayout({
   return (
     <PatientSessionContext.Provider value={sessionValue}>
       <PortalShell
-        portalName="Care Portal"
-        portalHomeLabel="Care Portal"
+        portalName={tCommon('portals.patient')}
+        portalHomeLabel={tCommon('portals.patientHome')}
         homeHref="/patient/dashboard"
         sections={sections}
         user={{
-          fullName: userName || 'My Care Account',
-          email: userEmail || 'View health profile',
+          fullName: userName || tNav('myCareAccount'),
+          email: userEmail || tNav('viewHealthProfile'),
           profileHref: '/patient/profile',
           isLoading: isUserLoading,
         }}
@@ -210,8 +213,8 @@ export default function PatientLayout({
             className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
           >
             <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="sm:hidden">Book</span>
-            <span className="hidden sm:inline">Book Consultation</span>
+            <span className="sm:hidden">{tNav('bookShort')}</span>
+            <span className="hidden sm:inline">{tNav('bookConsultation')}</span>
           </Link>
         }
         onSignOut={handleLogout}
