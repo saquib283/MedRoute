@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
@@ -1049,15 +1050,15 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                <Input
+                <DatePicker
                   label={
                     activityType === 'FOLLOW_UP_SCHEDULED'
                       ? t('dossier.dueDateTimeLabel')
                       : t('dossier.scheduleFollowUpLabel')
                   }
-                  type="datetime-local"
+                  includeTime
                   value={activityDueAt}
-                  onChange={(e) => setActivityDueAt(e.target.value)}
+                  onChange={(val) => setActivityDueAt(val)}
                 />
 
                 {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
@@ -1296,13 +1297,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     </div>
                   )}
 
-                  <Input
+                  <DatePicker
                     label={t('dossier.nextFollowUpLabel')}
-                    type="datetime-local"
+                    includeTime
                     value={nextFollowUpAt}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       markFieldDirty('nextFollowUpAt');
-                      setNextFollowUpAt(e.target.value);
+                      setNextFollowUpAt(val);
                     }}
                     disabled={isLockedConverted}
                   />

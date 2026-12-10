@@ -9,6 +9,7 @@ import { translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { toast } from '@/components/ui/Toast';
 import { COMMON_LANGUAGES } from '@/lib/constants';
 import { COUNTRIES } from '@/lib/currency/currencies';
@@ -24,7 +25,6 @@ import {
   Phone,
   Globe,
   FileText,
-  Calendar,
   Languages,
   AlertCircle,
   ArrowLeft,
@@ -211,9 +211,9 @@ export default function RegisterPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-xl font-semibold text-surface-900 tracking-tight">
             {t('title')}
-          </h2>
+          </h1>
           <span className="text-xs font-medium text-surface-500 tabular-nums">
             {t('stepCounter', { step })}
           </span>
@@ -419,20 +419,17 @@ export default function RegisterPage() {
                 icon={<Globe className="w-4 h-4" />}
               />
 
-              <Input
+              <DatePicker
                 label={t('dobLabel')}
-                type="date"
                 value={formData.dob}
-                onChange={(e) => {
-                  setFormData({ ...formData, dob: e.target.value });
+                onChange={(val) => {
+                  setFormData({ ...formData, dob: val });
                   if (stepTwoErrors.dob) {
                     setStepTwoErrors((prev) => ({ ...prev, dob: undefined }));
                   }
                 }}
                 error={stepTwoErrors.dob}
                 required
-                className="tabular-nums"
-                icon={<Calendar className="w-4 h-4" />}
               />
             </div>
 
@@ -454,20 +451,17 @@ export default function RegisterPage() {
                   icon={<FileText className="w-4 h-4" />}
                 />
 
-                <Input
+                <DatePicker
                   label={t('passportExpiryLabel')}
-                  type="date"
                   value={formData.passportExpiry}
-                  onChange={(e) => {
-                    setFormData({ ...formData, passportExpiry: e.target.value });
+                  onChange={(val) => {
+                    setFormData({ ...formData, passportExpiry: val });
                     if (stepTwoErrors.passportExpiry) {
                       setStepTwoErrors((prev) => ({ ...prev, passportExpiry: undefined }));
                     }
                   }}
                   error={stepTwoErrors.passportExpiry}
                   helperText={t('passportExpiryHelper')}
-                  className="tabular-nums"
-                  icon={<Calendar className="w-4 h-4" />}
                 />
               </div>
             )}

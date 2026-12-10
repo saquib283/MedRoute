@@ -20,6 +20,7 @@
       "routes": {
         "dashboard": "Umumiy sharh",
         "bookings": "Bandlovlar va joylashish",
+        "createFormC": "Form 'C' roʻyxatga olish",
         "formC": "FRRO 'C' shakli boʻlimi",
         "finance": "Hisob-kitob va toʻlovlar",
         "property": "Mehmonxona va tariflar"
@@ -402,8 +403,10 @@
       "dashboard": "Umumiy sharh",
       "cases": "Ishlar va smetalar",
       "casesShort": "Ishlar",
+      "opinionQuote": "Tibbiy xulosa va smeta",
       "visa": "Tibbiy viza va VIL",
       "visaShort": "Viza",
+      "issueVil": "Viza xati (VIL) berish",
       "doctors": "Mutaxassislar roʻyxati",
       "doctorsShort": "Shifokorlar",
       "finance": "Hisob-kitob va toʻlovlar",
@@ -1028,7 +1031,11 @@
         "visa": "Ish viza xatlari",
         "billing": "Ish hisob-fakturasi",
         "caseWorkspace": "Ish maydoni",
-        "leadDossier": "Murojaat dosyesi"
+        "leadDossier": "Murojaat dosyesi",
+        "createLead": "Yangi murojaat kiritish",
+        "convertLead": "Murojaatni bemorga aylantirish",
+        "createAppointment": "Qabul belgilash",
+        "createBill": "Tibbiy hisob-faktura yaratish"
       }
     },
     "dashboard": {
@@ -1491,6 +1498,116 @@
         "amountBalance": "{total} (Qoldiq: {remaining})",
         "patientCaseShort": "{patient} (Ish #{caseShort})"
       }
+    }
+  },
+  "createPages": {
+    "common": {
+      "backBtn": "Orqaga",
+      "cancelBtn": "Bekor qilish",
+      "requiredTag": "Majburiy",
+      "recommendedTag": "Tavsiya",
+      "checklistTitle": "Yuborish tayyorgarligi",
+      "unsavedWarning": "Ushbu shaklda saqlanmagan oʻzgarishlar bor. Sahifadan chiqmoqchimisiz?"
+    },
+    "managerBilling": {
+      "title": "Batafsil tibbiy hisob-faktura yaratish",
+      "subtitle": "Shifoxona hisoblarini koʻp sahifali OCR orqali skanerlang, bemor ishi va shifoxonani tanlang, bandlarni kiriting va avans toʻlovini qayd eting.",
+      "portalCrumb": "Koordinator",
+      "billingCrumb": "Bemor hisob-fakturalari",
+      "caseSection": "Bemor ishi, shifoxona va OCR skaneri",
+      "caseDesc": "Bandlarni avtomatik toʻldirish uchun koʻp sahifali PDF yoki rasm hisob-fakturani skanerlashingiz mumkin.",
+      "detailsSection": "Hisob-faktura sarlavhasi va fayl ilovasi",
+      "detailsDesc": "Hisob nomi, davolash toifasi, valyuta, toʻlov muddati va manba faylni kiriting.",
+      "itemsSection": "Batafsil xizmatlar roʻyxati",
+      "itemsDesc": "Shaffof hisob-kitob uchun klinik, jarrohlik, dorixona va yashash xarajatlarini qoʻshing.",
+      "settlementSection": "Toʻlov holati, avans va izohlar",
+      "settlementDesc": "Qabul chogʻida toʻlangan boshlangʻich toʻlov va ichki izohlarni qayd eting.",
+      "summaryTitle": "Jonli hisob-faktura xulosasi",
+      "checkCaseTitle": "Bemor ishi va hisob nomi",
+      "checkItems": "Barcha bandlar tavsiflangan va narxlangan",
+      "checkTotal": "Avans umumiy summadan oshmagan"
+    },
+    "managerAppointments": {
+      "title": "Bemor qabulini rejalashtirish",
+      "subtitle": "Mutaxassis shifokor koʻrigi, jarrohlik vaqti, telekonsultatsiya va tarjimon xizmatini muvofiqlashtiring.",
+      "portalCrumb": "Koordinator",
+      "appointmentsCrumb": "Uchrashuvlar",
+      "patientSection": "Bemor ishini tanlash",
+      "patientDesc": "Faol klinik ishga ega bemorni tanlang.",
+      "clinicalSection": "Shifoxona, mutaxassis va uchrashuv shakli",
+      "clinicalDesc": "Hamkor shifoxona boʻyicha shifokorlarni saralang va oflayn yoki video uchrashuvni tanlang.",
+      "scheduleSection": "Qabul sanasi, vaqti va tarjimon",
+      "scheduleDesc": "Sana va vaqtni IST (Asia/Kolkata) boʻyicha belgilang va zarur boʻlsa tarjimon tilini kiriting.",
+      "summaryTitle": "Qabul bandlovi xulosasi",
+      "noCaseWarning": "Tanlangan bemorda hali faol klinik ish mavjud emas. Qabuldan oldin ish oching yoki murojaatni aylantiring.",
+      "checkPatientCase": "Faol ishga ega bemor tanlangan",
+      "checkHospitalDoctor": "Shifoxona va shifokor tanlangan",
+      "checkDateTime": "Qabul sanasi va vaqti belgilangan"
+    },
+    "hospitalOpinion": {
+      "title": "Tibbiy xulosa va davolash smetasini yuborish",
+      "subtitle": "Klinik baho bering, bosh mutaxassisni tayinlang, palata/ICU kunlarini taxmin qiling va kiritilgan/kiritilmagan xizmatlarni belgilang.",
+      "portalCrumb": "Shifoxona IPS",
+      "casesCrumb": "Ishlar va smetalar",
+      "loadingCase": "Yoʻllangan bemor ishi yuklanmoqda...",
+      "caseNotFoundTitle": "Yoʻllangan ish topilmadi",
+      "caseNotFoundDesc": "Ushbu ish sizning hamkor shifoxona hisobingizga biriktirilganini tekshiring.",
+      "caseSummaryHeading": "Yoʻllangan bemor tafsilotlari",
+      "previousQuotesHeading": "Avvalgi smetalar ({count})",
+      "opinionSection": "Klinik xulosa va bosh mutaxassis",
+      "opinionDesc": "Tavsiya etiladigan davolash protokolini yozing va koʻruvchi shifokorni belgilang.",
+      "staySection": "Statsionar yotish, reanimatsiya va palata rejasi",
+      "stayDesc": "Bemor byudjeti uchun yotish kunlari, ICU muddati va palata toifasini baholang.",
+      "pricingSection": "Taxminiy paket narxi va tarkibi",
+      "pricingDesc": "Paket narxi hamda narxga kiritilgan va kiritilmagan xizmatlarni koʻrsating.",
+      "inclusionsAddPlaceholder": "Kiritilgan xizmat qoʻshish (masalan: Jarroh gonorari, ICU)",
+      "exclusionsAddPlaceholder": "Kiritilmagan xizmat qoʻshish (masalan: Aviabilet, mehmonxona)",
+      "addTagBtn": "Qoʻshish",
+      "removeTagAria": "{item} ni olib tashlash",
+      "summaryTitle": "Smeta xulosasi",
+      "checkTitleCost": "Paket nomi va amaldagi narx",
+      "checkDoctor": "Masʼul mutaxassis tanlangan",
+      "checkNarrative": "Klinik xulosa yozilgan"
+    },
+    "hospitalVisa": {
+      "title": "Tibbiy viza taklifnomasi (VIL) berish",
+      "subtitle": "Elchixona yoki konsullik uchun kriptografik tasdiq kodiga ega rasmiy shifoxona blankida VIL yarating.",
+      "portalCrumb": "Shifoxona IPS",
+      "visaCrumb": "Tibbiy viza va VIL",
+      "caseSection": "Biriktirilgan bemor ishini tanlash",
+      "caseDesc": "Ishni tanlash mutaxassis shifokor va muolaja nomini avtomatik toʻldiradi.",
+      "patientSection": "Bemor pasporti va muolaja maʼlumotlari",
+      "patientDesc": "Pasport raqami, elchixona manzili, shifokor, muolaja va taxminiy davomiylikni tasdiqlang.",
+      "attendantSection": "Tibbiy hamroh (Ixtiyoriy)",
+      "attendantDesc": "Bemor bilan birga Medical Attendant (MX) vizasi uchun hamroh maʼlumotlarini kiriting.",
+      "previewTitle": "Rasmiy VIL blanki koʻrinishi",
+      "previewSubtitle": "Rasmiy xat yaratilishidan oldingi jonli koʻrinish",
+      "previewUnset": "Kiritilmagan",
+      "checkCasePassport": "Ish va bemor pasport raqami",
+      "checkProcedureEmbassy": "Muolaja, shifokor va elchixona",
+      "checkAttendant": "Hamroh maʼlumotlari tekshirilgan"
+    },
+    "hotelFormC": {
+      "title": "FRRO Form 'C' kelish roʻyxatdan oʻtkazish",
+      "subtitle": "Bureau of Immigration talabiga binoan chet ellik mehmon kelganidan keyin 24 soat ichida majburiy roʻyxatga olishni yuboring.",
+      "portalCrumb": "Hamkor mehmonxona",
+      "formCCrumb": "FRRO 'C' shakli boʻlimi",
+      "noEligibleTitle": "Mos keluvchi yashash bandlovlari yoʻq",
+      "noEligibleDesc": "Mehmonxonangizda tasdiqlangan yoki joylashgan xalqaro bemor bandlovlari Form 'C' uchun shu yerda koʻrinadi.",
+      "bookingSection": "Bemor bandlovini tanlash",
+      "bookingDesc": "Mehmon ismi, fuqaroligi va sanalarni avtomatik toʻldirish uchun faol bronni tanlang.",
+      "guestSection": "Chet ellik mehmon shaxsi va pasporti",
+      "guestDesc": "Ism va fuqarolikni mehmonning haqiqiy pasporti bilan solishtiring.",
+      "visaSection": "Hindiston tibbiy vizasi maʼlumotlari",
+      "visaDesc": "Amaldagi e-Medical yoki Medical / Medical Attendant viza raqami va toifasini kiriting.",
+      "filingSection": "Kelish vaqti va FRRO ariza raqami",
+      "filingDesc": "Roʻyxatdan oʻtish vaqtini, chiqish sanasini va agar topshirilgan boʻlsa BoI ariza raqamini kiriting.",
+      "slaTitle": "24 soatlik qonuniy BoI SLA",
+      "slaDesc": "Hindiston immigratsiya qoidalariga koʻra chet ellik mehmon kelganidan keyin 24 soat ichida Form 'C' topshirilishi shart.",
+      "checkBooking": "Yashash bandlovi tanlangan",
+      "checkGuestPassport": "Mehmon ismi, fuqaroligi va pasporti",
+      "checkVisa": "Viza raqami va toifasi kiritilgan",
+      "checkArrival": "Kelish vaqti belgilangan"
     }
   }
 }

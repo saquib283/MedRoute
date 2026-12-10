@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
@@ -949,7 +950,7 @@ export function CaseCommandWorkspace({
           <span>{t('backToCases')}</span>
         </Link>
         <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-2">
-          <h1 className="text-base font-semibold text-danger-900">
+          <h1 className="text-lg font-bold text-danger-900">
             {t('unableTitle')}
           </h1>
           <p className="text-xs font-normal text-danger-700">
@@ -1207,7 +1208,7 @@ export function CaseCommandWorkspace({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-surface-900">
+              <h1 className="text-2xl font-bold tracking-tight text-surface-900">
                 {c.patient.user.fullName}
               </h1>
               <CaseStatusBadge status={c.status} />
@@ -1848,11 +1849,11 @@ export function CaseCommandWorkspace({
 
             <form onSubmit={handleRecordFormC} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Input
+                <DatePicker
                   label={t('visaTravel.submittedAtField')}
-                  type="datetime-local"
+                  includeTime
                   value={formCSubmittedAtInput}
-                  onChange={(e) => setFormCSubmittedAtInput(e.target.value)}
+                  onChange={(val) => setFormCSubmittedAtInput(val)}
                   disabled={isClosed}
                   helperText={t('visaTravel.submittedAtHelper')}
                 />
@@ -1864,11 +1865,10 @@ export function CaseCommandWorkspace({
                   onChange={(e) => setFrroNumberInput(e.target.value)}
                   disabled={isClosed}
                 />
-                <Input
+                <DatePicker
                   label={t('visaTravel.visaExpiryField')}
-                  type="date"
                   value={formCVisaExpiryInput}
-                  onChange={(e) => setFormCVisaExpiryInput(e.target.value)}
+                  onChange={(val) => setFormCVisaExpiryInput(val)}
                   disabled={isClosed}
                 />
               </div>

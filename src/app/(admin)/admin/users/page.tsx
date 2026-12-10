@@ -6,11 +6,14 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -111,7 +114,6 @@ export default function AdminUsersPage() {
   const userPhoneId = useId();
   const userNatId = useId();
   const userPassportId = useId();
-  const userDobId = useId();
   const isActiveId = useId();
 
   // Fetch managers list
@@ -245,24 +247,6 @@ export default function AdminUsersPage() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
-
-  const openCreate = () => {
-    setEditingUser(null);
-    setFormData({
-      email: '',
-      fullName: '',
-      password: '',
-      role: 'MANAGER',
-      hospitalId: '',
-      hotelId: '',
-      phone: '',
-      isActive: true,
-      nationality: '',
-      passportNo: '',
-      dob: '',
-    });
-    setShowModal(true);
-  };
 
   const openEdit = (user: User) => {
     // Non-admins cannot edit admin-level users
@@ -432,7 +416,12 @@ export default function AdminUsersPage() {
               ↓ {t('exportCsvBtn')}
             </Button>
           )}
-          <Button onClick={openCreate}>{t('createUserBtn')}</Button>
+          <Link
+            href="/admin/users/create"
+            className="bg-primary-600 hover:bg-primary-700 text-white min-h-[44px] px-4 py-2 rounded-md text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors inline-flex items-center justify-center gap-2"
+          >
+            {t('createUserBtn')}
+          </Link>
         </div>
       </div>
 
@@ -507,67 +496,67 @@ export default function AdminUsersPage() {
                 <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-surface-200 bg-surface-100">
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thName')}</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thEmail')}</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thRole')}</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
-                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thJoined')}</th>
-                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-200">
-                    {users.length === 0 ? (
-                      <tr><td colSpan={6} className="px-5 py-12 text-center text-surface-500">{t('emptyUsers')}</td></tr>
-                    ) : (
-                      users.map((u) => (
-                        <tr key={u.id} className="hover:bg-surface-100/60 transition-colors">
-                          <td className="px-5 py-3.5 font-medium text-surface-900">{u.fullName}</td>
-                          <td className="px-5 py-3.5 text-surface-600">{u.email}</td>
-                          <td className="px-5 py-3.5">
-                            <div className="space-y-0.5">
-                              <Badge variant={ROLE_COLORS[u.role] || 'default'}>{localizeEnumLabel(u.role, tEnums, 'role')}</Badge>
-                              {u.hospital?.name && (
-                                <p className="text-xs text-surface-500 truncate max-w-44">{u.hospital.name}</p>
-                              )}
-                              {u.hotel?.name && (
-                                <p className="text-xs text-surface-500 truncate max-w-44">{u.hotel.name}</p>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? t('statusActive') : t('statusInactive')}</Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">{formatLocalizedDate(u.createdAt, locale, 'short')}</td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              {canEditUser(u) && (
-                                <>
-                                  <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>{t('editBtn')}</Button>
-                                  <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>{t('resetPwdBtn')}</Button>
-                                  {u.isActive && (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="text-danger-600 hover:text-danger-700"
-                                      onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'deactivate' })}
-                                    >
-                                      {t('deactivateBtn')}
-                                    </Button>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead className="px-5">{t('thName')}</TableHead>
+                    <TableHead className="px-5">{t('thEmail')}</TableHead>
+                    <TableHead className="px-5">{t('thRole')}</TableHead>
+                    <TableHead className="px-5">{t('thStatus')}</TableHead>
+                    <TableHead className="px-5">{t('thJoined')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.length === 0 ? (
+                    <TableRow hover={false}>
+                      <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('emptyUsers')}</TableCell>
+                    </TableRow>
+                  ) : (
+                    users.map((u) => (
+                      <TableRow key={u.id}>
+                        <TableCell className="px-5 py-3.5 font-medium text-surface-900">{u.fullName}</TableCell>
+                        <TableCell className="px-5 py-3.5 text-surface-600">{u.email}</TableCell>
+                        <TableCell className="px-5 py-3.5">
+                          <div className="space-y-0.5">
+                            <Badge variant={ROLE_COLORS[u.role] || 'default'}>{localizeEnumLabel(u.role, tEnums, 'role')}</Badge>
+                            {u.hospital?.name && (
+                              <p className="text-xs text-surface-500 truncate max-w-44">{u.hospital.name}</p>
+                            )}
+                            {u.hotel?.name && (
+                              <p className="text-xs text-surface-500 truncate max-w-44">{u.hotel.name}</p>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5">
+                          <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? t('statusActive') : t('statusInactive')}</Badge>
+                        </TableCell>
+                        <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(u.createdAt, locale, 'short')}</TableCell>
+                        <TableCell align="end" className="px-5 py-3.5">
+                          <div className="flex items-center justify-end gap-1">
+                            {canEditUser(u) && (
+                              <>
+                                <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>{t('editBtn')}</Button>
+                                <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>{t('resetPwdBtn')}</Button>
+                                {u.isActive && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-danger-600 hover:text-danger-700"
+                                    onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'deactivate' })}
+                                  >
+                                    {t('deactivateBtn')}
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             )}
             {/* Pagination */}
             {pagination.totalPages > 1 && (
@@ -785,17 +774,12 @@ export default function AdminUsersPage() {
                   />
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <label htmlFor={userDobId} className="block text-xs font-medium text-surface-700">{t('labelDobReq')}</label>
-                <input
-                  id={userDobId}
-                  type="date"
-                  required
-                  value={formData.dob}
-                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                />
-              </div>
+              <DatePicker
+                label={t('labelDobReq')}
+                required
+                value={formData.dob}
+                onChange={(val) => setFormData({ ...formData, dob: val })}
+              />
             </div>
           )}
           {editingUser && (

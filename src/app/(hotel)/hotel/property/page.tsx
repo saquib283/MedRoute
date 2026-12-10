@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { translateApiError } from '@/lib/i18n/format';
@@ -274,7 +275,9 @@ export default function HotelPropertyPage() {
               </div>
               <div>
                 <p className="text-xs font-medium text-surface-500">{t('rateLabel')}</p>
-                <p className="font-semibold text-surface-900 tabular-nums mt-0.5">${hotel.nightlyRateUsd} USD</p>
+                <div className="font-semibold text-surface-900 mt-0.5">
+                  <PriceTag amountInINR={hotel.nightlyRateUsd} sourceCurrency="USD" size="sm" showCode />
+                </div>
               </div>
               <div>
                 <p className="text-xs font-medium text-surface-500">{t('addressLabel')}</p>

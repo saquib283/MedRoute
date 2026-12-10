@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
       {step === 'email' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h1>
             <p className="text-sm text-surface-500">
               {t('subtitle')}
             </p>
@@ -114,7 +114,7 @@ export default function ForgotPasswordPage() {
       {step === 'otp' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('otpTitle')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('otpTitle')}</h1>
             <p className="text-sm text-surface-500">
               {t('otpSubtitle', { email })}
             </p>
@@ -173,7 +173,7 @@ export default function ForgotPasswordPage() {
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('successHeading')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('successHeading')}</h1>
             <p className="text-sm text-surface-500">
               {t('successSubtext')}
             </p>
@@ -192,7 +192,7 @@ export default function ForgotPasswordPage() {
       <div className="pt-1 border-t border-surface-100">
         <Link
           href="/login"
-          className="min-h-9 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
+          className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> {t('backToLogin')}
         </Link>

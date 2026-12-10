@@ -16,6 +16,7 @@ import logoImg from '../../../../public/assets/logo.png';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { humanizeLabel, humanizeRole } from '@/lib/labels';
 import {
   ShieldCheck,
@@ -148,9 +149,8 @@ export default function VerificationPage({
       <main id="main-content" className="max-w-3xl mx-auto px-4 sm:px-6 mt-8 space-y-6">
         {loading ? (
           <Card className="p-12 text-center bg-white border border-surface-200">
-            <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-sm font-semibold text-surface-600">{tVerify('verifyingLoader')}</p>
-            <p className="text-xs text-surface-500 font-mono mt-1">{code}</p>
+            <PageLoader compact label={tVerify('verifyingLoader')} />
+            <p className="text-xs text-surface-500 font-mono">{code}</p>
           </Card>
         ) : error || !data ? (
           <Card className="p-8 text-center bg-white border border-danger-200 space-y-5">
@@ -158,7 +158,7 @@ export default function VerificationPage({
               <div className="w-12 h-12 rounded-full bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h1 className="text-xl font-bold text-surface-900">{tVerify('failedHeading')}</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-surface-900">{tVerify('failedHeading')}</h1>
               <p className="text-sm text-surface-600 mt-1 max-w-md mx-auto">
                 {error === '__CERT_NOT_FOUND__'
                   ? tVerify('certNotFound')
@@ -208,7 +208,7 @@ export default function VerificationPage({
         ) : (
           <div className="space-y-6">
             {/* Verification Banner Card */}
-            <Card className="bg-white border border-success-500 p-6 sm:p-8 rounded-xl shadow-sm space-y-6">
+            <Card className="bg-white border border-success-500 p-6 sm:p-8 rounded-lg shadow-sm space-y-6">
               {/* Certificate Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
                 <div className="space-y-1.5">
@@ -235,7 +235,7 @@ export default function VerificationPage({
               </div>
 
               {/* Certificate Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50/80 p-4 rounded-xl border border-surface-200/80">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50 p-4 rounded-lg border border-surface-200">
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-0.5">
                     {tVerify('signerLabel')}
@@ -279,13 +279,13 @@ export default function VerificationPage({
                 <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block">
                   {tVerify('legalStatementLabel')}
                 </span>
-                <div className="p-4 rounded-xl bg-surface-50 border border-surface-200 text-xs sm:text-sm text-surface-700 leading-relaxed font-serif italic max-w-prose">
+                <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 text-xs sm:text-sm text-surface-700 leading-relaxed font-serif italic max-w-prose">
                   &ldquo;{data.statement}&rdquo;
                 </div>
               </div>
 
               {/* Cryptographic SHA-256 Digest */}
-              <div className="space-y-1.5 p-3.5 bg-surface-900 text-surface-100 rounded-xl text-xs">
+              <div className="space-y-1.5 p-3.5 bg-surface-900 text-surface-100 rounded-lg text-xs">
                 <div className="flex items-center justify-between text-surface-300">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <Hash className="w-3.5 h-3.5 text-primary-300" aria-hidden="true" />

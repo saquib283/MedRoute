@@ -7,6 +7,7 @@
 
 import React, { useEffect } from 'react';
 import { create } from 'zustand';
+import { useTranslations } from 'next-intl';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -208,8 +209,10 @@ const VARIANT_CONFIG: Record<
 
 function ToastCard({ t }: { t: ToastItemData }) {
   const removeToast = useToastStore((s) => s.removeToast);
+  const tCommon = useTranslations('common');
   const config = VARIANT_CONFIG[t.variant];
   const Icon = config.IconComponent;
+  const fallbackTitle = tCommon(`toastTitles.${t.variant}`);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -240,7 +243,7 @@ function ToastCard({ t }: { t: ToastItemData }) {
       {/* Message Content */}
       <div className="flex-1 pe-2 min-w-0">
         <h4 className={`text-sm font-semibold ${config.titleColor}`}>
-          {t.title || config.defaultTitle}
+          {t.title || fallbackTitle}
         </h4>
         <p className={`text-sm font-medium leading-relaxed mt-0.5 break-words ${config.text}`}>
           {t.message}
@@ -252,7 +255,7 @@ function ToastCard({ t }: { t: ToastItemData }) {
         type="button"
         onClick={() => removeToast(t.id)}
         className="relative shrink-0 inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700 hover:bg-surface-100 rounded-md transition-colors"
-        aria-label="Dismiss toast notification"
+        aria-label={tCommon('dismissNotification')}
       >
         <X className="w-4 h-4" aria-hidden="true" />
       </button>

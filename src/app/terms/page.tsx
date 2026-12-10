@@ -71,7 +71,7 @@ export default async function TermsPage() {
       {/* Main Content */}
       <main id="main-content" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         {/* Healthcare Facilitation Disclaimer */}
-        <div className="p-5 bg-warning-50 border border-warning-300 rounded-xl flex items-start gap-3.5">
+        <div className="p-5 bg-warning-50 border border-warning-300 rounded-lg flex items-start gap-3.5">
           <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1.5 max-w-prose">
             <h2 className="text-sm font-bold text-warning-900 uppercase tracking-wide">
@@ -84,7 +84,7 @@ export default async function TermsPage() {
         </div>
 
         {/* Section 1 */}
-        <section className="space-y-3 bg-white p-6 sm:p-7 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-7 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Building2 className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">1. Scope of Facilitation Services</h2>
@@ -103,7 +103,7 @@ export default async function TermsPage() {
         </section>
 
         {/* Section 2 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <CreditCard className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">2. Financial Terms, Cost Estimates &amp; Currency Conversion</h2>
@@ -122,7 +122,7 @@ export default async function TermsPage() {
         </section>
 
         {/* Section 3 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Plane className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">3. Travel, Medical Visas &amp; FRRO Compliance</h2>
@@ -138,7 +138,7 @@ export default async function TermsPage() {
         </section>
 
         {/* Section 4 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Shield className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">4. Patient Responsibilities &amp; Medical Records</h2>
@@ -155,7 +155,7 @@ export default async function TermsPage() {
         </section>
 
         {/* Section 5 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Lock className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">5. Limitation of Liability &amp; Medical Malpractice</h2>
@@ -171,7 +171,7 @@ export default async function TermsPage() {
         </section>
 
         {/* Section 6 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <HelpCircle className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">6. Governing Law &amp; Dispute Resolution</h2>

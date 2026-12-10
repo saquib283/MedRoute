@@ -13,10 +13,15 @@ import {
 } from 'lucide-react';
 import { PortalShell } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
+import { PageLoader } from '@/components/ui/PageLoader';
 
-const ROUTE_TITLE_KEYS: Array<[string, 'dashboard' | 'cases' | 'visa' | 'doctors' | 'finance']> = [
+const ROUTE_TITLE_KEYS: Array<
+  [string, 'dashboard' | 'cases' | 'opinionQuote' | 'visa' | 'issueVil' | 'doctors' | 'finance']
+> = [
   ['/hospital/dashboard', 'dashboard'],
+  ['/hospital/cases/', 'opinionQuote'],
   ['/hospital/cases', 'cases'],
+  ['/hospital/visa/create', 'issueVil'],
   ['/hospital/visa', 'visa'],
   ['/hospital/doctors', 'doctors'],
   ['/hospital/finance', 'finance'],
@@ -128,14 +133,7 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
   );
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-100">
-        <div className="flex items-center gap-2.5 text-xs text-surface-600">
-          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>{tNav('verifyingSession')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen label={tNav('verifyingSession')} />;
   }
 
   const resolvedHospitalName = hospitalName || tNav('defaultHospitalName');

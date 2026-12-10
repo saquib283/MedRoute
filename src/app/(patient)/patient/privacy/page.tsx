@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -171,7 +172,7 @@ export default function PatientPrivacyPage() {
         </div>
 
         {loading ? (
-          <div className="py-12 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+          <PageLoader compact />
         ) : consents.length === 0 ? (
           <EmptyState
             title={t('emptyTitle')}

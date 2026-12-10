@@ -229,7 +229,7 @@ export function NotificationBell() {
         aria-label={tCommon('notifications')}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        className="relative inline-flex items-center justify-center w-11 h-11 rounded-md border border-surface-200 bg-white text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-primary-600"
+        className="relative inline-flex items-center justify-center w-11 h-11 rounded-md border border-surface-300 bg-white text-surface-600 hover:text-surface-900 hover:bg-surface-50 transition-colors shadow-2xs focus:outline-none focus-visible:outline-2 focus-visible:outline-primary-600"
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (

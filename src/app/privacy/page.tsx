@@ -76,7 +76,7 @@ export default async function PrivacyPolicyPage() {
       {/* Main Content */}
       <main id="main-content" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
         {/* Commitment Highlight */}
-        <div className="p-5 bg-primary-50 border border-primary-200 rounded-xl flex items-start gap-3.5">
+        <div className="p-5 bg-primary-50 border border-primary-200 rounded-lg flex items-start gap-3.5">
           <Lock className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1 max-w-prose">
             <h2 className="text-sm font-bold text-primary-950">
@@ -89,7 +89,7 @@ export default async function PrivacyPolicyPage() {
         </div>
 
         {/* Section 1 */}
-        <section className="space-y-3 bg-white p-6 sm:p-7 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-7 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Database className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">1. Information We Collect</h2>
@@ -106,7 +106,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 2 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Eye className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">2. How We Use Your Protected Health Information</h2>
@@ -123,7 +123,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 3 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Globe2 className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">3. Cross-Border Transfers &amp; Third-Party Sharing</h2>
@@ -144,7 +144,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 4 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Shield className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">4. Technical Safeguards &amp; Data Security</h2>
@@ -162,7 +162,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 5 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <UserCheck className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">5. Your Privacy Rights</h2>
@@ -179,7 +179,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 6 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Clock className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">6. Cookies &amp; Regional Localization</h2>
@@ -192,7 +192,7 @@ export default async function PrivacyPolicyPage() {
         </section>
 
         {/* Section 7 */}
-        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-xl border border-surface-200 shadow-xs">
+        <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Mail className="w-5 h-5" aria-hidden="true" />
             <h2 className="text-lg font-bold text-surface-900">7. Data Protection Officer &amp; Privacy Inquiries</h2>
@@ -201,7 +201,7 @@ export default async function PrivacyPolicyPage() {
             <p>
               If you have any questions, concerns, or requests regarding this Privacy Policy or your health data security, please contact our Data Protection Officer:
             </p>
-            <div className="p-4 bg-surface-50 rounded-xl border border-surface-200 space-y-1 font-medium text-surface-800">
+            <div className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-1 font-medium text-surface-800">
               <p><strong>Data Protection Officer (DPO)</strong></p>
               <p>Afzal Healthcare — MediRoute India</p>
               <p>Plot 42, Sector 18, Noida, Uttar Pradesh 201301, India</p>

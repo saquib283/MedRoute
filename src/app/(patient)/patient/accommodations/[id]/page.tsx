@@ -15,7 +15,9 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -80,8 +82,6 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const resolvedParams = use(params);
   const hotelId = resolvedParams.id;
 
-  const checkInId = useId();
-  const checkOutId = useId();
   const guestsId = useId();
   const notesId = useId();
 
@@ -187,12 +187,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
-        <div className="w-8 h-8 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm font-medium text-surface-700">{t('loadingDetails')}</p>
-      </div>
-    );
+    return <PageLoader label={t('loadingDetails')} />;
   }
 
   if (!hotel) {
@@ -219,7 +214,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-surface-200 pb-5">
         <div className="space-y-1">
           <Link
             href="/patient/accommodations"
@@ -435,28 +430,18 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor={checkInId} className="block text-[13px] font-medium text-surface-700">{t('checkInLabel')}</label>
-                  <input
-                    id={checkInId}
-                    type="date"
-                    required
-                    value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor={checkOutId} className="block text-[13px] font-medium text-surface-700">{t('checkOutLabel')}</label>
-                  <input
-                    id={checkOutId}
-                    type="date"
-                    required
-                    value={checkOutDate}
-                    onChange={(e) => setCheckOutDate(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
-                  />
-                </div>
+                <DatePicker
+                  label={t('checkInLabel')}
+                  required
+                  value={checkInDate}
+                  onChange={(val) => setCheckInDate(val)}
+                />
+                <DatePicker
+                  label={t('checkOutLabel')}
+                  required
+                  value={checkOutDate}
+                  onChange={(val) => setCheckOutDate(val)}
+                />
               </div>
 
               <div className="space-y-1.5">

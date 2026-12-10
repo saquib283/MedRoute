@@ -12,6 +12,7 @@ import { LayoutDashboard, Calendar, Users } from 'lucide-react';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
+import { PageLoader } from '@/components/ui/PageLoader';
 
 export default function DoctorLayout({
   children,
@@ -105,14 +106,7 @@ export default function DoctorLayout({
   }, [pathname, t]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-surface-100 flex items-center justify-center">
-        <div className="flex items-center gap-2.5 text-xs text-surface-600">
-          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>{t('layout.verifyingSession')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen label={t('layout.verifyingSession')} />;
   }
 
   return (
@@ -127,14 +121,9 @@ export default function DoctorLayout({
         roleLabel: t('layout.roleLabel'),
       }}
       activeBreadcrumbLabel={activeBreadcrumbLabel}
+      roleBadge={t('layout.roleLabel')}
       showNotifications
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
-      headerActions={
-        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 border border-surface-200 text-xs font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-success-600" aria-hidden="true" />
-          {t('layout.roleLabel')}
-        </span>
-      }
       onSignOut={() => void handleLogout()}
     >
       {children}

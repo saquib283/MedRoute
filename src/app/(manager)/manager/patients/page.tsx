@@ -10,6 +10,8 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { CaseStatusBadge } from '@/components/ui/Badge';
 import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
 import { Search } from 'lucide-react';
@@ -182,17 +184,18 @@ export default function PatientsRoster() {
               className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
-          <select
-            aria-label={t('filterAria')}
+          <Select
+            ariaLabel={t('filterAria')}
             value={urgencyFilter}
-            onChange={(e) => setUrgencyFilter(e.target.value as 'ALL' | 'URGENT' | 'SEMI_URGENT' | 'ROUTINE')}
-            className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-xs font-medium text-surface-800 focus:outline-none focus:border-primary-600"
-          >
-            <option value="ALL">{t('allUrgencies')}</option>
-            <option value="URGENT">{localizeEnumLabel('URGENT', tEnums, 'label')}</option>
-            <option value="SEMI_URGENT">{localizeEnumLabel('SEMI_URGENT', tEnums, 'label')}</option>
-            <option value="ROUTINE">{localizeEnumLabel('ROUTINE', tEnums, 'label')}</option>
-          </select>
+            onChange={(val) => setUrgencyFilter(val as 'ALL' | 'URGENT' | 'SEMI_URGENT' | 'ROUTINE')}
+            className="w-full sm:w-52 shrink-0"
+            options={[
+              { value: 'ALL', label: t('allUrgencies') },
+              { value: 'URGENT', label: localizeEnumLabel('URGENT', tEnums, 'label') },
+              { value: 'SEMI_URGENT', label: localizeEnumLabel('SEMI_URGENT', tEnums, 'label') },
+              { value: 'ROUTINE', label: localizeEnumLabel('ROUTINE', tEnums, 'label') },
+            ]}
+          />
         </div>
       </div>
 
@@ -200,70 +203,66 @@ export default function PatientsRoster() {
         {/* Patients Table List */}
         <div className="xl:col-span-2">
           <Card padding="none" className="overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-surface-50 border-b border-surface-200">
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colName')}</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colNationality')}</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colLanguage')}</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colUrgency')}</th>
-                    <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">{t('colActions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-200">
-                  {filteredPatients.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-5 py-10 text-center text-xs text-surface-500">
-                        {patients.length === 0 ? t('emptyAssigned') : t('emptyFilter')}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredPatients.map((patient) => (
-                      <tr
-                        key={patient.id}
-                        className={`hover:bg-surface-50 transition-colors ${
-                          selectedPatient?.id === patient.id ? 'bg-primary-50/40' : ''
-                        }`}
-                      >
-                        <td className="px-5 py-3.5">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPatient(patient)}
-                            className="text-start group"
-                          >
-                            <p className="text-sm font-semibold text-surface-900 group-hover:text-primary-700 transition-colors">
-                              {patient.user.fullName}
-                            </p>
-                            <p className="text-xs text-surface-500">{patient.user.email}</p>
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-surface-700 font-medium">{patient.nationality}</td>
-                        <td className="px-5 py-3.5 text-surface-600">{patient.primaryLanguage || '—'}</td>
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border ${
-                              patient.urgencyLevel === 'URGENT'
-                                ? 'bg-danger-50 text-danger-800 border-danger-200'
-                                : patient.urgencyLevel === 'SEMI_URGENT'
-                                ? 'bg-warning-50 text-warning-800 border-warning-200'
-                                : 'bg-primary-50 text-primary-700 border-primary-200'
-                            }`}
-                          >
-                            {localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 text-center">
-                          <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedPatient(patient)}>
-                            {t('viewDossierBtn')}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow hover={false}>
+                  <TableHead className="px-5">{t('colName')}</TableHead>
+                  <TableHead className="px-5">{t('colNationality')}</TableHead>
+                  <TableHead className="px-5">{t('colLanguage')}</TableHead>
+                  <TableHead className="px-5">{t('colUrgency')}</TableHead>
+                  <TableHead align="center" className="px-5">{t('colActions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredPatients.length === 0 ? (
+                  <TableRow hover={false}>
+                    <TableCell colSpan={5} align="center" className="px-5 py-10 text-xs text-surface-500">
+                      {patients.length === 0 ? t('emptyAssigned') : t('emptyFilter')}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredPatients.map((patient) => (
+                    <TableRow
+                      key={patient.id}
+                      className={selectedPatient?.id === patient.id ? 'bg-primary-50/40' : ''}
+                    >
+                      <TableCell className="px-5 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPatient(patient)}
+                          className="text-start group"
+                        >
+                          <p className="text-sm font-semibold text-surface-900 group-hover:text-primary-700 transition-colors">
+                            {patient.user.fullName}
+                          </p>
+                          <p className="text-xs text-surface-500">{patient.user.email}</p>
+                        </button>
+                      </TableCell>
+                      <TableCell className="px-5 py-3.5 text-surface-700 font-medium">{patient.nationality}</TableCell>
+                      <TableCell className="px-5 py-3.5 text-surface-600">{patient.primaryLanguage || '—'}</TableCell>
+                      <TableCell className="px-5 py-3.5">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border ${
+                            patient.urgencyLevel === 'URGENT'
+                              ? 'bg-danger-50 text-danger-800 border-danger-200'
+                              : patient.urgencyLevel === 'SEMI_URGENT'
+                              ? 'bg-warning-50 text-warning-800 border-warning-200'
+                              : 'bg-primary-50 text-primary-700 border-primary-200'
+                          }`}
+                        >
+                          {localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
+                        </span>
+                      </TableCell>
+                      <TableCell align="center" className="px-5 py-3.5">
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedPatient(patient)}>
+                          {t('viewDossierBtn')}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </Card>
         </div>
 
@@ -421,7 +420,7 @@ export default function PatientsRoster() {
                           download
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-9 inline-flex items-center px-2 text-primary-700 hover:text-primary-800 font-medium shrink-0"
+                          className="min-h-11 inline-flex items-center px-2 text-primary-700 hover:text-primary-800 font-medium shrink-0"
                         >
                           {t('downloadBtn')}
                         </a>

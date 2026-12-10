@@ -5,7 +5,7 @@
  * Full page for creating multi-party split invoices or 3-stage milestone installments.
  */
 
-import { useState, useEffect, useId, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -13,6 +13,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { Select } from '@/components/ui/Select';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -75,11 +77,6 @@ export default function CreateMasterInvoicePage() {
   const [selectedHotelId, setSelectedHotelId] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [isMilestoneMode, setIsMilestoneMode] = useState(false);
-
-  const caseRefId = useId();
-  const currencyRefId = useId();
-  const hospRefId = useId();
-  const hotelRefId = useId();
 
   // Line items
   const [lineItems, setLineItems] = useState<LineItem[]>([
@@ -282,15 +279,11 @@ export default function CreateMasterInvoicePage() {
   };
 
   if (loadingInitial) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="w-7 h-7 border-3 border-primary-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-6xl mx-auto pb-12">
+    <div className="space-y-6 animate-fade-in">
       <div className="flex items-start gap-3">
         <Link
           href="/admin/billing"
@@ -320,75 +313,57 @@ export default function CreateMasterInvoicePage() {
               <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('sectionAssociation')}
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label htmlFor={caseRefId} className="block font-medium text-surface-700 mb-1">{t('labelCaseRef')}</label>
-                <select
-                  id={caseRefId}
-                  value={selectedCaseId}
-                  onChange={(e) => setSelectedCaseId(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 font-medium"
-                  required
-                >
-                  {cases.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {t('caseOptionLabel', {
-                        name: c.patient?.user?.fullName || t('patientFallback'),
-                        nationality: c.patient?.nationality || '—',
-                        id: c.id.slice(0, 10),
-                      })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Select
+                label={t('labelCaseRef')}
+                searchable
+                required
+                value={selectedCaseId}
+                onChange={(val) => setSelectedCaseId(val)}
+                options={cases.map((c) => ({
+                  value: c.id,
+                  label: t('caseOptionLabel', {
+                    name: c.patient?.user?.fullName || t('patientFallback'),
+                    nationality: c.patient?.nationality || '—',
+                    id: c.id.slice(0, 10),
+                  }),
+                }))}
+              />
 
-              <div>
-                <label htmlFor={currencyRefId} className="block font-medium text-surface-700 mb-1">{t('labelCurrency')}</label>
-                <select
-                  id={currencyRefId}
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 font-semibold"
-                >
-                  <option value="USD">{t('currencies.USD')}</option>
-                  <option value="INR">{t('currencies.INR')}</option>
-                  <option value="EUR">{t('currencies.EUR')}</option>
-                  <option value="GBP">{t('currencies.GBP')}</option>
-                  <option value="AED">{t('currencies.AED')}</option>
-                </select>
-              </div>
+              <Select
+                label={t('labelCurrency')}
+                value={currency}
+                onChange={(val) => setCurrency(val)}
+                options={[
+                  { value: 'USD', label: t('currencies.USD') },
+                  { value: 'INR', label: t('currencies.INR') },
+                  { value: 'EUR', label: t('currencies.EUR') },
+                  { value: 'GBP', label: t('currencies.GBP') },
+                  { value: 'AED', label: t('currencies.AED') },
+                ]}
+              />
 
-              <div>
-                <label htmlFor={hospRefId} className="block font-medium text-surface-700 mb-1">{t('labelHospital')}</label>
-                <select
-                  id={hospRefId}
-                  value={selectedHospitalId}
-                  onChange={(e) => setSelectedHospitalId(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                >
-                  {hospitals.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {t('hospitalOption', { name: h.name, rate: h.commissionRate ?? 12.5 })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Select
+                label={t('labelHospital')}
+                searchable
+                value={selectedHospitalId}
+                onChange={(val) => setSelectedHospitalId(val)}
+                options={hospitals.map((h) => ({
+                  value: h.id,
+                  label: t('hospitalOption', { name: h.name, rate: h.commissionRate ?? 12.5 }),
+                }))}
+              />
 
-              <div>
-                <label htmlFor={hotelRefId} className="block font-medium text-surface-700 mb-1">{t('labelHotel')}</label>
-                <select
-                  id={hotelRefId}
-                  value={selectedHotelId}
-                  onChange={(e) => setSelectedHotelId(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                >
-                  {hotels.map((htl) => (
-                    <option key={htl.id} value={htl.id}>
-                      {t('hotelOption', { name: htl.name, rate: htl.commissionPercent ?? 15 })}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Select
+                label={t('labelHotel')}
+                searchable
+                value={selectedHotelId}
+                onChange={(val) => setSelectedHotelId(val)}
+                options={hotels.map((htl) => ({
+                  value: htl.id,
+                  label: t('hotelOption', { name: htl.name, rate: htl.commissionPercent ?? 15 }),
+                }))}
+              />
             </div>
 
             {/* Invoicing Mode Switch */}
@@ -400,7 +375,7 @@ export default function CreateMasterInvoicePage() {
                 </p>
               </div>
 
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <label className="relative inline-flex items-center min-h-[44px] px-1 cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   aria-label={t('milestoneAria')}
@@ -408,7 +383,7 @@ export default function CreateMasterInvoicePage() {
                   onChange={(e) => setIsMilestoneMode(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-900"></div>
+                <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-900"></div>
               </label>
             </div>
           </Card>
@@ -502,17 +477,17 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelCategory')}</label>
-                  <select
+                  <Select
+                    label={t('labelCategory')}
                     value={item.category}
-                    onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
-                    className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs outline-none focus:border-primary-600 font-semibold text-primary-800"
-                  >
-                    <option value="PROCEDURE">{t('categoryProcedure', { pct: hospitalRatePct })}</option>
-                    <option value="ROOM">{t('categoryRoom')}</option>
-                    <option value="TRANSPORT">{t('categoryTransport')}</option>
-                    <option value="FEE">{t('categoryFee')}</option>
-                  </select>
+                    onChange={(val) => updateLineItem(idx, 'category', val)}
+                    options={[
+                      { value: 'PROCEDURE', label: t('categoryProcedure', { pct: hospitalRatePct }) },
+                      { value: 'ROOM', label: t('categoryRoom') },
+                      { value: 'TRANSPORT', label: t('categoryTransport') },
+                      { value: 'FEE', label: t('categoryFee') },
+                    ]}
+                  />
                 </div>
 
                 <div className="md:col-span-1">

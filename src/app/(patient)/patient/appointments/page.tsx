@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import {
   APPOINTMENT_MODES,
@@ -31,7 +32,7 @@ import {
   UserCheck,
   Plus,
   LayoutGrid,
-  Table,
+  Table as TableIcon,
   Clock,
   AlertCircle,
   Stethoscope,
@@ -494,7 +495,7 @@ export default function AppointmentsPage() {
                 : 'text-surface-600 hover:text-surface-900'
             }`}
           >
-            <Table className="w-3.5 h-3.5" aria-hidden="true" />
+            <TableIcon className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('tableView')}</span>
           </button>
         </div>
@@ -629,105 +630,98 @@ export default function AppointmentsPage() {
       {/* View 2: Table */}
       {viewMode === 'table' && filteredAppointmentsList.length > 0 && (
         <Card padding="none" className="overflow-hidden">
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label={t('tableAria')}
-            className="overflow-x-auto"
-          >
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                  <th scope="col" className="px-4 py-3">{t('colDateTime')}</th>
-                  <th scope="col" className="px-4 py-3">{t('colSpecialist')}</th>
-                  <th scope="col" className="px-4 py-3">{t('colModeInterpreter')}</th>
-                  <th scope="col" className="px-4 py-3">{t('colSessionType')}</th>
-                  <th scope="col" className="px-4 py-3">{t('colStatus')}</th>
-                  <th scope="col" className="px-4 py-3 text-right">{t('colActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100 text-surface-700">
-                {filteredAppointmentsList.map((app) => {
-                  const dualTz = formatConsultationScheduleDualTz(app.scheduledAt);
-                  const isTeleconsult = app.mode === APPOINTMENT_MODES.TELECONSULTATION;
-                  const canJoinVideo =
-                    isTeleconsult &&
-                    isSafeHttpUrl(app.meetingUrl) &&
-                    app.status !== 'CANCELLED' &&
-                    app.status !== 'COMPLETED';
+          <Table tabIndex={0} role="region" aria-label={t('tableAria')}>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colDateTime')}</TableHead>
+                <TableHead>{t('colSpecialist')}</TableHead>
+                <TableHead>{t('colModeInterpreter')}</TableHead>
+                <TableHead>{t('colSessionType')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-surface-100 text-surface-700">
+              {filteredAppointmentsList.map((app) => {
+                const dualTz = formatConsultationScheduleDualTz(app.scheduledAt);
+                const isTeleconsult = app.mode === APPOINTMENT_MODES.TELECONSULTATION;
+                const canJoinVideo =
+                  isTeleconsult &&
+                  isSafeHttpUrl(app.meetingUrl) &&
+                  app.status !== 'CANCELLED' &&
+                  app.status !== 'COMPLETED';
 
-                  return (
-                    <tr key={app.id} className="hover:bg-surface-50/70 transition-colors">
-                      <td className="px-4 py-3.5 whitespace-nowrap tabular-nums">
-                        <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
-                        <div className="text-xs text-surface-500">
-                          {t('yourTimePrefix')} {dualTz.localLabel}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-medium text-surface-900">
-                          {formatDoctorDisplayName(app.doctor.fullName)}
-                        </div>
-                        <div className="text-xs text-surface-500">
-                          {app.hospital.name} ({app.hospital.city})
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
-                            {localizeEnumLabel(app.mode || 'IN_PERSON', tEnums, 'label')}
-                          </Badge>
-                          {app.interpreterLanguage && (
-                            <Badge variant="info" size="sm">
-                              {app.interpreterLanguage}
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge variant={getStatusBadgeVariant(app.status)} dot>
-                          {localizeEnumLabel(app.status, tEnums, 'status')}
+                return (
+                  <TableRow key={app.id}>
+                    <TableCell numeric className="py-3.5 whitespace-nowrap">
+                      <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
+                      <div className="text-xs text-surface-500">
+                        {t('yourTimePrefix')} {dualTz.localLabel}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <div className="font-medium text-surface-900">
+                        {formatDoctorDisplayName(app.doctor.fullName)}
+                      </div>
+                      <div className="text-xs text-surface-500">
+                        {app.hospital.name} ({app.hospital.city})
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
+                          {localizeEnumLabel(app.mode || 'IN_PERSON', tEnums, 'label')}
                         </Badge>
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {canJoinVideo && app.meetingUrl && (
-                            <a
-                              href={app.meetingUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
-                            >
-                              <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('joinVideo')}</span>
-                            </a>
-                          )}
-                          {app.status !== 'CANCELLED' && app.status !== 'COMPLETED' && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="text-danger-700 hover:text-danger-800 hover:bg-danger-50"
-                              onClick={() => {
-                                setCancelTarget(app);
-                                setCancelReason('');
-                                setCancelError('');
-                              }}
-                            >
-                              {t('cancelBtn')}
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        {app.interpreterLanguage && (
+                          <Badge variant="info" size="sm">
+                            {app.interpreterLanguage}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
+                    </TableCell>
+                    <TableCell className="py-3.5">
+                      <Badge variant={getStatusBadgeVariant(app.status)} dot>
+                        {localizeEnumLabel(app.status, tEnums, 'status')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="end" className="py-3.5">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {canJoinVideo && app.meetingUrl && (
+                          <a
+                            href={app.meetingUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
+                          >
+                            <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('joinVideo')}</span>
+                          </a>
+                        )}
+                        {app.status !== 'CANCELLED' && app.status !== 'COMPLETED' && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger-700 hover:text-danger-800 hover:bg-danger-50"
+                            onClick={() => {
+                              setCancelTarget(app);
+                              setCancelReason('');
+                              setCancelError('');
+                            }}
+                          >
+                            {t('cancelBtn')}
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </Card>
       )}
 
@@ -774,13 +768,13 @@ export default function AppointmentsPage() {
               <div className="flex flex-wrap gap-2 ps-6">
                 <Link
                   href="/inquiry"
-                  className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
+                  className="inline-flex items-center min-h-11 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
                 >
                   {t('startInquiry')}
                 </Link>
                 <Link
                   href="/patient/messages"
-                  className="inline-flex items-center min-h-9 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
+                  className="inline-flex items-center min-h-11 px-3 rounded-md bg-white border border-warning-300 text-warning-900 font-medium hover:bg-warning-100/60"
                 >
                   {t('messageCoordinator')}
                 </Link>
@@ -937,7 +931,7 @@ export default function AppointmentsPage() {
               <span>{t('rescheduleHint')}</span>
               <Link
                 href="/patient/messages"
-                className="font-semibold text-primary-700 hover:text-primary-800 underline underline-offset-2 shrink-0 min-h-9 inline-flex items-center"
+                className="font-semibold text-primary-700 hover:text-primary-800 underline underline-offset-2 shrink-0 min-h-11 inline-flex items-center"
               >
                 {t('rescheduleLink')}
               </Link>

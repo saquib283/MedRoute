@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -383,11 +384,10 @@ export function VisaAndTravelConciergeCard({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Input
+                <DatePicker
                   label={t('passportExpiryLabel')}
-                  type="date"
                   value={passportExpiryInput}
-                  onChange={(e) => setPassportExpiryInput(e.target.value)}
+                  onChange={(val) => setPassportExpiryInput(val)}
                   helperText={
                     passportValidity.status === 'EXPIRING_SOON'
                       ? t('passportExpiryWarning')
@@ -401,11 +401,10 @@ export function VisaAndTravelConciergeCard({
                   value={visaNumber}
                   onChange={(e) => setVisaNumber(e.target.value)}
                 />
-                <Input
+                <DatePicker
                   label={t('visaExpiryLabel')}
-                  type="date"
                   value={visaExpiryDate}
-                  onChange={(e) => setVisaExpiryDate(e.target.value)}
+                  onChange={(val) => setVisaExpiryDate(val)}
                 />
               </div>
             </div>
@@ -529,11 +528,11 @@ export function VisaAndTravelConciergeCard({
                   value={arrivalFlightNo}
                   onChange={(e) => setArrivalFlightNo(e.target.value)}
                 />
-                <Input
+                <DatePicker
                   label={t('arrivalAtLabel')}
-                  type="datetime-local"
+                  includeTime
                   value={arrivalAt}
-                  onChange={(e) => setArrivalAt(e.target.value)}
+                  onChange={(val) => setArrivalAt(val)}
                   helperText={t('arrivalAtHelper')}
                 />
                 <Input
@@ -584,11 +583,11 @@ export function VisaAndTravelConciergeCard({
                   value={departureFlightNo}
                   onChange={(e) => setDepartureFlightNo(e.target.value)}
                 />
-                <Input
+                <DatePicker
                   label={t('departureAtLabel')}
-                  type="datetime-local"
+                  includeTime
                   value={departureAt}
-                  onChange={(e) => setDepartureAt(e.target.value)}
+                  onChange={(val) => setDepartureAt(val)}
                   helperText={t('departureAtHelper')}
                 />
               </div>

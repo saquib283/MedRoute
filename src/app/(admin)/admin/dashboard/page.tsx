@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { formatLocalizedDate } from '@/lib/i18n/format';
 import {
   AlertTriangle,
@@ -453,53 +454,43 @@ export default function AdminDashboardPage() {
           </div>
           <Badge variant="info">{t('partnershipsBadge')}</Badge>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-surface-200 bg-surface-100">
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  {t('thHospitalName')}
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  {t('thCityLocation')}
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  {t('thTotalAppts')}
-                </th>
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                  {t('thActiveDoctors')}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-200">
-              {data?.topHospitals && data.topHospitals.length > 0 ? (
-                data.topHospitals.map((h) => (
-                  <tr key={h.id} className="hover:bg-surface-100/60 transition-colors">
-                    <td className="px-5 py-3.5 text-sm font-medium text-surface-900">{h.name}</td>
-                    <td className="px-5 py-3.5 text-sm text-surface-600">
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />{' '}
-                        {h.city}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-sm text-surface-900 font-semibold tabular-nums">
-                      {h.appointments}
-                    </td>
-                    <td className="px-5 py-3.5 text-sm text-surface-600 tabular-nums">
-                      {t('doctorsCount', { count: h.doctors })}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={4} className="px-5 py-10 text-center text-sm text-surface-500">
-                    {t('noPartnerHospitals')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow hover={false}>
+              <TableHead className="px-5">{t('thHospitalName')}</TableHead>
+              <TableHead className="px-5">{t('thCityLocation')}</TableHead>
+              <TableHead className="px-5">{t('thTotalAppts')}</TableHead>
+              <TableHead className="px-5">{t('thActiveDoctors')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data?.topHospitals && data.topHospitals.length > 0 ? (
+              data.topHospitals.map((h) => (
+                <TableRow key={h.id}>
+                  <TableCell className="px-5 py-3.5 font-medium text-surface-900">{h.name}</TableCell>
+                  <TableCell className="px-5 py-3.5 text-surface-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />{' '}
+                      {h.city}
+                    </span>
+                  </TableCell>
+                  <TableCell numeric className="px-5 py-3.5 text-surface-900 font-semibold">
+                    {h.appointments}
+                  </TableCell>
+                  <TableCell numeric className="px-5 py-3.5 text-surface-600">
+                    {t('doctorsCount', { count: h.doctors })}
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+              <TableRow hover={false}>
+                <TableCell colSpan={4} align="center" className="px-5 py-10 text-surface-500">
+                  {t('noPartnerHospitals')}
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
       </Card>
 
       {/* Row 4: Recent Activities Timeline */}

@@ -15,6 +15,7 @@ import { JourneyTimeline, type JourneyTabId } from '@/components/patient/Journey
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -313,39 +314,39 @@ export default function PatientJourneyPage() {
                     </div>
 
                     {/* Items table */}
-                    <div className="border-t border-surface-100 pt-4 overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="text-xs text-surface-500 uppercase border-b border-surface-200">
-                            <th className="text-left pb-2 font-bold">{t('treatmentTab.descriptionCol')}</th>
-                            <th className="text-left pb-2 font-bold">{t('treatmentTab.hospitalCol')}</th>
-                            <th className="text-left pb-2 font-bold">{t('treatmentTab.doctorCol')}</th>
-                            <th className="text-right pb-2 font-bold">{t('treatmentTab.costCol')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                    <div className="border-t border-surface-100 pt-4">
+                      <Table>
+                        <TableHeader>
+                          <TableRow hover={false}>
+                            <TableHead>{t('treatmentTab.descriptionCol')}</TableHead>
+                            <TableHead>{t('treatmentTab.hospitalCol')}</TableHead>
+                            <TableHead>{t('treatmentTab.doctorCol')}</TableHead>
+                            <TableHead align="end">{t('treatmentTab.costCol')}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {plan.items?.map((item: JourneyCase, i: number) => (
-                            <tr key={i} className="border-b border-surface-50">
-                              <td className="py-2.5 text-surface-900 font-medium">{item.description}</td>
-                              <td className="py-2.5 text-surface-600">{item.hospital?.name || '—'}</td>
-                              <td className="py-2.5 text-surface-600">{item.doctor?.fullName ? formatDoctorDisplayName(item.doctor.fullName) : '—'}</td>
-                              <td className="py-2.5 text-end font-bold">
+                            <TableRow key={i}>
+                              <TableCell className="text-surface-900 font-medium">{item.description}</TableCell>
+                              <TableCell className="text-surface-600">{item.hospital?.name || '—'}</TableCell>
+                              <TableCell className="text-surface-600">{item.doctor?.fullName ? formatDoctorDisplayName(item.doctor.fullName) : '—'}</TableCell>
+                              <TableCell align="end" numeric className="font-bold">
                                 <PriceTag amountInINR={item.totalCost} size="sm" />
-                              </td>
-                            </tr>
+                              </TableCell>
+                            </TableRow>
                           ))}
-                        </tbody>
-                        <tfoot>
-                          <tr className="border-t-2 border-surface-200">
-                            <td colSpan={3} className="pt-3 text-right font-bold text-surface-900 uppercase text-xs tracking-wider">
+                        </TableBody>
+                        <TableFooter>
+                          <TableRow hover={false}>
+                            <TableCell colSpan={3} align="end" className="uppercase text-xs tracking-wider">
                               {t('treatmentTab.totalEstimatedCost')}
-                            </td>
-                            <td className="pt-3 text-right">
+                            </TableCell>
+                            <TableCell align="end" numeric>
                               <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700" />
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
+                            </TableCell>
+                          </TableRow>
+                        </TableFooter>
+                      </Table>
                     </div>
 
                     {/* Action buttons for plans awaiting response */}

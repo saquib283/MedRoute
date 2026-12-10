@@ -6,30 +6,18 @@
  * view campaign history with status tracking.
  */
 
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
-import { sanitizeEmailHtml } from '@/lib/validation/email-sanitizer';
-import { AlertTriangle } from 'lucide-react';
-
-interface EmailTemplate {
-  id: string;
-  name: string;
-  locale?: string;
-  subject: string;
-  body: string;
-  category: string;
-}
 
 interface Campaign {
   id: string;
@@ -52,8 +40,6 @@ const STATUS_VARIANTS: Record<string, 'primary' | 'success' | 'warning' | 'dange
   FAILED: 'danger',
 };
 
-const AUDIENCE_KEYS = ['ALL', 'PATIENT', 'MANAGER', 'DOCTOR', 'ADMIN', 'LEADS_ACTIVE'] as const;
-
 export default function EmailCampaignsPage() {
   const t = useTranslations('admin.emailCampaigns');
   const tErrors = useTranslations('errors');
@@ -64,17 +50,10 @@ export default function EmailCampaignsPage() {
   const getAudienceLabel = (role: string) =>
     t.has(`audiences.${role}`) ? t(`audiences.${role}`) : role;
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
-
-  // New Campaign modal
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ name: '', templateId: '', targetRole: 'ALL', scheduledAt: '' });
-  const [sending, setSending] = useState(false);
   const [processingQueued, setProcessingQueued] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null);
 
   // Detail view
   const [viewingCampaign, setViewingCampaign] = useState<Campaign | null>(null);
@@ -84,9 +63,7 @@ export default function EmailCampaignsPage() {
     name: '',
   });
   const [cancelling, setCancelling] = useState(false);
-  const [confirmSendOpen, setConfirmSendOpen] = useState(false);
   const [confirmProcessQueuedOpen, setConfirmProcessQueuedOpen] = useState(false);
-  const campaignNameId = useId();
 
   const fetchCampaigns = useCallback(async (page = 1) => {
     setLoading(true);
@@ -112,80 +89,6 @@ export default function EmailCampaignsPage() {
       void fetchCampaigns();
     });
   }, [fetchCampaigns]);
-
-  const fetchTemplates = async () => {
-    try {
-      const res = await fetch('/api/v1/admin/email-templates?limit=100');
-      const data = await res.json();
-      if (data.success) setTemplates(data.data.templates);
-    } catch {
-      toast.error(t('loadTemplatesFailed'));
-    }
-  };
-
-  const openNewCampaign = () => {
-    setForm({ name: '', templateId: '', targetRole: 'ALL', scheduledAt: '' });
-    setSelectedTemplate(null);
-    fetchTemplates();
-    setShowModal(true);
-  };
-
-  const handleTemplateSelect = (templateId: string) => {
-    setForm({ ...form, templateId });
-    const tpl = templates.find((item) => item.id === templateId) || null;
-    setSelectedTemplate(tpl);
-  };
-
-  const executeSend = async () => {
-    setSending(true);
-    try {
-      const payload = {
-        ...form,
-        scheduledAt: form.scheduledAt || null,
-      };
-      const res = await fetch('/api/v1/admin/email-campaigns', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        toast.error(translateApiError(data.error, tErrors, t('campaignFailed')));
-        return;
-      }
-
-      if (data.data.campaign.scheduledAt) {
-        toast.success(t('scheduledSuccess'));
-      } else {
-        toast.success(t('sentSuccess', { count: data.data.campaign.sentCount }));
-      }
-
-      setConfirmSendOpen(false);
-      setShowModal(false);
-      fetchCampaigns(pagination.page);
-    } catch {
-      toast.error(t('sendError'));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.templateId) {
-      toast.error(t('selectTemplateError'));
-      return;
-    }
-    if (!form.name.trim()) {
-      toast.error(t('enterNameError'));
-      return;
-    }
-    if (!form.scheduledAt) {
-      setConfirmSendOpen(true);
-      return;
-    }
-    void executeSend();
-  };
 
   const handleCancel = (id: string, name: string) => {
     setCancelConfirm({ open: true, id, name });
@@ -265,7 +168,12 @@ export default function EmailCampaignsPage() {
           >
             {t('notificationsLink')}
           </Link>
-          <Button onClick={openNewCampaign}>{t('newCampaignBtn')}</Button>
+          <Link
+            href="/admin/email-campaigns/create"
+            className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 shadow-2xs text-sm font-medium transition-colors"
+          >
+            {t('newCampaignBtn')}
+          </Link>
         </div>
       </div>
 
@@ -303,58 +211,58 @@ export default function EmailCampaignsPage() {
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCampaign')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thTemplate')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thAudience')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thSent')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thDate')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {campaigns.length === 0 ? (
-                  <tr><td colSpan={7} className="px-5 py-12 text-center text-surface-500">{t('empty')}</td></tr>
-                ) : (
-                  campaigns.map((c) => (
-                    <tr key={c.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5 font-medium text-surface-900">{c.name}</td>
-                      <td className="px-5 py-3.5 text-surface-600">{c.template.name}</td>
-                      <td className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></td>
-                      <td className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></td>
-                      <td className="px-5 py-3.5 text-surface-600 font-medium tabular-nums">{c.sentCount}</td>
-                      <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">
-                        {c.sentAt
-                          ? formatLocalizedDate(c.sentAt, locale, 'dateTime')
-                          : c.scheduledAt
-                            ? t('scheduledPrefix', { date: formatLocalizedDate(c.scheduledAt, locale, 'dateTime') })
-                            : formatLocalizedDate(c.createdAt, locale, 'short')}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => setViewingCampaign(c)}>{t('viewBtn')}</Button>
-                          {c.status === 'QUEUED' && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-danger-600 hover:text-danger-700"
-                              onClick={() => handleCancel(c.id, c.name)}
-                            >
-                              {t('cancelBtn')}
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thCampaign')}</TableHead>
+                <TableHead className="px-5">{t('thTemplate')}</TableHead>
+                <TableHead className="px-5">{t('thAudience')}</TableHead>
+                <TableHead className="px-5">{t('thStatus')}</TableHead>
+                <TableHead className="px-5">{t('thSent')}</TableHead>
+                <TableHead className="px-5">{t('thDate')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {campaigns.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                </TableRow>
+              ) : (
+                campaigns.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="px-5 py-3.5 font-medium text-surface-900">{c.name}</TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">{c.template.name}</TableCell>
+                    <TableCell className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></TableCell>
+                    <TableCell className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600 font-medium">{c.sentCount}</TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">
+                      {c.sentAt
+                        ? formatLocalizedDate(c.sentAt, locale, 'dateTime')
+                        : c.scheduledAt
+                          ? t('scheduledPrefix', { date: formatLocalizedDate(c.scheduledAt, locale, 'dateTime') })
+                          : formatLocalizedDate(c.createdAt, locale, 'short')}
+                    </TableCell>
+                    <TableCell align="end" className="px-5 py-3.5">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => setViewingCampaign(c)}>{t('viewBtn')}</Button>
+                        {c.status === 'QUEUED' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger-600 hover:text-danger-700"
+                            onClick={() => handleCancel(c.id, c.name)}
+                          >
+                            {t('cancelBtn')}
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
@@ -366,111 +274,6 @@ export default function EmailCampaignsPage() {
           </div>
         )}
       </Card>
-
-      {/* New Campaign Modal */}
-      <Modal
-        open={showModal}
-        onClose={() => setShowModal(false)}
-        preventClose={sending || confirmSendOpen}
-        title={t('modalTitle')}
-        subtitle={t('modalSubtitle')}
-        maxWidthClass="max-w-2xl"
-      >
-        <form onSubmit={handleSend} className="space-y-5">
-          <div className="space-y-1.5">
-            <label htmlFor={campaignNameId} className="block text-xs font-medium text-surface-700">
-              {t('labelCampaignName')}
-            </label>
-            <input
-              id={campaignNameId}
-              type="text"
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              placeholder={t('placeholderCampaignName')}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-            <Select
-              label={t('labelTemplate')}
-              value={form.templateId}
-              onChange={handleTemplateSelect}
-              options={[
-                { value: '', label: t('selectTemplatePlaceholder') },
-                ...templates.map((tpl) => ({
-                  value: tpl.id,
-                  label: `${tpl.name} (${tpl.locale ? LOCALE_META[normalizeLocale(tpl.locale)].shortLabel : 'EN'} · ${tpl.category})`,
-                }))
-              ]}
-              required
-              helperText={templates.length === 0 ? t('noTemplatesHelper') : undefined}
-            />
-
-            <Select
-              label={t('labelAudience')}
-              value={form.targetRole}
-              onChange={(val) => setForm({ ...form, targetRole: val })}
-              options={AUDIENCE_KEYS.map((key) => ({ value: key, label: getAudienceLabel(key) }))}
-              required
-            />
-          </div>
-
-          <DatePicker
-            label={t('labelScheduledAt')}
-            value={form.scheduledAt}
-            onChange={(scheduledAt) => setForm({ ...form, scheduledAt })}
-            showTimePicker={true}
-            placeholder={t('scheduledPlaceholder')}
-            helperText={t('scheduledHelper')}
-          />
-
-          {/* Template Preview */}
-          {selectedTemplate && (
-            <div className="border border-surface-200 rounded-md overflow-hidden">
-              <div className="px-4 py-2.5 bg-surface-100 border-b border-surface-200 flex items-center justify-between">
-                <span className="text-xs font-medium text-surface-700">{t('templatePreviewLabel')}</span>
-                <div className="flex items-center gap-1.5">
-                  {selectedTemplate.locale && (
-                    <Badge variant="default" size="sm">{LOCALE_META[normalizeLocale(selectedTemplate.locale)].shortLabel}</Badge>
-                  )}
-                  <Badge variant="primary" size="sm">{selectedTemplate.category}</Badge>
-                </div>
-              </div>
-              <div className="px-4 py-2 border-b border-surface-200 bg-white">
-                <p className="text-xs text-surface-500">{t('subjectLabel')} <span className="font-medium text-surface-800">{selectedTemplate.subject}</span></p>
-              </div>
-              <div className="p-4 bg-white max-h-[200px] overflow-y-auto text-sm">
-                <div dangerouslySetInnerHTML={{ __html: sanitizeEmailHtml(selectedTemplate.body) }} />
-              </div>
-            </div>
-          )}
-
-          <div className="bg-warning-50 border border-warning-200 rounded-md px-4 py-3 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <p className="text-xs font-semibold text-warning-800">
-                {form.scheduledAt ? t('warnScheduledTitle') : t('warnImmediateTitle')}
-              </p>
-              <p className="text-xs text-warning-700 mt-0.5">
-                {form.scheduledAt
-                  ? t('warnScheduledBody', { date: formatLocalizedDate(form.scheduledAt, locale, 'dateTime') })
-                  : form.targetRole === 'LEADS_ACTIVE'
-                    ? t('warnLeadsBody')
-                    : t('warnUsersBody')}
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
-            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>{t('cancelBtn')}</Button>
-            <Button type="submit" className="flex-1" isLoading={sending}>
-              {form.scheduledAt ? t('scheduleSubmitBtn') : t('reviewSendSubmitBtn')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Campaign Detail View */}
       <Modal
@@ -522,22 +325,6 @@ export default function EmailCampaignsPage() {
           </div>
         )}
       </Modal>
-
-      <ConfirmDialog
-        open={confirmSendOpen}
-        title={t('confirmSendTitle')}
-        message={t('confirmSendMsg', {
-          name: form.name.trim(),
-          templateName: selectedTemplate?.name || t('selectedTemplateFallback'),
-          subject: selectedTemplate?.subject || '',
-          audience: getAudienceLabel(form.targetRole),
-        })}
-        confirmLabel={t('confirmSendBtn')}
-        variant="primary"
-        loading={sending}
-        onConfirm={() => void executeSend()}
-        onCancel={() => setConfirmSendOpen(false)}
-      />
 
       <ConfirmDialog
         open={cancelConfirm.open}

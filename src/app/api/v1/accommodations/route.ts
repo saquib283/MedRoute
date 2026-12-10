@@ -105,6 +105,7 @@ export async function POST(request: NextRequest) {
       description: body.description,
       contactPhone: body.contactPhone,
       contactEmail: body.contactEmail,
+      isActive: body.isActive,
       actor: {
         userId: authUser.userId,
         role: authUser.role,

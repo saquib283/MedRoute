@@ -10,6 +10,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select, SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -197,15 +199,9 @@ export default function ManagerBillingPage() {
 
   const { convert, format } = useCurrency();
   const settlePayId = useId();
-  const settleStatusId = useId();
   const settleNotesId = useId();
-  const billCaseId = useId();
-  const billHospitalId = useId();
   const billTitleId = useId();
-  const billCurrencyId = useId();
-  const billStatusId = useId();
   const billPaidId = useId();
-  const billDueId = useId();
   const billNotesId = useId();
   const billFileId = useId();
 
@@ -828,119 +824,117 @@ export default function ManagerBillingPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="bg-surface-50 border-b border-surface-200">
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colInvoice')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colPatient')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colBreakdown')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colTotal')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colPaid')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('colStatus')}</th>
-                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('colActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {filteredBills.map((bill) => {
-                  const billCurrency = bill.currency || 'USD';
-                  const remainingAmount = Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount));
-                  return (
-                    <tr key={bill.id} className="hover:bg-surface-50 transition-colors">
-                      <td className="px-4 py-3.5">
-                        <span className="text-xs font-mono font-medium text-surface-600 block">
-                          {bill.billNumber}
-                        </span>
-                        <p className="text-sm font-semibold text-surface-900 mt-0.5" title={bill.title}>
-                          {bill.title}
-                        </p>
-                        <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
-                          {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
-                        </p>
-                      </td>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colInvoice')}</TableHead>
+                <TableHead>{t('colPatient')}</TableHead>
+                <TableHead>{t('colBreakdown')}</TableHead>
+                <TableHead>{t('colTotal')}</TableHead>
+                <TableHead>{t('colPaid')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredBills.map((bill) => {
+                const billCurrency = bill.currency || 'USD';
+                const remainingAmount = Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount));
+                return (
+                  <TableRow key={bill.id}>
+                    <TableCell className="py-3.5">
+                      <span className="text-xs font-mono font-medium text-surface-600 block">
+                        {bill.billNumber}
+                      </span>
+                      <p className="text-sm font-semibold text-surface-900 mt-0.5" title={bill.title}>
+                        {bill.title}
+                      </p>
+                      <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
+                        {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
+                      </p>
+                    </TableCell>
 
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
-                            {bill.patient?.user?.fullName?.charAt(0) || 'P'}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-surface-900 truncate">{bill.patient?.user?.fullName}</p>
-                            <p className="text-xs text-surface-500 truncate">{bill.patient?.user?.email}</p>
-                          </div>
+                    <TableCell className="py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
+                          {bill.patient?.user?.fullName?.charAt(0) || 'P'}
                         </div>
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => openBillDetails(bill)}
-                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-300 transition-colors tabular-nums"
-                        >
-                          <Layers className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                          <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
-                        </button>
-                      </td>
-
-                      <td className="px-4 py-3.5">
-                        <PriceTag
-                          amountInINR={Number(bill.totalAmount)}
-                          sourceCurrency={billCurrency}
-                          size="sm"
-                          showCode
-                          showOriginalINR={billCurrency !== 'INR'}
-                        />
-                      </td>
-
-                      <td className="px-4 py-3.5 tabular-nums">
-                        <PriceTag
-                          amountInINR={Number(bill.paidAmount)}
-                          sourceCurrency={billCurrency}
-                          size="sm"
-                          className="text-success-700"
-                        />
-                        <div className="text-xs text-surface-500 flex items-center gap-1 mt-0.5">
-                          <span>{t('duePrefix')}</span>
-                          <PriceTag
-                            amountInINR={remainingAmount}
-                            sourceCurrency={billCurrency}
-                            size="xs"
-                          />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-surface-900 truncate">{bill.patient?.user?.fullName}</p>
+                          <p className="text-xs text-surface-500 truncate">{bill.patient?.user?.email}</p>
                         </div>
-                      </td>
+                      </div>
+                    </TableCell>
 
-                      <td className="px-4 py-3.5">{renderStatusBadge(bill.status)}</td>
+                    <TableCell className="py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => openBillDetails(bill)}
+                        className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-300 transition-colors tabular-nums"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                        <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
+                      </button>
+                    </TableCell>
 
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {bill.fileUrl && (
-                            <a
-                              href={bill.fileUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
-                              className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
-                              title={t('downloadPdfTitle')}
-                            >
-                              <Download className="w-4 h-4" aria-hidden="true" />
-                            </a>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => openBillDetails(bill)}
+                    <TableCell className="py-3.5">
+                      <PriceTag
+                        amountInINR={Number(bill.totalAmount)}
+                        sourceCurrency={billCurrency}
+                        size="sm"
+                        showCode
+                        showOriginalINR={billCurrency !== 'INR'}
+                      />
+                    </TableCell>
+
+                    <TableCell numeric className="py-3.5">
+                      <PriceTag
+                        amountInINR={Number(bill.paidAmount)}
+                        sourceCurrency={billCurrency}
+                        size="sm"
+                        className="text-success-700"
+                      />
+                      <div className="text-xs text-surface-500 flex items-center gap-1 mt-0.5">
+                        <span>{t('duePrefix')}</span>
+                        <PriceTag
+                          amountInINR={remainingAmount}
+                          sourceCurrency={billCurrency}
+                          size="xs"
+                        />
+                      </div>
+                    </TableCell>
+
+                    <TableCell className="py-3.5">{renderStatusBadge(bill.status)}</TableCell>
+
+                    <TableCell align="end" className="py-3.5">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {bill.fileUrl && (
+                          <a
+                            href={bill.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
+                            className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
+                            title={t('downloadPdfTitle')}
                           >
-                            {t('viewSettleBtn')}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            <Download className="w-4 h-4" aria-hidden="true" />
+                          </a>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openBillDetails(bill)}
+                        >
+                          {t('viewSettleBtn')}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </Card>
 
@@ -1024,63 +1018,61 @@ export default function ManagerBillingPage() {
                 {t('detailsModal.breakdownHeading')}
               </h3>
 
-              <div className="border border-surface-200 rounded-md overflow-x-auto">
-                <table className="w-full text-left text-sm border-collapse">
-                  <thead>
-                    <tr className="bg-surface-50 border-b border-surface-200">
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('detailsModal.colDesc')}</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">{t('detailsModal.colCategory')}</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-center">{t('detailsModal.colQty')}</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('detailsModal.colUnitPrice')}</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('detailsModal.colAmount')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-200">
-                    {selectedBillForDetails.items.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-surface-50">
-                        <td className="px-3 py-2.5 font-medium text-surface-900">{item.description}</td>
-                        <td className="px-3 py-2.5 text-center">
-                          <span className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-xs font-medium border border-surface-200 whitespace-nowrap">
-                            {KNOWN_ITEM_CATEGORIES.has(item.category)
-                              ? t(`itemCategories.${item.category}`)
-                              : localizeEnumLabel(item.category || 'GENERAL', tEnums, 'label')}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-center font-medium tabular-nums">{item.quantity}</td>
-                        <td className="px-3 py-2.5 text-right text-surface-600 tabular-nums">
-                          <PriceTag
-                            amountInINR={Number(item.unitPrice)}
-                            sourceCurrency={selectedBillForDetails.currency || 'USD'}
-                            size="xs"
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-surface-900">
-                          <PriceTag
-                            amountInINR={Number(item.amount)}
-                            sourceCurrency={selectedBillForDetails.currency || 'USD'}
-                            size="xs"
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot className="bg-surface-50 border-t border-surface-200">
-                    <tr>
-                      <td colSpan={4} className="px-3 py-2.5 text-right text-surface-600 font-medium text-xs">
-                        {t('detailsModal.netTotal')}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-sm text-surface-900 font-semibold tabular-nums">
+              <Table className="border border-surface-200 rounded-md bg-white">
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead className="px-3 py-2.5">{t('detailsModal.colDesc')}</TableHead>
+                    <TableHead align="center" className="px-3 py-2.5">{t('detailsModal.colCategory')}</TableHead>
+                    <TableHead align="center" className="px-3 py-2.5">{t('detailsModal.colQty')}</TableHead>
+                    <TableHead align="end" className="px-3 py-2.5">{t('detailsModal.colUnitPrice')}</TableHead>
+                    <TableHead align="end" className="px-3 py-2.5">{t('detailsModal.colAmount')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {selectedBillForDetails.items.map((item, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="px-3 py-2.5 font-medium text-surface-900">{item.description}</TableCell>
+                      <TableCell align="center" className="px-3 py-2.5">
+                        <span className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-xs font-medium border border-surface-200 whitespace-nowrap">
+                          {KNOWN_ITEM_CATEGORIES.has(item.category)
+                            ? t(`itemCategories.${item.category}`)
+                            : localizeEnumLabel(item.category || 'GENERAL', tEnums, 'label')}
+                        </span>
+                      </TableCell>
+                      <TableCell align="center" numeric className="px-3 py-2.5 font-medium">{item.quantity}</TableCell>
+                      <TableCell align="end" numeric className="px-3 py-2.5 text-surface-600">
                         <PriceTag
-                          amountInINR={Number(selectedBillForDetails.totalAmount)}
+                          amountInINR={Number(item.unitPrice)}
                           sourceCurrency={selectedBillForDetails.currency || 'USD'}
-                          size="sm"
-                          showCode
+                          size="xs"
                         />
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                      </TableCell>
+                      <TableCell align="end" numeric className="px-3 py-2.5 font-semibold text-surface-900">
+                        <PriceTag
+                          amountInINR={Number(item.amount)}
+                          sourceCurrency={selectedBillForDetails.currency || 'USD'}
+                          size="xs"
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow hover={false}>
+                    <TableCell colSpan={4} align="end" className="px-3 py-2.5 text-surface-600 font-medium text-xs">
+                      {t('detailsModal.netTotal')}
+                    </TableCell>
+                    <TableCell align="end" numeric className="px-3 py-2.5 text-sm text-surface-900 font-semibold">
+                      <PriceTag
+                        amountInINR={Number(selectedBillForDetails.totalAmount)}
+                        sourceCurrency={selectedBillForDetails.currency || 'USD'}
+                        size="sm"
+                        showCode
+                      />
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
             </div>
 
             {/* Payment & Status Settlement Panel */}
@@ -1130,24 +1122,19 @@ export default function ManagerBillingPage() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label htmlFor={settleStatusId} className="text-xs font-medium text-surface-700 block">
-                    {t('detailsModal.statusLabel')}
-                  </label>
-                  <select
-                    id={settleStatusId}
-                    value={settlementStatus}
-                    onChange={(e) => setSettlementStatus(e.target.value)}
-                    disabled={isUpdatingBill}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                  >
-                    <option value="PENDING">{localizeEnumLabel('PENDING', tEnums, 'status')}</option>
-                    <option value="PARTIALLY_PAID">{t('statuses.PARTIALLY_PAID')}</option>
-                    <option value="PAID">{t('statuses.PAID')}</option>
-                    <option value="OVERDUE">{t('statuses.OVERDUE')}</option>
-                    <option value="CANCELLED">{t('statuses.CANCELLED')}</option>
-                  </select>
-                </div>
+                <Select
+                  label={t('detailsModal.statusLabel')}
+                  value={settlementStatus}
+                  onChange={(val) => setSettlementStatus(val)}
+                  disabled={isUpdatingBill}
+                  options={[
+                    { value: 'PENDING', label: localizeEnumLabel('PENDING', tEnums, 'status') },
+                    { value: 'PARTIALLY_PAID', label: t('statuses.PARTIALLY_PAID') },
+                    { value: 'PAID', label: t('statuses.PAID') },
+                    { value: 'OVERDUE', label: t('statuses.OVERDUE') },
+                    { value: 'CANCELLED', label: t('statuses.CANCELLED') },
+                  ]}
+                />
               </div>
 
               <div className="space-y-1">
@@ -1395,51 +1382,36 @@ export default function ManagerBillingPage() {
 
               {/* Patient Case, Hospital & Bill Metadata */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label htmlFor={billCaseId} className="text-xs font-medium text-surface-700 block">
-                    {t('createModal.selectCaseLabel')} <span className="text-danger-600">*</span>
-                  </label>
-                  <select
-                    id={billCaseId}
-                    value={selectedCaseId}
-                    onChange={(e) => handleCaseSelectChange(e.target.value)}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                    required
-                  >
-                    {caseOptions.length === 0 ? (
-                      <option value="">{t('createModal.noActiveCases')}</option>
-                    ) : (
-                      caseOptions.map((opt) => (
-                        <option key={opt.caseId} value={opt.caseId}>
-                          {t('createModal.caseOptionLabel', {
-                            patientName: opt.patientName,
-                            caseShort: opt.caseId.slice(-6),
-                            status: localizeEnumLabel(opt.caseStatus, tEnums, 'status'),
-                          })}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
+                <Select
+                  label={t('createModal.selectCaseLabel')}
+                  required
+                  searchable
+                  value={selectedCaseId}
+                  onChange={(val) => handleCaseSelectChange(val)}
+                  placeholder={t('createModal.noActiveCases')}
+                  options={caseOptions.map((opt) => ({
+                    value: opt.caseId,
+                    label: t('createModal.caseOptionLabel', {
+                      patientName: opt.patientName,
+                      caseShort: opt.caseId.slice(-6),
+                      status: localizeEnumLabel(opt.caseStatus, tEnums, 'status'),
+                    }),
+                  }))}
+                />
 
-                <div className="space-y-1">
-                  <label htmlFor={billHospitalId} className="text-xs font-medium text-surface-700 block">
-                    {t('createModal.partnerHospitalLabel')}
-                  </label>
-                  <select
-                    id={billHospitalId}
-                    value={selectedHospitalId}
-                    onChange={(e) => setSelectedHospitalId(e.target.value)}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                  >
-                    <option value="">{t('createModal.noneOption')}</option>
-                    {hospitals.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name} ({h.city})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select
+                  label={t('createModal.partnerHospitalLabel')}
+                  searchable
+                  value={selectedHospitalId}
+                  onChange={(val) => setSelectedHospitalId(val)}
+                  options={[
+                    { value: '', label: t('createModal.noneOption') },
+                    ...hospitals.map((h) => ({
+                      value: h.id,
+                      label: `${h.name} (${h.city})`,
+                    })),
+                  ]}
+                />
 
                 <div className="space-y-1">
                   <label htmlFor={billTitleId} className="text-xs font-medium text-surface-700 block">
@@ -1466,39 +1438,27 @@ export default function ManagerBillingPage() {
                   onChange={(val) => setBillCategory(val)}
                 />
 
-                <div className="space-y-1">
-                  <label htmlFor={billCurrencyId} className="text-xs font-medium text-surface-700 block">
-                    {t('createModal.currencyLabel')}
-                  </label>
-                  <select
-                    id={billCurrencyId}
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                  >
-                    <option value="USD">{t('currencies.USD')}</option>
-                    <option value="INR">{t('currencies.INR')}</option>
-                    <option value="GBP">{t('currencies.GBP')}</option>
-                    <option value="EUR">{t('currencies.EUR')}</option>
-                    <option value="AED">{t('currencies.AED')}</option>
-                    <option value="SAR">{t('currencies.SAR')}</option>
-                    <option value="OMR">{t('currencies.OMR')}</option>
-                    <option value="BDT">{t('currencies.BDT')}</option>
-                  </select>
-                </div>
+                <Select
+                  label={t('createModal.currencyLabel')}
+                  value={currency}
+                  onChange={(val) => setCurrency(val)}
+                  options={[
+                    { value: 'USD', label: t('currencies.USD') },
+                    { value: 'INR', label: t('currencies.INR') },
+                    { value: 'GBP', label: t('currencies.GBP') },
+                    { value: 'EUR', label: t('currencies.EUR') },
+                    { value: 'AED', label: t('currencies.AED') },
+                    { value: 'SAR', label: t('currencies.SAR') },
+                    { value: 'OMR', label: t('currencies.OMR') },
+                    { value: 'BDT', label: t('currencies.BDT') },
+                  ]}
+                />
 
-                <div className="space-y-1">
-                  <label htmlFor={billDueId} className="text-xs font-medium text-surface-700 block">
-                    {t('createModal.dueDateLabel')}
-                  </label>
-                  <input
-                    id={billDueId}
-                    type="date"
-                    value={dueDateInput}
-                    onChange={(e) => setDueDateInput(e.target.value)}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                  />
-                </div>
+                <DatePicker
+                  label={t('createModal.dueDateLabel')}
+                  value={dueDateInput}
+                  onChange={(val) => setDueDateInput(val)}
+                />
               </div>
 
               {/* Upload PDF Attachment */}
@@ -1616,19 +1576,12 @@ export default function ManagerBillingPage() {
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="text-xs text-surface-600 block sm:sr-only mb-1">
-                          {t('createModal.catSrLabel')}
-                        </label>
-                        <select
-                          aria-label={t('createModal.catAria', { index: idx + 1 })}
+                        <Select
+                          ariaLabel={t('createModal.catAria', { index: idx + 1 })}
                           value={item.category}
-                          onChange={(e) => updateLineItem(idx, 'category', e.target.value)}
-                          className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
-                        >
-                          {itemCategoryOptions.map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
+                          onChange={(val) => updateLineItem(idx, 'category', val)}
+                          options={itemCategoryOptions}
+                        />
                       </div>
 
                       <div className="sm:col-span-1">
@@ -1686,22 +1639,17 @@ export default function ManagerBillingPage() {
 
               {/* Payment Status, Deposit & Notes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-surface-200">
-                <div className="space-y-1">
-                  <label htmlFor={billStatusId} className="text-xs font-medium text-surface-700 block">
-                    {t('createModal.initStatusLabel')}
-                  </label>
-                  <select
-                    id={billStatusId}
-                    value={billStatus}
-                    onChange={(e) => setBillStatus(e.target.value)}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                  >
-                    <option value="PENDING">{t('statuses.PENDING_OPT')}</option>
-                    <option value="PARTIALLY_PAID">{t('statuses.PARTIAL_OPT')}</option>
-                    <option value="PAID">{t('statuses.PAID')}</option>
-                    <option value="OVERDUE">{t('statuses.OVERDUE')}</option>
-                  </select>
-                </div>
+                <Select
+                  label={t('createModal.initStatusLabel')}
+                  value={billStatus}
+                  onChange={(val) => setBillStatus(val)}
+                  options={[
+                    { value: 'PENDING', label: t('statuses.PENDING_OPT') },
+                    { value: 'PARTIALLY_PAID', label: t('statuses.PARTIAL_OPT') },
+                    { value: 'PAID', label: t('statuses.PAID') },
+                    { value: 'OVERDUE', label: t('statuses.OVERDUE') },
+                  ]}
+                />
 
                 <div className="space-y-1">
                   <label htmlFor={billPaidId} className="text-xs font-medium text-surface-700 block">

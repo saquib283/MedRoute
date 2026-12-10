@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { localizeEnumLabel } from '@/lib/i18n/format';
@@ -904,97 +905,73 @@ export default function AnalyticsPage() {
                   </div>
                   <Badge variant="primary">{t('b2bBadge')}</Badge>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-surface-200 bg-surface-100">
-                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thPartner')}
-                        </th>
-                        <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thCountry')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thCommPct')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thLeads')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thConverted')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thCases')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thAttrRevenue')}
-                        </th>
-                        <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                          {t('thEstComm')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-surface-200">
-                      {funnel.partnerPerformance.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={8}
-                            className="px-5 py-8 text-center text-sm text-surface-500"
-                          >
-                            {t('noPartnerPerfData')}
-                          </td>
-                        </tr>
-                      ) : (
-                        funnel.partnerPerformance.map((partner) => (
-                          <tr
-                            key={partner.id}
-                            className="hover:bg-surface-100/60 transition-colors"
-                          >
-                            <td className="px-5 py-3.5 text-sm">
-                              <p className="font-medium text-surface-900">{partner.name}</p>
-                              <p className="text-xs font-mono text-surface-500">{partner.code}</p>
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-surface-600">
-                              {partner.country}
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right font-medium tabular-nums text-surface-700">
-                              {partner.commissionPercent.toFixed(1)}%
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right font-semibold tabular-nums text-surface-900">
-                              {partner.totalLeads}
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right tabular-nums text-surface-700">
-                              <span className="font-semibold text-surface-900">
-                                {partner.convertedLeads}
-                              </span>{' '}
-                              <span className="text-xs text-surface-500">
-                                ({partner.conversionRatePercent}%)
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right font-semibold tabular-nums text-surface-900">
-                              {partner.attributedCases}
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right font-semibold tabular-nums text-surface-900">
-                              <PriceTag
-                                amountInINR={partner.attributedRevenueUsd}
-                                sourceCurrency="USD"
-                                size="sm"
-                              />
-                            </td>
-                            <td className="px-5 py-3.5 text-sm text-right font-semibold tabular-nums text-primary-800">
-                              <PriceTag
-                                amountInINR={partner.estimatedPartnerCommissionUsd}
-                                sourceCurrency="USD"
-                                size="sm"
-                                className="text-primary-800"
-                              />
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow hover={false}>
+                      <TableHead className="px-5">{t('thPartner')}</TableHead>
+                      <TableHead className="px-5">{t('thCountry')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thCommPct')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thLeads')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thConverted')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thCases')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thAttrRevenue')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thEstComm')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {funnel.partnerPerformance.length === 0 ? (
+                      <TableRow hover={false}>
+                        <TableCell colSpan={8} align="center" className="px-5 py-8 text-surface-500">
+                          {t('noPartnerPerfData')}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      funnel.partnerPerformance.map((partner) => (
+                        <TableRow key={partner.id}>
+                          <TableCell className="px-5 py-3.5">
+                            <p className="font-medium text-surface-900">{partner.name}</p>
+                            <p className="text-xs font-mono text-surface-500">{partner.code}</p>
+                          </TableCell>
+                          <TableCell className="px-5 py-3.5 text-surface-600">
+                            {partner.country}
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 font-medium text-surface-700">
+                            {partner.commissionPercent.toFixed(1)}%
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                            {partner.totalLeads}
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
+                            <span className="font-semibold text-surface-900">
+                              {partner.convertedLeads}
+                            </span>{' '}
+                            <span className="text-xs text-surface-500">
+                              ({partner.conversionRatePercent}%)
+                            </span>
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                            {partner.attributedCases}
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                            <PriceTag
+                              amountInINR={partner.attributedRevenueUsd}
+                              sourceCurrency="USD"
+                              size="sm"
+                            />
+                          </TableCell>
+                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-primary-800">
+                            <PriceTag
+                              amountInINR={partner.estimatedPartnerCommissionUsd}
+                              sourceCurrency="USD"
+                              size="sm"
+                              className="text-primary-800"
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
               </Card>
             </>
           )}
@@ -1071,81 +1048,66 @@ export default function AnalyticsPage() {
                   {t('hospUtilSub')}
                 </p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-surface-200 bg-surface-100">
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        {t('thHospital')}
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        {t('thCity')}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        {t('thDoctors')}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        {t('thComm')}
-                      </th>
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        {t('thAppts')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-200">
-                    {data.hospitalUtilization.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-5 py-8 text-center text-sm text-surface-500"
-                        >
-                          {t('noHospitalData')}
-                        </td>
-                      </tr>
-                    ) : (
-                      data.hospitalUtilization.map((h, i) => {
-                        const pct = Math.round((h.appointments / maxHospAppt) * 100);
-                        const displayRate = h.effectiveCommissionRate ?? h.commissionRate;
-                        return (
-                          <tr key={h.id} className="hover:bg-surface-100/60 transition-colors">
-                            <td className="px-4 py-3 text-sm">
-                              <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums shrink-0">
-                                  {i + 1}
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="font-medium text-surface-900 truncate">{h.name}</p>
-                                  <div className="h-1 bg-surface-100 rounded-full overflow-hidden mt-1 w-28">
-                                    <div
-                                      className="h-full rounded-full bg-primary-600"
-                                      style={{ width: `${pct}%` }}
-                                    />
-                                  </div>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>{t('thHospital')}</TableHead>
+                    <TableHead>{t('thCity')}</TableHead>
+                    <TableHead align="end">{t('thDoctors')}</TableHead>
+                    <TableHead align="end">{t('thComm')}</TableHead>
+                    <TableHead align="end">{t('thAppts')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.hospitalUtilization.length === 0 ? (
+                    <TableRow hover={false}>
+                      <TableCell colSpan={5} align="center" className="px-5 py-8 text-surface-500">
+                        {t('noHospitalData')}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    data.hospitalUtilization.map((h, i) => {
+                      const pct = Math.round((h.appointments / maxHospAppt) * 100);
+                      const displayRate = h.effectiveCommissionRate ?? h.commissionRate;
+                      return (
+                        <TableRow key={h.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums shrink-0">
+                                {i + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="font-medium text-surface-900 truncate">{h.name}</p>
+                                <div className="h-1 bg-surface-100 rounded-full overflow-hidden mt-1 w-28">
+                                  <div
+                                    className="h-full rounded-full bg-primary-600"
+                                    style={{ width: `${pct}%` }}
+                                  />
                                 </div>
                               </div>
-                            </td>
-                            <td className="px-4 py-3 text-sm text-surface-600">{h.city}</td>
-                            <td className="px-4 py-3 text-sm text-right tabular-nums text-surface-700">
-                              {h.doctors}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-right tabular-nums text-surface-700">
-                              <span>{displayRate}%</span>
-                              {h.hasActiveOverride && (
-                                <span className="block text-xs text-warning-700 font-medium">
-                                  {t('overrideBaseNote', { rate: h.commissionRate })}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-right font-semibold tabular-nums text-surface-900">
-                              {h.appointments}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-surface-600">{h.city}</TableCell>
+                          <TableCell align="end" numeric className="text-surface-700">
+                            {h.doctors}
+                          </TableCell>
+                          <TableCell align="end" numeric className="text-surface-700">
+                            <span>{displayRate}%</span>
+                            {h.hasActiveOverride && (
+                              <span className="block text-xs text-warning-700 font-medium">
+                                {t('overrideBaseNote', { rate: h.commissionRate })}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell align="end" numeric className="font-semibold text-surface-900">
+                            {h.appointments}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
             </Card>
 
             {/* Doctor Consultation Leaderboard */}

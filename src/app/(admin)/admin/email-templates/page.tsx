@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -106,13 +107,6 @@ export default function EmailTemplatesPage() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchTemplates(); }, [fetchTemplates]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm({ name: '', locale: 'en', subject: '', body: '', category: 'general', placeholders: '' });
-    setShowPreview(false);
-    setShowModal(true);
-  };
-
   const openEdit = (tpl: EmailTemplate) => {
     setEditing(tpl);
     setForm({
@@ -129,6 +123,7 @@ export default function EmailTemplatesPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editing) return;
     setSaving(true);
     try {
       const placeholdersArr = form.placeholders
@@ -136,25 +131,17 @@ export default function EmailTemplatesPage() {
         .map((p) => p.trim())
         .filter(Boolean);
 
-      if (editing) {
-        const res = await fetch('/api/v1/admin/email-templates', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: editing.id, ...form, placeholders: placeholdersArr }),
-        });
-        const data = await res.json();
-        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('updateFailed'))); return; }
-        toast.success(t('updatedSuccess'));
-      } else {
-        const res = await fetch('/api/v1/admin/email-templates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...form, placeholders: placeholdersArr }),
-        });
-        const data = await res.json();
-        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('createFailed'))); return; }
-        toast.success(t('createdSuccess'));
+      const res = await fetch('/api/v1/admin/email-templates', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editing.id, ...form, placeholders: placeholdersArr }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        toast.error(translateApiError(data.error, tErrors, t('updateFailed')));
+        return;
       }
+      toast.success(t('updatedSuccess'));
       setShowModal(false);
       fetchTemplates(pagination.page);
     } catch {
@@ -198,7 +185,12 @@ export default function EmailTemplatesPage() {
           >
             {t('backToCampaigns')}
           </Link>
-          <Button onClick={openCreate}>{t('newTemplateBtn')}</Button>
+          <Link
+            href="/admin/email-templates/create"
+            className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 shadow-2xs text-sm font-medium transition-colors"
+          >
+            {t('newTemplateBtn')}
+          </Link>
         </div>
       </div>
 
@@ -242,34 +234,35 @@ export default function EmailTemplatesPage() {
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thName')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thLanguage')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thSubject')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCategory')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thUpdated')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {templates.length === 0 ? (
-                  <tr><td colSpan={6} className="px-5 py-12 text-center text-surface-500">{t('empty')}</td></tr>
-                ) : (
-                  templates.map((tpl) => {
-                    const tplLocale = normalizeLocale(tpl.locale);
-                    return (
-                    <tr key={tpl.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5 font-medium text-surface-900">{tpl.name}</td>
-                      <td className="px-5 py-3.5">
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thName')}</TableHead>
+                <TableHead className="px-5">{t('thLanguage')}</TableHead>
+                <TableHead className="px-5">{t('thSubject')}</TableHead>
+                <TableHead className="px-5">{t('thCategory')}</TableHead>
+                <TableHead className="px-5">{t('thUpdated')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {templates.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                </TableRow>
+              ) : (
+                templates.map((tpl) => {
+                  const tplLocale = normalizeLocale(tpl.locale);
+                  return (
+                    <TableRow key={tpl.id}>
+                      <TableCell className="px-5 py-3.5 font-medium text-surface-900">{tpl.name}</TableCell>
+                      <TableCell className="px-5 py-3.5">
                         <Badge variant="default" size="sm">{LOCALE_META[tplLocale].nativeName}</Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600 max-w-[240px] truncate">{tpl.subject}</td>
-                      <td className="px-5 py-3.5"><Badge variant="primary">{getCategoryLabel(tpl.category)}</Badge></td>
-                      <td className="px-5 py-3.5 text-surface-500 text-xs tabular-nums">{formatLocalizedDate(tpl.updatedAt, locale, 'short')}</td>
-                      <td className="px-5 py-3.5 text-right">
+                      </TableCell>
+                      <TableCell className="px-5 py-3.5 text-surface-600 max-w-[240px] truncate">{tpl.subject}</TableCell>
+                      <TableCell className="px-5 py-3.5"><Badge variant="primary">{getCategoryLabel(tpl.category)}</Badge></TableCell>
+                      <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(tpl.updatedAt, locale, 'short')}</TableCell>
+                      <TableCell align="end" className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1">
                           <Button variant="ghost" size="sm" onClick={() => openEdit(tpl)}>{t('editBtn')}</Button>
                           <Button
@@ -281,14 +274,13 @@ export default function EmailTemplatesPage() {
                             {t('deleteBtn')}
                           </Button>
                         </div>
-                      </td>
-                    </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
@@ -301,11 +293,11 @@ export default function EmailTemplatesPage() {
         )}
       </Card>
 
-      {/* Create/Edit Modal */}
+      {/* Edit Modal */}
       <Modal
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? t('editTitle') : t('createTitle')}
+        title={t('editTitle')}
         subtitle={t('modalSubtitle', { placeholder: '{{fullName}}' })}
         maxWidthClass="max-w-3xl"
       >
@@ -421,7 +413,7 @@ export default function EmailTemplatesPage() {
               {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? t('saveChangesBtn') : t('createBtn')}
+              {t('saveChangesBtn')}
             </Button>
           </div>
         </form>

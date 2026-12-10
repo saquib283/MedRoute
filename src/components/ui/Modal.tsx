@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * MediRoute India — Accessible Native Modal Dialog
+ * Afzal Healthcare — Accessible Native Modal Dialog
  * Crisp 8px radius, hairline border, and restrained clinical header.
  */
 
 import React, { useEffect, useId, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -47,6 +48,7 @@ export function Modal({
   printSurface = false,
   children,
 }: ModalProps) {
+  const tCommon = useTranslations('common');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -167,7 +169,7 @@ export function Modal({
             if (!preventClose) onClose();
           }}
           disabled={preventClose}
-          aria-label="Close dialog"
+          aria-label={tCommon('closeDialog')}
           className="inline-flex items-center justify-center w-11 h-11 -me-2 -mt-1.5 rounded-md text-surface-500 hover:text-surface-800 hover:bg-surface-100 transition-colors disabled:opacity-50"
         >
           <X className="w-4 h-4" aria-hidden="true" />

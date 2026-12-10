@@ -11,8 +11,10 @@ import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Select } from '@/components/ui/Select';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { humanizeLabel } from '@/lib/labels';
@@ -58,8 +60,6 @@ export default function PatientGrievancePage() {
   const [severity, setSeverity] = useState('MEDIUM');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
-  const categoryId = useId();
-  const severityId = useId();
   const subjectId = useId();
   const descId = useId();
 
@@ -197,41 +197,31 @@ export default function PatientGrievancePage() {
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-            <div className="space-y-1.5">
-              <label htmlFor={categoryId} className="block font-semibold text-surface-700">
-                {t('categoryLabel')}
-              </label>
-              <select
-                id={categoryId}
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
-              >
-                <option value="CLINICAL_COORDINATION">{t('categories.CLINICAL_COORDINATION')}</option>
-                <option value="BILLING_TRANSPARENCY">{t('categories.BILLING_TRANSPARENCY')}</option>
-                <option value="ACCOMMODATION_TRANSPORT">{t('categories.ACCOMMODATION_TRANSPORT')}</option>
-                <option value="VISA_DELAYS">{t('categories.VISA_DELAYS')}</option>
-                <option value="STAFF_CONDUCT">{t('categories.STAFF_CONDUCT')}</option>
-                <option value="PRIVACY_DATA">{t('categories.PRIVACY_DATA')}</option>
-              </select>
-            </div>
+            <Select
+              label={t('categoryLabel')}
+              value={category}
+              onChange={(val) => setCategory(val)}
+              options={[
+                { value: 'CLINICAL_COORDINATION', label: t('categories.CLINICAL_COORDINATION') },
+                { value: 'BILLING_TRANSPARENCY', label: t('categories.BILLING_TRANSPARENCY') },
+                { value: 'ACCOMMODATION_TRANSPORT', label: t('categories.ACCOMMODATION_TRANSPORT') },
+                { value: 'VISA_DELAYS', label: t('categories.VISA_DELAYS') },
+                { value: 'STAFF_CONDUCT', label: t('categories.STAFF_CONDUCT') },
+                { value: 'PRIVACY_DATA', label: t('categories.PRIVACY_DATA') },
+              ]}
+            />
 
-            <div className="space-y-1.5">
-              <label htmlFor={severityId} className="block font-semibold text-surface-700">
-                {t('severityLabel')}
-              </label>
-              <select
-                id={severityId}
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
-              >
-                <option value="LOW">{t('severities.LOW')}</option>
-                <option value="MEDIUM">{t('severities.MEDIUM')}</option>
-                <option value="HIGH">{t('severities.HIGH')}</option>
-                <option value="CRITICAL">{t('severities.CRITICAL')}</option>
-              </select>
-            </div>
+            <Select
+              label={t('severityLabel')}
+              value={severity}
+              onChange={(val) => setSeverity(val)}
+              options={[
+                { value: 'LOW', label: t('severities.LOW') },
+                { value: 'MEDIUM', label: t('severities.MEDIUM') },
+                { value: 'HIGH', label: t('severities.HIGH') },
+                { value: 'CRITICAL', label: t('severities.CRITICAL') },
+              ]}
+            />
 
             <div className="space-y-1.5">
               <label htmlFor={subjectId} className="block font-semibold text-surface-700">
@@ -285,7 +275,7 @@ export default function PatientGrievancePage() {
           <h2 className="text-base font-semibold text-surface-900">{t('listTitle')}</h2>
 
           {loading ? (
-            <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+            <PageLoader />
           ) : grievances.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="w-6 h-6 text-success-600" />}

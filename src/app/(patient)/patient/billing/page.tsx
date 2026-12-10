@@ -17,6 +17,7 @@ import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/Confirm
 import { Select, SelectOption } from '@/components/ui/Select';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import type { CurrencyCode } from '@/lib/currency/types';
@@ -437,90 +438,85 @@ export default function PatientBillingPage() {
                     {t('itemizedCharges')}
                   </h3>
 
-                  <div
+                  <Table
+                    stackedOnMobile
                     tabIndex={0}
                     role="region"
                     aria-labelledby={breakdownHeadingId}
-                    className="invoice-table-region border border-surface-200 rounded-lg bg-white"
+                    className="border border-surface-200 rounded-lg bg-white"
                   >
-                    <table className="w-full text-start text-xs">
-                      <thead className="bg-surface-50 border-b border-surface-200 text-xs font-semibold uppercase tracking-wide text-surface-600">
-                        <tr>
-                          <th scope="col" className="px-4 py-3">
-                            {t('colDescription')}
+                    <TableHeader>
+                      <TableRow hover={false}>
+                        <TableHead>{t('colDescription')}</TableHead>
+                        <TableHead>{t('colDepartment')}</TableHead>
+                        <TableHead align="center">{t('colQty')}</TableHead>
+                        <TableHead align="end">{t('colUnitRate')}</TableHead>
+                        <TableHead align="end">{t('colAmount')}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-surface-100">
+                      {bill.items.map((item) => (
+                        <TableRow key={item.id}>
+                          <th scope="row" className="px-4 py-3 font-medium text-surface-900">
+                            {item.description}
                           </th>
-                          <th scope="col" className="px-4 py-3">
-                            {t('colDepartment')}
-                          </th>
-                          <th scope="col" className="px-4 py-3 text-center">
-                            {t('colQty')}
-                          </th>
-                          <th scope="col" className="px-4 py-3 text-end">
-                            {t('colUnitRate')}
-                          </th>
-                          <th scope="col" className="px-4 py-3 text-end">
-                            {t('colAmount')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-surface-100">
-                        {bill.items.map((item) => (
-                          <tr key={item.id} className="hover:bg-surface-50">
-                            <th scope="row" className="px-4 py-3 font-medium text-surface-900">
-                              {item.description}
-                            </th>
-                            <td data-label={t('colDepartment')} className="px-4 py-3">
-                              <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
-                                {resolveCategoryLabel(item.category)}
-                              </span>
-                            </td>
-                            <td
-                              data-label={t('colQty')}
-                              className="px-4 py-3 text-center text-surface-700 tabular-nums"
-                            >
-                              {item.quantity}
-                            </td>
-                            <td
-                              data-label={t('colUnitRate')}
-                              className="px-4 py-3 text-end text-surface-700 tabular-nums"
-                            >
-                              <PriceTag
-                                amountInINR={item.unitPrice}
-                                sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                                size="xs"
-                                className="font-normal text-surface-700"
-                              />
-                            </td>
-                            <td
-                              data-label={t('colAmount')}
-                              className="px-4 py-3 text-end font-semibold text-surface-900 tabular-nums"
-                            >
-                              <PriceTag
-                                amountInINR={item.amount}
-                                sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                                size="xs"
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-surface-50 border-t border-surface-200">
-                        <tr>
-                          <td colSpan={4} className="px-4 py-3 sm:text-end font-medium text-surface-600 text-xs">
-                            {t('netInvoicedTotal')}
-                          </td>
-                          <td className="px-4 py-3 text-end text-sm text-surface-900 font-semibold tabular-nums">
+                          <TableCell dataLabel={t('colDepartment')}>
+                            <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
+                              {resolveCategoryLabel(item.category)}
+                            </span>
+                          </TableCell>
+                          <TableCell
+                            dataLabel={t('colQty')}
+                            align="center"
+                            numeric
+                            className="text-surface-700"
+                          >
+                            {item.quantity}
+                          </TableCell>
+                          <TableCell
+                            dataLabel={t('colUnitRate')}
+                            align="end"
+                            numeric
+                            className="text-surface-700"
+                          >
                             <PriceTag
-                              amountInINR={total}
+                              amountInINR={item.unitPrice}
                               sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                              size="sm"
-                              showCode
+                              size="xs"
+                              className="font-normal text-surface-700"
                             />
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
+                          </TableCell>
+                          <TableCell
+                            dataLabel={t('colAmount')}
+                            align="end"
+                            numeric
+                            className="font-semibold text-surface-900"
+                          >
+                            <PriceTag
+                              amountInINR={item.amount}
+                              sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                              size="xs"
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                    <TableFooter>
+                      <TableRow hover={false}>
+                        <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
+                          {t('netInvoicedTotal')}
+                        </TableCell>
+                        <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
+                          <PriceTag
+                            amountInINR={total}
+                            sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                            size="sm"
+                            showCode
+                          />
+                        </TableCell>
+                      </TableRow>
+                    </TableFooter>
+                  </Table>
                 </div>
 
                 {/* Hospital & Billing Note */}

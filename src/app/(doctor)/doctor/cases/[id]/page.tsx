@@ -13,6 +13,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -751,7 +752,7 @@ export default function DoctorCaseWorkspacePage({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/doctor/dashboard"
-          className="min-h-9 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
+          className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           {t('caseWorkspace.backOverview')}
@@ -1536,19 +1537,12 @@ export default function DoctorCaseWorkspacePage({
                     className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="ftf-departure-date" className="block text-[13px] font-medium text-surface-700">
-                    {t('caseWorkspace.departureDateField')}
-                  </label>
-                  <input
-                    id="ftf-departure-date"
-                    type="date"
-                    disabled={isClosed || savingFitToFly}
-                    value={departureDate}
-                    onChange={(e) => setDepartureDate(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 tabular-nums focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                  />
-                </div>
+                <DatePicker
+                  label={t('caseWorkspace.departureDateField')}
+                  disabled={isClosed || savingFitToFly}
+                  value={departureDate}
+                  onChange={(val) => setDepartureDate(val)}
+                />
               </div>
 
               <div className="space-y-1">
@@ -1566,19 +1560,12 @@ export default function DoctorCaseWorkspacePage({
                 />
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="ftf-reeval-date" className="block text-[13px] font-medium text-surface-700">
-                  {t('caseWorkspace.reEvalDateField')}
-                </label>
-                <input
-                  id="ftf-reeval-date"
-                  type="date"
-                  disabled={isClosed || savingFitToFly}
-                  value={reEvalDate}
-                  onChange={(e) => setReEvalDate(e.target.value)}
-                  className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                />
-              </div>
+              <DatePicker
+                label={t('caseWorkspace.reEvalDateField')}
+                disabled={isClosed || savingFitToFly}
+                value={reEvalDate}
+                onChange={(val) => setReEvalDate(val)}
+              />
 
               <div className="space-y-1">
                 <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">

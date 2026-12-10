@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -70,7 +71,7 @@ export default function HospitalDoctorsPage() {
       />
 
       {loading ? (
-        <div className="py-24 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+        <PageLoader />
       ) : doctors.length === 0 ? (
         <Card>
           <EmptyState

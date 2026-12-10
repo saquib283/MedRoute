@@ -5,12 +5,14 @@
  * Paginated patient list with search, filters, and manager reassignment.
  */
 
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, SUPPORTED_LOCALES, normalizeLocale } from '@/i18n/config';
@@ -52,30 +54,6 @@ export default function AdminPatientsPage() {
   const [reassignManagerId, setReassignManagerId] = useState('');
   const [reassigning, setReassigning] = useState(false);
 
-  // Onboard modal
-  const [showOnboardModal, setShowOnboardModal] = useState(false);
-  const [onboarding, setOnboarding] = useState(false);
-  const fullNameId = useId();
-  const emailId = useId();
-  const passwordId = useId();
-  const phoneId = useId();
-  const nationalityId = useId();
-  const passportId = useId();
-  const dobId = useId();
-  const conditionId = useId();
-  const [onboardForm, setOnboardForm] = useState({
-    fullName: '',
-    email: '',
-    password: '',
-    phone: '',
-    nationality: '',
-    passportNo: '',
-    dob: '',
-    urgencyLevel: 'ROUTINE',
-    assignedManagerId: '',
-    medicalCondition: '',
-  });
-
   const fetchPatients = useCallback(async (page = 1) => {
     setLoading(true);
     try {
@@ -106,54 +84,6 @@ export default function AdminPatientsPage() {
       .then(d => { if (d.success) setManagers(d.data.users.map((u: { id: string; fullName: string }) => ({ id: u.id, fullName: u.fullName }))); })
       .catch(() => {});
   }, []);
-
-  const handleOnboardPatient = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setOnboarding(true);
-    try {
-      const payload = {
-        fullName: onboardForm.fullName.trim(),
-        email: onboardForm.email.trim(),
-        password: onboardForm.password,
-        phone: onboardForm.phone.trim() || undefined,
-        nationality: onboardForm.nationality.trim(),
-        passportNo: onboardForm.passportNo.trim(),
-        dob: onboardForm.dob,
-        urgencyLevel: onboardForm.urgencyLevel,
-        assignedManagerId: onboardForm.assignedManagerId || undefined,
-        medicalCondition: onboardForm.medicalCondition.trim() || undefined,
-      };
-      const res = await fetch('/api/v1/admin/patients', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        toast.error(translateApiError(data.error, tErrors, t('onboardFailed')));
-        return;
-      }
-      toast.success(t('onboardSuccess'));
-      setShowOnboardModal(false);
-      setOnboardForm({
-        fullName: '',
-        email: '',
-        password: '',
-        phone: '',
-        nationality: '',
-        passportNo: '',
-        dob: '',
-        urgencyLevel: 'ROUTINE',
-        assignedManagerId: '',
-        medicalCondition: '',
-      });
-      fetchPatients(1);
-    } catch {
-      toast.error(t('onboardFailed'));
-    } finally {
-      setOnboarding(false);
-    }
-  };
 
   const handleReassign = async () => {
     if (!selectedPatient) return;
@@ -191,7 +121,12 @@ export default function AdminPatientsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
-        <Button onClick={() => setShowOnboardModal(true)}>{t('onboardBtn')}</Button>
+        <Link
+          href="/admin/patients/create"
+          className="bg-primary-600 hover:bg-primary-700 text-white min-h-[44px] px-4 py-2 rounded-md text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors inline-flex items-center justify-center gap-2"
+        >
+          {t('onboardBtn')}
+        </Link>
       </div>
 
       {/* Filters */}
@@ -232,45 +167,45 @@ export default function AdminPatientsPage() {
         {loading ? (
           <div className="flex items-center justify-center py-16"><div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPatient')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thNationality')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thUrgency')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCoordinator')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCases')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thJoined')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {patients.length === 0 ? (
-                  <tr><td colSpan={7} className="px-5 py-12 text-center text-surface-500">{t('empty')}</td></tr>
-                ) : (
-                  patients.map((p) => (
-                    <tr key={p.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-surface-900">{p.user.fullName}</p>
-                        <p className="text-xs text-surface-500">{p.user.email}</p>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600">{p.nationality}</td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant={URGENCY_BADGE[p.urgencyLevel] || 'default'}>{getUrgencyLabel(p.urgencyLevel)}</Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600">{p.assignedManager?.fullName || '—'}</td>
-                      <td className="px-5 py-3.5 text-surface-600 tabular-nums">{p._count.cases}</td>
-                      <td className="px-5 py-3.5 text-xs text-surface-500 tabular-nums">{formatLocalizedDate(p.user.createdAt, locale, 'short')}</td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Button variant="ghost" size="sm" onClick={() => { setSelectedPatient(p); setReassignManagerId(p.assignedManager?.id || ''); }}>{t('viewBtn')}</Button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thPatient')}</TableHead>
+                <TableHead className="px-5">{t('thNationality')}</TableHead>
+                <TableHead className="px-5">{t('thUrgency')}</TableHead>
+                <TableHead className="px-5">{t('thCoordinator')}</TableHead>
+                <TableHead className="px-5">{t('thCases')}</TableHead>
+                <TableHead className="px-5">{t('thJoined')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {patients.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                </TableRow>
+              ) : (
+                patients.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="font-medium text-surface-900">{p.user.fullName}</p>
+                      <p className="text-xs text-surface-500">{p.user.email}</p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">{p.nationality}</TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <Badge variant={URGENCY_BADGE[p.urgencyLevel] || 'default'}>{getUrgencyLabel(p.urgencyLevel)}</Badge>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">{p.assignedManager?.fullName || '—'}</TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{p._count.cases}</TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-xs text-surface-500">{formatLocalizedDate(p.user.createdAt, locale, 'short')}</TableCell>
+                    <TableCell align="end" className="px-5 py-3.5">
+                      <Button variant="ghost" size="sm" onClick={() => { setSelectedPatient(p); setReassignManagerId(p.assignedManager?.id || ''); }}>{t('viewBtn')}</Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">
@@ -323,141 +258,6 @@ export default function AdminPatientsPage() {
             </div>
           </div>
         )}
-      </Modal>
-
-      {/* Onboard Patient Modal */}
-      <Modal
-        open={showOnboardModal}
-        onClose={() => setShowOnboardModal(false)}
-        title={t('onboardTitle')}
-        subtitle={t('onboardSubtitle')}
-        maxWidth="lg"
-      >
-        <form onSubmit={handleOnboardPatient} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={fullNameId} className="block text-xs font-medium text-surface-700">{t('labelFullName')}</label>
-              <input
-                id={fullNameId}
-                type="text"
-                required
-                value={onboardForm.fullName}
-                onChange={(e) => setOnboardForm({ ...onboardForm, fullName: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={emailId} className="block text-xs font-medium text-surface-700">{t('labelEmailReq')}</label>
-              <input
-                id={emailId}
-                type="email"
-                required
-                value={onboardForm.email}
-                onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={passwordId} className="block text-xs font-medium text-surface-700">{t('labelPasswordReq')}</label>
-              <input
-                id={passwordId}
-                type="password"
-                required
-                minLength={8}
-                placeholder={t('placeholderPassword')}
-                value={onboardForm.password}
-                onChange={(e) => setOnboardForm({ ...onboardForm, password: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={phoneId} className="block text-xs font-medium text-surface-700">{t('labelPhone')}</label>
-              <input
-                id={phoneId}
-                type="text"
-                value={onboardForm.phone}
-                onChange={(e) => setOnboardForm({ ...onboardForm, phone: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={nationalityId} className="block text-xs font-medium text-surface-700">{t('labelNationalityReq')}</label>
-              <input
-                id={nationalityId}
-                type="text"
-                required
-                value={onboardForm.nationality}
-                onChange={(e) => setOnboardForm({ ...onboardForm, nationality: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={passportId} className="block text-xs font-medium text-surface-700">{t('labelPassportNoReq')}</label>
-              <input
-                id={passportId}
-                type="text"
-                required
-                minLength={5}
-                value={onboardForm.passportNo}
-                onChange={(e) => setOnboardForm({ ...onboardForm, passportNo: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={dobId} className="block text-xs font-medium text-surface-700">{t('labelDobReq')}</label>
-              <input
-                id={dobId}
-                type="date"
-                required
-                value={onboardForm.dob}
-                onChange={(e) => setOnboardForm({ ...onboardForm, dob: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-            <Select
-              label={t('labelUrgencySelect')}
-              value={onboardForm.urgencyLevel}
-              onChange={(val) => setOnboardForm({ ...onboardForm, urgencyLevel: val })}
-              options={URGENCY_OPTIONS.map((u) => ({ value: u, label: getUrgencyLabel(u) }))}
-              required
-            />
-            <Select
-              label={t('labelAssignedCoordinator')}
-              value={onboardForm.assignedManagerId}
-              onChange={(val) => setOnboardForm({ ...onboardForm, assignedManagerId: val })}
-              options={[
-                { value: '', label: t('autoAssignCoordinator') },
-                ...managers.map((m) => ({ value: m.id, label: m.fullName })),
-              ]}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor={conditionId} className="block text-xs font-medium text-surface-700">{t('labelCondition')}</label>
-            <textarea
-              id={conditionId}
-              rows={3}
-              value={onboardForm.medicalCondition}
-              onChange={(e) => setOnboardForm({ ...onboardForm, medicalCondition: e.target.value })}
-              placeholder={t('placeholderCondition')}
-              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-            />
-          </div>
-
-          <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
-            <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowOnboardModal(false)}>{t('cancelBtn')}</Button>
-            <Button type="submit" className="flex-1" isLoading={onboarding}>{t('submitOnboardBtn')}</Button>
-          </div>
-        </form>
       </Modal>
     </div>
   );

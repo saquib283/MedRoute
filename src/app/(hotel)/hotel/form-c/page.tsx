@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -113,8 +115,6 @@ export default function HotelFormCPage() {
   const nationalityId = useId();
   const passportId = useId();
   const visaNoId = useId();
-  const arrivalId = useId();
-  const departureId = useId();
   const appNoId = useId();
   const notesId = useId();
   const boiInputId = useId();
@@ -390,94 +390,92 @@ export default function HotelFormCPage() {
             description={t('emptyDesc')}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-surface-50 border-b border-surface-200 text-xs uppercase tracking-wider text-surface-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">{t('colGuestVisa')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colReservation')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colPassportVisa')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colWindow')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colBoiApp')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colStatus')}</th>
-                  <th className="px-4 py-3 font-semibold text-right">{t('colActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {filteredRecords.map((rec) => {
-                  const isPending = rec.status === 'PENDING_SUBMISSION';
-                  const isOverdue = isPending && rec.hoursRemaining < 0;
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colGuestVisa')}</TableHead>
+                <TableHead>{t('colReservation')}</TableHead>
+                <TableHead>{t('colPassportVisa')}</TableHead>
+                <TableHead>{t('colWindow')}</TableHead>
+                <TableHead>{t('colBoiApp')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredRecords.map((rec) => {
+                const isPending = rec.status === 'PENDING_SUBMISSION';
+                const isOverdue = isPending && rec.hoursRemaining < 0;
 
-                  return (
-                    <tr key={rec.id} className="hover:bg-surface-50/70 transition-colors align-top">
-                      <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-semibold text-surface-900">{rec.guestFullName}</p>
-                        <p className="text-xs text-surface-600">
-                          {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 space-y-0.5 whitespace-nowrap">
-                        <p className="font-mono text-xs font-semibold text-surface-900">
-                          {rec.booking?.bookingNo || t('linkedCase')}
-                        </p>
-                        {rec.booking?.roomType && (
-                          <p className="text-xs text-surface-500">{rec.booking.roomType}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
-                        <p className="font-mono text-xs font-semibold text-surface-900">{rec.passportNumber}</p>
-                        <p className="font-mono text-xs text-surface-500">{rec.visaNumber}</p>
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums space-y-1 whitespace-nowrap">
-                        <p className="text-xs text-surface-700">
-                          {t('deadlinePrefix', { date: formatLocalizedDate(rec.deadline, locale, 'dateTime') })}
-                        </p>
-                        {isPending ? (
-                          <Badge variant={isOverdue ? 'danger' : 'warning'} dot>
-                            {isOverdue
-                              ? t('overdueBy', { hours: Math.abs(rec.hoursRemaining) })
-                              : t('hoursRemaining', { hours: rec.hoursRemaining })}
-                          </Badge>
-                        ) : (
-                          <span className="text-xs text-surface-500">
-                            {t('filedPrefix', {
-                              date: rec.submittedAt ? formatLocalizedDate(rec.submittedAt, locale, 'dateTime') : '—',
-                            })}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-mono text-xs font-semibold text-surface-900">
-                          {rec.formCApplicationNumber || '—'}
-                        </p>
-                        {rec.submittedBy && (
-                          <p className="text-xs text-surface-500 truncate max-w-44">{rec.submittedBy}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <StatusBadge status={rec.status} size="sm" />
-                      </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                        {rec.status === 'PENDING_SUBMISSION' && (
-                          <Button size="sm" onClick={() => openSubmitModal(rec)}>
-                            {t('recordBoiBtn')}
-                          </Button>
-                        )}
-                        {rec.status === 'SUBMITTED_TO_BOI' && (
-                          <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)}>
-                            {t('markAcknowledgedBtn')}
-                          </Button>
-                        )}
-                        {rec.status === 'ACKNOWLEDGED' && (
-                          <span className="text-xs font-medium text-success-700">{t('archivedLabel')}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                return (
+                  <TableRow key={rec.id} className="align-top">
+                    <TableCell className="py-3.5 space-y-0.5">
+                      <p className="font-semibold text-surface-900">{rec.guestFullName}</p>
+                      <p className="text-xs text-surface-600">
+                        {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
+                      </p>
+                    </TableCell>
+                    <TableCell className="py-3.5 space-y-0.5 whitespace-nowrap">
+                      <p className="font-mono text-xs font-semibold text-surface-900">
+                        {rec.booking?.bookingNo || t('linkedCase')}
+                      </p>
+                      {rec.booking?.roomType && (
+                        <p className="text-xs text-surface-500">{rec.booking.roomType}</p>
+                      )}
+                    </TableCell>
+                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
+                      <p className="font-mono text-xs font-semibold text-surface-900">{rec.passportNumber}</p>
+                      <p className="font-mono text-xs text-surface-500">{rec.visaNumber}</p>
+                    </TableCell>
+                    <TableCell numeric className="py-3.5 space-y-1 whitespace-nowrap">
+                      <p className="text-xs text-surface-700">
+                        {t('deadlinePrefix', { date: formatLocalizedDate(rec.deadline, locale, 'dateTime') })}
+                      </p>
+                      {isPending ? (
+                        <Badge variant={isOverdue ? 'danger' : 'warning'} dot>
+                          {isOverdue
+                            ? t('overdueBy', { hours: Math.abs(rec.hoursRemaining) })
+                            : t('hoursRemaining', { hours: rec.hoursRemaining })}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-surface-500">
+                          {t('filedPrefix', {
+                            date: rec.submittedAt ? formatLocalizedDate(rec.submittedAt, locale, 'dateTime') : '—',
+                          })}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 space-y-0.5">
+                      <p className="font-mono text-xs font-semibold text-surface-900">
+                        {rec.formCApplicationNumber || '—'}
+                      </p>
+                      {rec.submittedBy && (
+                        <p className="text-xs text-surface-500 truncate max-w-44">{rec.submittedBy}</p>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 whitespace-nowrap">
+                      <StatusBadge status={rec.status} size="sm" />
+                    </TableCell>
+                    <TableCell align="end" className="py-3.5 whitespace-nowrap">
+                      {rec.status === 'PENDING_SUBMISSION' && (
+                        <Button size="sm" onClick={() => openSubmitModal(rec)}>
+                          {t('recordBoiBtn')}
+                        </Button>
+                      )}
+                      {rec.status === 'SUBMITTED_TO_BOI' && (
+                        <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)}>
+                          {t('markAcknowledgedBtn')}
+                        </Button>
+                      )}
+                      {rec.status === 'ACKNOWLEDGED' && (
+                        <span className="text-xs font-medium text-success-700">{t('archivedLabel')}</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </Card>
 
@@ -576,31 +574,18 @@ export default function HotelFormCPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={arrivalId} className="block text-xs font-medium text-surface-700">
-                {t('checkInTimestampLabel')}
-              </label>
-              <input
-                id={arrivalId}
-                type="datetime-local"
-                required
-                value={arrivalDate}
-                onChange={(e) => setArrivalDate(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={departureId} className="block text-xs font-medium text-surface-700">
-                {t('departureDateLabel')}
-              </label>
-              <input
-                id={departureId}
-                type="date"
-                value={departureDate}
-                onChange={(e) => setDepartureDate(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
+            <DatePicker
+              label={t('checkInTimestampLabel')}
+              required
+              includeTime
+              value={arrivalDate}
+              onChange={(val) => setArrivalDate(val)}
+            />
+            <DatePicker
+              label={t('departureDateLabel')}
+              value={departureDate}
+              onChange={(val) => setDepartureDate(val)}
+            />
           </div>
 
           <div className="space-y-1.5">

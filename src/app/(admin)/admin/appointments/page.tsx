@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -311,57 +312,55 @@ export default function AdminAppointmentsPage() {
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPatient')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thDoctorHospital')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thDateTime')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thType')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {appointments.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center text-surface-500">
-                      {t('empty')}
-                    </td>
-                  </tr>
-                ) : (
-                  appointments.map((a) => (
-                    <tr key={a.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5 font-medium text-surface-900">{a.patient.user.fullName}</td>
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-surface-900">{formatDoctorDisplayName(a.doctor.fullName)}</p>
-                        <p className="text-xs text-surface-500">
-                          {a.hospital.name}, {a.hospital.city}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600 tabular-nums">
-                        {formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600">
-                        {getTypeLabel(a.appointmentType)}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant={STATUS_BADGE[a.status] || 'default'}>
-                          {getStatusLabel(a.status)}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Button variant="ghost" size="sm" onClick={() => openDetailModal(a)}>
-                          {t('manageBtn')}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thPatient')}</TableHead>
+                <TableHead className="px-5">{t('thDoctorHospital')}</TableHead>
+                <TableHead className="px-5">{t('thDateTime')}</TableHead>
+                <TableHead className="px-5">{t('thType')}</TableHead>
+                <TableHead className="px-5">{t('thStatus')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {appointments.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">
+                    {t('empty')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                appointments.map((a) => (
+                  <TableRow key={a.id}>
+                    <TableCell className="px-5 py-3.5 font-medium text-surface-900">{a.patient.user.fullName}</TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="font-medium text-surface-900">{formatDoctorDisplayName(a.doctor.fullName)}</p>
+                      <p className="text-xs text-surface-500">
+                        {a.hospital.name}, {a.hospital.city}
+                      </p>
+                    </TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600">
+                      {formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">
+                      {getTypeLabel(a.appointmentType)}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <Badge variant={STATUS_BADGE[a.status] || 'default'}>
+                        {getStatusLabel(a.status)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="end" className="px-5 py-3.5">
+                      <Button variant="ghost" size="sm" onClick={() => openDetailModal(a)}>
+                        {t('manageBtn')}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">

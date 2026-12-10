@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useRef, useEffect, useId, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
 import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
 
@@ -30,6 +31,7 @@ interface SelectProps {
   icon?: React.ReactNode;
   className?: string;
   required?: boolean;
+  ariaLabel?: string;
 }
 
 export function Select({
@@ -37,7 +39,7 @@ export function Select({
   options,
   value,
   onChange,
-  placeholder = 'Select an option...',
+  placeholder,
   disabled = false,
   searchable = false,
   error,
@@ -45,7 +47,10 @@ export function Select({
   icon,
   className = '',
   required = false,
+  ariaLabel,
 }: SelectProps) {
+  const tCommon = useTranslations('common');
+  const resolvedPlaceholder = placeholder ?? tCommon('selectPlaceholder');
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -222,6 +227,7 @@ export function Select({
           aria-haspopup="listbox"
           aria-activedescendant={activeOptionId}
           aria-labelledby={label ? labelId : undefined}
+          aria-label={!label ? ariaLabel : undefined}
           aria-invalid={error ? 'true' : 'false'}
           aria-describedby={error || helperText ? descId : undefined}
           className={`
@@ -242,7 +248,7 @@ export function Select({
             {selectedOption?.icon && <span className="shrink-0" aria-hidden="true">{selectedOption.icon}</span>}
 
             <span className={`truncate ${!selectedOption ? 'text-surface-500 font-normal' : 'font-normal text-surface-900'}`}>
-              {selectedOption ? selectedOption.label : placeholder}
+              {selectedOption ? selectedOption.label : resolvedPlaceholder}
             </span>
           </div>
 
@@ -269,11 +275,11 @@ export function Select({
                     aria-expanded={isOpen}
                     aria-controls={listboxId}
                     aria-activedescendant={activeOptionId}
-                    aria-label="Filter options"
-                    placeholder="Filter options..."
+                    aria-label={tCommon('filterOptionsAria')}
+                    placeholder={tCommon('filterOptionsPlaceholder')}
                     value={searchTerm}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    className="w-full ps-8 pe-9 py-1.5 min-h-[36px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                    className="w-full ps-8 pe-10 py-2 min-h-[44px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     autoFocus
                   />
                   {searchTerm && (
@@ -281,7 +287,7 @@ export function Select({
                       type="button"
                       tabIndex={-1}
                       onClick={() => handleSearchChange('')}
-                      aria-label="Clear filter"
+                      aria-label={tCommon('clearFilter')}
                       className="absolute end-1.5 inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-700"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -314,7 +320,7 @@ export function Select({
                       }}
                       onClick={() => !opt.disabled && handleSelect(opt.value, true)}
                       className={`
-                        w-full min-h-[40px] px-3 py-2 rounded-md text-sm flex items-center justify-between gap-2 transition-colors text-start
+                        w-full min-h-[44px] px-3 py-2 rounded-md text-sm flex items-center justify-between gap-2 transition-colors text-start
                         ${
                           opt.disabled
                             ? 'opacity-50 cursor-not-allowed text-surface-400'
@@ -344,7 +350,7 @@ export function Select({
                   );
                 })
               ) : (
-                <div className="p-4 text-center text-sm text-surface-500">No matching options</div>
+                <div className="p-4 text-center text-sm text-surface-500">{tCommon('noMatchingOptions')}</div>
               )}
             </div>
           </div>

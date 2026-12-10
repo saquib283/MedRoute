@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import { DOCUMENT_CATEGORY_LABELS } from '@/lib/constants';
 import {
@@ -32,7 +33,7 @@ import {
   FileText,
   Search,
   LayoutGrid,
-  Table,
+  Table as TableIcon,
   Download,
   Trash2,
   CheckCircle2,
@@ -894,7 +895,7 @@ export default function DocumentVaultPage() {
                     : 'text-surface-500 hover:text-surface-900'
                 }`}
               >
-                <Table className="w-4 h-4" aria-hidden="true" />
+                <TableIcon className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -977,73 +978,66 @@ export default function DocumentVaultPage() {
           </div>
         ) : (
           <Card padding="none" className="overflow-hidden">
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label={t('tableAria')}
-              className="overflow-x-auto"
-            >
-              <table className="w-full text-left text-sm">
-                <thead className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                  <tr>
-                    <th scope="col" className="px-4 py-3">{t('colDocName')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colCategory')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colStatus')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colSize')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colUploaded')}</th>
-                    <th scope="col" className="px-4 py-3 text-right">{t('colActions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-100">
-                  {filteredDocuments.map((doc) => (
-                    <tr key={doc.id} className="hover:bg-surface-50/70 transition-colors">
-                      <td className="px-4 py-3.5 font-medium text-surface-900">
-                        <div className="flex items-center gap-2">
-                          <FileText
-                            className="w-4 h-4 text-surface-400 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span className="truncate max-w-xs">{doc.fileName}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-surface-600">
-                        {localizeEnumLabel(doc.category, tEnums, 'label')}
-                      </td>
-                      <td className="px-4 py-3.5">{renderStatusBadge(doc.verificationStatus)}</td>
-                      <td className="px-4 py-3.5 text-surface-500 tabular-nums">
-                        {formatFileSize(doc.fileSize)}
-                      </td>
-                      <td className="px-4 py-3.5 text-surface-500 tabular-nums">
-                        {formatLocalizedDate(doc.createdAt, locale, 'short')}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <a
-                            href={doc.fileUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center w-11 h-11 text-surface-600 hover:text-primary-700 hover:bg-surface-100 rounded-md transition-colors"
-                            aria-label={t('downloadDocAria', { name: doc.fileName })}
+            <Table tabIndex={0} role="region" aria-label={t('tableAria')}>
+              <TableHeader>
+                <TableRow hover={false}>
+                  <TableHead>{t('colDocName')}</TableHead>
+                  <TableHead>{t('colCategory')}</TableHead>
+                  <TableHead>{t('colStatus')}</TableHead>
+                  <TableHead>{t('colSize')}</TableHead>
+                  <TableHead>{t('colUploaded')}</TableHead>
+                  <TableHead align="end">{t('colActions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-surface-100">
+                {filteredDocuments.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <TableCell className="py-3.5 font-medium text-surface-900">
+                      <div className="flex items-center gap-2">
+                        <FileText
+                          className="w-4 h-4 text-surface-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate max-w-xs">{doc.fileName}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5 text-surface-600">
+                      {localizeEnumLabel(doc.category, tEnums, 'label')}
+                    </TableCell>
+                    <TableCell className="py-3.5">{renderStatusBadge(doc.verificationStatus)}</TableCell>
+                    <TableCell numeric className="py-3.5 text-surface-500">
+                      {formatFileSize(doc.fileSize)}
+                    </TableCell>
+                    <TableCell numeric className="py-3.5 text-surface-500">
+                      {formatLocalizedDate(doc.createdAt, locale, 'short')}
+                    </TableCell>
+                    <TableCell align="end" className="py-3.5">
+                      <div className="flex items-center justify-end gap-1">
+                        <a
+                          href={doc.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center w-11 h-11 text-surface-600 hover:text-primary-700 hover:bg-surface-100 rounded-md transition-colors"
+                          aria-label={t('downloadDocAria', { name: doc.fileName })}
+                        >
+                          <Download className="w-4 h-4" aria-hidden="true" />
+                        </a>
+                        {canPatientDeleteDocument(doc.verificationStatus) && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
+                            className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                            aria-label={t('deleteDocAria', { name: doc.fileName })}
                           >
-                            <Download className="w-4 h-4" aria-hidden="true" />
-                          </a>
-                          {canPatientDeleteDocument(doc.verificationStatus) && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
-                              className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                              aria-label={t('deleteDocAria', { name: doc.fileName })}
-                            >
-                              <Trash2 className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </Card>
         )}
       </div>

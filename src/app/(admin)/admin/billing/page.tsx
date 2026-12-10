@@ -12,8 +12,11 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -164,8 +167,6 @@ export default function AdminBillingMasterPage() {
   const [confirmSettlementOpen, setConfirmSettlementOpen] = useState(false);
 
   const ruleNameId = useId();
-  const ruleCatId = useId();
-  const rulePartnerIdInput = useId();
   const ruleRateId = useId();
   const utrRefId = useId();
 
@@ -264,7 +265,7 @@ export default function AdminBillingMasterPage() {
   const selectedSettlement = settlements.find((s) => s.id === settlementModalId) ?? null;
 
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
+    <div className="space-y-6 animate-fade-in">
       <PageHeader
         title={t('title')}
         subtitle={t('subtitle')}
@@ -359,65 +360,63 @@ export default function AdminBillingMasterPage() {
             </div>
 
             {loadingInvoices ? (
-              <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+              <PageLoader />
             ) : invoices.length === 0 ? (
               <div className="py-16 text-center text-sm text-surface-500">{t('noInvoices')}</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200">
-                      <th className="pb-2.5 px-3">{t('thInvoiceNo')}</th>
-                      <th className="pb-2.5 px-3">{t('thPatientCountry')}</th>
-                      <th className="pb-2.5 px-3">{t('thMilestoneType')}</th>
-                      <th className="pb-2.5 px-3">{t('thTotalAmount')}</th>
-                      <th className="pb-2.5 px-3">{t('thPlatformFee')}</th>
-                      <th className="pb-2.5 px-3">{t('thStatus')}</th>
-                      <th className="pb-2.5 px-3 text-right">{t('thIssuedDate')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-100">
-                    {invoices.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700 text-sm tabular-nums">{inv.invoiceNumber}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-surface-900 text-sm block">{inv.case?.patient?.user?.fullName || t('patientFallback')}</span>
-                          <span className="text-xs text-surface-500">{inv.case?.patient?.nationality}</span>
-                        </td>
-                        <td className="py-3 px-3">
-                          {inv.milestoneName ? (
-                            <span className="font-semibold text-primary-800 text-sm block">{inv.milestoneName}</span>
-                          ) : (
-                            <span className="text-sm font-semibold text-surface-700 block">{getInvoiceTypeLabel(inv.invoiceType)}</span>
-                          )}
-                          <span className="text-xs text-surface-500 font-mono">{t('hospitalLinePrefix', { name: inv.hospital?.name || t('networkFallback') })}</span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <PriceTag
-                            amountInINR={Number(inv.totalAmount)}
-                            sourceCurrency={inv.currency || 'USD'}
-                            size="sm"
-                            showCode
-                          />
-                        </td>
-                        <td className="py-3 px-3">
-                          <PriceTag
-                            amountInINR={Number(inv.commissionAmount || 0)}
-                            sourceCurrency={inv.currency || 'USD'}
-                            size="sm"
-                            showCode
-                            className="text-primary-700"
-                          />
-                        </td>
-                        <td className="py-3 px-3"><StatusBadge status={inv.status} /></td>
-                        <td className="py-3 px-3 text-right text-xs text-surface-600 tabular-nums">
-                          {inv.issuedAt ? formatLocalizedDate(inv.issuedAt, locale, 'short') : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>{t('thInvoiceNo')}</TableHead>
+                    <TableHead>{t('thPatientCountry')}</TableHead>
+                    <TableHead>{t('thMilestoneType')}</TableHead>
+                    <TableHead>{t('thTotalAmount')}</TableHead>
+                    <TableHead>{t('thPlatformFee')}</TableHead>
+                    <TableHead>{t('thStatus')}</TableHead>
+                    <TableHead align="end">{t('thIssuedDate')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-surface-100">
+                  {invoices.map((inv) => (
+                    <TableRow key={inv.id}>
+                      <TableCell numeric className="font-mono font-bold text-primary-700">{inv.invoiceNumber}</TableCell>
+                      <TableCell>
+                        <span className="font-bold text-surface-900 block">{inv.case?.patient?.user?.fullName || t('patientFallback')}</span>
+                        <span className="text-xs text-surface-500">{inv.case?.patient?.nationality}</span>
+                      </TableCell>
+                      <TableCell>
+                        {inv.milestoneName ? (
+                          <span className="font-semibold text-primary-800 block">{inv.milestoneName}</span>
+                        ) : (
+                          <span className="font-semibold text-surface-700 block">{getInvoiceTypeLabel(inv.invoiceType)}</span>
+                        )}
+                        <span className="text-xs text-surface-500 font-mono">{t('hospitalLinePrefix', { name: inv.hospital?.name || t('networkFallback') })}</span>
+                      </TableCell>
+                      <TableCell>
+                        <PriceTag
+                          amountInINR={Number(inv.totalAmount)}
+                          sourceCurrency={inv.currency || 'USD'}
+                          size="sm"
+                          showCode
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <PriceTag
+                          amountInINR={Number(inv.commissionAmount || 0)}
+                          sourceCurrency={inv.currency || 'USD'}
+                          size="sm"
+                          showCode
+                          className="text-primary-700"
+                        />
+                      </TableCell>
+                      <TableCell><StatusBadge status={inv.status} /></TableCell>
+                      <TableCell align="end" numeric className="text-xs text-surface-600">
+                        {inv.issuedAt ? formatLocalizedDate(inv.issuedAt, locale, 'short') : '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             )}
           </Card>
         </TabPanel>
@@ -459,42 +458,37 @@ export default function AdminBillingMasterPage() {
                       />
                     </div>
 
-                    <div>
-                      <label htmlFor={ruleCatId} className="block text-[13px] font-medium text-surface-700 mb-1">{t('labelCategory')}</label>
-                      <select
-                        id={ruleCatId}
-                        value={ruleCategory}
-                        onChange={(e) => setRuleCategory(e.target.value)}
-                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                      >
-                        <option value="HOSPITAL_SURGICAL">{t('ruleCategories.HOSPITAL_SURGICAL')}</option>
-                        <option value="HOTEL_ACCOMMODATION">{t('ruleCategories.HOTEL_ACCOMMODATION')}</option>
-                        <option value="LOGISTICS_TRANSFER">{t('ruleCategories.LOGISTICS_TRANSFER')}</option>
-                        <option value="FACILITATION_FEE">{t('ruleCategories.FACILITATION_FEE')}</option>
-                      </select>
-                    </div>
+                    <Select
+                      label={t('labelCategory')}
+                      value={ruleCategory}
+                      onChange={(val) => setRuleCategory(val)}
+                      options={[
+                        { value: 'HOSPITAL_SURGICAL', label: t('ruleCategories.HOSPITAL_SURGICAL') },
+                        { value: 'HOTEL_ACCOMMODATION', label: t('ruleCategories.HOTEL_ACCOMMODATION') },
+                        { value: 'LOGISTICS_TRANSFER', label: t('ruleCategories.LOGISTICS_TRANSFER') },
+                        { value: 'FACILITATION_FEE', label: t('ruleCategories.FACILITATION_FEE') },
+                      ]}
+                    />
 
-                    <div>
-                      <label htmlFor={rulePartnerIdInput} className="block text-[13px] font-medium text-surface-700 mb-1">{t('labelSpecificPartner')}</label>
-                      <select
-                        id={rulePartnerIdInput}
-                        value={rulePartnerId}
-                        onChange={(e) => setRulePartnerId(e.target.value)}
-                        className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-                      >
-                        <option value="">{t('globalDefaultOption')}</option>
-                        <optgroup label={t('optgroupHospitals')}>
-                          {partners.hospitals.map((h) => (
-                            <option key={h.id} value={h.id}>{h.name}</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label={t('optgroupHotels')}>
-                          {partners.hotels.map((h) => (
-                            <option key={h.id} value={h.id}>{h.name}</option>
-                          ))}
-                        </optgroup>
-                      </select>
-                    </div>
+                    <Select
+                      label={t('labelSpecificPartner')}
+                      searchable
+                      value={rulePartnerId}
+                      onChange={(val) => setRulePartnerId(val)}
+                      options={[
+                        { value: '', label: t('globalDefaultOption') },
+                        ...partners.hospitals.map((h) => ({
+                          value: h.id,
+                          label: h.name,
+                          description: t('optgroupHospitals'),
+                        })),
+                        ...partners.hotels.map((h) => ({
+                          value: h.id,
+                          label: h.name,
+                          description: t('optgroupHotels'),
+                        })),
+                      ]}
+                    />
 
                     <div>
                       <label htmlFor={ruleRateId} className="block text-[13px] font-medium text-surface-700 mb-1">{t('labelCommissionRate')}</label>
@@ -518,40 +512,38 @@ export default function AdminBillingMasterPage() {
               )}
 
               {/* Rules Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200">
-                      <th className="pb-2.5 px-3">{t('thRuleName')}</th>
-                      <th className="pb-2.5 px-3">{t('labelCategory')}</th>
-                      <th className="pb-2.5 px-3">{t('thScopePartner')}</th>
-                      <th className="pb-2.5 px-3">{t('thPlatformFeePct')}</th>
-                      <th className="pb-2.5 px-3">{t('thStatus')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-100">
-                    {rules.map((r) => (
-                      <tr key={r.id} className="hover:bg-surface-50">
-                        <td className="py-3 px-3 font-bold text-surface-900 text-sm">{r.ruleName}</td>
-                        <td className="py-3 px-3 text-sm font-semibold text-primary-800">{getRuleCategoryLabel(r.category)}</td>
-                        <td className="py-3 px-3 font-medium text-surface-700 text-sm">
-                          {r.partnerName ? (
-                            <span className="font-bold text-surface-900">{r.partnerName}</span>
-                          ) : (
-                            <span className="text-surface-500 italic">{t('globalDefaultBadge')}</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 font-mono font-bold text-primary-700 text-sm tabular-nums">{r.ratePercent}%</td>
-                        <td className="py-3 px-3">
-                          <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
-                            {t('ruleActive')}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>{t('thRuleName')}</TableHead>
+                    <TableHead>{t('labelCategory')}</TableHead>
+                    <TableHead>{t('thScopePartner')}</TableHead>
+                    <TableHead>{t('thPlatformFeePct')}</TableHead>
+                    <TableHead>{t('thStatus')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-surface-100">
+                  {rules.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-bold text-surface-900">{r.ruleName}</TableCell>
+                      <TableCell className="font-semibold text-primary-800">{getRuleCategoryLabel(r.category)}</TableCell>
+                      <TableCell className="font-medium text-surface-700">
+                        {r.partnerName ? (
+                          <span className="font-bold text-surface-900">{r.partnerName}</span>
+                        ) : (
+                          <span className="text-surface-500 italic">{t('globalDefaultBadge')}</span>
+                        )}
+                      </TableCell>
+                      <TableCell numeric className="font-mono font-bold text-primary-700">{r.ratePercent}%</TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
+                          {t('ruleActive')}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </Card>
           </div>
         </TabPanel>
@@ -569,79 +561,77 @@ export default function AdminBillingMasterPage() {
             </div>
 
             {loadingSettlements ? (
-              <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+              <PageLoader />
             ) : settlements.length === 0 ? (
               <div className="py-16 text-center text-sm text-surface-500">{t('noSettlements')}</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="text-xs uppercase text-surface-600 font-semibold border-b border-surface-200">
-                      <th className="pb-2.5 px-3">{t('thVoucherNo')}</th>
-                      <th className="pb-2.5 px-3">{t('thPartnerType')}</th>
-                      <th className="pb-2.5 px-3">{t('thGrossBilled')}</th>
-                      <th className="pb-2.5 px-3">{t('thPlatformFee')}</th>
-                      <th className="pb-2.5 px-3">{t('thNetPayout')}</th>
-                      <th className="pb-2.5 px-3">{t('thStatus')}</th>
-                      <th className="pb-2.5 px-3 text-right">{t('thActions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-100">
-                    {settlements.map((s) => {
-                      const rowCurrency = s.currency || 'INR';
-                      return (
-                        <tr key={s.id} className="hover:bg-surface-50">
-                          <td className="py-3 px-3 font-mono font-bold text-primary-700 text-sm tabular-nums">{s.settlementNumber}</td>
-                          <td className="py-3 px-3">
-                            <span className="font-bold text-surface-900 text-sm block">{s.partnerName}</span>
-                            <span className="text-xs text-surface-500">{getPartnerTypeLabel(s.partnerType)}</span>
-                          </td>
-                          <td className="py-3 px-3">
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>{t('thVoucherNo')}</TableHead>
+                    <TableHead>{t('thPartnerType')}</TableHead>
+                    <TableHead>{t('thGrossBilled')}</TableHead>
+                    <TableHead>{t('thPlatformFee')}</TableHead>
+                    <TableHead>{t('thNetPayout')}</TableHead>
+                    <TableHead>{t('thStatus')}</TableHead>
+                    <TableHead align="end">{t('thActions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-surface-100">
+                  {settlements.map((s) => {
+                    const rowCurrency = s.currency || 'INR';
+                    return (
+                      <TableRow key={s.id}>
+                        <TableCell numeric className="font-mono font-bold text-primary-700">{s.settlementNumber}</TableCell>
+                        <TableCell>
+                          <span className="font-bold text-surface-900 block">{s.partnerName}</span>
+                          <span className="text-xs text-surface-500">{getPartnerTypeLabel(s.partnerType)}</span>
+                        </TableCell>
+                        <TableCell>
+                          <PriceTag
+                            amountInINR={Number(s.grossAmount)}
+                            sourceCurrency={rowCurrency}
+                            size="sm"
+                            showCode
+                          />
+                        </TableCell>
+                        <TableCell className="font-mono font-semibold text-primary-800">
+                          <span className="inline-flex items-center gap-1 flex-wrap">
                             <PriceTag
-                              amountInINR={Number(s.grossAmount)}
+                              amountInINR={Number(s.commissionAmount)}
                               sourceCurrency={rowCurrency}
                               size="sm"
-                              showCode
                             />
-                          </td>
-                          <td className="py-3 px-3 font-mono font-semibold text-primary-800">
-                            <span className="inline-flex items-center gap-1 flex-wrap">
-                              <PriceTag
-                                amountInINR={Number(s.commissionAmount)}
-                                sourceCurrency={rowCurrency}
-                                size="sm"
-                              />
-                              <span className="text-xs text-surface-600 tabular-nums">({s.commissionRate}%)</span>
-                            </span>
-                          </td>
-                          <td className="py-3 px-3">
-                            <PriceTag
-                              amountInINR={Number(s.netPayable)}
-                              sourceCurrency={rowCurrency}
-                              size="sm"
-                              showCode
-                              className="text-success-700"
-                            />
-                          </td>
-                          <td className="py-3 px-3">
-                            <StatusBadge status={s.status} />
-                            {s.paymentReference && (
-                              <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: s.paymentReference })}</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right">
-                            {s.status !== 'PROCESSED' && (
-                              <Button size="sm" onClick={() => handleProcessSettlement(s.id)}>
-                                {t('recordUtrBtn')}
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <span className="text-xs text-surface-600 tabular-nums">({s.commissionRate}%)</span>
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <PriceTag
+                            amountInINR={Number(s.netPayable)}
+                            sourceCurrency={rowCurrency}
+                            size="sm"
+                            showCode
+                            className="text-success-700"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={s.status} />
+                          {s.paymentReference && (
+                            <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: s.paymentReference })}</span>
+                          )}
+                        </TableCell>
+                        <TableCell align="end">
+                          {s.status !== 'PROCESSED' && (
+                            <Button size="sm" onClick={() => handleProcessSettlement(s.id)}>
+                              {t('recordUtrBtn')}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             )}
           </Card>
         </TabPanel>

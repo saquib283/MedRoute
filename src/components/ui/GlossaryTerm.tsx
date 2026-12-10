@@ -18,6 +18,7 @@ interface GlossaryTermProps {
 
 export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTermProps) {
   const tGlossary = useTranslations('patient.glossary');
+  const tCommon = useTranslations('common');
   const [open, setOpen] = useState(false);
   const tipId = useId();
   const entry = MEDICAL_GLOSSARY[glossaryKey];
@@ -43,8 +44,8 @@ export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTer
         onBlur={() => setOpen(false)}
         aria-expanded={open}
         aria-controls={tipId}
-        aria-label={`What does ${displayLabel} mean?`}
-        title={entry.plainEnglish}
+        aria-label={tCommon('glossaryMeaningAria', { term: displayLabel })}
+        title={translatedPlain}
         className="relative inline-flex items-center justify-center w-5 h-5 rounded-full text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600 after:content-[''] after:absolute after:-inset-2.5"
       >
         <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />

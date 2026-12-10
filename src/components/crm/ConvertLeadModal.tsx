@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/Badge';
 import { toast } from '@/components/ui/Toast';
 import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
@@ -394,18 +395,16 @@ function ConvertLeadModalBody({
               onChange={(e) => setPassportNo(e.target.value)}
               placeholder={t('convertModal.passportNoPlaceholder')}
             />
-            <Input
+            <DatePicker
               label={t('convertModal.passportExpiryLabel')}
-              type="date"
               value={passportExpiry}
-              onChange={(e) => setPassportExpiry(e.target.value)}
+              onChange={(val) => setPassportExpiry(val)}
             />
-            <Input
+            <DatePicker
               label={t('convertModal.dobLabel')}
-              type="date"
               required
               value={dob}
-              onChange={(e) => setDob(e.target.value)}
+              onChange={(val) => setDob(val)}
             />
           </div>
 

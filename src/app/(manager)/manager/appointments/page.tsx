@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -490,146 +491,131 @@ export default function AppointmentsManager() {
             />
           </div>
 
-          <select
-            aria-label={t('filterHospitalAria')}
+          <Select
+            ariaLabel={t('filterHospitalAria')}
             value={hospitalFilterId}
-            onChange={(e) => setHospitalFilterId(e.target.value)}
-            className="min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
-          >
-            <option value="">{t('allHospitals')}</option>
-            {hospitals.map((h) => (
-              <option key={h.id} value={h.name}>
-                {h.name} ({h.city})
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setHospitalFilterId(val)}
+            className="w-full sm:w-64 shrink-0"
+            options={[
+              { value: '', label: t('allHospitals') },
+              ...hospitals.map((h) => ({
+                value: h.name,
+                label: `${h.name} (${h.city})`,
+              })),
+            ]}
+          />
         </div>
       </div>
 
       {/* Table list */}
       <Card padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="bg-surface-50 border-b border-surface-200">
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colPatient')}</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colDoctorHospital')}</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colTypeMode')}</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colSchedule')}</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500">{t('colStatusNotes')}</th>
-                <th className="px-5 py-3 text-xs font-medium uppercase tracking-wide text-surface-500 text-center">{t('colActions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-200">
-              {activeRoster.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-sm text-surface-500">
-                    {t('emptyTable')}
-                  </td>
-                </tr>
-              ) : (
-                activeRoster.map((appt) => {
-                  const dualTz = formatConsultationScheduleDualTz(
-                    appt.scheduledAt,
-                    intlTag,
-                    t('istSuffix')
-                  );
-                  const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
-                  return (
-                    <tr key={appt.id} className="hover:bg-surface-50 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <p className="text-sm font-semibold text-surface-900">{appt.patient.user.fullName}</p>
-                        <p className="text-xs text-surface-500 font-mono">
-                          {t('caseIdPrefix', { id: appt.caseId })}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(appt.doctor.fullName)}</p>
-                        <p className="text-xs text-surface-500">
-                          {appt.doctor.specialisation.name} • {appt.hospital.name} ({appt.hospital.city})
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5 space-y-1.5">
-                        <div className="flex flex-wrap gap-1.5">
-                          <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
-                            {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
-                          </span>
-                          <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
-                            {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
-                            <span>{localizeEnumLabel(appt.mode || 'IN_PERSON', tEnums, 'label')}</span>
-                          </Badge>
-                        </div>
-                        {appt.interpreterLanguage && (
-                          <Badge variant="info" size="sm">
-                            <Languages className="w-3 h-3" aria-hidden="true" />
-                            <span>{t('interpreterLabel', { language: appt.interpreterLanguage })}</span>
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-700 tabular-nums">
-                        <p className="font-medium text-surface-900">{dualTz.istLabel}</p>
-                        <p className="text-xs text-surface-500">
-                          {t('localPrefix', { time: dualTz.localLabel })}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
-                            appt.status === 'CANCELLED'
-                              ? 'bg-danger-50 text-danger-700 border-danger-200'
-                              : appt.status === 'COMPLETED'
-                              ? 'bg-surface-100 text-surface-600 border-surface-200'
-                              : 'bg-primary-50 text-primary-700 border-primary-200'
-                          }`}
-                        >
-                          {localizeEnumLabel(appt.status, tEnums, 'status')}
+        <Table>
+          <TableHeader>
+            <TableRow hover={false}>
+              <TableHead className="px-5">{t('colPatient')}</TableHead>
+              <TableHead className="px-5">{t('colDoctorHospital')}</TableHead>
+              <TableHead className="px-5">{t('colTypeMode')}</TableHead>
+              <TableHead className="px-5">{t('colSchedule')}</TableHead>
+              <TableHead className="px-5">{t('colStatusNotes')}</TableHead>
+              <TableHead align="center" className="px-5">{t('colActions')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {activeRoster.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={6} align="center" className="px-5 py-10 text-surface-500">
+                  {t('emptyTable')}
+                </TableCell>
+              </TableRow>
+            ) : (
+              activeRoster.map((appt) => {
+                const dualTz = formatConsultationScheduleDualTz(
+                  appt.scheduledAt,
+                  intlTag,
+                  t('istSuffix')
+                );
+                const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
+                return (
+                  <TableRow key={appt.id}>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="text-sm font-semibold text-surface-900">{appt.patient.user.fullName}</p>
+                      <p className="text-xs text-surface-500 font-mono">
+                        {t('caseIdPrefix', { id: appt.caseId })}
+                      </p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(appt.doctor.fullName)}</p>
+                      <p className="text-xs text-surface-500">
+                        {appt.doctor.specialisation.name} • {appt.hospital.name} ({appt.hospital.city})
+                      </p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 space-y-1.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
+                          {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
                         </span>
-                        {appt.cancellationReason && (
-                          <p className="text-xs text-danger-600 mt-1 max-w-[180px] truncate" title={appt.cancellationReason}>
-                            {t('reasonPrefix', { reason: appt.cancellationReason })}
-                          </p>
-                        )}
-                        {appt.clinicalNotes && (
-                          <p className="text-xs text-surface-600 mt-1 max-w-[200px] truncate" title={appt.clinicalNotes}>
-                            {t('notesPrefix', { notes: appt.clinicalNotes })}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <div className="flex flex-wrap justify-center gap-1.5">
-                          {isTeleconsult &&
-                            isSafeHttpUrl(appt.meetingUrl) &&
-                            appt.meetingUrl &&
-                            appt.status !== 'CANCELLED' &&
-                            appt.status !== 'COMPLETED' && (
-                              <a
-                                href={appt.meetingUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
-                              >
-                                <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{t('joinVideoBtn')}</span>
-                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                              </a>
-                            )}
-                          {appt.status !== 'CANCELLED' && appt.status !== 'COMPLETED' && (
-                            <>
-                              {(appt.status === 'SCHEDULED' || appt.status === 'RESCHEDULED') && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={submitting}
-                                  onClick={() =>
-                                    setPendingQuickAction({
-                                      appt,
-                                      targetStatus: AppointmentStatus.CONFIRMED,
-                                    })
-                                  }
-                                >
-                                  {t('confirmBtn')}
-                                </Button>
-                              )}
+                        <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
+                          {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
+                          <span>{localizeEnumLabel(appt.mode || 'IN_PERSON', tEnums, 'label')}</span>
+                        </Badge>
+                      </div>
+                      {appt.interpreterLanguage && (
+                        <Badge variant="info" size="sm">
+                          <Languages className="w-3 h-3" aria-hidden="true" />
+                          <span>{t('interpreterLabel', { language: appt.interpreterLanguage })}</span>
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-700">
+                      <p className="font-medium text-surface-900">{dualTz.istLabel}</p>
+                      <p className="text-xs text-surface-500">
+                        {t('localPrefix', { time: dualTz.localLabel })}
+                      </p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
+                          appt.status === 'CANCELLED'
+                            ? 'bg-danger-50 text-danger-700 border-danger-200'
+                            : appt.status === 'COMPLETED'
+                            ? 'bg-surface-100 text-surface-600 border-surface-200'
+                            : 'bg-primary-50 text-primary-700 border-primary-200'
+                        }`}
+                      >
+                        {localizeEnumLabel(appt.status, tEnums, 'status')}
+                      </span>
+                      {appt.cancellationReason && (
+                        <p className="text-xs text-danger-600 mt-1 max-w-[180px] truncate" title={appt.cancellationReason}>
+                          {t('reasonPrefix', { reason: appt.cancellationReason })}
+                        </p>
+                      )}
+                      {appt.clinicalNotes && (
+                        <p className="text-xs text-surface-600 mt-1 max-w-[200px] truncate" title={appt.clinicalNotes}>
+                          {t('notesPrefix', { notes: appt.clinicalNotes })}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell align="center" className="px-5 py-3.5">
+                      <div className="flex flex-wrap justify-center gap-1.5">
+                        {isTeleconsult &&
+                          isSafeHttpUrl(appt.meetingUrl) &&
+                          appt.meetingUrl &&
+                          appt.status !== 'CANCELLED' &&
+                          appt.status !== 'COMPLETED' && (
+                            <a
+                              href={appt.meetingUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
+                            >
+                              <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t('joinVideoBtn')}</span>
+                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        {appt.status !== 'CANCELLED' && appt.status !== 'COMPLETED' && (
+                          <>
+                            {(appt.status === 'SCHEDULED' || appt.status === 'RESCHEDULED') && (
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -637,39 +623,52 @@ export default function AppointmentsManager() {
                                 onClick={() =>
                                   setPendingQuickAction({
                                     appt,
-                                    targetStatus: AppointmentStatus.COMPLETED,
+                                    targetStatus: AppointmentStatus.CONFIRMED,
                                   })
                                 }
                               >
-                                {t('completeBtn')}
+                                {t('confirmBtn')}
                               </Button>
-                              <Button
-                                size="sm"
-                                onClick={() => {
-                                  setFormError('');
-                                  setReschedulingAppt(appt);
-                                  setRescheduleDateStr('');
-                                  setEditMode(appt.mode || APPOINTMENT_MODES.IN_PERSON);
-                                  setEditMeetingUrl(appt.meetingUrl || '');
-                                  setEditInterpreterLanguage(appt.interpreterLanguage || '');
-                                }}
-                              >
-                                {t('rescheduleVideoBtn')}
-                              </Button>
-                              <Button size="sm" variant="secondary" onClick={() => setCancellingAppt(appt)}>
-                                {t('cancelBtn')}
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={submitting}
+                              onClick={() =>
+                                setPendingQuickAction({
+                                  appt,
+                                  targetStatus: AppointmentStatus.COMPLETED,
+                                })
+                              }
+                            >
+                              {t('completeBtn')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                setFormError('');
+                                setReschedulingAppt(appt);
+                                setRescheduleDateStr('');
+                                setEditMode(appt.mode || APPOINTMENT_MODES.IN_PERSON);
+                                setEditMeetingUrl(appt.meetingUrl || '');
+                                setEditInterpreterLanguage(appt.interpreterLanguage || '');
+                              }}
+                            >
+                              {t('rescheduleVideoBtn')}
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={() => setCancellingAppt(appt)}>
+                              {t('cancelBtn')}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
       </Card>
 
       {/* Booking Modal */}

@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -201,58 +202,58 @@ export default function AdminCasesPage() {
         {loading ? (
           <div className="flex items-center justify-center py-16"><div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPatient')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCoordinator')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thAppts')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thCreated')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thFlags')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {cases.length === 0 ? (
-                  <tr><td colSpan={7} className="px-5 py-12 text-center text-surface-500">{t('empty')}</td></tr>
-                ) : (
-                  cases.map((c) => (
-                    <tr key={c.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-surface-900">{c.patient.user.fullName}</p>
-                        <p className="text-xs text-surface-500">{c.patient.user.email}</p>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600">{c.manager?.fullName || '—'}</td>
-                      <td className="px-5 py-3.5"><Badge variant={STATUS_BADGE[c.status] || 'default'}>{localizeEnumLabel(c.status, tEnums, 'status')}</Badge></td>
-                      <td className="px-5 py-3.5 text-surface-600 tabular-nums">{c._count.appointments}</td>
-                      <td className="px-5 py-3.5 text-xs text-surface-600 tabular-nums">{formatLocalizedDate(c.createdAt, locale, 'short')}</td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex gap-1">
-                          {c.isUrgent && <Badge variant="danger" dot>{t('urgentLabel')}</Badge>}
-                          {c.escalationNote && <Badge variant="warning" dot>{t('escalatedBadge')}</Badge>}
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          <Link
-                            href={`/admin/cases/${c.id}`}
-                            className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors whitespace-nowrap"
-                          >
-                            {t('openWorkspaceBtn')}
-                          </Link>
-                          <Button variant="ghost" size="sm" onClick={() => setSelectedCase(c)}>
-                            {t('manageBtn')}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thPatient')}</TableHead>
+                <TableHead className="px-5">{t('thCoordinator')}</TableHead>
+                <TableHead className="px-5">{t('thStatus')}</TableHead>
+                <TableHead className="px-5">{t('thAppts')}</TableHead>
+                <TableHead className="px-5">{t('thCreated')}</TableHead>
+                <TableHead className="px-5">{t('thFlags')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {cases.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                </TableRow>
+              ) : (
+                cases.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="font-medium text-surface-900">{c.patient.user.fullName}</p>
+                      <p className="text-xs text-surface-500">{c.patient.user.email}</p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">{c.manager?.fullName || '—'}</TableCell>
+                    <TableCell className="px-5 py-3.5"><Badge variant={STATUS_BADGE[c.status] || 'default'}>{localizeEnumLabel(c.status, tEnums, 'status')}</Badge></TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{c._count.appointments}</TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-xs text-surface-600">{formatLocalizedDate(c.createdAt, locale, 'short')}</TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <div className="flex gap-1">
+                        {c.isUrgent && <Badge variant="danger" dot>{t('urgentLabel')}</Badge>}
+                        {c.escalationNote && <Badge variant="warning" dot>{t('escalatedBadge')}</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell align="end" className="px-5 py-3.5">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <Link
+                          href={`/admin/cases/${c.id}`}
+                          className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors whitespace-nowrap"
+                        >
+                          {t('openWorkspaceBtn')}
+                        </Link>
+                        <Button variant="ghost" size="sm" onClick={() => setSelectedCase(c)}>
+                          {t('manageBtn')}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
         {pagination.totalPages > 1 && (
           <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-sm">

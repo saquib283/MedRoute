@@ -12,6 +12,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
@@ -250,7 +252,7 @@ export default function HospitalFinancePage() {
         </div>
 
         {loading ? (
-          <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+          <PageLoader />
         ) : filteredLedger.length === 0 ? (
           <EmptyState
             title={t('emptyTitle')}
@@ -258,53 +260,51 @@ export default function HospitalFinancePage() {
             className="py-10"
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="uppercase text-surface-500 font-semibold border-b border-surface-200">
-                  <th className="pb-2.5 px-3">{t('colInvoiceNo')}</th>
-                  <th className="pb-2.5 px-3">{t('colPatient')}</th>
-                  <th className="pb-2.5 px-3">{t('colGrossBilled')}</th>
-                  <th className="pb-2.5 px-3">{t('colFeeRate', { rate: summary?.commissionRate ?? 0 })}</th>
-                  <th className="pb-2.5 px-3">{t('colNetPayout')}</th>
-                  <th className="pb-2.5 px-3">{t('colInvoiceStatus')}</th>
-                  <th className="pb-2.5 px-3 text-right">{t('colSettlement')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {filteredLedger.map((item) => (
-                  <tr key={item.id} className="hover:bg-surface-50">
-                    <td className="py-3 px-3 font-mono font-semibold text-primary-700">{item.invoiceNumber}</td>
-                    <td className="py-3 px-3">
-                      <span className="font-semibold text-surface-900 block">{item.patientName}</span>
-                      <span className="text-xs text-surface-500">{item.patientNationality}</span>
-                    </td>
-                    <td className="py-3 px-3 font-mono font-semibold text-surface-900">
-                      <PriceTag amountInINR={item.grossAmount} sourceCurrency={item.currency || 'USD'} />
-                    </td>
-                    <td className="py-3 px-3 font-mono font-medium text-primary-800">
-                      <PriceTag amountInINR={item.commissionAmount} sourceCurrency={item.currency || 'USD'} />
-                    </td>
-                    <td className="py-3 px-3 font-mono font-semibold text-success-700">
-                      <PriceTag amountInINR={item.netPayableToHospital} sourceCurrency={item.currency || 'USD'} />
-                    </td>
-                    <td className="py-3 px-3"><StatusBadge status={item.status} /></td>
-                    <td className="py-3 px-3 text-right">
-                      {item.settlementStatus === 'SETTLED' ? (
-                        <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('settledStatus')}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-warning-700 font-semibold text-xs">
-                          <Clock className="w-3.5 h-3.5" /> {t('pendingCollectionStatus')}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colInvoiceNo')}</TableHead>
+                <TableHead>{t('colPatient')}</TableHead>
+                <TableHead>{t('colGrossBilled')}</TableHead>
+                <TableHead>{t('colFeeRate', { rate: summary?.commissionRate ?? 0 })}</TableHead>
+                <TableHead>{t('colNetPayout')}</TableHead>
+                <TableHead>{t('colInvoiceStatus')}</TableHead>
+                <TableHead align="end">{t('colSettlement')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredLedger.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-mono font-semibold text-primary-700">{item.invoiceNumber}</TableCell>
+                  <TableCell>
+                    <span className="font-semibold text-surface-900 block">{item.patientName}</span>
+                    <span className="text-xs text-surface-500">{item.patientNationality}</span>
+                  </TableCell>
+                  <TableCell numeric className="font-mono font-semibold text-surface-900">
+                    <PriceTag amountInINR={item.grossAmount} sourceCurrency={item.currency || 'USD'} />
+                  </TableCell>
+                  <TableCell numeric className="font-mono font-medium text-primary-800">
+                    <PriceTag amountInINR={item.commissionAmount} sourceCurrency={item.currency || 'USD'} />
+                  </TableCell>
+                  <TableCell numeric className="font-mono font-semibold text-success-700">
+                    <PriceTag amountInINR={item.netPayableToHospital} sourceCurrency={item.currency || 'USD'} />
+                  </TableCell>
+                  <TableCell><StatusBadge status={item.status} /></TableCell>
+                  <TableCell align="end">
+                    {item.settlementStatus === 'SETTLED' ? (
+                      <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('settledStatus')}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-warning-700 font-semibold text-xs">
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" /> {t('pendingCollectionStatus')}
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </Card>
     </div>

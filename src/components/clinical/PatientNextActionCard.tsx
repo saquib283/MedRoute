@@ -423,7 +423,7 @@ export function PatientNextActionCard({
                 <button
                   type="button"
                   onClick={() => setShowAllActions((v) => !v)}
-                  className="text-xs font-semibold text-primary-700 hover:text-primary-800 underline min-h-[36px] px-1"
+                  className="text-xs font-semibold text-primary-700 hover:text-primary-800 underline min-h-11 inline-flex items-center px-1"
                 >
                   {showAllActions
                     ? t('showTop3')

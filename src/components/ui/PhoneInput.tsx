@@ -6,6 +6,7 @@
  */
 
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
 import { Phone, ChevronDown, Search, Check } from 'lucide-react';
 import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
 
@@ -475,6 +476,7 @@ export function PhoneInput({
   required = false,
   className = '',
 }: PhoneInputProps) {
+  const tCommon = useTranslations('common');
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -632,13 +634,13 @@ export function PhoneInput({
             onKeyDown={handleCountryComboboxKeyDown}
             disabled={disabled}
             role="combobox"
-            aria-label={`Country code ${selectedCountry.country} ${selectedCountry.code}`}
+            aria-label={tCommon('countryCodeAria', { country: selectedCountry.country, code: selectedCountry.code })}
             aria-expanded={isOpen}
             aria-haspopup="listbox"
             aria-controls={listboxId}
             aria-activedescendant={activeOptionId}
             className={`
-              min-h-[44px] px-3 bg-surface-50 border border-r-0 border-surface-400 rounded-s-md text-sm font-medium text-surface-800
+              min-h-[44px] px-3 bg-surface-50 border border-e-0 border-surface-400 rounded-s-md text-sm font-medium text-surface-800
               flex items-center gap-1.5 transition-colors hover:bg-surface-100 disabled:bg-surface-100 disabled:cursor-not-allowed
               ${isOpen ? 'bg-white border-primary-600 z-10' : ''}
             `}
@@ -668,11 +670,11 @@ export function PhoneInput({
                   aria-expanded={isOpen}
                   aria-controls={listboxId}
                   aria-activedescendant={activeOptionId}
-                  aria-label="Search country or calling code"
-                  placeholder="Search country or code..."
+                  aria-label={tCommon('searchCountryAria')}
+                  placeholder={tCommon('searchCountryPlaceholder')}
                   value={searchTerm}
                   onChange={(e) => handleSearchChange(e.target.value)}
-                  className="w-full ps-8 pe-3 py-1.5 min-h-[36px] bg-surface-50 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                  className="w-full ps-8 pe-3 py-2 min-h-[44px] bg-surface-50 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   autoFocus
                 />
               </div>
@@ -697,7 +699,7 @@ export function PhoneInput({
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => handleSelectCountry(item.code, true)}
                         className={`
-                          w-full min-h-[40px] px-3 py-2 rounded-md text-sm text-start flex items-center justify-between gap-2 transition-colors
+                          w-full min-h-[44px] px-3 py-2 rounded-md text-sm text-start flex items-center justify-between gap-2 transition-colors
                           ${
                             isSelected
                               ? 'bg-primary-50 text-primary-800 font-medium'
@@ -724,7 +726,7 @@ export function PhoneInput({
                   })
                 ) : (
                   <div className="p-4 text-center text-sm text-surface-500">
-                    No country matches &ldquo;{searchTerm}&rdquo;
+                    {tCommon('noCountryMatches', { query: searchTerm })}
                   </div>
                 )}
               </div>

@@ -6,12 +6,14 @@
  */
 
 import { useState, useEffect, useCallback, useId } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -217,21 +219,6 @@ export default function AdminHospitalsPage() {
     return () => clearTimeout(timer);
   }, [fetchHospitals]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm({
-      name: '',
-      city: '',
-      address: '',
-      accreditation: '',
-      contactPerson: '',
-      commissionRate: '',
-      departments: '',
-      isActive: true,
-    });
-    setShowModal(true);
-  };
-
   const openEdit = (h: Hospital) => {
     setEditing(h);
     setForm({
@@ -317,7 +304,12 @@ export default function AdminHospitalsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
-        <Button onClick={openCreate}>{t('addHospitalBtn')}</Button>
+        <Link
+          href="/admin/hospitals/create"
+          className="bg-primary-600 hover:bg-primary-700 text-white min-h-[44px] px-4 py-2 rounded-md text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors inline-flex items-center justify-center gap-2"
+        >
+          {t('addHospitalBtn')}
+        </Link>
       </div>
 
       {/* Tabs */}
@@ -515,38 +507,36 @@ export default function AdminHospitalsPage() {
               ) : overrides.length === 0 ? (
                 <p className="text-sm text-surface-500 text-center py-12 px-5">{t('noOverrides')}</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead>
-                      <tr className="border-b border-surface-200 bg-surface-100">
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thRate')}</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStartDate')}</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thEndDate')}</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thNotes')}</th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-surface-600 text-right">{t('thAction')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-surface-200">
-                      {overrides.map((o) => (
-                        <tr key={o.id} className="hover:bg-surface-100/60">
-                          <td className="px-5 py-3 font-mono font-semibold tabular-nums text-primary-700">{Number(o.rate)}%</td>
-                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{formatLocalizedDate(o.startDate, locale, 'short')}</td>
-                          <td className="px-5 py-3 text-surface-600 text-xs tabular-nums">{formatLocalizedDate(o.endDate, locale, 'short')}</td>
-                          <td className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</td>
-                          <td className="px-5 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteOverride(o.id)}
-                              className="min-h-11 px-2.5 text-xs text-danger-700 hover:bg-danger-50 rounded-md font-medium transition-colors"
-                            >
-                              {t('removeBtn')}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow hover={false}>
+                      <TableHead className="px-5">{t('thRate')}</TableHead>
+                      <TableHead className="px-5">{t('thStartDate')}</TableHead>
+                      <TableHead className="px-5">{t('thEndDate')}</TableHead>
+                      <TableHead className="px-5">{t('thNotes')}</TableHead>
+                      <TableHead align="end" className="px-5">{t('thAction')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {overrides.map((o) => (
+                      <TableRow key={o.id}>
+                        <TableCell numeric className="px-5 py-3 font-mono font-semibold text-primary-700">{Number(o.rate)}%</TableCell>
+                        <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.startDate, locale, 'short')}</TableCell>
+                        <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.endDate, locale, 'short')}</TableCell>
+                        <TableCell className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</TableCell>
+                        <TableCell align="end" className="px-5 py-3">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOverride(o.id)}
+                            className="min-h-11 px-2.5 text-xs text-danger-700 hover:bg-danger-50 rounded-md font-medium transition-colors"
+                          >
+                            {t('removeBtn')}
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </Card>
           </div>

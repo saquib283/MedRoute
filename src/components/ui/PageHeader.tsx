@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { ChevronRight } from 'lucide-react';
 
 interface Breadcrumb {
@@ -14,14 +15,23 @@ interface PageHeaderProps {
   subtitle?: string;
   breadcrumbs?: Breadcrumb[];
   actions?: React.ReactNode;
+  divider?: boolean;
   className?: string;
 }
 
-export function PageHeader({ title, subtitle, breadcrumbs, actions, className = '' }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  subtitle,
+  breadcrumbs,
+  actions,
+  divider = true,
+  className = '',
+}: PageHeaderProps) {
+  const tCommon = useTranslations('common');
   return (
-    <div className={`space-y-2 ${className}`}>
+    <div className={`space-y-2 ${divider ? 'pb-5 border-b border-surface-200' : ''} ${className}`}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav className="flex items-center gap-1.5 text-xs text-surface-500" aria-label="Breadcrumb">
+        <nav className="flex items-center gap-1.5 text-xs text-surface-500" aria-label={tCommon('breadcrumbAria')}>
           {breadcrumbs.map((crumb, idx) => (
             <React.Fragment key={idx}>
               {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-surface-500 shrink-0 rtl-flip" aria-hidden="true" />}

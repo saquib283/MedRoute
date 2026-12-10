@@ -268,7 +268,7 @@ export default function SecureMessagesPage() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-base sm:text-lg font-bold text-surface-900">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-surface-900">
                   {manager ? manager.fullName : t('awaitingCoordinator')}
                 </h1>
                 {manager && <Badge variant="primary" size="sm">{t('assignedBadge')}</Badge>}
@@ -291,7 +291,7 @@ export default function SecureMessagesPage() {
               type="button"
               onClick={handleManualRefresh}
               aria-label={t('refreshAria')}
-              className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-surface-200 text-surface-600 hover:text-surface-900 hover:bg-surface-50 transition-colors"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-md border border-surface-300 bg-white text-surface-600 hover:text-surface-900 hover:bg-surface-50 transition-colors shadow-2xs"
             >
               <RefreshCw
                 className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`}

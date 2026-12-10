@@ -13,6 +13,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { toast } from '@/components/ui/Toast';
 import { translateApiError } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -91,12 +92,7 @@ export default function HospitalDashboardPage() {
   }, [fetchDashboard]);
 
   if (loading) {
-    return (
-      <div className="py-24 flex flex-col items-center justify-center space-y-3">
-        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs text-surface-500 font-medium">{t('loading')}</p>
-      </div>
-    );
+    return <PageLoader label={t('loading')} />;
   }
 
   if (!data) {
@@ -280,7 +276,7 @@ export default function HospitalDashboardPage() {
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" /> {t('opinionPending')}
                         </span>
                       )}
-                      <Link href="/hospital/cases" className="min-h-9 inline-flex items-center text-primary-700 font-semibold text-xs hover:underline">
+                      <Link href="/hospital/cases" className="min-h-11 inline-flex items-center text-primary-700 font-semibold text-xs hover:underline">
                         {t('reviewLink')}
                       </Link>
                     </div>

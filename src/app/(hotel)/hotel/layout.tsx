@@ -18,10 +18,14 @@ import {
 } from 'lucide-react';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
+import { PageLoader } from '@/components/ui/PageLoader';
 
-const ROUTE_TITLE_KEYS: Array<[string, 'dashboard' | 'bookings' | 'formC' | 'finance' | 'property']> = [
+const ROUTE_TITLE_KEYS: Array<
+  [string, 'dashboard' | 'bookings' | 'createFormC' | 'formC' | 'finance' | 'property']
+> = [
   ['/hotel/dashboard', 'dashboard'],
   ['/hotel/bookings', 'bookings'],
+  ['/hotel/form-c/create', 'createFormC'],
   ['/hotel/form-c', 'formC'],
   ['/hotel/finance', 'finance'],
   ['/hotel/property', 'property'],
@@ -199,14 +203,7 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
   );
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-100">
-        <div className="flex items-center gap-2.5 text-xs text-surface-600">
-          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>{tNav('verifyingSession')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen label={tNav('verifyingSession')} />;
   }
 
   const hotelLabel = hotelSummary
@@ -236,7 +233,7 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         hotelSummary ? (
-          <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 max-w-60 truncate">
+          <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 max-w-60 truncate">
             <Star className="w-3.5 h-3.5 text-warning-600 fill-warning-500 shrink-0" aria-hidden="true" />
             <span className="truncate">{hotelSummary.name}</span>
           </div>

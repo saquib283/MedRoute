@@ -34,6 +34,7 @@ jest.mock('@/lib/prisma', () => ({
 import prisma from '@/lib/prisma';
 import {
   GET as getAccommodations,
+  POST as postAccommodation,
   PUT as putAccommodation,
   DELETE as deleteAccommodation,
 } from '@/app/api/v1/accommodations/route';
@@ -556,5 +557,63 @@ describe('Task 3: Partner Accommodations & Hotel Booking Lifecycle', () => {
       })
     );
     expect(mgrPatchJson.data.booking.commissionAmountUsd).toBeUndefined();
+  });
+
+  it('registers partner hotel via POST with optional nearHospitalId, isActive flag, and rejects unknown hospitals', async () => {
+    mockedPrisma.hospital.findUnique.mockResolvedValueOnce(null);
+    const badHospReq = new NextRequest('http://localhost/api/v1/accommodations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-user-id': 'adm-1',
+        'x-user-email': 'a@example.com',
+        'x-user-role': 'ADMIN',
+      },
+      body: JSON.stringify({
+        name: 'Apollo Recovery Suites',
+        city: 'Chennai',
+        address: '21 Greams Lane',
+        nearHospitalId: 'hosp-missing',
+        nightlyRateUsd: 135,
+      }),
+    });
+    expect((await postAccommodation(badHospReq)).status).toBe(400);
+
+    mockedPrisma.hospital.findUnique.mockResolvedValueOnce({ id: 'hosp-1' });
+    mockedPrisma.hotel.create.mockImplementationOnce(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 'h-new',
+      ...data,
+    }));
+
+    const validReq = new NextRequest('http://localhost/api/v1/accommodations', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-user-id': 'adm-1',
+        'x-user-email': 'a@example.com',
+        'x-user-role': 'ADMIN',
+      },
+      body: JSON.stringify({
+        name: 'Apollo Recovery Suites',
+        city: 'Chennai',
+        address: '21 Greams Lane',
+        nearHospitalId: 'hosp-1',
+        distanceKm: 0.4,
+        starRating: 4.5,
+        nightlyRateUsd: 135,
+        commissionPercent: 14,
+        amenities: ['Wheelchair Accessible', 'ICU Nurse On-Call'],
+        images: ['https://images.unsplash.com/photo-1566073771259-6a8506099945'],
+        description: 'Post-op medical recovery wing near Apollo.',
+        contactPhone: '+91 4428290200',
+        contactEmail: 'desk@apollosuites.example',
+        isActive: false,
+      }),
+    });
+    const res = await postAccommodation(validReq);
+    const json = await res.json();
+    expect(res.status).toBe(201);
+    expect(json.data.hotel.isActive).toBe(false);
+    expect(json.data.hotel.nearHospitalId).toBe('hosp-1');
   });
 });

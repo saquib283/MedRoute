@@ -10,6 +10,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
+import { PageLoader } from '@/components/ui/PageLoader';
 import {
   LayoutDashboard,
   Receipt,
@@ -188,7 +189,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             matchPrefixes: ['/admin/doctors', '/admin/specialisations'],
           },
           { href: '/admin/referral-partners', icon: <Handshake className="w-4 h-4" />, label: t('items.referralPartners') },
-          { href: '/admin/accommodations', icon: <Hotel className="w-4 h-4" />, label: t('items.accommodations') },
+          {
+            href: '/admin/accommodations',
+            icon: <Hotel className="w-4 h-4" />,
+            label: t('items.accommodations'),
+            matchPrefixes: ['/admin/accommodations'],
+          },
         ],
       },
       {
@@ -247,8 +253,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/cases/')) {
       return t('breadcrumbs.caseWorkspace');
     }
+    if (pathname.startsWith('/admin/leads/create')) {
+      return t('breadcrumbs.createLead');
+    }
+    if (pathname.startsWith('/admin/leads/import')) {
+      return t('breadcrumbs.importLeads');
+    }
+    if (pathname.startsWith('/admin/leads/') && pathname.endsWith('/convert')) {
+      return t('breadcrumbs.convertLead');
+    }
     if (pathname.startsWith('/admin/leads/')) {
       return t('breadcrumbs.leadDossier');
+    }
+    if (pathname.startsWith('/admin/hospitals/create')) {
+      return t('breadcrumbs.createHospital');
+    }
+    if (pathname.startsWith('/admin/doctors/create')) {
+      return t('breadcrumbs.createDoctor');
+    }
+    if (pathname.startsWith('/admin/patients/create')) {
+      return t('breadcrumbs.createPatient');
+    }
+    if (pathname.startsWith('/admin/users/create')) {
+      return t('breadcrumbs.createUser');
+    }
+    if (pathname.startsWith('/admin/referral-partners/create')) {
+      return t('breadcrumbs.createReferralPartner');
+    }
+    if (pathname.startsWith('/admin/accommodations/create')) {
+      return t('breadcrumbs.createAccommodation');
     }
     if (pathname.startsWith('/admin/billing/create')) {
       return t('breadcrumbs.createInvoice');
@@ -268,8 +301,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/notifications')) {
       return t('breadcrumbs.notifications');
     }
+    if (pathname.startsWith('/admin/email-campaigns/create')) {
+      return t('breadcrumbs.createEmailCampaign');
+    }
     if (pathname.startsWith('/admin/email-campaigns')) {
       return t('breadcrumbs.emailCampaigns');
+    }
+    if (pathname.startsWith('/admin/email-templates/create')) {
+      return t('breadcrumbs.createEmailTemplate');
     }
     if (pathname.startsWith('/admin/email-templates')) {
       return t('breadcrumbs.emailTemplates');
@@ -278,14 +317,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [pathname, t]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-100">
-        <div className="flex items-center gap-2.5 text-xs text-surface-600">
-          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span>{t('verifyingSession')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen label={t('verifyingSession')} />;
   }
 
   return (

@@ -381,7 +381,7 @@ export function PortalShell({
               </button>
 
               {showBreadcrumbs ? (
-                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
+                <nav aria-label={tCommon('breadcrumbAria')} className="flex items-center gap-1.5 text-sm min-w-0">
                   <Link
                     href={homeHref}
                     className="hidden sm:inline-flex items-center min-h-[44px] px-1.5 rounded-md text-surface-500 hover:text-surface-900 transition-colors shrink-0"

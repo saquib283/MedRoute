@@ -20,6 +20,7 @@
       "routes": {
         "dashboard": "Hotel Overview",
         "bookings": "Reservations & Check-In",
+        "createFormC": "Register FRRO Form 'C'",
         "formC": "FRRO Form 'C' Desk",
         "finance": "Billing & Settlements",
         "property": "Property & Rates"
@@ -402,8 +403,10 @@
       "dashboard": "Overview",
       "cases": "Referrals & Opinions",
       "casesShort": "Cases",
+      "opinionQuote": "Submit Opinion & Quote",
       "visa": "Visa Letters (VIL)",
       "visaShort": "Visa",
+      "issueVil": "Issue Visa Letter (VIL)",
       "doctors": "Specialist Roster",
       "doctorsShort": "Doctors",
       "finance": "Billing & Commission",
@@ -1028,7 +1031,11 @@
         "visa": "Case Visa Letters",
         "billing": "Case Invoice Builder",
         "caseWorkspace": "Case Workspace",
-        "leadDossier": "Lead Dossier"
+        "leadDossier": "Lead Dossier",
+        "createLead": "Log New Inquiry",
+        "convertLead": "Convert Lead to Patient",
+        "createAppointment": "Book Appointment",
+        "createBill": "Create Medical Bill"
       }
     },
     "dashboard": {
@@ -1491,6 +1498,116 @@
         "amountBalance": "{total} (Outstanding: {remaining})",
         "patientCaseShort": "{patient} (Case #{caseShort})"
       }
+    }
+  },
+  "createPages": {
+    "common": {
+      "backBtn": "Back",
+      "cancelBtn": "Cancel",
+      "requiredTag": "Required",
+      "recommendedTag": "Recommended",
+      "checklistTitle": "Submission Readiness",
+      "unsavedWarning": "You have unsaved changes on this form. Are you sure you want to leave?"
+    },
+    "managerBilling": {
+      "title": "Create Itemized Medical Bill",
+      "subtitle": "Scan hospital invoices with multi-page OCR, assign patient case and partner hospital, itemize sub-charges, and record optional deposit payments.",
+      "portalCrumb": "Coordinator",
+      "billingCrumb": "Patient Invoices",
+      "caseSection": "Patient Case, Hospital & OCR Scanner",
+      "caseDesc": "Optionally scan a multi-page hospital bill PDF or photo to prefill invoice items automatically.",
+      "detailsSection": "Invoice Header & Attachment",
+      "detailsDesc": "Specify bill title, treatment category, billing currency, due date, and optional source file.",
+      "itemsSection": "Itemized Charges Breakdown",
+      "itemsDesc": "Add all clinical, surgical, pharmacy, room, or accommodation charges for transparent patient billing.",
+      "settlementSection": "Payment Status, Deposit & Notes",
+      "settlementDesc": "Optionally record a deposit already paid at admission alongside internal billing remarks.",
+      "summaryTitle": "Live Invoice Summary",
+      "checkCaseTitle": "Patient case & bill title",
+      "checkItems": "All line items described & priced",
+      "checkTotal": "Deposit does not exceed total"
+    },
+    "managerAppointments": {
+      "title": "Schedule Patient Appointment",
+      "subtitle": "Coordinate specialist in-person consultations, surgical slots, teleconsultations, and language interpreter coverage.",
+      "portalCrumb": "Coordinator",
+      "appointmentsCrumb": "Appointments",
+      "patientSection": "Patient Case Selection",
+      "patientDesc": "Select an assigned patient with an active case pipeline.",
+      "clinicalSection": "Hospital, Specialist & Encounter Format",
+      "clinicalDesc": "Filter attending specialists by partner hospital and configure in-person or video consultation mode.",
+      "scheduleSection": "Appointment Date, Time & Interpreter",
+      "scheduleDesc": "Set clinic date/time in IST (Asia/Kolkata) and assign an interpreter language when needed.",
+      "summaryTitle": "Booking Summary",
+      "noCaseWarning": "The selected patient has no active clinical case yet. Open or convert a case before booking.",
+      "checkPatientCase": "Patient with active case selected",
+      "checkHospitalDoctor": "Hospital & specialist selected",
+      "checkDateTime": "Appointment date & time set"
+    },
+    "hospitalOpinion": {
+      "title": "Submit Medical Opinion & Treatment Quotation",
+      "subtitle": "Provide clinical assessment, assign lead specialist, outline expected ward/ICU duration, and itemize inclusions/exclusions.",
+      "portalCrumb": "Hospital IPS",
+      "casesCrumb": "Referrals & Opinions",
+      "loadingCase": "Loading referred case details...",
+      "caseNotFoundTitle": "Referred Case Not Found",
+      "caseNotFoundDesc": "Verify this case is assigned to your hospital partner account.",
+      "caseSummaryHeading": "Referred Patient Context",
+      "previousQuotesHeading": "Previous Quotations ({count})",
+      "opinionSection": "Clinical Opinion & Lead Specialist",
+      "opinionDesc": "Document recommended clinical protocol and assign the reviewing specialist.",
+      "staySection": "Hospital Stay, ICU & Room Planning",
+      "stayDesc": "Estimate inpatient stay, ICU days, and recommended room category for patient stay budgeting.",
+      "pricingSection": "Estimated Package Quote & Inclusions",
+      "pricingDesc": "Provide transparent package pricing along with included and excluded services.",
+      "inclusionsAddPlaceholder": "Add inclusion (e.g. Surgeon fees, ICU stay)",
+      "exclusionsAddPlaceholder": "Add exclusion (e.g. Airfare, hotel accommodation)",
+      "addTagBtn": "Add",
+      "removeTagAria": "Remove {item}",
+      "summaryTitle": "Quote Summary Preview",
+      "checkTitleCost": "Package title & valid cost",
+      "checkDoctor": "Attending specialist selected",
+      "checkNarrative": "Clinical opinion written"
+    },
+    "hospitalVisa": {
+      "title": "Issue Medical Visa Invitation Letter (VIL)",
+      "subtitle": "Generate an accredited hospital letterhead VIL for an embassy/consulate with cryptographic verification code.",
+      "portalCrumb": "Hospital IPS",
+      "visaCrumb": "Visa Letters (VIL)",
+      "caseSection": "Select Assigned Patient Case",
+      "caseDesc": "Choosing a case pre-populates attending specialist and planned procedure details.",
+      "patientSection": "Patient Passport & Medical Procedure Details",
+      "patientDesc": "Confirm passport number, destination embassy/consulate, attending doctor, procedure, and estimated duration.",
+      "attendantSection": "Medical Attendant (Optional)",
+      "attendantDesc": "Include companion details when applying for a Medical Attendant (MX) visa alongside the patient.",
+      "previewTitle": "Official VIL Letterhead Preview",
+      "previewSubtitle": "Updates live before issuing embassy letter",
+      "previewUnset": "Pending entry",
+      "checkCasePassport": "Case & patient passport number",
+      "checkProcedureEmbassy": "Procedure, doctor & embassy location",
+      "checkAttendant": "Optional attendant details reviewed"
+    },
+    "hotelFormC": {
+      "title": "Register FRRO Form 'C' Arrival",
+      "subtitle": "Submit statutory foreign guest check-in registration required within 24 hours of arrival under Bureau of Immigration compliance.",
+      "portalCrumb": "Partner Hotel Desk",
+      "formCCrumb": "FRRO Form 'C' Desk",
+      "noEligibleTitle": "No Eligible Stay Bookings Available",
+      "noEligibleDesc": "Confirmed or checked-in international patient bookings for your hotel will appear here when ready for Form 'C' registration.",
+      "bookingSection": "Select Patient Stay Booking",
+      "bookingDesc": "Select a confirmed or checked-in patient stay to auto-populate guest name, nationality, and stay window.",
+      "guestSection": "Foreign Guest Identity & Passport",
+      "guestDesc": "Verify exact spelling against the guest's physical passport.",
+      "visaSection": "Indian Medical Visa Details",
+      "visaDesc": "Record the valid e-Medical or Medical / Medical Attendant visa number and category.",
+      "filingSection": "Arrival Timestamp & FRRO Filing Reference",
+      "filingDesc": "Enter check-in timestamp, expected departure date, and BoI portal application number if already submitted.",
+      "slaTitle": "24-Hour Statutory BoI SLA",
+      "slaDesc": "Indian Bureau of Immigration regulations mandate Form 'C' filing within 24 hours of international guest arrival.",
+      "checkBooking": "Stay booking selected",
+      "checkGuestPassport": "Guest name, nationality & passport",
+      "checkVisa": "Visa number & category entered",
+      "checkArrival": "Check-in arrival timestamp set"
     }
   }
 }

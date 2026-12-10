@@ -112,7 +112,7 @@ export function CurrencySelector({
           aria-label={tCommon('viewingInCurrency', { name: currencyMeta.name, code: currencyMeta.code })}
           aria-expanded={isOpen}
           aria-haspopup="listbox"
-          className="flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-md border border-surface-200 bg-white hover:bg-surface-50 text-xs font-bold text-surface-700 hover:text-primary-700 transition-colors cursor-pointer"
+          className="flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-semibold text-surface-700 hover:text-primary-700 transition-colors shadow-2xs cursor-pointer"
         >
           <span aria-hidden="true">{currencyMeta.flag}</span>
           <span>{currencyMeta.code}</span>
@@ -153,7 +153,7 @@ export function CurrencySelector({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={tCommon('searchCurrency')}
                 autoFocus
-                className="w-full ps-8 pe-3 py-1.5 min-h-[36px] text-xs rounded-md bg-surface-50 border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:bg-white focus:border-primary-600 focus:outline-none transition-colors"
+                className="w-full ps-8 pe-3 py-2 min-h-[44px] text-xs rounded-md bg-surface-50 border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:bg-white focus:border-primary-600 focus:outline-none transition-colors"
               />
             </div>
           </div>

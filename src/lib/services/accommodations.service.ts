@@ -47,6 +47,7 @@ export interface CreatePartnerHotelParams {
   description?: unknown;
   contactPhone?: unknown;
   contactEmail?: unknown;
+  isActive?: unknown;
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
@@ -215,6 +216,7 @@ const createPartnerHotelSchema = z.object({
   description: optionalNullableString(5000),
   contactPhone: optionalNullableString(60),
   contactEmail: optionalNullableEmail,
+  isActive: z.boolean().optional(),
 });
 
 const updatePartnerHotelSchema = z.object({
@@ -337,6 +339,7 @@ export async function createPartnerHotel(
     description: params.description,
     contactPhone: params.contactPhone,
     contactEmail: params.contactEmail,
+    isActive: params.isActive,
   });
 
   if (!parsed.success) {
@@ -387,6 +390,7 @@ export async function createPartnerHotel(
       description: data.description ?? null,
       contactPhone: data.contactPhone ?? null,
       contactEmail: data.contactEmail ?? null,
+      ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
     },
     include: {
       nearHospital: { select: { id: true, name: true, city: true } },
@@ -403,6 +407,7 @@ export async function createPartnerHotel(
       city: hotel.city,
       nightlyRateUsd: hotel.nightlyRateUsd,
       commissionPercent: hotel.commissionPercent,
+      isActive: hotel.isActive,
     },
     ipAddress: actor.ipAddress,
   });

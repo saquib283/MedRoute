@@ -172,7 +172,7 @@ export default function DoctorDashboardPage() {
       {/* Flat Institutional Specialist Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-surface-200">
         <div className="space-y-1">
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
             {t('welcome', { name: formatDoctorDisplayName(doctorProfile?.fullName || '') })}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-surface-500">
@@ -284,7 +284,7 @@ export default function DoctorDashboardPage() {
             </div>
             <Link
               href="/doctor/appointments"
-              className="min-h-9 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
+              className="min-h-11 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
               {t('allAppointments')} <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -358,7 +358,7 @@ export default function DoctorDashboardPage() {
             </div>
             <Link
               href="/doctor/patients"
-              className="min-h-9 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
+              className="min-h-11 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
               {t('patientRoster')} <ArrowRight className="w-3.5 h-3.5" />
             </Link>

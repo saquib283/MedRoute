@@ -15,6 +15,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -243,7 +245,7 @@ export default function HospitalVisaDeskPage() {
         </div>
 
         {loading ? (
-          <div className="py-16 flex justify-center"><div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" /></div>
+          <PageLoader />
         ) : visaLetters.length === 0 ? (
           <EmptyState
             icon={<Plane className="w-6 h-6" />}
@@ -256,52 +258,50 @@ export default function HospitalVisaDeskPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs uppercase text-surface-500 font-semibold border-b border-surface-200">
-                  <th className="pb-2.5 px-3">{t('colPatient')}</th>
-                  <th className="pb-2.5 px-3">{t('colAttendant')}</th>
-                  <th className="pb-2.5 px-3">{t('colEmbassy')}</th>
-                  <th className="pb-2.5 px-3">{t('colStatus')}</th>
-                  <th className="pb-2.5 px-3">{t('colValidUntil')}</th>
-                  <th className="pb-2.5 px-3 text-right">{t('colDocument')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {visaLetters.map((v) => (
-                  <tr key={v.id} className="hover:bg-surface-50">
-                    <td className="py-3 px-3 font-semibold text-surface-900">
-                      {v.case?.patient?.user?.fullName || t('patientFallback')}
-                      <span className="block text-xs font-normal text-surface-500">{v.case?.patient?.nationality}</span>
-                    </td>
-                    <td className="py-3 px-3">
-                      {v.attendantName ? (
-                        <>
-                          <span className="font-medium text-surface-800">{v.attendantName}</span>
-                          <span className="block text-xs text-surface-500 font-mono">
-                            {t('passportPrefix', { no: v.attendantPassportNo || t('onFile') })}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-surface-500">{t('noneRegistered')}</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-surface-700 font-medium">{v.embassyLocation || t('defaultEmbassy')}</td>
-                    <td className="py-3 px-3"><StatusBadge status={v.letterStatus} /></td>
-                    <td className="py-3 px-3 text-surface-600 font-mono tabular-nums">
-                      {v.expiryDate ? formatLocalizedDate(v.expiryDate, locale, 'short') : t('defaultValidity')}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <Button size="sm" variant="secondary" onClick={() => setPreviewLetter(v)}>
-                        <Printer className="w-3.5 h-3.5" /> {t('viewPrintBtn')}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colPatient')}</TableHead>
+                <TableHead>{t('colAttendant')}</TableHead>
+                <TableHead>{t('colEmbassy')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead>{t('colValidUntil')}</TableHead>
+                <TableHead align="end">{t('colDocument')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visaLetters.map((v) => (
+                <TableRow key={v.id}>
+                  <TableCell className="font-semibold text-surface-900">
+                    {v.case?.patient?.user?.fullName || t('patientFallback')}
+                    <span className="block text-xs font-normal text-surface-500">{v.case?.patient?.nationality}</span>
+                  </TableCell>
+                  <TableCell>
+                    {v.attendantName ? (
+                      <>
+                        <span className="font-medium text-surface-800">{v.attendantName}</span>
+                        <span className="block text-xs text-surface-500 font-mono">
+                          {t('passportPrefix', { no: v.attendantPassportNo || t('onFile') })}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-surface-500">{t('noneRegistered')}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-surface-700 font-medium">{v.embassyLocation || t('defaultEmbassy')}</TableCell>
+                  <TableCell><StatusBadge status={v.letterStatus} /></TableCell>
+                  <TableCell numeric className="text-surface-600 font-mono">
+                    {v.expiryDate ? formatLocalizedDate(v.expiryDate, locale, 'short') : t('defaultValidity')}
+                  </TableCell>
+                  <TableCell align="end">
+                    <Button size="sm" variant="secondary" onClick={() => setPreviewLetter(v)}>
+                      <Printer className="w-3.5 h-3.5" aria-hidden="true" /> {t('viewPrintBtn')}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </Card>
 

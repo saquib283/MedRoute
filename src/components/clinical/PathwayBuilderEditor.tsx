@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
@@ -599,11 +600,11 @@ export function PathwayBuilderEditor({
           <div>
             <Link
               href={backHref}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900 mb-2 transition-colors"
+              className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900 mb-1 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
             </Link>
-            <h1 className="text-xl font-semibold tracking-tight text-surface-900">
+            <h1 className="text-2xl font-bold tracking-tight text-surface-900">
               {t('pageTitle')}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -838,44 +839,32 @@ export function PathwayBuilderEditor({
                       />
                     </div>
 
-                    <div className="md:col-span-3 space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('categoryLabel')}
-                      </label>
-                      <select
-                        aria-label={t('categoryAria', { order: stepIdx + 1 })}
+                    <div className="md:col-span-3">
+                      <Select
+                        label={t('categoryLabel')}
+                        ariaLabel={t('categoryAria', { order: stepIdx + 1 })}
                         value={step.category}
-                        onChange={(e) =>
-                          updateSubStep(stageIdx, stepIdx, 'category', e.target.value)
-                        }
+                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'category', val)}
                         disabled={lockCompletedRestricted}
-                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                      >
-                        {CATEGORY_VALUES.map((val) => (
-                          <option key={val} value={val}>
-                            {t(`categories.${val}`)}
-                          </option>
-                        ))}
-                      </select>
+                        options={CATEGORY_VALUES.map((val) => ({
+                          value: val,
+                          label: t(`categories.${val}`),
+                        }))}
+                      />
                     </div>
 
-                    <div className="md:col-span-3 space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('statusLabel')}
-                      </label>
-                      <select
-                        aria-label={t('statusAria', { order: stepIdx + 1 })}
+                    <div className="md:col-span-3">
+                      <Select
+                        label={t('statusLabel')}
+                        ariaLabel={t('statusAria', { order: stepIdx + 1 })}
                         value={step.status}
-                        onChange={(e) => updateSubStep(stageIdx, stepIdx, 'status', e.target.value)}
+                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'status', val)}
                         disabled={lockRestrictedFields}
-                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                      >
-                        {STEP_STATUS_VALUES.map((val) => (
-                          <option key={val} value={val}>
-                            {t(`stepStatuses.${val}`)}
-                          </option>
-                        ))}
-                      </select>
+                        options={STEP_STATUS_VALUES.map((val) => ({
+                          value: val,
+                          label: t(`stepStatuses.${val}`),
+                        }))}
+                      />
                     </div>
 
                     <div className="md:col-span-1 flex items-center justify-end pt-4">
@@ -896,67 +885,46 @@ export function PathwayBuilderEditor({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2 border-t border-surface-200">
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('decisionLabel')}
-                      </label>
-                      <select
-                        aria-label={t('decisionAria', { order: stepIdx + 1 })}
+                    <div>
+                      <Select
+                        label={t('decisionLabel')}
+                        ariaLabel={t('decisionAria', { order: stepIdx + 1 })}
                         value={step.decisionBranch || ''}
-                        onChange={(e) =>
-                          updateSubStep(stageIdx, stepIdx, 'decisionBranch', e.target.value)
-                        }
+                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'decisionBranch', val)}
                         disabled={lockRestrictedFields}
-                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                      >
-                        {DECISION_BRANCH_PAIRS.map((b) => (
-                          <option key={b.value} value={b.value}>
-                            {t(`decisionBranches.${b.key}`)}
-                          </option>
-                        ))}
-                      </select>
+                        options={DECISION_BRANCH_PAIRS.map((b) => ({
+                          value: b.value,
+                          label: t(`decisionBranches.${b.key}`),
+                        }))}
+                      />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('actionLabel')}
-                      </label>
-                      <select
-                        aria-label={t('actionAria', { order: stepIdx + 1 })}
+                    <div>
+                      <Select
+                        label={t('actionLabel')}
+                        ariaLabel={t('actionAria', { order: stepIdx + 1 })}
                         value={step.actionType || ''}
-                        onChange={(e) =>
-                          updateSubStep(stageIdx, stepIdx, 'actionType', e.target.value)
-                        }
+                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'actionType', val)}
                         disabled={lockCompletedRestricted}
-                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-primary-700 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                      >
-                        {ACTION_TYPE_PAIRS.map((a) => (
-                          <option key={a.value} value={a.value}>
-                            {t(`actionTypes.${a.key}`)}
-                          </option>
-                        ))}
-                      </select>
+                        options={ACTION_TYPE_PAIRS.map((a) => ({
+                          value: a.value,
+                          label: t(`actionTypes.${a.key}`),
+                        }))}
+                      />
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('roleLabel')}
-                      </label>
-                      <select
-                        aria-label={t('roleAria', { order: stepIdx + 1 })}
+                    <div>
+                      <Select
+                        label={t('roleLabel')}
+                        ariaLabel={t('roleAria', { order: stepIdx + 1 })}
                         value={step.requiredRole || ''}
-                        onChange={(e) =>
-                          updateSubStep(stageIdx, stepIdx, 'requiredRole', e.target.value)
-                        }
+                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'requiredRole', val)}
                         disabled={lockCompletedRestricted}
-                        className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                      >
-                        {ROLE_OPTION_PAIRS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {t(`roles.${r.key}`)}
-                          </option>
-                        ))}
-                      </select>
+                        options={ROLE_OPTION_PAIRS.map((r) => ({
+                          value: r.value,
+                          label: t(`roles.${r.key}`),
+                        }))}
+                      />
                     </div>
 
                     <div className="space-y-1">

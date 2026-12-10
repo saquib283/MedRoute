@@ -251,7 +251,7 @@ export default function LoginPage() {
       {step === 'credentials' && (
         <>
           <div className="space-y-1">
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h1>
             <p className="text-sm text-surface-500">
               {t('subtitle')}
             </p>
@@ -403,7 +403,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaTitle')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaTitle')}</h1>
             <p className="text-sm text-surface-500 mt-1">
               {t('twoFaSubtitle')}
             </p>
@@ -462,7 +462,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h2 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaSetupTitle')}</h2>
+            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaSetupTitle')}</h1>
             <p className="text-sm text-surface-500 mt-1 leading-relaxed">
               {t('twoFaSetupSubtitle')}
             </p>

@@ -7,7 +7,7 @@
 
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, ChevronDown, X } from 'lucide-react';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 
 export function parseLocalCalendarDate(value: string): Date {
@@ -31,6 +31,7 @@ interface DatePickerProps {
   error?: string;
   className?: string;
   required?: boolean;
+  ariaLabel?: string;
 }
 
 export function DatePicker({
@@ -46,12 +47,14 @@ export function DatePicker({
   error,
   className = '',
   required = false,
+  ariaLabel,
 }: DatePickerProps) {
   const locale = useLocale();
   const tCommon = useTranslations('common');
   const resolvedPlaceholder = placeholder ?? tCommon('selectDate');
   const hasTimePicker = showTimePicker !== undefined ? showTimePicker : includeTime;
   const [isOpen, setIsOpen] = useState(false);
+  const [pickerView, setPickerView] = useState<'days' | 'years' | 'months'>('days');
   const containerRef = useRef<HTMLDivElement>(null);
   const controlId = useId();
   const labelId = useId();
@@ -69,11 +72,14 @@ export function DatePicker({
 
   useEffect(() => {
     if (value) {
-      const d = new Date(value);
+      const d = parseLocalCalendarDate(value);
       if (!isNaN(d.getTime())) {
         queueMicrotask(() => {
           setViewYear(d.getFullYear());
           setViewMonth(d.getMonth());
+          if (value.includes('T')) {
+            setSelectedTime(value.split('T')[1].slice(0, 5));
+          }
         });
       }
     }
@@ -122,6 +128,7 @@ export function DatePicker({
         setViewMonth(d.getMonth());
       }
     }
+    setPickerView('days');
     setIsOpen(!isOpen);
   };
 
@@ -204,6 +211,7 @@ export function DatePicker({
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           aria-labelledby={label ? labelId : undefined}
+          aria-label={!label ? ariaLabel : undefined}
           aria-describedby={error || helperText ? descId : undefined}
           className={`
             w-full min-h-[44px] px-3 py-2 ${value && !disabled ? 'pe-10' : ''} rounded-md border text-sm text-start flex items-center justify-between gap-2 transition-colors
@@ -256,9 +264,17 @@ export function DatePicker({
                 <ChevronLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
 
-              <span className="text-sm font-semibold text-surface-900">
-                {MONTH_NAMES[viewMonth]} {viewYear}
-              </span>
+              <button
+                type="button"
+                onClick={() => setPickerView((v) => (v === 'days' ? 'years' : 'days'))}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-semibold text-surface-900 hover:bg-surface-100 transition-colors"
+              >
+                <span>{MONTH_NAMES[viewMonth]} {viewYear}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-surface-500 transition-transform ${pickerView !== 'days' ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
 
               <button
                 type="button"
@@ -270,61 +286,109 @@ export function DatePicker({
               </button>
             </div>
 
-            {/* Days of Week Header */}
-            <div className="grid grid-cols-7 gap-1 text-center">
-              {DAYS_OF_WEEK.map((d) => (
-                <span key={d} className="text-xs font-bold text-surface-500 uppercase">
-                  {d}
-                </span>
-              ))}
-            </div>
-
-            {/* Calendar Days Grid */}
-            <div className="grid grid-cols-7 gap-1">
-              {/* Empty padding for first week offset */}
-              {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                <div key={`empty-${i}`} />
-              ))}
-
-              {/* Days numbers */}
-              {Array.from({ length: daysInMonth }).map((_, i) => {
-                const day = i + 1;
-                const m = String(viewMonth + 1).padStart(2, '0');
-                const dStr = String(day).padStart(2, '0');
-                const dateKey = `${viewYear}-${m}-${dStr}`;
-
-                const isSelected = value && value.startsWith(dateKey);
-                const isToday =
-                  new Date().getDate() === day &&
-                  new Date().getMonth() === viewMonth &&
-                  new Date().getFullYear() === viewYear;
-
-                return (
+            {pickerView === 'years' && (
+              <div className="grid grid-cols-4 gap-1 max-h-52 overflow-y-auto pe-1">
+                {Array.from({ length: new Date().getFullYear() + 15 - 1920 + 1 }, (_, i) => new Date().getFullYear() + 15 - i).map((yr) => (
                   <button
-                    key={day}
+                    key={yr}
                     type="button"
-                    aria-label={new Intl.DateTimeFormat(localeTag, {
-                      month: 'long',
-                      day: 'numeric',
-                      year: 'numeric',
-                    }).format(new Date(viewYear, viewMonth, day))}
-                    onClick={() => handleDaySelect(day)}
-                    className={`
-                      w-8 h-8 rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
-                      ${
-                        isSelected
-                          ? 'bg-primary-600 text-white font-semibold'
-                          : isToday
-                          ? 'border border-primary-500 text-primary-700 bg-primary-50'
-                          : 'text-surface-700 hover:bg-surface-100'
-                      }
-                    `}
+                    onClick={() => {
+                      setViewYear(yr);
+                      setPickerView('months');
+                    }}
+                    className={`min-h-11 rounded-md text-xs font-medium tabular-nums transition-colors ${
+                      yr === viewYear
+                        ? 'bg-primary-600 text-white font-semibold'
+                        : 'text-surface-700 hover:bg-surface-100'
+                    }`}
                   >
-                    {day}
+                    {yr}
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
+
+            {pickerView === 'months' && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {MONTH_NAMES.map((mName, idx) => (
+                  <button
+                    key={mName}
+                    type="button"
+                    onClick={() => {
+                      setViewMonth(idx);
+                      setPickerView('days');
+                    }}
+                    className={`min-h-11 px-2 rounded-md text-xs font-medium truncate transition-colors ${
+                      idx === viewMonth
+                        ? 'bg-primary-600 text-white font-semibold'
+                        : 'text-surface-700 hover:bg-surface-100'
+                    }`}
+                  >
+                    {mName}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {pickerView === 'days' && (
+              <>
+                {/* Days of Week Header */}
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {DAYS_OF_WEEK.map((d) => (
+                    <span key={d} className="text-xs font-bold text-surface-500 uppercase">
+                      {d}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Calendar Days Grid */}
+                <div className="grid grid-cols-7 gap-1">
+                  {/* Empty padding for first week offset */}
+                  {Array.from({ length: firstDayOfWeek }).map((_, i) => (
+                    <div key={`empty-${i}`} />
+                  ))}
+
+                  {/* Days numbers */}
+                  {Array.from({ length: daysInMonth }).map((_, i) => {
+                    const day = i + 1;
+                    const m = String(viewMonth + 1).padStart(2, '0');
+                    const dStr = String(day).padStart(2, '0');
+                    const dateKey = `${viewYear}-${m}-${dStr}`;
+
+                    const isSelected = value && value.startsWith(dateKey);
+                    const isToday =
+                      new Date().getDate() === day &&
+                      new Date().getMonth() === viewMonth &&
+                      new Date().getFullYear() === viewYear;
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-label={new Intl.DateTimeFormat(localeTag, {
+                          month: 'long',
+                          day: 'numeric',
+                          year: 'numeric',
+                        }).format(new Date(viewYear, viewMonth, day))}
+                        onClick={() => handleDaySelect(day)}
+                        className={`
+                          w-8 h-8 rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
+                          ${
+                            isSelected
+                              ? 'bg-primary-600 text-white font-semibold'
+                              : isToday
+                              ? 'border border-primary-500 text-primary-700 bg-primary-50'
+                              : 'text-surface-700 hover:bg-surface-100'
+                          }
+                        `}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             {/* Time Picker Controls (If hasTimePicker is true) */}
             {hasTimePicker && (
@@ -338,7 +402,7 @@ export function DatePicker({
                   type="time"
                   value={selectedTime}
                   onChange={(e) => handleTimeChange(e.target.value)}
-                  className="px-2 py-1 min-h-[36px] bg-surface-50 border border-surface-400 rounded-lg text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="px-2 py-1.5 min-h-[44px] bg-surface-50 border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
               </div>
             )}

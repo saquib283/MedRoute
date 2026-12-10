@@ -26,6 +26,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Badge } from '@/components/ui/Badge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import {
   formatLocalizedDate,
@@ -274,126 +275,124 @@ export default function HotelBookingsPage() {
             description={t('emptyDesc')}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-surface-50 border-b border-surface-200 text-xs uppercase tracking-wider text-surface-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">{t('colReservation')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colGuest')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colDates')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colAmounts')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colFormC')}</th>
-                  <th className="px-4 py-3 font-semibold">{t('colStatus')}</th>
-                  <th className="px-4 py-3 font-semibold text-right">{t('colActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {bookings.map((b) => {
-                  const netUsd = Math.round((Number(b.totalAmountUsd) - Number(b.commissionAmountUsd)) * 100) / 100;
-                  const regs = b.formCRegistrations ?? [];
-                  const hasPendingFormC = regs.some((r) => r.status === 'PENDING_SUBMISSION');
-                  const hasFiledFormC = regs.some(
-                    (r) => r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED'
-                  );
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('colReservation')}</TableHead>
+                <TableHead>{t('colGuest')}</TableHead>
+                <TableHead>{t('colDates')}</TableHead>
+                <TableHead>{t('colAmounts')}</TableHead>
+                <TableHead>{t('colFormC')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {bookings.map((b) => {
+                const netUsd = Math.round((Number(b.totalAmountUsd) - Number(b.commissionAmountUsd)) * 100) / 100;
+                const regs = b.formCRegistrations ?? [];
+                const hasPendingFormC = regs.some((r) => r.status === 'PENDING_SUBMISSION');
+                const hasFiledFormC = regs.some(
+                  (r) => r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED'
+                );
 
-                  return (
-                    <tr key={b.id} className="hover:bg-surface-50/70 transition-colors align-top">
-                      <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-mono text-sm font-bold text-surface-900 tabular-nums">{b.bookingNo}</p>
-                        <p className="text-sm font-medium text-surface-700">{b.roomType}</p>
-                        <p className="text-xs text-surface-500 tabular-nums">{t('guestsCount', { count: b.numGuests })}</p>
-                      </td>
-                      <td className="px-4 py-3.5 space-y-0.5">
-                        <p className="font-semibold text-surface-900">{b.patient.user.fullName}</p>
-                        <p className="text-xs text-surface-600">
-                          {b.patient.nationality} · {b.patient.primaryLanguage}
-                        </p>
-                        {b.specialRequests && (
-                          <p className="text-sm text-surface-600 max-w-xs line-clamp-2">{b.specialRequests}</p>
+                return (
+                  <TableRow key={b.id} className="align-top">
+                    <TableCell className="py-3.5 space-y-0.5">
+                      <p className="font-mono text-sm font-bold text-surface-900 tabular-nums">{b.bookingNo}</p>
+                      <p className="text-sm font-medium text-surface-700">{b.roomType}</p>
+                      <p className="text-xs text-surface-500 tabular-nums">{t('guestsCount', { count: b.numGuests })}</p>
+                    </TableCell>
+                    <TableCell className="py-3.5 space-y-0.5">
+                      <p className="font-semibold text-surface-900">{b.patient.user.fullName}</p>
+                      <p className="text-xs text-surface-600">
+                        {b.patient.nationality} · {b.patient.primaryLanguage}
+                      </p>
+                      {b.specialRequests && (
+                        <p className="text-sm text-surface-600 max-w-xs line-clamp-2">{b.specialRequests}</p>
+                      )}
+                    </TableCell>
+                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
+                      <p className="text-sm font-semibold text-surface-900 tabular-nums">
+                        {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
+                      </p>
+                      <p className="text-xs text-surface-500 tabular-nums">{t('nightsCount', { count: b.numNights })}</p>
+                    </TableCell>
+                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
+                      <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
+                      <p className="text-sm text-primary-700 tabular-nums">
+                        {t('netPrefix')} <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="sm" />
+                      </p>
+                    </TableCell>
+                    <TableCell className="py-3.5 whitespace-nowrap">
+                      {hasPendingFormC ? (
+                        <Badge variant="danger" dot>{t('formCDueOverdue')}</Badge>
+                      ) : hasFiledFormC ? (
+                        <Badge variant="success" dot>{t('formCFiledCount', { count: regs.length })}</Badge>
+                      ) : b.status === 'CHECKED_IN' ? (
+                        <Badge variant="warning">{t('formCRequired24h')}</Badge>
+                      ) : (
+                        <span className="text-sm text-surface-500">{t('formCOnArrival')}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 whitespace-nowrap">
+                      <StatusBadge status={b.status} size="sm" />
+                    </TableCell>
+                    <TableCell align="end" className="py-3.5">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        {b.status === 'PENDING' && (
+                          <Button
+                            size="sm"
+                            isLoading={busyBookingId === b.id}
+                            onClick={() =>
+                              setPendingStatusConfirm({
+                                booking: b,
+                                targetStatus: 'CONFIRMED',
+                              })
+                            }
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('confirmAction')}</span>
+                          </Button>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
-                        <p className="text-sm font-semibold text-surface-900 tabular-nums">
-                          {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
-                        </p>
-                        <p className="text-xs text-surface-500 tabular-nums">{t('nightsCount', { count: b.numNights })}</p>
-                      </td>
-                      <td className="px-4 py-3.5 tabular-nums space-y-0.5 whitespace-nowrap">
-                        <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
-                        <p className="text-sm text-primary-700 tabular-nums">
-                          {t('netPrefix')} <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="sm" />
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        {hasPendingFormC ? (
-                          <Badge variant="danger" dot>{t('formCDueOverdue')}</Badge>
-                        ) : hasFiledFormC ? (
-                          <Badge variant="success" dot>{t('formCFiledCount', { count: regs.length })}</Badge>
-                        ) : b.status === 'CHECKED_IN' ? (
-                          <Badge variant="warning">{t('formCRequired24h')}</Badge>
-                        ) : (
-                          <span className="text-sm text-surface-500">{t('formCOnArrival')}</span>
+                        {b.status === 'CONFIRMED' && (
+                          <Button
+                            size="sm"
+                            isLoading={busyBookingId === b.id}
+                            onClick={() =>
+                              setPendingStatusConfirm({
+                                booking: b,
+                                targetStatus: 'CHECKED_IN',
+                              })
+                            }
+                          >
+                            <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('checkInAction')}</span>
+                          </Button>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <StatusBadge status={b.status} size="sm" />
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          {b.status === 'PENDING' && (
-                            <Button
-                              size="sm"
-                              isLoading={busyBookingId === b.id}
-                              onClick={() =>
-                                setPendingStatusConfirm({
-                                  booking: b,
-                                  targetStatus: 'CONFIRMED',
-                                })
-                              }
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('confirmAction')}</span>
-                            </Button>
-                          )}
-                          {b.status === 'CONFIRMED' && (
-                            <Button
-                              size="sm"
-                              isLoading={busyBookingId === b.id}
-                              onClick={() =>
-                                setPendingStatusConfirm({
-                                  booking: b,
-                                  targetStatus: 'CHECKED_IN',
-                                })
-                              }
-                            >
-                              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('checkInAction')}</span>
-                            </Button>
-                          )}
-                          {b.status === 'CHECKED_IN' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              isLoading={busyBookingId === b.id}
-                              onClick={() =>
-                                setPendingStatusConfirm({
-                                  booking: b,
-                                  targetStatus: 'COMPLETED',
-                                })
-                              }
-                            >
-                              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('checkOutAction')}</span>
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        {b.status === 'CHECKED_IN' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            isLoading={busyBookingId === b.id}
+                            onClick={() =>
+                              setPendingStatusConfirm({
+                                booking: b,
+                                targetStatus: 'COMPLETED',
+                              })
+                            }
+                          >
+                            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('checkOutAction')}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </Card>
 

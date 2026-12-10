@@ -62,8 +62,8 @@ export default function ManagerDashboard() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <p className="text-sm text-surface-500 mt-1">
             {t('subtitle')}
           </p>
         </div>

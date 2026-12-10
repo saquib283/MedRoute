@@ -7,6 +7,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import { translateApiError } from '@/lib/i18n/format';
 import {
@@ -179,12 +181,6 @@ const EMPTY_FORM: PartnerFormState = {
     };
   }, [partners]);
 
-  const openCreateModal = () => {
-    setEditingPartner(null);
-    setForm(EMPTY_FORM);
-    setModalOpen(true);
-  };
-
   const openEditModal = (partner: ReferralPartnerRecord) => {
     setEditingPartner(partner);
     setForm({
@@ -310,10 +306,13 @@ const EMPTY_FORM: PartnerFormState = {
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             {t('refreshBtn')}
           </Button>
-          <Button onClick={openCreateModal} className="min-h-11">
+          <Link
+            href="/admin/referral-partners/create"
+            className="bg-primary-600 hover:bg-primary-700 text-white min-h-[44px] px-4 py-2 rounded-md text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors inline-flex items-center justify-center gap-2"
+          >
             <Plus className="w-4 h-4" aria-hidden="true" />
             {t('newPartnerBtn')}
-          </Button>
+          </Link>
         </div>
       </div>
 
@@ -403,173 +402,157 @@ const EMPTY_FORM: PartnerFormState = {
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thPartnerContact')}
-                  </th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thTypeCountry')}
-                  </th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thAttributionLink')}
-                  </th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thCommission')}
-                  </th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thLeadsCases')}
-                  </th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thStatus')}
-                  </th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('thActions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {filteredPartners.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-surface-500">
-                      {partners.length === 0 ? t('emptyNone') : t('emptyFiltered')}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPartners.map((partner) => {
-                    const leadsCount = partner._count?.leads ?? 0;
-                    const casesCount = partner._count?.cases ?? 0;
-                    const comm = Number(partner.commissionPercent ?? 0);
-                    const isCopied = copiedCode === partner.code;
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thPartnerContact')}</TableHead>
+                <TableHead className="px-5">{t('thTypeCountry')}</TableHead>
+                <TableHead className="px-5">{t('thAttributionLink')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thCommission')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thLeadsCases')}</TableHead>
+                <TableHead className="px-5">{t('thStatus')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredPartners.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">
+                    {partners.length === 0 ? t('emptyNone') : t('emptyFiltered')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredPartners.map((partner) => {
+                  const leadsCount = partner._count?.leads ?? 0;
+                  const casesCount = partner._count?.cases ?? 0;
+                  const comm = Number(partner.commissionPercent ?? 0);
+                  const isCopied = copiedCode === partner.code;
 
-                    return (
-                      <tr key={partner.id} className="hover:bg-surface-100/60 transition-colors">
-                        <td className="px-5 py-3.5 align-top">
-                          <div className="font-medium text-surface-900">{partner.name}</div>
-                          {partner.contactName && (
-                            <p className="text-xs text-surface-600 mt-0.5">{partner.contactName}</p>
-                          )}
-                          <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-surface-500">
-                            {partner.contactEmail && (
-                              <span className="inline-flex items-center gap-1">
-                                <Mail className="w-3 h-3" aria-hidden="true" />
-                                {partner.contactEmail}
-                              </span>
-                            )}
-                            {partner.contactPhone && (
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <Phone className="w-3 h-3" aria-hidden="true" />
-                                {partner.contactPhone}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-5 py-3.5 align-top">
-                          <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'}>
-                            {getPartnerTypeLabel(partner.partnerType)}
-                          </Badge>
-                          <div className="flex items-center gap-1 text-xs text-surface-600 mt-1.5">
-                            <Globe className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />
-                            <span>{partner.country}</span>
-                          </div>
-                        </td>
-
-                        <td className="px-5 py-3.5 align-top">
-                          <div className="flex flex-col items-start gap-1.5">
-                            <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 font-mono text-xs font-medium text-surface-800">
-                              {partner.code}
+                  return (
+                    <TableRow key={partner.id}>
+                      <TableCell className="px-5 py-3.5 align-top">
+                        <div className="font-medium text-surface-900">{partner.name}</div>
+                        {partner.contactName && (
+                          <p className="text-xs text-surface-600 mt-0.5">{partner.contactName}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-surface-500">
+                          {partner.contactEmail && (
+                            <span className="inline-flex items-center gap-1">
+                              <Mail className="w-3 h-3" aria-hidden="true" />
+                              {partner.contactEmail}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyReferralLink(partner.code)}
-                              className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
-                              title={t('copyTooltip', { code: partner.code })}
-                            >
-                              {isCopied ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-                                  <span className="text-success-700">{t('copiedLink')}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-                                  <span>/inquiry?ref={partner.code}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </td>
+                          )}
+                          {partner.contactPhone && (
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Phone className="w-3 h-3" aria-hidden="true" />
+                              {partner.contactPhone}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
 
-                        <td className="px-5 py-3.5 align-top text-right">
-                          <span className="text-sm font-semibold tabular-nums text-surface-900">
-                            {comm.toFixed(1)}%
+                      <TableCell className="px-5 py-3.5 align-top">
+                        <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'}>
+                          {getPartnerTypeLabel(partner.partnerType)}
+                        </Badge>
+                        <div className="flex items-center gap-1 text-xs text-surface-600 mt-1.5">
+                          <Globe className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />
+                          <span>{partner.country}</span>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="px-5 py-3.5 align-top">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 font-mono text-xs font-medium text-surface-800">
+                            {partner.code}
                           </span>
-                        </td>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyReferralLink(partner.code)}
+                            className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+                            title={t('copyTooltip', { code: partner.code })}
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
+                                <span className="text-success-700">{t('copiedLink')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                                <span>/inquiry?ref={partner.code}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </TableCell>
 
-                        <td className="px-5 py-3.5 align-top text-right">
-                          <div className="text-sm font-semibold tabular-nums text-surface-900">
-                            {leadsCount} <span className="text-xs font-normal text-surface-500">{t('leadsWord')}</span>
-                          </div>
-                          <div className="text-xs font-medium tabular-nums text-primary-700 mt-0.5">
-                            {casesCount} {casesCount === 1 ? t('caseSingular') : t('casePlural')}
-                          </div>
-                        </td>
+                      <TableCell align="end" numeric className="px-5 py-3.5 align-top">
+                        <span className="text-sm font-semibold text-surface-900">
+                          {comm.toFixed(1)}%
+                        </span>
+                      </TableCell>
 
-                        <td className="px-5 py-3.5 align-top">
-                          <Badge variant={partner.isActive ? 'success' : 'default'} dot>
-                            {partner.isActive ? t('statusActive') : t('statusInactive')}
-                          </Badge>
-                        </td>
+                      <TableCell align="end" numeric className="px-5 py-3.5 align-top">
+                        <div className="text-sm font-semibold text-surface-900">
+                          {leadsCount} <span className="text-xs font-normal text-surface-500">{t('leadsWord')}</span>
+                        </div>
+                        <div className="text-xs font-medium text-primary-700 mt-0.5">
+                          {casesCount} {casesCount === 1 ? t('caseSingular') : t('casePlural')}
+                        </div>
+                      </TableCell>
 
-                        <td className="px-5 py-3.5 align-top text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              className="min-h-11"
-                              onClick={() => setPendingTogglePartner(partner)}
-                              isLoading={togglingId === partner.id}
-                              aria-label={
-                                partner.isActive
-                                  ? t('deactivateAria', { name: partner.name })
-                                  : t('activateAria', { name: partner.name })
-                              }
-                            >
-                              {partner.isActive ? (
-                                <>
-                                  <ToggleRight className="w-4 h-4 text-success-600" aria-hidden="true" />
-                                  {t('disableBtn')}
-                                </>
-                              ) : (
-                                <>
-                                  <ToggleLeft className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                                  {t('enableBtn')}
-                                </>
-                              )}
-                            </Button>
+                      <TableCell className="px-5 py-3.5 align-top">
+                        <Badge variant={partner.isActive ? 'success' : 'default'} dot>
+                          {partner.isActive ? t('statusActive') : t('statusInactive')}
+                        </Badge>
+                      </TableCell>
 
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="min-h-11"
-                              onClick={() => openEditModal(partner)}
-                              aria-label={t('editAria', { name: partner.name })}
-                            >
-                              <Pencil className="w-4 h-4" aria-hidden="true" />
-                              {t('editBtn')}
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                      <TableCell align="end" className="px-5 py-3.5 align-top">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            onClick={() => setPendingTogglePartner(partner)}
+                            isLoading={togglingId === partner.id}
+                            aria-label={
+                              partner.isActive
+                                ? t('deactivateAria', { name: partner.name })
+                                : t('activateAria', { name: partner.name })
+                            }
+                          >
+                            {partner.isActive ? (
+                              <>
+                                <ToggleRight className="w-4 h-4 text-success-600" aria-hidden="true" />
+                                {t('disableBtn')}
+                              </>
+                            ) : (
+                              <>
+                                <ToggleLeft className="w-4 h-4 text-surface-500" aria-hidden="true" />
+                                {t('enableBtn')}
+                              </>
+                            )}
+                          </Button>
+
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="min-h-11"
+                            onClick={() => openEditModal(partner)}
+                            aria-label={t('editAria', { name: partner.name })}
+                          >
+                            <Pencil className="w-4 h-4" aria-hidden="true" />
+                            {t('editBtn')}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
         )}
       </Card>
 

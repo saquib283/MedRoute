@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -556,33 +557,19 @@ export default function PatientAccommodationsPage() {
         {selectedHotel && (
           <form onSubmit={handleBookHotel} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="hotel-checkin-date" className="text-xs font-medium text-surface-700 block">
-                  {t('checkInLabel')}
-                </label>
-                <input
-                  id="hotel-checkin-date"
-                  type="date"
-                  value={checkInDate}
-                  onChange={(e) => setCheckInDate(e.target.value)}
-                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
-                  required
-                />
-              </div>
+              <DatePicker
+                label={t('checkInLabel')}
+                required
+                value={checkInDate}
+                onChange={(val) => setCheckInDate(val)}
+              />
 
-              <div className="space-y-1.5">
-                <label htmlFor="hotel-checkout-date" className="text-xs font-medium text-surface-700 block">
-                  {t('checkOutLabel')}
-                </label>
-                <input
-                  id="hotel-checkout-date"
-                  type="date"
-                  value={checkOutDate}
-                  onChange={(e) => setCheckOutDate(e.target.value)}
-                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 tabular-nums focus:outline-none focus:border-primary-600"
-                  required
-                />
-              </div>
+              <DatePicker
+                label={t('checkOutLabel')}
+                required
+                value={checkOutDate}
+                onChange={(val) => setCheckOutDate(val)}
+              />
             </div>
 
             {!stayPreview.valid && (

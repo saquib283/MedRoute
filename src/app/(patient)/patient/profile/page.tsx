@@ -17,6 +17,7 @@ import { Select, SelectOption } from '@/components/ui/Select';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { COMMON_LANGUAGES } from '@/lib/constants';
@@ -743,11 +744,10 @@ export default function PatientProfilePage() {
               </div>
               <div className="sm:col-span-2 pt-2 border-t border-surface-100 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="flex-1 max-w-xs">
-                  <Input
+                  <DatePicker
                     label={t('passportExpiryLabel')}
-                    type="date"
                     value={passportExpiry}
-                    onChange={(e) => setPassportExpiry(e.target.value)}
+                    onChange={(val) => setPassportExpiry(val)}
                     helperText={t('passportExpiryHelper')}
                   />
                 </div>
@@ -1017,49 +1017,47 @@ export default function PatientProfilePage() {
               </Button>
             </div>
 
-            <div
+            <Table
               tabIndex={0}
               role="region"
               aria-label={t('medicationsTableAria')}
-              className="border border-surface-200 rounded-lg overflow-x-auto text-xs bg-white"
+              className="border border-surface-200 rounded-lg bg-white"
             >
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                    <th scope="col" className="px-4 py-3">{t('colMedication')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colDosage')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colSchedule')}</th>
-                    <th scope="col" className="px-4 py-3 text-right">{t('colAction')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-100 text-surface-700">
-                  {medications.map((med, idx) => (
-                    <tr key={idx} className="hover:bg-surface-50/70">
-                      <td className="px-4 py-3 font-medium text-surface-900">{med.name}</td>
-                      <td className="px-4 py-3">{med.dosage || '—'}</td>
-                      <td className="px-4 py-3">{med.frequency || '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => removeMedication(idx)}
-                          className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{t('removeBtn')}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {medications.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-6 text-center text-surface-500">
-                        {t('noMedications')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+              <TableHeader>
+                <TableRow hover={false}>
+                  <TableHead>{t('colMedication')}</TableHead>
+                  <TableHead>{t('colDosage')}</TableHead>
+                  <TableHead>{t('colSchedule')}</TableHead>
+                  <TableHead align="end">{t('colAction')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-surface-100 text-surface-700">
+                {medications.map((med, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell className="font-medium text-surface-900">{med.name}</TableCell>
+                    <TableCell>{med.dosage || '—'}</TableCell>
+                    <TableCell>{med.frequency || '—'}</TableCell>
+                    <TableCell align="end">
+                      <button
+                        type="button"
+                        onClick={() => removeMedication(idx)}
+                        className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('removeBtn')}</span>
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {medications.length === 0 && (
+                  <TableRow hover={false}>
+                    <TableCell colSpan={4} align="center" className="p-6 text-surface-500">
+                      {t('noMedications')}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
           </Card>
 
           <Card className="p-5 space-y-4">
@@ -1092,49 +1090,47 @@ export default function PatientProfilePage() {
               </Button>
             </div>
 
-            <div
+            <Table
               tabIndex={0}
               role="region"
               aria-label={t('surgeriesTableAria')}
-              className="border border-surface-200 rounded-lg overflow-x-auto text-xs bg-white"
+              className="border border-surface-200 rounded-lg bg-white"
             >
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-surface-50 border-b border-surface-200 text-xs font-medium uppercase tracking-wide text-surface-500">
-                    <th scope="col" className="px-4 py-3">{t('colProcedure')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colDate')}</th>
-                    <th scope="col" className="px-4 py-3">{t('colNotes')}</th>
-                    <th scope="col" className="px-4 py-3 text-right">{t('colAction')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-100 text-surface-700">
-                  {surgeries.map((surg, idx) => (
-                    <tr key={idx} className="hover:bg-surface-50/70">
-                      <td className="px-4 py-3 font-medium text-surface-900">{surg.name}</td>
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">{surg.date || '—'}</td>
-                      <td className="px-4 py-3">{surg.notes || '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => removeSurgery(idx)}
-                          className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{t('removeBtn')}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {surgeries.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-6 text-center text-surface-500">
-                        {t('noSurgeries')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+              <TableHeader>
+                <TableRow hover={false}>
+                  <TableHead>{t('colProcedure')}</TableHead>
+                  <TableHead>{t('colDate')}</TableHead>
+                  <TableHead>{t('colNotes')}</TableHead>
+                  <TableHead align="end">{t('colAction')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-surface-100 text-surface-700">
+                {surgeries.map((surg, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell className="font-medium text-surface-900">{surg.name}</TableCell>
+                    <TableCell numeric className="whitespace-nowrap">{surg.date || '—'}</TableCell>
+                    <TableCell>{surg.notes || '—'}</TableCell>
+                    <TableCell align="end">
+                      <button
+                        type="button"
+                        onClick={() => removeSurgery(idx)}
+                        className="inline-flex items-center justify-center gap-1 min-h-11 px-3 rounded-md text-danger-700 hover:bg-danger-50 font-medium transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('removeBtn')}</span>
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {surgeries.length === 0 && (
+                  <TableRow hover={false}>
+                    <TableCell colSpan={4} align="center" className="p-6 text-surface-500">
+                      {t('noSurgeries')}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
 
             {medications.length === 0 && surgeries.length === 0 && (
               <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">

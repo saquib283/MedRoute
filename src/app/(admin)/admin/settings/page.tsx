@@ -138,28 +138,28 @@ export default function AdminSettingsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <Link
             href="/admin/settings/currency"
-            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-300 bg-surface-50 hover:bg-white hover:border-primary-400 transition-colors"
           >
             <span className="text-xs font-semibold text-surface-900">{t('cardExchangeTitle')}</span>
             <span className="text-xs text-surface-500 mt-0.5">{t('cardExchangeDesc')}</span>
           </Link>
           <Link
             href="/admin/notifications"
-            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-300 bg-surface-50 hover:bg-white hover:border-primary-400 transition-colors"
           >
             <span className="text-xs font-semibold text-surface-900">{t('cardNotificationsTitle')}</span>
             <span className="text-xs text-surface-500 mt-0.5">{t('cardNotificationsDesc')}</span>
           </Link>
           <Link
             href="/admin/email-campaigns"
-            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-300 bg-surface-50 hover:bg-white hover:border-primary-400 transition-colors"
           >
             <span className="text-xs font-semibold text-surface-900">{t('cardCampaignsTitle')}</span>
             <span className="text-xs text-surface-500 mt-0.5">{t('cardCampaignsDesc')}</span>
           </Link>
           <Link
             href="/admin/email-templates"
-            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-200 bg-surface-50 hover:bg-white hover:border-primary-300 transition-colors"
+            className="flex flex-col justify-center min-h-11 px-3.5 py-2.5 rounded-md border border-surface-300 bg-surface-50 hover:bg-white hover:border-primary-400 transition-colors"
           >
             <span className="text-xs font-semibold text-surface-900">{t('cardTemplatesTitle')}</span>
             <span className="text-xs text-surface-500 mt-0.5">{t('cardTemplatesDesc')}</span>

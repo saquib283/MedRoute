@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
@@ -222,7 +224,7 @@ export default function CurrencySettingsPage() {
     t.has(`sources.${source}`) ? t(`sources.${source}`) : source.replace(/_/g, ' ');
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-7xl mx-auto">
+    <div className="space-y-6 animate-fade-in">
       <PageHeader
         title={t('title')}
         subtitle={t('subtitle')}
@@ -297,159 +299,155 @@ export default function CurrencySettingsPage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <PageLoader />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs uppercase tracking-wider text-surface-600 font-semibold border-b border-surface-200">
-                  <th className="pb-3 px-3">{t('thCurrency')}</th>
-                  <th className="pb-3 px-3">{t('thSymbol')}</th>
-                  <th className="pb-3 px-3 text-right">{t('thOneInr')}</th>
-                  <th className="pb-3 px-3 text-right">{t('thOneTarget')}</th>
-                  <th className="pb-3 px-3 text-center">{t('thMarkup')}</th>
-                  <th className="pb-3 px-3 text-center">{t('thSource')}</th>
-                  <th className="pb-3 px-3 text-center">{t('thLock')}</th>
-                  <th className="pb-3 px-3 text-right">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100">
-                {filteredRates.map((r) => {
-                  const meta = supportedCurrencies[r.toCurrency];
-                  const isEditing = editingCurrency === r.toCurrency;
-                  const isCisKey = r.toCurrency === 'UZS' || r.toCurrency === 'RUB';
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead>{t('thCurrency')}</TableHead>
+                <TableHead>{t('thSymbol')}</TableHead>
+                <TableHead align="end">{t('thOneInr')}</TableHead>
+                <TableHead align="end">{t('thOneTarget')}</TableHead>
+                <TableHead align="center">{t('thMarkup')}</TableHead>
+                <TableHead align="center">{t('thSource')}</TableHead>
+                <TableHead align="center">{t('thLock')}</TableHead>
+                <TableHead align="end">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-surface-100">
+              {filteredRates.map((r) => {
+                const meta = supportedCurrencies[r.toCurrency];
+                const isEditing = editingCurrency === r.toCurrency;
+                const isCisKey = r.toCurrency === 'UZS' || r.toCurrency === 'RUB';
 
-                  return (
-                    <tr key={r.toCurrency} className={`hover:bg-surface-50/70 transition-colors ${isCisKey ? 'bg-primary-50/25' : ''}`}>
-                      {/* Currency Name & Flag */}
-                      <td className="py-3 px-3 font-semibold text-surface-900">
-                        <div className="flex items-center gap-2">
-                          <span className="text-lg">{meta?.flag || 'FX'}</span>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <p className="font-bold text-surface-900">{r.toCurrency}</p>
-                              {isCisKey && (
-                                <Badge variant="primary" size="sm">{t('priorityBadge')}</Badge>
-                              )}
-                            </div>
-                            <p className="text-xs text-surface-500">{meta?.name || r.toCurrency}</p>
+                return (
+                  <TableRow key={r.toCurrency} className={isCisKey ? 'bg-primary-50/25' : ''}>
+                    {/* Currency Name & Flag */}
+                    <TableCell className="font-semibold text-surface-900">
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg">{meta?.flag || 'FX'}</span>
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-bold text-surface-900">{r.toCurrency}</p>
+                            {isCisKey && (
+                              <Badge variant="primary" size="sm">{t('priorityBadge')}</Badge>
+                            )}
                           </div>
+                          <p className="text-xs text-surface-500">{meta?.name || r.toCurrency}</p>
                         </div>
-                      </td>
+                      </div>
+                    </TableCell>
 
-                      {/* Symbol */}
-                      <td className="py-3 px-3 font-mono text-surface-600 font-bold">
-                        {meta?.symbol || '—'}
-                      </td>
+                    {/* Symbol */}
+                    <TableCell className="font-mono text-surface-600 font-bold">
+                      {meta?.symbol || '—'}
+                    </TableCell>
 
-                      {/* Rate (1 INR = X Target) */}
-                      <td className="py-3 px-3 text-right font-mono font-medium">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            step="any"
-                            aria-label={t('rateAria', { code: r.toCurrency })}
-                            value={editRate}
-                            onChange={(e) => setEditRate(e.target.value)}
-                            className="w-28 min-h-11 text-right px-2 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
-                          />
-                        ) : (
-                          <span className="text-surface-900 font-semibold tabular-nums">{r.rate}</span>
-                        )}
-                      </td>
+                    {/* Rate (1 INR = X Target) */}
+                    <TableCell align="end" className="font-mono font-medium">
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          step="any"
+                          aria-label={t('rateAria', { code: r.toCurrency })}
+                          value={editRate}
+                          onChange={(e) => setEditRate(e.target.value)}
+                          className="w-28 min-h-11 text-right px-2 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
+                        />
+                      ) : (
+                        <span className="text-surface-900 font-semibold tabular-nums">{r.rate}</span>
+                      )}
+                    </TableCell>
 
-                      {/* Inverse Rate (1 Target = Y INR) */}
-                      <td className="py-3 px-3 text-right font-mono font-bold text-primary-700 tabular-nums">
-                        {r.rate > 0 ? `₹${(1 / r.rate).toFixed(2)}` : '—'}
-                      </td>
+                    {/* Inverse Rate (1 Target = Y INR) */}
+                    <TableCell align="end" numeric className="font-mono font-bold text-primary-700">
+                      {r.rate > 0 ? `₹${(1 / r.rate).toFixed(2)}` : '—'}
+                    </TableCell>
 
-                      {/* Markup Buffer */}
-                      <td className="py-3 px-3 text-center">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            step="0.1"
-                            aria-label={t('markupAria', { code: r.toCurrency })}
-                            value={editMarkup}
-                            onChange={(e) => setEditMarkup(e.target.value)}
-                            className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
-                          />
-                        ) : r.markupPercent > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
-                            +{r.markupPercent}%
-                          </span>
-                        ) : (
-                          <span className="text-surface-500 text-xs">—</span>
-                        )}
-                      </td>
-
-                      {/* Source */}
-                      <td className="py-3 px-3 text-center">
-                        <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
-                          {getSourceLabel(r.source)}
+                    {/* Markup Buffer */}
+                    <TableCell align="center">
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          step="0.1"
+                          aria-label={t('markupAria', { code: r.toCurrency })}
+                          value={editMarkup}
+                          onChange={(e) => setEditMarkup(e.target.value)}
+                          className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
+                        />
+                      ) : r.markupPercent > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
+                          +{r.markupPercent}%
                         </span>
-                      </td>
+                      ) : (
+                        <span className="text-surface-500 text-xs">—</span>
+                      )}
+                    </TableCell>
 
-                      {/* Lock Status */}
-                      <td className="py-3 px-3 text-center">
+                    {/* Source */}
+                    <TableCell align="center">
+                      <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
+                        {getSourceLabel(r.source)}
+                      </span>
+                    </TableCell>
+
+                    {/* Lock Status */}
+                    <TableCell align="center">
+                      <button
+                        type="button"
+                        aria-label={r.isLocked ? t('unlockAria', { code: r.toCurrency }) : t('lockAria', { code: r.toCurrency })}
+                        onClick={() => setPendingForexConfirm({ kind: 'LOCK', currency: r })}
+                        disabled={togglingLockCode === r.toCurrency}
+                        className={`min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors ${
+                          r.isLocked
+                            ? 'text-warning-700 hover:bg-warning-50'
+                            : 'text-surface-500 hover:text-surface-800 hover:bg-surface-100'
+                        }`}
+                        title={r.isLocked ? t('unlockTooltip') : t('lockTooltip')}
+                      >
+                        {r.isLocked ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Unlock className="w-4 h-4" aria-hidden="true" />}
+                      </button>
+                    </TableCell>
+
+                    {/* Actions */}
+                    <TableCell align="end">
+                      {isEditing ? (
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="sm"
+                            aria-label={t('saveAria', { code: r.toCurrency })}
+                            onClick={() => requestSaveEdit(r)}
+                            isLoading={savingEdit}
+                          >
+                            <Check className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t('cancelAria', { code: r.toCurrency })}
+                            onClick={() => setEditingCurrency(null)}
+                            className="text-danger-700"
+                          >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          aria-label={r.isLocked ? t('unlockAria', { code: r.toCurrency }) : t('lockAria', { code: r.toCurrency })}
-                          onClick={() => setPendingForexConfirm({ kind: 'LOCK', currency: r })}
-                          disabled={togglingLockCode === r.toCurrency}
-                          className={`min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors ${
-                            r.isLocked
-                              ? 'text-warning-700 hover:bg-warning-50'
-                              : 'text-surface-500 hover:text-surface-800 hover:bg-surface-100'
-                          }`}
-                          title={r.isLocked ? t('unlockTooltip') : t('lockTooltip')}
+                          aria-label={t('editAria', { code: r.toCurrency })}
+                          onClick={() => startEdit(r)}
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                          title={t('editTitle')}
                         >
-                          {r.isLocked ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Unlock className="w-4 h-4" aria-hidden="true" />}
+                          <Edit2 className="w-4 h-4" aria-hidden="true" />
                         </button>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3 px-3 text-right">
-                        {isEditing ? (
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              size="sm"
-                              aria-label={t('saveAria', { code: r.toCurrency })}
-                              onClick={() => requestSaveEdit(r)}
-                              isLoading={savingEdit}
-                            >
-                              <Check className="w-4 h-4" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t('cancelAria', { code: r.toCurrency })}
-                              onClick={() => setEditingCurrency(null)}
-                              className="text-danger-700"
-                            >
-                              <X className="w-4 h-4" aria-hidden="true" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={t('editAria', { code: r.toCurrency })}
-                            onClick={() => startEdit(r)}
-                            className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
-                            title={t('editTitle')}
-                          >
-                            <Edit2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </Card>
 

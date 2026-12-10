@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -148,24 +149,6 @@ export default function AdminDoctorsPage() {
     return () => clearTimeout(timer);
   }, [fetchDoctors]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm({
-      fullName: '',
-      hospitalId: hospitals[0]?.id || '',
-      specialisationId: specs[0]?.id || '',
-      qualification: '',
-      consultationFee: '',
-      availableDays: [],
-      isActive: true,
-      accountMode: 'none',
-      userId: '',
-      email: '',
-      password: '',
-    });
-    setShowModal(true);
-  };
-
   const openEdit = (d: Doctor) => {
     setEditing(d);
     setForm({
@@ -287,7 +270,12 @@ export default function AdminDoctorsPage() {
           >
             {t('manageSpecsLink')}
           </Link>
-          <Button onClick={openCreate}>{t('addDoctorBtn')}</Button>
+          <Link
+            href="/admin/doctors/create"
+            className="bg-primary-600 hover:bg-primary-700 text-white min-h-[44px] px-4 py-2 rounded-md text-sm font-medium border border-primary-700/20 shadow-2xs transition-colors inline-flex items-center justify-center gap-2"
+          >
+            {t('addDoctorBtn')}
+          </Link>
         </div>
       </div>
 
@@ -332,83 +320,81 @@ export default function AdminDoctorsPage() {
             <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thName')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thPortalLogin')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thHospital')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thSpec')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thFee')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thAppts')}</th>
-                  <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thStatus')}</th>
-                  <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">{t('thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {doctors.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-5 py-12 text-center text-surface-500">
-                      {t('empty')}
-                    </td>
-                  </tr>
-                ) : (
-                  doctors.map((d) => (
-                    <tr key={d.id} className="hover:bg-surface-100/60 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-surface-900">{formatDoctorDisplayName(d.fullName)}</p>
-                        <p className="text-xs text-surface-500">{d.qualification || '—'}</p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        {d.user?.email ? (
-                          <Badge variant="primary">{d.user.email}</Badge>
-                        ) : (
-                          <span className="text-xs text-surface-500">{t('notLinked')}</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600">
-                        {d.hospital.name}, {d.hospital.city}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant="default">{d.specialisation.name}</Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600 tabular-nums">
-                        {d.consultationFee ? (
-                          <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-surface-600 tabular-nums">{d._count.appointments}</td>
-                      <td className="px-5 py-3.5">
-                        <Badge variant={d.isActive ? 'success' : 'danger'} dot>
-                          {d.isActive ? t('statusActive') : t('statusInactive')}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex justify-end gap-1.5">
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
-                            {t('editBtn')}
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="px-5">{t('thName')}</TableHead>
+                <TableHead className="px-5">{t('thPortalLogin')}</TableHead>
+                <TableHead className="px-5">{t('thHospital')}</TableHead>
+                <TableHead className="px-5">{t('thSpec')}</TableHead>
+                <TableHead className="px-5">{t('thFee')}</TableHead>
+                <TableHead className="px-5">{t('thAppts')}</TableHead>
+                <TableHead className="px-5">{t('thStatus')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {doctors.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={8} align="center" className="px-5 py-12 text-surface-500">
+                    {t('empty')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                doctors.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="font-medium text-surface-900">{formatDoctorDisplayName(d.fullName)}</p>
+                      <p className="text-xs text-surface-500">{d.qualification || '—'}</p>
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      {d.user?.email ? (
+                        <Badge variant="primary">{d.user.email}</Badge>
+                      ) : (
+                        <span className="text-xs text-surface-500">{t('notLinked')}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5 text-surface-600">
+                      {d.hospital.name}, {d.hospital.city}
+                    </TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <Badge variant="default">{d.specialisation.name}</Badge>
+                    </TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600">
+                      {d.consultationFee ? (
+                        <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
+                      ) : (
+                        '—'
+                      )}
+                    </TableCell>
+                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{d._count.appointments}</TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <Badge variant={d.isActive ? 'success' : 'danger'} dot>
+                        {d.isActive ? t('statusActive') : t('statusInactive')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="end" className="px-5 py-3.5">
+                      <div className="flex justify-end gap-1.5">
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
+                          {t('editBtn')}
+                        </Button>
+                        {d.isActive && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger-600 hover:text-danger-700"
+                            onClick={() => setDeactivateConfirm({ open: true, id: d.id, name: d.fullName })}
+                          >
+                            {t('deactivateBtn')}
                           </Button>
-                          {d.isActive && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-danger-600 hover:text-danger-700"
-                              onClick={() => setDeactivateConfirm({ open: true, id: d.id, name: d.fullName })}
-                            >
-                              {t('deactivateBtn')}
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         )}
       </Card>
 

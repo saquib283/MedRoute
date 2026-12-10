@@ -15,6 +15,8 @@ import { PriceTag } from '@/components/ui/PriceTag';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs } from '@/components/ui/Tabs';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { PageLoader } from '@/components/ui/PageLoader';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   DollarSign, TrendingUp, Building2, Hotel, Receipt,
@@ -107,9 +109,7 @@ export default function RevenueDashboardPage() {
       <Tabs tabs={periodTabs} activeTab={period} onChange={setPeriod} variant="pills" />
 
       {loading ? (
-        <div className="flex items-center justify-center min-h-[300px]">
-          <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        </div>
+        <PageLoader />
       ) : !summary ? (
         <EmptyState title={t('emptyTitle')} description={t('emptyDesc')} />
       ) : (
@@ -210,28 +210,26 @@ export default function RevenueDashboardPage() {
             {revenueByHospital.length === 0 ? (
               <EmptyState title={t('noHospitalRevTitle')} description={t('noHospitalRevDesc')} />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-xs text-surface-600 uppercase border-b border-surface-200">
-                      <th className="text-left pb-3 font-semibold">{t('colHospital')}</th>
-                      <th className="text-right pb-3 font-semibold">{t('colTotalBilled')}</th>
-                      <th className="text-right pb-3 font-semibold">{t('colCommissionEarned')}</th>
-                      <th className="text-right pb-3 font-semibold">{t('colMargin')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {revenueByHospital.map((h, idx) => (
-                      <tr key={idx} className="border-b border-surface-100 hover:bg-surface-50 transition-colors">
-                        <td className="py-3 font-semibold text-surface-900">{h.name}</td>
-                        <td className="py-3 text-right text-surface-700"><PriceTag amountInINR={h.billed} size="xs" /></td>
-                        <td className="py-3 text-right font-bold text-success-700"><PriceTag amountInINR={h.commission} size="xs" className="text-success-700" /></td>
-                        <td className="py-3 text-right text-surface-500 tabular-nums">{h.billed > 0 ? `${(h.commission / h.billed * 100).toFixed(1)}%` : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead>{t('colHospital')}</TableHead>
+                    <TableHead align="end">{t('colTotalBilled')}</TableHead>
+                    <TableHead align="end">{t('colCommissionEarned')}</TableHead>
+                    <TableHead align="end">{t('colMargin')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-surface-100">
+                  {revenueByHospital.map((h, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="font-semibold text-surface-900">{h.name}</TableCell>
+                      <TableCell align="end" className="text-surface-700"><PriceTag amountInINR={h.billed} size="xs" /></TableCell>
+                      <TableCell align="end" className="font-bold text-success-700"><PriceTag amountInINR={h.commission} size="xs" className="text-success-700" /></TableCell>
+                      <TableCell align="end" numeric className="text-surface-500">{h.billed > 0 ? `${(h.commission / h.billed * 100).toFixed(1)}%` : '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             )}
           </Card>
         </>

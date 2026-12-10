@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select, type SelectOption } from '@/components/ui/Select';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -1328,19 +1329,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                 <span>{t('pipeline.claimSelectedBtn')}</span>
               </Button>
               <div className="flex items-center gap-1.5">
-                <select
-                  aria-label={t('pipeline.bulkStageAria')}
+                <Select
+                  ariaLabel={t('pipeline.bulkStageAria')}
                   value={bulkTargetStage}
-                  onChange={(e) => setBulkTargetStage(e.target.value)}
+                  onChange={(val) => setBulkTargetStage(val)}
                   disabled={bulkBusy}
-                  className="min-h-11 px-2.5 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
-                >
-                  {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => (
-                    <option key={st} value={st}>
-                      {getStatusLabel(st)}
-                    </option>
-                  ))}
-                </select>
+                  className="min-w-[165px]"
+                  options={LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => ({
+                    value: st,
+                    label: getStatusLabel(st),
+                  }))}
+                />
                 <Button
                   type="button"
                   size="sm"
@@ -1514,24 +1513,20 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
                           {lead.status !== 'CONVERTED' && (
                             <div className="pt-1">
-                              <select
-                                aria-label={t('pipeline.moveStageAria', { name: lead.fullName })}
+                              <Select
+                                ariaLabel={t('pipeline.moveStageAria', { name: lead.fullName })}
                                 value={lead.status}
                                 disabled={movingStageId === lead.id}
-                                onChange={(e) => {
-                                  const nextVal = e.target.value;
+                                onChange={(nextVal) => {
                                   if (nextVal && nextVal !== lead.status) {
                                     handleQuickStageMove(lead, nextVal);
                                   }
                                 }}
-                                className="w-full min-h-11 px-2.5 bg-surface-50 border border-surface-400 rounded-md text-sm font-medium text-surface-800 focus:outline-none focus:border-primary-600"
-                              >
-                                {LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => (
-                                  <option key={st} value={st}>
-                                    {t('pipeline.stagePrefix', { stage: getStatusLabel(st) })}
-                                  </option>
-                                ))}
-                              </select>
+                                options={LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && (s !== 'LOST' || lead.status === 'LOST')).map((st) => ({
+                                  value: st,
+                                  label: t('pipeline.stagePrefix', { stage: getStatusLabel(st) }),
+                                }))}
+                              />
                             </div>
                           )}
 
@@ -1572,169 +1567,153 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         </div>
       ) : (
         <Card padding="none" className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-100">
-                  <th className="px-4 py-3 text-left w-10">
-                    <input
-                      type="checkbox"
-                      aria-label={t('pipeline.selectAllAria')}
-                      checked={
-                        selectableLeads.length > 0 &&
-                        selectedLeadIds.length === selectableLeads.length
-                      }
-                      onChange={toggleSelectAllVisible}
-                      className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
-                    />
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colLeadNationality')}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colClinicalQuote')}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colScore')}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colSlaFollowUp')}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colStageSource')}
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colCoordinator')}
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-surface-600">
-                    {t('pipeline.colActions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-200">
-                {leads.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-5 py-12 text-center text-xs text-surface-500">
-                      {t('pipeline.emptyTable')}
-                    </td>
-                  </tr>
-                ) : (
-                  leads.map((lead) => (
-                    <tr key={lead.id} className="hover:bg-surface-50 transition-colors">
-                      <td className="px-4 py-3.5 align-top">
-                        {lead.status !== 'CONVERTED' && (
-                          <input
-                            type="checkbox"
-                            aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
-                            checked={selectedLeadIds.includes(lead.id)}
-                            onChange={() => toggleSelectLead(lead.id)}
-                            className="w-4 h-4 mt-1 rounded accent-primary-600 cursor-pointer"
-                          />
+          <Table>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label={t('pipeline.selectAllAria')}
+                    checked={
+                      selectableLeads.length > 0 &&
+                      selectedLeadIds.length === selectableLeads.length
+                    }
+                    onChange={toggleSelectAllVisible}
+                    className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
+                  />
+                </TableHead>
+                <TableHead>{t('pipeline.colLeadNationality')}</TableHead>
+                <TableHead>{t('pipeline.colClinicalQuote')}</TableHead>
+                <TableHead>{t('pipeline.colScore')}</TableHead>
+                <TableHead>{t('pipeline.colSlaFollowUp')}</TableHead>
+                <TableHead>{t('pipeline.colStageSource')}</TableHead>
+                <TableHead>{t('pipeline.colCoordinator')}</TableHead>
+                <TableHead align="end">{t('pipeline.colActions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {leads.length === 0 ? (
+                <TableRow hover={false}>
+                  <TableCell colSpan={8} align="center" className="px-5 py-12 text-xs text-surface-500">
+                    {t('pipeline.emptyTable')}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                leads.map((lead) => (
+                  <TableRow key={lead.id}>
+                    <TableCell className="py-3.5 align-top">
+                      {lead.status !== 'CONVERTED' && (
+                        <input
+                          type="checkbox"
+                          aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
+                          checked={selectedLeadIds.includes(lead.id)}
+                          onChange={() => toggleSelectLead(lead.id)}
+                          className="w-4 h-4 mt-1 rounded accent-primary-600 cursor-pointer"
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top">
+                      <p className="font-mono text-xs text-surface-500">{lead.referenceNo}</p>
+                      <Link
+                        href={`${basePath}/${lead.id}`}
+                        className="font-semibold text-surface-900 hover:text-primary-700"
+                      >
+                        {lead.fullName}
+                      </Link>
+                      <p className="text-xs text-surface-500 mt-0.5">
+                        {lead.nationality}
+                        {lead.preferredLanguage
+                          ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
+                          : ''}
+                      </p>
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top max-w-xs">
+                      <p className="text-xs font-medium text-surface-800">
+                        {lead.specialtyInterest
+                          ? getSpecialtyLabel(lead.specialtyInterest)
+                          : t('pipeline.generalInquiry')}
+                      </p>
+                      <p className="text-xs text-surface-500 line-clamp-2 mt-0.5">
+                        {lead.medicalCondition}
+                      </p>
+                      {lead.preliminaryQuoteUsd && (
+                        <p className="text-xs font-medium text-primary-800 mt-1 tabular-nums">
+                          {t('pipeline.estPrefix', {
+                            amount: formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag),
+                          })}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top">
+                      <LeadTemperatureBadge
+                        temperature={lead.temperature}
+                        score={lead.leadScore}
+                      />
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top space-y-1">
+                      <LeadSlaBadge
+                        firstResponseDueAt={lead.firstResponseDueAt}
+                        firstRespondedAt={lead.firstRespondedAt}
+                        status={lead.status}
+                        slaState={lead.slaState}
+                        nowMs={nowMs}
+                      />
+                      {lead.nextFollowUpAt && (
+                        <p className="text-xs text-surface-500 tabular-nums">
+                          {t('pipeline.nextFollowUpPrefix', {
+                            date: formatDateTimeShort(lead.nextFollowUpAt, locale),
+                          })}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top space-y-1">
+                      <div>
+                        <LeadStatusBadge status={lead.status} />
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="default" size="sm">
+                          {getSourceLabel(lead.source)}
+                        </Badge>
+                        {lead.referralPartner && (
+                          <Badge variant="primary" size="sm">
+                            {lead.referralPartner.code}
+                          </Badge>
                         )}
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="font-mono text-xs text-surface-500">{lead.referenceNo}</p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3.5 align-top text-sm text-surface-700">
+                      {lead.assignedManager?.fullName || (
+                        <Badge variant="warning" size="sm">
+                          {t('pipeline.unclaimedPoolBadge')}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell align="end" className="py-3.5 align-top">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {!lead.assignedManagerId && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            isLoading={claimingId === lead.id}
+                            onClick={() => void handleClaimLead(lead.id)}
+                          >
+                            {t('pipeline.claimBtn')}
+                          </Button>
+                        )}
                         <Link
                           href={`${basePath}/${lead.id}`}
-                          className="font-semibold text-surface-900 hover:text-primary-700"
+                          className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors whitespace-nowrap"
                         >
-                          {lead.fullName}
+                          {t('pipeline.openDossierBtn')}
                         </Link>
-                        <p className="text-xs text-surface-500 mt-0.5">
-                          {lead.nationality}
-                          {lead.preferredLanguage
-                            ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
-                            : ''}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 align-top max-w-xs">
-                        <p className="text-xs font-medium text-surface-800">
-                          {lead.specialtyInterest
-                            ? getSpecialtyLabel(lead.specialtyInterest)
-                            : t('pipeline.generalInquiry')}
-                        </p>
-                        <p className="text-xs text-surface-500 line-clamp-2 mt-0.5">
-                          {lead.medicalCondition}
-                        </p>
-                        {lead.preliminaryQuoteUsd && (
-                          <p className="text-xs font-medium text-primary-800 mt-1 tabular-nums">
-                            {t('pipeline.estPrefix', {
-                              amount: formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag),
-                            })}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 align-top">
-                        <LeadTemperatureBadge
-                          temperature={lead.temperature}
-                          score={lead.leadScore}
-                        />
-                      </td>
-                      <td className="px-4 py-3.5 align-top space-y-1">
-                        <LeadSlaBadge
-                          firstResponseDueAt={lead.firstResponseDueAt}
-                          firstRespondedAt={lead.firstRespondedAt}
-                          status={lead.status}
-                          slaState={lead.slaState}
-                          nowMs={nowMs}
-                        />
-                        {lead.nextFollowUpAt && (
-                          <p className="text-xs text-surface-500 tabular-nums">
-                            {t('pipeline.nextFollowUpPrefix', {
-                              date: formatDateTimeShort(lead.nextFollowUpAt, locale),
-                            })}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 align-top space-y-1">
-                        <div>
-                          <LeadStatusBadge status={lead.status} />
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          <Badge variant="default" size="sm">
-                            {getSourceLabel(lead.source)}
-                          </Badge>
-                          {lead.referralPartner && (
-                            <Badge variant="primary" size="sm">
-                              {lead.referralPartner.code}
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 align-top text-sm text-surface-700">
-                        {lead.assignedManager?.fullName || (
-                          <Badge variant="warning" size="sm">
-                            {t('pipeline.unclaimedPoolBadge')}
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 align-top text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {!lead.assignedManagerId && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              isLoading={claimingId === lead.id}
-                              onClick={() => void handleClaimLead(lead.id)}
-                            >
-                              {t('pipeline.claimBtn')}
-                            </Button>
-                          )}
-                          <Link
-                            href={`${basePath}/${lead.id}`}
-                            className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors whitespace-nowrap"
-                          >
-                            {t('pipeline.openDossierBtn')}
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
 
           {totalPages > 1 && (
             <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-xs text-surface-600">
