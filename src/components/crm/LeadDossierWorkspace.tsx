@@ -58,10 +58,12 @@ import {
   Mail,
   MessageCircle,
   Phone,
+  Plus,
   Receipt,
   Sparkles,
   UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 
 export interface LeadDossierWorkspaceProps {
@@ -88,6 +90,15 @@ type RightRailField =
   | 'nextFollowUpAt'
   | 'lostReason'
   | 'lostNotes';
+
+type PendingDossierConfirm =
+  | { kind: 'CLAIM' }
+  | {
+      kind: 'SAVE_TRIAGE';
+      payload: Record<string, unknown>;
+      stageChanged: boolean;
+      ownerChanged: boolean;
+    };
 
 const COMPOSER_TYPES = [
   { value: 'WHATSAPP', labelKey: 'activityTypes.WHATSAPP', Icon: MessageCircle },
@@ -149,6 +160,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('clinical.crm');
+  const tCommon = useTranslations('common');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
@@ -241,7 +253,8 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   const [lostReason, setLostReason] = useState('');
   const [lostNotes, setLostNotes] = useState('');
 
-  // Composer state
+  // Composer state (collapsed by default for progressive disclosure)
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [activityType, setActivityType] = useState<string>('WHATSAPP');
   const [activitySummary, setActivitySummary] = useState('');
   const [activityDueAt, setActivityDueAt] = useState('');
@@ -252,7 +265,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
   const [savingTriage, setSavingTriage] = useState(false);
   const [loggingActivity, setLoggingActivity] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
-  const [pendingLostPayload, setPendingLostPayload] = useState<Record<string, unknown> | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingDossierConfirm | null>(null);
 
   // Convert Modal state
   const [convertModalOpen, setConvertModalOpen] = useState(false);
@@ -466,7 +479,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
     return key ? t(key) : transitionGuard.reason;
   }, [transitionGuard, t]);
 
-  const handleClaim = async () => {
+  const executeClaim = async () => {
     if (!lead) return;
     setClaiming(true);
     try {
@@ -486,7 +499,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       toast.error(translateApiError(err, tErrors, t('dossier.claimNetError')));
     } finally {
       setClaiming(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleClaim = () => {
+    if (!lead) return;
+    setPendingConfirm({ kind: 'CLAIM' });
   };
 
   const handleLogActivity = async (e: React.FormEvent) => {
@@ -520,6 +539,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       setActivitySummary('');
       setActivityDueAt('');
       setMarkResponded(false);
+      setIsComposerOpen(false);
       await fetchDossier({ hydrateScope: 'NONE', silent: true });
     } catch (err) {
       toast.error(translateApiError(err, tErrors, t('dossier.logNetError')));
@@ -577,7 +597,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       toast.error(translateApiError(err, tErrors, t('dossier.saveTriageNetError')));
     } finally {
       setSavingTriage(false);
-      setPendingLostPayload(null);
+      setPendingConfirm(null);
     }
   };
 
@@ -631,8 +651,19 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       return;
     }
 
-    if (targetStatus === 'LOST') {
-      setPendingLostPayload(payload);
+    const stageChanged = dirty.has('status') && targetStatus !== lead.status;
+    const ownerChanged =
+      role === 'ADMIN' &&
+      dirty.has('assignedManagerId') &&
+      (assignedManagerId || '') !== (lead.assignedManagerId || '');
+
+    if (stageChanged || ownerChanged) {
+      setPendingConfirm({
+        kind: 'SAVE_TRIAGE',
+        payload,
+        stageChanged,
+        ownerChanged,
+      });
       return;
     }
 
@@ -688,13 +719,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!lead.assignedManagerId && (
+            {!lead.assignedManagerId && !isLockedConverted && lead.status !== 'LOST' && (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 isLoading={claiming}
-                onClick={() => void handleClaim()}
+                onClick={handleClaim}
               >
                 <UserCheck className="w-4 h-4" aria-hidden="true" />
                 <span>{t('dossier.claimLead')}</span>
@@ -989,107 +1020,134 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             )}
           </Card>
 
-          {/* Omnichannel Quick-Log Composer */}
+          {/* Omnichannel Quick-Log Composer (Progressive Disclosure) */}
           <Card className="space-y-4">
-            <div className="pb-3 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">
-                {t('dossier.composerTitle')}
-              </h2>
-              <p className="text-xs text-surface-500 mt-0.5">
-                {t('dossier.composerSubtitle')}
-              </p>
+            <div
+              className={`flex flex-wrap items-center justify-between gap-3 ${
+                isComposerOpen ? 'pb-3 border-b border-surface-200' : ''
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-surface-900">
+                  {t('dossier.composerTitle')}
+                </h2>
+                <p className="text-xs text-surface-500 mt-0.5">
+                  {t('dossier.composerSubtitle')}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={isComposerOpen ? 'secondary' : 'primary'}
+                aria-expanded={isComposerOpen}
+                onClick={() => setIsComposerOpen((prev) => !prev)}
+              >
+                {isComposerOpen ? (
+                  <>
+                    <X className="w-4 h-4" aria-hidden="true" />
+                    <span>{tCommon('actions.close')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>{t('dossier.logTouchpointBtn')}</span>
+                  </>
+                )}
+              </Button>
             </div>
 
-            <form onSubmit={handleLogActivity} className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {COMPOSER_TYPES.map((item) => {
-                  const Icon = item.Icon;
-                  const active = activityType === item.value;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      onClick={() => setActivityType(item.value)}
-                      className={`min-h-11 px-3 rounded-md border text-xs font-medium flex items-center gap-2 transition-colors ${
-                        active
-                          ? 'bg-primary-50 border-primary-300 text-primary-900'
-                          : 'bg-white border-surface-200 text-surface-700 hover:bg-surface-50'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{t(item.labelKey)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).map((tplKey) => {
-                    const tplText = t(tplKey);
+            {isComposerOpen && (
+              <form onSubmit={handleLogActivity} className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {COMPOSER_TYPES.map((item) => {
+                    const Icon = item.Icon;
+                    const active = activityType === item.value;
                     return (
                       <button
-                        key={tplKey}
+                        key={item.value}
                         type="button"
-                        onClick={() => setActivitySummary(tplText)}
-                        className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
+                        onClick={() => setActivityType(item.value)}
+                        className={`min-h-11 px-3 rounded-md border text-xs font-medium flex items-center gap-2 transition-colors ${
+                          active
+                            ? 'bg-primary-50 border-primary-300 text-primary-900'
+                            : 'bg-white border-surface-200 text-surface-700 hover:bg-surface-50'
+                        }`}
                       >
-                        + {tplText}
+                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t(item.labelKey)}</span>
                       </button>
                     );
                   })}
                 </div>
-              )}
 
-              <Input
-                label={t('dossier.touchpointSummaryLabel')}
-                required
-                value={activitySummary}
-                onChange={(e) => setActivitySummary(e.target.value)}
-                placeholder={t('dossier.touchpointPlaceholder')}
-              />
+                {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(QUICK_SUMMARY_TEMPLATE_KEYS[activityType] || []).map((tplKey) => {
+                      const tplText = t(tplKey);
+                      return (
+                        <button
+                          key={tplKey}
+                          type="button"
+                          onClick={() => setActivitySummary(tplText)}
+                          className="inline-flex items-center min-h-10 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
+                        >
+                          + {tplText}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
-                <DatePicker
-                  label={
-                    activityType === 'FOLLOW_UP_SCHEDULED'
-                      ? t('dossier.dueDateTimeLabel')
-                      : t('dossier.scheduleFollowUpLabel')
-                  }
-                  includeTime
-                  value={activityDueAt}
-                  onChange={(val) => setActivityDueAt(val)}
+                <Input
+                  label={t('dossier.touchpointSummaryLabel')}
+                  required
+                  value={activitySummary}
+                  onChange={(e) => setActivitySummary(e.target.value)}
+                  placeholder={t('dossier.touchpointPlaceholder')}
                 />
 
-                {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
-                !lead.firstRespondedAt ? (
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={markResponded}
-                      onChange={(e) => setMarkResponded(e.target.checked)}
-                      className="w-4 h-4 rounded accent-primary-600"
-                    />
-                    <span>{t('dossier.markSlaResponded')}</span>
-                  </label>
-                ) : (
-                  <div className="flex justify-end">
-                    <Button type="submit" isLoading={loggingActivity} className="w-full sm:w-auto">
-                      {t('dossier.logTouchpointBtn')}
-                    </Button>
-                  </div>
-                )}
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                  <DatePicker
+                    label={
+                      activityType === 'FOLLOW_UP_SCHEDULED'
+                        ? t('dossier.dueDateTimeLabel')
+                        : t('dossier.scheduleFollowUpLabel')
+                    }
+                    includeTime
+                    value={activityDueAt}
+                    onChange={(val) => setActivityDueAt(val)}
+                  />
 
-              {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
-                !lead.firstRespondedAt && (
-                  <div className="flex justify-end">
-                    <Button type="submit" isLoading={loggingActivity}>
-                      {t('dossier.logTouchpointBtn')}
-                    </Button>
-                  </div>
-                )}
-            </form>
+                  {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
+                  !lead.firstRespondedAt ? (
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={markResponded}
+                        onChange={(e) => setMarkResponded(e.target.checked)}
+                        className="w-4 h-4 rounded accent-primary-600"
+                      />
+                      <span>{t('dossier.markSlaResponded')}</span>
+                    </label>
+                  ) : (
+                    <div className="flex justify-end">
+                      <Button type="submit" isLoading={loggingActivity} className="w-full sm:w-auto">
+                        {t('dossier.logTouchpointBtn')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
+                  !lead.firstRespondedAt && (
+                    <div className="flex justify-end">
+                      <Button type="submit" isLoading={loggingActivity}>
+                        {t('dossier.logTouchpointBtn')}
+                      </Button>
+                    </div>
+                  )}
+              </form>
+            )}
           </Card>
 
           {/* Activity & Follow-Up Checklist Timeline */}
@@ -1116,7 +1174,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   return (
                     <div
                       key={act.id}
-                      className="p-3.5 rounded-lg border border-surface-200 bg-white space-y-2"
+                      className="p-3.5 rounded-md border border-surface-200 bg-white space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -1202,7 +1260,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               {/* Section 1: Pipeline & Follow-Up (Open by default) */}
               <details
                 open
-                className="group rounded-lg border border-surface-200 bg-surface-50/50"
+                className="group rounded-md border border-surface-200 bg-surface-50/50"
               >
                 <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
                   <span>{t('dossier.sectionPipelineTitle')}</span>
@@ -1218,7 +1276,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   </div>
                 </summary>
 
-                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
+                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-md space-y-3.5">
                   <Select
                     label={t('dossier.pipelineStageLabel')}
                     value={targetStatus}
@@ -1311,7 +1369,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               </details>
 
               {/* Section 2: Clinical Triage & Quote (Collapsed by default) */}
-              <details className="group rounded-lg border border-surface-200 bg-surface-50/50">
+              <details className="group rounded-md border border-surface-200 bg-surface-50/50">
                 <summary className="list-none cursor-pointer select-none px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-2 text-sm font-semibold text-surface-900">
                   <span>{t('dossier.sectionTriageQuoteTitle')}</span>
                   <div className="flex items-center gap-2 shrink-0">
@@ -1331,7 +1389,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   </div>
                 </summary>
 
-                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-lg space-y-3.5">
+                <div className="px-3.5 pb-4 pt-3 border-t border-surface-200 bg-white rounded-b-md space-y-3.5">
                   <Select
                     label={t('dossier.targetHospitalLabel')}
                     value={targetHospitalId}
@@ -1537,38 +1595,154 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         preselectedPatientId={preselectedPatientId}
       />
 
-      <ConfirmDialog
-        open={Boolean(pendingLostPayload)}
-        title={t('dossier.confirmLostTitle')}
-        message={t('dossier.confirmLostMessage')}
-        details={
-          pendingLostPayload
-            ? ([
-                { label: t('dossier.leadNameLabel'), value: `${lead.fullName} (${lead.referenceNo})` },
-                {
-                  label: t('dossier.lostReasonLabel'),
-                  value: lostReason ? getLostReasonLabel(lostReason) : t('dossier.notSpecified'),
-                },
-                {
-                  label: t('dossier.stageTransitionLabel'),
-                  value: `${getStatusLabel(lead.status)} → ${getStatusLabel('LOST')}`,
-                },
-                ...(lostNotes.trim()
-                  ? [{ label: t('dossier.lostNotesLabel'), value: lostNotes.trim() }]
-                  : []),
-              ] satisfies ConfirmDialogDetail[])
-            : undefined
+      {(() => {
+        if (!pendingConfirm) {
+          return (
+            <ConfirmDialog
+              open={false}
+              title=""
+              message=""
+              onConfirm={() => {}}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
         }
-        confirmLabel={t('dossier.confirmLostBtn')}
-        variant="danger"
-        loading={savingTriage}
-        onConfirm={() => {
-          if (pendingLostPayload) {
-            void executeSaveTriage(pendingLostPayload);
-          }
-        }}
-        onCancel={() => setPendingLostPayload(null)}
-      />
+
+        if (pendingConfirm.kind === 'CLAIM') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('dossier.leadNameLabel'),
+              value: `${lead.fullName} (${lead.referenceNo})`,
+            },
+            {
+              label: t('pipeline.confirmBulkClaim.actionLabel'),
+              value: t('pipeline.confirmBulkClaim.actionValue'),
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('dossier.claimLead')}
+              message={t('pipeline.confirmBulkClaim.message')}
+              details={details}
+              confirmLabel={t('dossier.claimLead')}
+              variant="primary"
+              loading={claiming}
+              onConfirm={() => void executeClaim()}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const prevOwnerName = lead.assignedManager?.fullName || t('dossier.unassignedPool');
+        const nextOwnerName = assignedManagerId
+          ? coordinators.find((c) => c.id === assignedManagerId)?.fullName ||
+            t('dossier.unassignedPool')
+          : t('dossier.unassignedPool');
+
+        if (pendingConfirm.stageChanged && targetStatus === 'LOST') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('dossier.leadNameLabel'),
+              value: `${lead.fullName} (${lead.referenceNo})`,
+            },
+            {
+              label: t('dossier.lostReasonLabel'),
+              value: lostReason ? getLostReasonLabel(lostReason) : t('dossier.notSpecified'),
+            },
+            {
+              label: t('dossier.stageTransitionLabel'),
+              value: `${getStatusLabel(lead.status)} → ${getStatusLabel('LOST')}`,
+            },
+            ...(pendingConfirm.ownerChanged
+              ? [
+                  {
+                    label: t('dossier.assignedCoordinatorLabel'),
+                    value: `${prevOwnerName} → ${nextOwnerName}`,
+                  },
+                ]
+              : []),
+            ...(lostNotes.trim()
+              ? [{ label: t('dossier.lostNotesLabel'), value: lostNotes.trim() }]
+              : []),
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('dossier.confirmLostTitle')}
+              message={t('dossier.confirmLostMessage')}
+              details={details}
+              confirmLabel={t('dossier.confirmLostBtn')}
+              variant="danger"
+              loading={savingTriage}
+              onConfirm={() => void executeSaveTriage(pendingConfirm.payload)}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.stageChanged) {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('dossier.leadNameLabel'),
+              value: `${lead.fullName} (${lead.referenceNo})`,
+            },
+            {
+              label: t('dossier.stageTransitionLabel'),
+              value: `${getStatusLabel(lead.status)} → ${getStatusLabel(targetStatus)}`,
+            },
+            ...(pendingConfirm.ownerChanged
+              ? [
+                  {
+                    label: t('dossier.assignedCoordinatorLabel'),
+                    value: `${prevOwnerName} → ${nextOwnerName}`,
+                  },
+                ]
+              : []),
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('pipeline.confirmStageMove.title')}
+              message={t('pipeline.confirmStageMove.msgStandard')}
+              details={details}
+              confirmLabel={t('pipeline.confirmStageMove.confirmBtn')}
+              variant="warning"
+              loading={savingTriage}
+              onConfirm={() => void executeSaveTriage(pendingConfirm.payload)}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        const details: ConfirmDialogDetail[] = [
+          {
+            label: t('dossier.leadNameLabel'),
+            value: `${lead.fullName} (${lead.referenceNo})`,
+          },
+          {
+            label: t('dossier.ownerCoordinatorLabel'),
+            value: `${prevOwnerName} → ${nextOwnerName}`,
+          },
+        ];
+
+        return (
+          <ConfirmDialog
+            open
+            title={t('dossier.assignedCoordinatorLabel')}
+            message={t('dossier.rightRailSubtitle')}
+            details={details}
+            confirmLabel={tCommon('actions.confirm')}
+            variant="primary"
+            loading={savingTriage}
+            onConfirm={() => void executeSaveTriage(pendingConfirm.payload)}
+            onCancel={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

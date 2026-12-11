@@ -37,17 +37,20 @@ export function Button({
   size = 'md',
   isLoading = false,
   fullWidth = false,
+  staticMotion = false,
   children,
   className = '',
   disabled,
   ...props
 }: ButtonProps) {
+  const isDisabled = Boolean(disabled || isLoading);
   return (
     <button
       className={`
         inline-flex items-center justify-center gap-2
         font-medium rounded-md
-        transition-colors duration-150 ease-out
+        transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out
+        ${!staticMotion && !isDisabled ? 'active:scale-[0.97]' : ''}
         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600
         disabled:opacity-50 disabled:cursor-not-allowed
         ${variantStyles[variant]}
@@ -55,7 +58,7 @@ export function Button({
         ${fullWidth ? 'w-full' : ''}
         ${className}
       `}
-      disabled={disabled || isLoading}
+      disabled={isDisabled}
       {...props}
     >
       {isLoading && <Loader2 className="animate-spin h-4 w-4 shrink-0" aria-hidden="true" />}

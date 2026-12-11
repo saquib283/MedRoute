@@ -233,12 +233,14 @@ export default function ComprehensiveComplianceHub() {
     id: '',
     notes: '',
   });
+  const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
   const [resolvingGrievance, setResolvingGrievance] = useState(false);
   const [formCModal, setFormCModal] = useState<{ open: boolean; id: string; appNo: string }>({
     open: false,
     id: '',
     appNo: '',
   });
+  const [confirmFormCOpen, setConfirmFormCOpen] = useState(false);
   const [submittingFormC, setSubmittingFormC] = useState(false);
   const [pendingAckGrievance, setPendingAckGrievance] =
     useState<GrievanceItem | null>(null);
@@ -318,11 +320,17 @@ export default function ComprehensiveComplianceHub() {
   };
 
   const handleResolveGrievance = (id: string) => {
+    setConfirmResolveOpen(false);
     setResolveGrievanceModal({ open: true, id, notes: '' });
   };
 
-  const submitResolveGrievance = async (e: React.FormEvent) => {
+  const submitResolveGrievance = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!resolveGrievanceModal.notes.trim()) return;
+    setConfirmResolveOpen(true);
+  };
+
+  const executeResolveGrievance = async () => {
     if (!resolveGrievanceModal.notes.trim()) return;
     setResolvingGrievance(true);
     try {
@@ -347,15 +355,22 @@ export default function ComprehensiveComplianceHub() {
       toast.error(t('resolveFailed'));
     } finally {
       setResolvingGrievance(false);
+      setConfirmResolveOpen(false);
     }
   };
 
   const handleMarkFormCSubmitted = (id: string) => {
+    setConfirmFormCOpen(false);
     setFormCModal({ open: true, id, appNo: '' });
   };
 
-  const submitFormC = async (e: React.FormEvent) => {
+  const submitFormC = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formCModal.appNo.trim()) return;
+    setConfirmFormCOpen(true);
+  };
+
+  const executeFormC = async () => {
     if (!formCModal.appNo.trim()) return;
     setSubmittingFormC(true);
     try {
@@ -380,6 +395,7 @@ export default function ComprehensiveComplianceHub() {
       toast.error(t('formCFailed'));
     } finally {
       setSubmittingFormC(false);
+      setConfirmFormCOpen(false);
     }
   };
 
@@ -541,7 +557,7 @@ export default function ComprehensiveComplianceHub() {
       {/* Compliance Navigation Tabs with Inline Count Badges */}
       <div className="border-b border-surface-200">
         <nav
-          className="flex gap-1 -mb-px overflow-x-auto edge-fade-scroller"
+          className="flex gap-1 -mb-px overflow-x-auto edge-fade-scroller no-scrollbar"
           role="tablist"
           aria-label={t('tabsAria')}
         >
@@ -629,7 +645,7 @@ export default function ComprehensiveComplianceHub() {
               </div>
 
               {verificationReport ? (
-                <div className={`p-5 rounded-lg border-2 ${verificationReport.isValid ? 'bg-success-50/60 border-success-400' : 'bg-danger-50 border-danger-400'} space-y-3`}>
+                <div className={`p-5 rounded-md border-2 ${verificationReport.isValid ? 'bg-success-50/60 border-success-400' : 'bg-danger-50 border-danger-400'} space-y-3`}>
                   <div className="flex items-center gap-3">
                     {verificationReport.isValid ? (
                       <CheckCircle2 className="w-6 h-6 text-success-600 shrink-0" />
@@ -637,7 +653,7 @@ export default function ComprehensiveComplianceHub() {
                       <AlertTriangle className="w-6 h-6 text-danger-600 shrink-0" />
                     )}
                     <div>
-                      <h4 className="text-sm font-bold text-surface-900">
+                      <h4 className="text-sm font-semibold text-surface-900">
                         {verificationReport.isValid ? t('integrityConfirmed') : t('tamperingDetected')}
                       </h4>
                       <p className="text-sm text-surface-700">
@@ -648,23 +664,23 @@ export default function ComprehensiveComplianceHub() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs font-semibold">
                     <div className="bg-white p-3 rounded-md border border-surface-200">
-                      <span className="text-xs text-surface-600 block uppercase">{t('statTotalEvaluated')}</span>
-                      <span className="text-base font-mono font-bold text-surface-900 tabular-nums">{verificationReport.totalChecked}</span>
+                      <span className="text-xs font-medium text-surface-600 block">{t('statTotalEvaluated')}</span>
+                      <span className="text-base font-semibold text-surface-900 tabular-nums">{verificationReport.totalChecked}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
-                      <span className="text-xs text-surface-600 block uppercase">{t('statUnbrokenBlocks')}</span>
-                      <span className="text-base font-mono font-bold text-success-700 tabular-nums">{verificationReport.unbrokenCount}</span>
+                      <span className="text-xs font-medium text-surface-600 block">{t('statUnbrokenBlocks')}</span>
+                      <span className="text-base font-semibold text-success-700 tabular-nums">{verificationReport.unbrokenCount}</span>
                     </div>
                     <div className="bg-white p-3 rounded-md border border-surface-200">
-                      <span className="text-xs text-surface-600 block uppercase">{t('statTamperedBlocks')}</span>
-                      <span className={`text-base font-mono font-bold tabular-nums ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
+                      <span className="text-xs font-medium text-surface-600 block">{t('statTamperedBlocks')}</span>
+                      <span className={`text-base font-semibold tabular-nums ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
                         {verificationReport.tamperedCount}
                       </span>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="p-8 text-center bg-surface-50 rounded-lg border border-surface-200 text-surface-600 space-y-2">
+                <div className="p-8 text-center bg-surface-50 rounded-md border border-surface-200 text-surface-600 space-y-2">
                   <Lock className="w-8 h-8 mx-auto text-surface-500" />
                   <p className="text-sm font-medium">{t('auditIdleHint')}</p>
                 </div>
@@ -677,16 +693,18 @@ export default function ComprehensiveComplianceHub() {
       {/* Tab 2: Signed Consents */}
       {activeTab === 'consents' && (
         <TabPanel>
-          <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
-            <div className="pb-3 border-b border-surface-100">
-              <h3 className="text-base font-bold text-surface-900">{t('consentsTitle')}</h3>
-              <p className="text-sm text-surface-600 mt-0.5">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h3 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h3>
+              <p className="text-xs text-surface-600 mt-0.5">
                 {t('consentsDesc')}
               </p>
             </div>
 
             {loadingConsents ? (
-              <PageLoader compact />
+              <div className="p-6">
+                <PageLoader compact />
+              </div>
             ) : filteredConsents.length === 0 ? (
               <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? t('consentsEmptySearch') : t('consentsEmpty')}
@@ -695,31 +713,40 @@ export default function ComprehensiveComplianceHub() {
               <Table>
                 <TableHeader>
                   <TableRow hover={false}>
-                    <TableHead>{t('thVerificationCode')}</TableHead>
-                    <TableHead>{t('thType')}</TableHead>
-                    <TableHead>{t('thSigner')}</TableHead>
-                    <TableHead>{t('thTimestampIp')}</TableHead>
-                    <TableHead>{t('thShaDigest')}</TableHead>
-                    <TableHead align="end">{t('thCertificate')}</TableHead>
+                    <TableHead className="px-5">{t('thVerificationCode')}</TableHead>
+                    <TableHead className="px-5">{t('thType')}</TableHead>
+                    <TableHead className="px-5">{t('thSigner')}</TableHead>
+                    <TableHead className="px-5">{t('thTimestampIp')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thCertificate')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-surface-100">
                   {filteredConsents.map((c) => (
                     <TableRow key={c.id}>
-                      <TableCell className="font-mono font-semibold text-primary-700">
-                        <Link href={`/verify/${c.verificationCode}`} target="_blank" className="hover:underline inline-flex items-center gap-1 min-h-11">
+                      <TableCell className="px-5 py-3.5">
+                        <Link href={`/verify/${c.verificationCode}`} target="_blank" className="font-mono font-semibold text-primary-700 hover:underline inline-flex items-center gap-1 min-h-10">
                           {c.verificationCode} <ExternalLink className="w-3.5 h-3.5 text-primary-600" />
                         </Link>
+                        <span className="block font-mono text-xs text-surface-500 truncate max-w-[200px]" title={c.documentHash}>
+                          {t('thShaDigest')}: {c.documentHash.slice(0, 14)}…
+                        </span>
                       </TableCell>
-                      <TableCell className="font-medium text-surface-800">{localizeEnumLabel(c.consentType, tEnums, 'label')}</TableCell>
-                      <TableCell className="font-semibold text-surface-900">{c.signerFullName}</TableCell>
-                      <TableCell numeric className="text-surface-600">{formatLocalizedDate(c.signedAt, locale, 'short')} ({c.ipAddress || '—'})</TableCell>
-                      <TableCell className="font-mono text-xs text-surface-600 truncate max-w-xs">{c.documentHash.slice(0, 16)}...</TableCell>
-                      <TableCell align="end">
+                      <TableCell className="px-5 py-3.5 font-medium text-surface-800">{localizeEnumLabel(c.consentType, tEnums, 'label')}</TableCell>
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-medium text-surface-900 block">{c.signerFullName}</span>
+                        {c.signerEmail && (
+                          <span className="text-xs text-surface-500 block">{c.signerEmail}</span>
+                        )}
+                      </TableCell>
+                      <TableCell numeric className="px-5 py-3.5 text-surface-600">
+                        <span className="block">{formatLocalizedDate(c.signedAt, locale, 'short')}</span>
+                        <span className="block text-xs font-mono text-surface-500">{c.ipAddress || '—'}</span>
+                      </TableCell>
+                      <TableCell align="end" className="px-5 py-3.5">
                         <Link
                           href={`/verify/${c.verificationCode}`}
                           target="_blank"
-                          className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                          className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                         >
                           {t('viewProofBtn')}
                         </Link>
@@ -736,22 +763,24 @@ export default function ComprehensiveComplianceHub() {
       {/* Tab 3: e-FRRO Form 'C' Desk */}
       {activeTab === 'form-c' && (
         <TabPanel>
-          <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-surface-900">{t('formCTitle')}</h3>
-                <p className="text-sm text-surface-600 mt-0.5">
+                <h3 className="text-base font-semibold text-surface-900">{t('formCTitle')}</h3>
+                <p className="text-xs text-surface-600 mt-0.5">
                   {t('formCDescBefore')}<strong>{t('formCDescBold')}</strong>{t('formCDescAfter')}
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-warning-50 text-warning-800 text-xs font-semibold border border-warning-200">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-warning-50 text-warning-800 text-xs font-semibold border border-warning-200 shrink-0">
                 <Clock className="w-3.5 h-3.5 text-warning-700" />
                 <span>{t('formCSlaBadge')}</span>
               </div>
             </div>
 
             {loadingFormC ? (
-              <PageLoader compact />
+              <div className="p-6">
+                <PageLoader compact />
+              </div>
             ) : filteredFormCRecords.length === 0 ? (
               <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? t('formCEmptySearch') : t('formCEmpty')}
@@ -760,35 +789,31 @@ export default function ComprehensiveComplianceHub() {
               <Table>
                 <TableHeader>
                   <TableRow hover={false}>
-                    <TableHead>{t('thGuestPatient')}</TableHead>
-                    <TableHead>{t('thPassportVisa')}</TableHead>
-                    <TableHead>{t('thAccommodation')}</TableHead>
-                    <TableHead>{t('thArrivalDate')}</TableHead>
-                    <TableHead>{t('thDeadlineUrgency')}</TableHead>
-                    <TableHead>{t('thBoiStatus')}</TableHead>
-                    <TableHead align="end">{t('thActions')}</TableHead>
+                    <TableHead className="px-5">{t('thGuestPatient')}</TableHead>
+                    <TableHead className="px-5">{t('thPassportVisa')}</TableHead>
+                    <TableHead className="px-5">{t('thDeadlineUrgency')}</TableHead>
+                    <TableHead className="px-5">{t('thBoiStatus')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-surface-100">
                   {filteredFormCRecords.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="font-semibold text-surface-900">
-                        {r.guestFullName}
-                        <span className="block text-xs font-normal text-surface-600">{r.nationality}</span>
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-medium text-surface-900 block">{r.guestFullName}</span>
+                        <span className="block text-xs text-surface-500">{r.nationality} · {r.hotelName}</span>
                       </TableCell>
-                      <TableCell numeric className="font-mono">
-                        {r.passportNumber}
-                        <span className="block text-xs text-surface-600">{t('visaPrefix', { visa: r.visaNumber })}</span>
+                      <TableCell numeric className="px-5 py-3.5">
+                        <span className="font-mono text-surface-800 block">{r.passportNumber}</span>
+                        <span className="block text-xs font-mono text-surface-500">{t('visaPrefix', { visa: r.visaNumber })}</span>
                       </TableCell>
-                      <TableCell className="font-medium text-surface-800">{r.hotelName}</TableCell>
-                      <TableCell numeric className="text-surface-600">{formatLocalizedDate(r.arrivalDate, locale, 'short')}</TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         {r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED' ? (
-                          <span className="inline-flex items-center gap-1 text-success-700 font-bold text-xs">
+                          <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
                             <CheckCircle2 className="w-3.5 h-3.5" /> {t('filedInTime')}
                           </span>
                         ) : (
-                          <span className={`inline-flex items-center gap-1 font-bold text-xs px-2 py-0.5 rounded ${
+                          <span className={`inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded ${
                             r.urgency === 'OVERDUE' ? 'bg-danger-100 text-danger-800' :
                             r.urgency === 'CRITICAL_URGENT' ? 'bg-warning-100 text-warning-900' :
                             'bg-primary-50 text-primary-800'
@@ -797,25 +822,28 @@ export default function ComprehensiveComplianceHub() {
                             {r.isOverdue ? t('overdueLabel') : t('hoursRemaining', { hours: r.remainingHours })}
                           </span>
                         )}
+                        <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
+                          {t('thArrivalDate')}: {formatLocalizedDate(r.arrivalDate, locale, 'short')}
+                        </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         <StatusBadge status={r.status} />
                         {r.formCApplicationNumber && (
-                          <span className="block text-xs font-mono text-surface-600 mt-0.5">{t('refPrefix', { ref: r.formCApplicationNumber })}</span>
+                          <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: r.formCApplicationNumber })}</span>
                         )}
                       </TableCell>
-                      <TableCell align="end">
+                      <TableCell align="end" className="px-5 py-3.5">
                         <div className="inline-flex items-center justify-end gap-2">
                           {r.caseId && (
                             <Link
                               href={`/admin/cases/${r.caseId}`}
-                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                              className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                             >
                               {t('openCaseBtn')}
                             </Link>
                           )}
                           {r.status === 'PENDING_SUBMISSION' && (
-                            <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-11">
+                            <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-10">
                               {t('recordBoiRefBtn')}
                             </Button>
                           )}
@@ -833,16 +861,18 @@ export default function ComprehensiveComplianceHub() {
       {/* Tab 4: THOTA Organ Transplants */}
       {activeTab === 'thota' && (
         <TabPanel>
-          <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
-            <div className="pb-3 border-b border-surface-100">
-              <h3 className="text-base font-bold text-surface-900">{t('thotaTitle')}</h3>
-              <p className="text-sm text-surface-600 mt-0.5">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h3 className="text-base font-semibold text-surface-900">{t('thotaTitle')}</h3>
+              <p className="text-xs text-surface-600 mt-0.5">
                 {t('thotaDescBefore')}<strong>{t('thotaDescBold')}</strong>{t('thotaDescAfter')}
               </p>
             </div>
 
             {loadingTransplants ? (
-              <PageLoader compact />
+              <div className="p-6">
+                <PageLoader compact />
+              </div>
             ) : filteredTransplants.length === 0 ? (
               <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? t('thotaEmptySearch') : t('thotaEmpty')}
@@ -851,48 +881,48 @@ export default function ComprehensiveComplianceHub() {
               <Table>
                 <TableHeader>
                   <TableRow hover={false}>
-                    <TableHead>{t('thOrganType')}</TableHead>
-                    <TableHead>{t('thPatient')}</TableHead>
-                    <TableHead>{t('thDonorRelation')}</TableHead>
-                    <TableHead>{t('thEmbassyNoc')}</TableHead>
-                    <TableHead>{t('thStatutoryStatus')}</TableHead>
-                    <TableHead>{t('thCommitteeNoc')}</TableHead>
-                    <TableHead align="end">{t('thActions')}</TableHead>
+                    <TableHead className="px-5">{t('thPatient')}</TableHead>
+                    <TableHead className="px-5">{t('thDonorRelation')}</TableHead>
+                    <TableHead className="px-5">{t('thEmbassyNoc')}</TableHead>
+                    <TableHead className="px-5">{t('thStatutoryStatus')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-surface-100">
                   {filteredTransplants.map((tx) => (
                     <TableRow key={tx.id}>
-                      <TableCell className="font-semibold text-primary-700">{localizeEnumLabel(tx.organType, tEnums, 'label')}</TableCell>
-                      <TableCell className="font-medium text-surface-900">{tx.case?.patient?.user?.fullName || t('patientFallback')}</TableCell>
-                      <TableCell>
-                        <span className="font-semibold text-surface-800">{tx.donorFullName}</span>
-                        <span className="block text-xs text-surface-600 font-mono">
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-medium text-surface-900 block">{tx.case?.patient?.user?.fullName || t('patientFallback')}</span>
+                        <span className="text-xs font-semibold text-primary-700 block mt-0.5">{localizeEnumLabel(tx.organType, tEnums, 'label')}</span>
+                      </TableCell>
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-medium text-surface-900 block">{tx.donorFullName}</span>
+                        <span className="block text-xs text-surface-500">
                           {t('relationLine', { relation: localizeEnumLabel(tx.donorRelation, tEnums, 'label'), nationality: tx.donorNationality })}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         {tx.form21EmbassyNocUrl ? (
-                          <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-sm">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" /> {t('form21Uploaded')}
+                          <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {t('form21Uploaded')}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-sm">
-                            <AlertCircle className="w-4 h-4 shrink-0" /> {t('form21Pending')}
+                          <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-xs">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {t('form21Pending')}
                           </span>
                         )}
+                        <span className={`block text-xs mt-0.5 ${tx.committeeNocNumber ? 'font-mono text-surface-700' : 'text-surface-500'}`}>
+                          {tx.committeeNocNumber || t('awaitingCommittee')}
+                        </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         <StatusBadge status={tx.approvalStatus} />
                       </TableCell>
-                      <TableCell numeric className="font-mono text-surface-700">
-                        {tx.committeeNocNumber || t('awaitingCommittee')}
-                      </TableCell>
-                      <TableCell align="end">
+                      <TableCell align="end" className="px-5 py-3.5">
                         {tx.caseId && (
                           <Link
                             href={`/admin/cases/${tx.caseId}`}
-                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-semibold text-surface-700 hover:bg-surface-50 transition-colors"
+                            className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                           >
                             {t('openCaseBtn')}
                           </Link>
@@ -910,15 +940,15 @@ export default function ComprehensiveComplianceHub() {
       {/* Tab 5: NABH Grievance Desk */}
       {activeTab === 'grievances' && (
         <TabPanel>
-          <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-100">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-surface-900">{t('grievancesTitle')}</h3>
-                <p className="text-sm text-surface-600 mt-0.5">
+                <h3 className="text-base font-semibold text-surface-900">{t('grievancesTitle')}</h3>
+                <p className="text-xs text-surface-600 mt-0.5">
                   {t('grievancesSla')}
                 </p>
               </div>
-              <div className="inline-flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 shrink-0">
                 <span className="text-xs px-2.5 py-1 rounded-md bg-primary-50 text-primary-800 font-semibold border border-primary-200">
                   {t('nabhStandardBadge')}
                 </span>
@@ -926,7 +956,9 @@ export default function ComprehensiveComplianceHub() {
             </div>
 
             {loadingGrievances ? (
-              <PageLoader compact />
+              <div className="p-6">
+                <PageLoader compact />
+              </div>
             ) : filteredGrievances.length === 0 ? (
               <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? t('grievancesEmptySearch') : t('grievancesEmpty')}
@@ -935,46 +967,50 @@ export default function ComprehensiveComplianceHub() {
               <Table>
                 <TableHeader>
                   <TableRow hover={false}>
-                    <TableHead>{t('thTicketNo')}</TableHead>
-                    <TableHead>{t('thCategorySeverity')}</TableHead>
-                    <TableHead>{t('thPatientSubject')}</TableHead>
-                    <TableHead>{t('thNabhTimeline')}</TableHead>
-                    <TableHead>{t('thStatus')}</TableHead>
-                    <TableHead align="end">{t('thActions')}</TableHead>
+                    <TableHead className="px-5">{t('thTicketNo')}</TableHead>
+                    <TableHead className="px-5">{t('thPatientSubject')}</TableHead>
+                    <TableHead className="px-5">{t('thNabhTimeline')}</TableHead>
+                    <TableHead className="px-5">{t('thStatus')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-surface-100">
                   {filteredGrievances.map((g) => (
                     <TableRow key={g.id}>
-                      <TableCell numeric className="font-mono font-semibold text-primary-700">{g.ticketNumber}</TableCell>
-                      <TableCell>
-                        <span className="font-semibold text-surface-800 block">{localizeEnumLabel(g.category, tEnums, 'label')}</span>
-                        <span className={`text-xs font-semibold ${g.severity === 'CRITICAL' ? 'text-danger-700' : 'text-surface-600'}`}>
-                          {localizeEnumLabel(g.severity, tEnums, 'label')}
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-mono font-semibold text-primary-700 block">{g.ticketNumber}</span>
+                        <span className="text-xs text-surface-600 block mt-0.5">
+                          {localizeEnumLabel(g.category, tEnums, 'label')} ·{' '}
+                          <span className={g.severity === 'CRITICAL' ? 'text-danger-700 font-semibold' : 'text-surface-500'}>
+                            {localizeEnumLabel(g.severity, tEnums, 'label')}
+                          </span>
                         </span>
                       </TableCell>
-                      <TableCell>
-                        <span className="font-semibold text-surface-900">{g.subject}</span>
-                        <span className="block text-sm text-surface-600 truncate max-w-xs">{g.description}</span>
+                      <TableCell className="px-5 py-3.5">
+                        {g.patient?.user?.fullName && (
+                          <span className="text-xs font-medium text-surface-500 block">{g.patient.user.fullName}</span>
+                        )}
+                        <span className="font-medium text-surface-900 block">{g.subject}</span>
+                        <span className="block text-xs text-surface-500 truncate max-w-xs">{g.description}</span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         {!g.acknowledgedAt ? (
-                          <span className="text-warning-700 font-bold text-xs block">
+                          <span className="text-warning-700 font-semibold text-xs block tabular-nums">
                             {g.ackRemainingHours > 0 ? t('ackSlaHours', { hours: g.ackRemainingHours }) : t('ackSlaBreached')}
                           </span>
                         ) : (
-                          <span className="text-success-700 font-bold text-xs block">
+                          <span className="text-success-700 font-semibold text-xs block">
                             {t('acknowledgedLabel')}
                           </span>
                         )}
-                        <span className="text-xs text-surface-600 font-mono tabular-nums">
+                        <span className="text-xs text-surface-600 tabular-nums">
                           {g.resRemainingHours > 0 ? t('resSlaHours', { hours: g.resRemainingHours }) : t('resSlaBreached')}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-5 py-3.5">
                         <StatusBadge status={g.status} />
                       </TableCell>
-                      <TableCell align="end">
+                      <TableCell align="end" className="px-5 py-3.5">
                         <div className="inline-flex items-center justify-end gap-2">
                           {!g.acknowledgedAt && (
                             <Button
@@ -982,13 +1018,13 @@ export default function ComprehensiveComplianceHub() {
                               variant="secondary"
                               isLoading={acknowledgingId === g.id}
                               onClick={() => setPendingAckGrievance(g)}
-                              className="min-h-11"
+                              className="min-h-10"
                             >
                               {t('acknowledgeBtn')}
                             </Button>
                           )}
                           {g.status !== 'RESOLVED' && (
-                            <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-11">
+                            <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-10">
                               {t('resolveBtn')}
                             </Button>
                           )}
@@ -1006,16 +1042,18 @@ export default function ComprehensiveComplianceHub() {
       {/* Tab 6: FEMA & Remittances */}
       {activeTab === 'fema' && (
         <TabPanel>
-          <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
-            <div className="pb-3 border-b border-surface-100">
-              <h3 className="text-base font-bold text-surface-900">{t('femaTitle')}</h3>
-              <p className="text-sm text-surface-600 mt-0.5">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h3 className="text-base font-semibold text-surface-900">{t('femaTitle')}</h3>
+              <p className="text-xs text-surface-600 mt-0.5">
                 {t('femaDesc')}
               </p>
             </div>
 
             {loadingFema ? (
-              <PageLoader compact />
+              <div className="p-6">
+                <PageLoader compact />
+              </div>
             ) : filteredFemaList.length === 0 ? (
               <div className="py-12 text-center text-sm text-surface-600">
                 {normalizedSearch ? t('femaEmptySearch') : t('femaEmpty')}
@@ -1024,29 +1062,34 @@ export default function ComprehensiveComplianceHub() {
               <Table>
                 <TableHeader>
                   <TableRow hover={false}>
-                    <TableHead>{t('thSwiftUtr')}</TableHead>
-                    <TableHead>{t('thFircNo')}</TableHead>
-                    <TableHead>{t('thRemittingBankCountry')}</TableHead>
-                    <TableHead>{t('thForeignAmount')}</TableHead>
-                    <TableHead>{t('thInrRealized')}</TableHead>
-                    <TableHead>{t('thGstLut')}</TableHead>
+                    <TableHead className="px-5">{t('thSwiftUtr')}</TableHead>
+                    <TableHead className="px-5">{t('thRemittingBankCountry')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thForeignAmount')}</TableHead>
+                    <TableHead align="end" className="px-5">{t('thInrRealized')}</TableHead>
+                    <TableHead className="px-5">{t('thGstLut')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-surface-100">
                   {filteredFemaList.map((f) => (
                     <TableRow key={f.id}>
-                      <TableCell className="font-mono font-semibold text-primary-700">{f.swiftReference}</TableCell>
-                      <TableCell className="font-mono text-surface-800">{f.fircNumber || t('pendingIssuance')}</TableCell>
-                      <TableCell>
-                        <span className="font-semibold text-surface-900">{f.remittingBank}</span>
-                        <span className="block text-xs text-surface-600">{f.remittingCountry}</span>
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-mono font-semibold text-primary-700 block">{f.swiftReference}</span>
+                        <span className={`text-xs block mt-0.5 ${f.fircNumber ? 'font-mono text-surface-600' : 'text-surface-500'}`}>
+                          {t('thFircNo')}: {f.fircNumber || t('pendingIssuance')}
+                        </span>
                       </TableCell>
-                      <TableCell numeric className="font-semibold text-surface-900">{f.foreignCurrency} {Number(f.foreignAmount).toLocaleString(LOCALE_META[normalizeLocale(locale)].intlTag)}</TableCell>
-                      <TableCell numeric className="font-semibold text-success-700">
+                      <TableCell className="px-5 py-3.5">
+                        <span className="font-medium text-surface-900 block">{f.remittingBank}</span>
+                        <span className="block text-xs text-surface-500">{f.remittingCountry}</span>
+                      </TableCell>
+                      <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                        {f.foreignCurrency} {Number(f.foreignAmount).toLocaleString(LOCALE_META[normalizeLocale(locale)].intlTag)}
+                      </TableCell>
+                      <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-success-700">
                         <PriceTag amountInINR={Number(f.inrRealizedAmount)} size="sm" />
                       </TableCell>
-                      <TableCell>
-                        <span className="inline-flex items-center gap-1 text-success-700 font-bold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
+                      <TableCell className="px-5 py-3.5">
+                        <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200 whitespace-nowrap">
                           <CheckCircle2 className="w-3 h-3" /> {t('zeroRatedLut')}
                         </span>
                       </TableCell>
@@ -1061,7 +1104,11 @@ export default function ComprehensiveComplianceHub() {
 
       <Modal
         open={resolveGrievanceModal.open}
-        onClose={() => setResolveGrievanceModal({ open: false, id: '', notes: '' })}
+        onClose={() => {
+          setConfirmResolveOpen(false);
+          setResolveGrievanceModal({ open: false, id: '', notes: '' });
+        }}
+        preventClose={resolvingGrievance || confirmResolveOpen}
         title={t('resolveModalTitle')}
         subtitle={t('resolveModalSubtitle')}
         maxWidth="md"
@@ -1080,7 +1127,7 @@ export default function ComprehensiveComplianceHub() {
                 setResolveGrievanceModal((prev) => ({ ...prev, notes: e.target.value }))
               }
               placeholder={t('resolveSummaryPlaceholder')}
-              className="w-full p-2.5 border border-surface-400 rounded-lg text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -1088,7 +1135,11 @@ export default function ComprehensiveComplianceHub() {
               type="button"
               variant="secondary"
               className="min-h-11"
-              onClick={() => setResolveGrievanceModal({ open: false, id: '', notes: '' })}
+              disabled={resolvingGrievance}
+              onClick={() => {
+                setConfirmResolveOpen(false);
+                setResolveGrievanceModal({ open: false, id: '', notes: '' });
+              }}
             >
               {t('cancelBtn')}
             </Button>
@@ -1101,7 +1152,11 @@ export default function ComprehensiveComplianceHub() {
 
       <Modal
         open={formCModal.open}
-        onClose={() => setFormCModal({ open: false, id: '', appNo: '' })}
+        onClose={() => {
+          setConfirmFormCOpen(false);
+          setFormCModal({ open: false, id: '', appNo: '' });
+        }}
+        preventClose={submittingFormC || confirmFormCOpen}
         title={t('formCModalTitle')}
         subtitle={t('formCModalSubtitle')}
         maxWidth="md"
@@ -1118,7 +1173,7 @@ export default function ComprehensiveComplianceHub() {
               value={formCModal.appNo}
               onChange={(e) => setFormCModal((prev) => ({ ...prev, appNo: e.target.value }))}
               placeholder={t('formCRefPlaceholder')}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-lg text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -1126,7 +1181,11 @@ export default function ComprehensiveComplianceHub() {
               type="button"
               variant="secondary"
               className="min-h-11"
-              onClick={() => setFormCModal({ open: false, id: '', appNo: '' })}
+              disabled={submittingFormC}
+              onClick={() => {
+                setConfirmFormCOpen(false);
+                setFormCModal({ open: false, id: '', appNo: '' });
+              }}
             >
               {t('cancelBtn')}
             </Button>
@@ -1136,6 +1195,70 @@ export default function ComprehensiveComplianceHub() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmResolveOpen}
+        title={t('resolveModalTitle')}
+        message={t('grievancesSla')}
+        details={(() => {
+          const g = grievances.find((item) => item.id === resolveGrievanceModal.id);
+          return [
+            {
+              label: t('detailRecordRef'),
+              value: g?.ticketNumber || resolveGrievanceModal.id,
+            },
+            ...(g
+              ? [
+                  {
+                    label: t('detailComplianceType'),
+                    value: `${localizeEnumLabel(g.category, tEnums, 'label')} (${localizeEnumLabel(g.severity, tEnums, 'label')})`,
+                  },
+                ]
+              : []),
+            {
+              label: t('resolveSummaryLabel').replace(/\s*\*$/, ''),
+              value: resolveGrievanceModal.notes.trim(),
+            },
+          ] satisfies ConfirmDialogDetail[];
+        })()}
+        confirmLabel={t('markResolvedBtn')}
+        variant="warning"
+        loading={resolvingGrievance}
+        onConfirm={() => void executeResolveGrievance()}
+        onCancel={() => setConfirmResolveOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmFormCOpen}
+        title={t('formCModalTitle')}
+        message={t('formCModalSubtitle')}
+        details={(() => {
+          const rec = formCRecords.find((item) => item.id === formCModal.id);
+          return [
+            ...(rec
+              ? [
+                  {
+                    label: t('thGuestPatient'),
+                    value: `${rec.guestFullName} (${rec.nationality})`,
+                  },
+                  {
+                    label: t('thPassportVisa'),
+                    value: `${rec.passportNumber} · ${rec.visaNumber}`,
+                  },
+                ]
+              : []),
+            {
+              label: t('formCRefLabel').replace(/\s*\*$/, ''),
+              value: formCModal.appNo.trim(),
+            },
+          ] satisfies ConfirmDialogDetail[];
+        })()}
+        confirmLabel={t('confirmSubmissionBtn')}
+        variant="warning"
+        loading={submittingFormC}
+        onConfirm={() => void executeFormC()}
+        onCancel={() => setConfirmFormCOpen(false)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingAckGrievance)}

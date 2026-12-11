@@ -44,8 +44,10 @@ export default function AdminSpecialisationsPage() {
     name: '',
   });
   const [deactivating, setDeactivating] = useState(false);
+  const [confirmSaveSpecOpen, setConfirmSaveSpecOpen] = useState(false);
   const specNameId = useId();
   const specDescId = useId();
+  const specActiveId = useId();
 
   const fetchSpecs = useCallback(async () => {
     setLoading(true);
@@ -86,8 +88,7 @@ export default function AdminSpecialisationsPage() {
     setShowModal(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveSpec = async () => {
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
@@ -115,7 +116,21 @@ export default function AdminSpecialisationsPage() {
       toast.error(t('saveError'));
     } finally {
       setSaving(false);
+      setConfirmSaveSpecOpen(false);
     }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editing && form.isActive !== editing.isActive) {
+      if (!form.isActive && editing._count.doctors > 0) {
+        toast.error(t('hasDoctorsError'));
+        return;
+      }
+      setConfirmSaveSpecOpen(true);
+      return;
+    }
+    void executeSaveSpec();
   };
 
   const handleDeactivate = async () => {
@@ -238,7 +253,11 @@ export default function AdminSpecialisationsPage() {
 
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setConfirmSaveSpecOpen(false);
+          setShowModal(false);
+        }}
+        preventClose={saving || confirmSaveSpecOpen}
         title={editing ? t('modalEditTitle') : t('modalAddTitle')}
         maxWidthClass="max-w-md"
       >
@@ -269,10 +288,10 @@ export default function AdminSpecialisationsPage() {
             />
           </div>
           {editing && (
-            <label htmlFor="specActive" className="inline-flex items-center gap-2 text-sm font-medium text-surface-700 min-h-11 cursor-pointer">
+            <label htmlFor={specActiveId} className="inline-flex items-center gap-2 text-sm font-medium text-surface-700 min-h-11 cursor-pointer">
               <input
                 type="checkbox"
-                id="specActive"
+                id={specActiveId}
                 checked={form.isActive}
                 onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 className="w-4 h-4 rounded accent-primary-600"
@@ -301,6 +320,21 @@ export default function AdminSpecialisationsPage() {
         loading={deactivating}
         onConfirm={handleDeactivate}
         onCancel={() => setDeactivateConfirm({ open: false, id: '', name: '' })}
+      />
+
+      <ConfirmDialog
+        open={confirmSaveSpecOpen && Boolean(editing)}
+        title={!form.isActive ? t('confirmDeactivateTitle') : t('modalEditTitle')}
+        message={!form.isActive ? t('confirmDeactivateMsg', { name: form.name }) : t('subtitle')}
+        details={[
+          { label: t('nameLabel'), value: form.name },
+          { label: t('activeCheckbox'), value: form.isActive ? t('activeBadge') : t('inactiveBadge') },
+        ]}
+        confirmLabel={t('saveBtn')}
+        variant={!form.isActive ? 'danger' : 'primary'}
+        loading={saving}
+        onConfirm={() => void executeSaveSpec()}
+        onCancel={() => setConfirmSaveSpecOpen(false)}
       />
     </div>
   );

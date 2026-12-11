@@ -1041,7 +1041,7 @@
     "dashboard": {
       "loading": "Loading operational counts...",
       "title": "Operations Overview",
-      "subtitle": "Real-time status of your assigned medical travelers and treatment pipelines.",
+      "subtitle": "Current status of your assigned international patients and treatment cases.",
       "kpiAssignedCohort": "Assigned Cohort",
       "kpiActiveCases": "Active Cases",
       "kpiUpcomingAppts": "Upcoming Appointments",
@@ -1177,7 +1177,7 @@
       "confirmCloseTitle": "Close Patient Case File?",
       "confirmEscalateTitle": "Confirm Escalated Case Save?",
       "confirmCloseMsg": "Closing this case locks coordinator stage transitions and marks the medical journey concluded. Only a Super Admin can reopen a closed case.",
-      "confirmEscalateMsg": "Saving an urgent flag or escalation note elevates this case in the Admin Escalations queue for immediate oversight.",
+      "confirmEscalateMsg": "Saving an urgent flag or escalation note highlights this case in the Admin Escalations queue for priority review.",
       "confirmCloseBtn": "Confirm & Close Case",
       "confirmEscalateBtn": "Confirm & Save Escalation",
       "detailCaseRef": "Case Ref",

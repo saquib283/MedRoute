@@ -404,7 +404,7 @@ export default function AnalyticsPage() {
                       </div>
                       <div className="h-2 bg-surface-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="h-full rounded-full transition-[width] duration-500"
                           style={{
                             width: `${pct}%`,
                             backgroundColor:
@@ -447,7 +447,7 @@ export default function AnalyticsPage() {
                         </div>
                         <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-primary-600 transition-all duration-500"
+                            className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -585,7 +585,7 @@ export default function AnalyticsPage() {
                 </div>
                 <div className="h-2 bg-surface-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-primary-600 transition-all duration-500"
+                    className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
                     style={{ width: `${collectionPct}%` }}
                   />
                 </div>
@@ -814,7 +814,7 @@ export default function AnalyticsPage() {
                           </div>
                           <div className="h-2 bg-surface-100 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                              className={`h-full rounded-full transition-[width] duration-500 ${barColor}`}
                               style={{ width: `${stage.count > 0 ? Math.max(pct, 4) : 0}%` }}
                             />
                           </div>
@@ -1039,123 +1039,121 @@ export default function AnalyticsPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Hospital Utilization Table */}
-            <Card padding="none" className="overflow-hidden">
-              <div className="px-5 py-4 border-b border-surface-200">
-                <h2 className="text-base font-semibold text-surface-900">{t('hospUtilTitle')}</h2>
-                <p className="text-xs text-surface-500 mt-0.5">
-                  {t('hospUtilSub')}
-                </p>
-              </div>
-              <Table>
-                <TableHeader>
+          {/* Hospital Utilization Table — Full Width */}
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h2 className="text-base font-semibold text-surface-900">{t('hospUtilTitle')}</h2>
+              <p className="text-xs text-surface-500 mt-0.5">
+                {t('hospUtilSub')}
+              </p>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow hover={false}>
+                  <TableHead className="px-5">{t('thHospital')}</TableHead>
+                  <TableHead className="px-5">{t('thCity')}</TableHead>
+                  <TableHead align="end" className="px-5">{t('thDoctors')}</TableHead>
+                  <TableHead align="end" className="px-5">{t('thComm')}</TableHead>
+                  <TableHead align="end" className="px-5">{t('thAppts')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.hospitalUtilization.length === 0 ? (
                   <TableRow hover={false}>
-                    <TableHead>{t('thHospital')}</TableHead>
-                    <TableHead>{t('thCity')}</TableHead>
-                    <TableHead align="end">{t('thDoctors')}</TableHead>
-                    <TableHead align="end">{t('thComm')}</TableHead>
-                    <TableHead align="end">{t('thAppts')}</TableHead>
+                    <TableCell colSpan={5} align="center" className="px-5 py-8 text-surface-500">
+                      {t('noHospitalData')}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.hospitalUtilization.length === 0 ? (
-                    <TableRow hover={false}>
-                      <TableCell colSpan={5} align="center" className="px-5 py-8 text-surface-500">
-                        {t('noHospitalData')}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    data.hospitalUtilization.map((h, i) => {
-                      const pct = Math.round((h.appointments / maxHospAppt) * 100);
-                      const displayRate = h.effectiveCommissionRate ?? h.commissionRate;
-                      return (
-                        <TableRow key={h.id}>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums shrink-0">
-                                {i + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="font-medium text-surface-900 truncate">{h.name}</p>
-                                <div className="h-1 bg-surface-100 rounded-full overflow-hidden mt-1 w-28">
-                                  <div
-                                    className="h-full rounded-full bg-primary-600"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
+                ) : (
+                  data.hospitalUtilization.map((h, i) => {
+                    const pct = Math.round((h.appointments / maxHospAppt) * 100);
+                    const displayRate = h.effectiveCommissionRate ?? h.commissionRate;
+                    return (
+                      <TableRow key={h.id}>
+                        <TableCell className="px-5 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums shrink-0">
+                              {i + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-medium text-surface-900">{h.name}</p>
+                              <div className="h-1 bg-surface-100 rounded-full overflow-hidden mt-1 w-36">
+                                <div
+                                  className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
+                                  style={{ width: `${pct}%` }}
+                                />
                               </div>
                             </div>
-                          </TableCell>
-                          <TableCell className="text-surface-600">{h.city}</TableCell>
-                          <TableCell align="end" numeric className="text-surface-700">
-                            {h.doctors}
-                          </TableCell>
-                          <TableCell align="end" numeric className="text-surface-700">
-                            <span>{displayRate}%</span>
-                            {h.hasActiveOverride && (
-                              <span className="block text-xs text-warning-700 font-medium">
-                                {t('overrideBaseNote', { rate: h.commissionRate })}
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell align="end" numeric className="font-semibold text-surface-900">
-                            {h.appointments}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </Card>
-
-            {/* Doctor Consultation Leaderboard */}
-            <Card padding="none" className="overflow-hidden">
-              <div className="px-5 py-4 border-b border-surface-200">
-                <h2 className="text-base font-semibold text-surface-900">
-                  {t('docLeaderboardTitle')}
-                </h2>
-                <p className="text-xs text-surface-500 mt-0.5">{t('docLeaderboardSub')}</p>
-              </div>
-              <div className="divide-y divide-surface-200">
-                {data.doctorLeaderboard.map((d, i) => {
-                  const pct = Math.round((d.appointments / maxDocAppt) * 100);
-                  return (
-                    <div key={d.id} className="px-5 py-3.5 hover:bg-surface-100/60 transition-colors">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums">
-                            {i + 1}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium text-surface-900">{d.name}</p>
-                            <p className="text-xs text-surface-500">
-                              {d.specialisation} • {d.hospital}
-                            </p>
                           </div>
-                        </div>
-                        <span className="text-sm font-semibold tabular-nums text-surface-900">
-                          {d.appointments}
-                        </span>
-                      </div>
-                      <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden ml-8">
-                        <div
-                          className="h-full rounded-full bg-primary-600 transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                {data.doctorLeaderboard.length === 0 && (
-                  <div className="px-5 py-8 text-center text-sm text-surface-500">
-                    {t('noDoctorData')}
-                  </div>
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5 text-surface-600">{h.city}</TableCell>
+                        <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
+                          {h.doctors}
+                        </TableCell>
+                        <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
+                          <span>{displayRate}%</span>
+                          {h.hasActiveOverride && (
+                            <span className="block text-xs text-warning-700 font-medium">
+                              {t('overrideBaseNote', { rate: h.commissionRate })}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                          {h.appointments}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
-              </div>
-            </Card>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
+
+          {/* Doctor Consultation Leaderboard */}
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h2 className="text-base font-semibold text-surface-900">
+                {t('docLeaderboardTitle')}
+              </h2>
+              <p className="text-xs text-surface-500 mt-0.5">{t('docLeaderboardSub')}</p>
+            </div>
+            <div className="divide-y divide-surface-200">
+              {data.doctorLeaderboard.map((d, i) => {
+                const pct = Math.round((d.appointments / maxDocAppt) * 100);
+                return (
+                  <div key={d.id} className="px-5 py-3.5 hover:bg-surface-100/60 transition-colors">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums">
+                          {i + 1}
+                        </span>
+                        <div>
+                          <p className="text-sm font-medium text-surface-900">{d.name}</p>
+                          <p className="text-xs text-surface-500">
+                            {d.specialisation} • {d.hospital}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums text-surface-900">
+                        {d.appointments}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden ml-8">
+                      <div
+                        className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+              {data.doctorLeaderboard.length === 0 && (
+                <div className="px-5 py-8 text-center text-sm text-surface-500">
+                  {t('noDoctorData')}
+                </div>
+              )}
+            </div>
+          </Card>
         </TabPanel>
       )}
     </div>

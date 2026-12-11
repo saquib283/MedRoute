@@ -10,11 +10,12 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
   icon?: React.ReactNode;
+  endAdornment?: React.ReactNode;
   helperText?: string;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, icon, helperText, className = '', id, ...props }, ref) => {
+  ({ label, error, icon, endAdornment, helperText, className = '', id, ...props }, ref) => {
     const generatedId = useId();
     const inputId = id || generatedId;
 
@@ -43,6 +44,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className={`
               w-full min-h-[44px] px-3 py-2 text-sm
               ${icon ? 'ps-9' : ''}
+              ${endAdornment ? 'pe-11' : ''}
               bg-white border rounded-md
               text-surface-900 placeholder:text-surface-500
               disabled:bg-surface-100 disabled:text-surface-500
@@ -65,6 +67,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             }
             {...props}
           />
+
+          {endAdornment && (
+            <div className="absolute inset-y-0 end-0 flex items-center">
+              {endAdornment}
+            </div>
+          )}
         </div>
 
         {error && (

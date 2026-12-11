@@ -259,7 +259,7 @@ export default function LoginPage() {
 
           {/* Developer / QA Demo Role Credentials Disclosure (non-production or explicitly enabled) */}
           {SHOW_DEMO_ACCOUNTS && (
-            <details className="bg-surface-50 rounded-lg border border-surface-200 group">
+            <details className="bg-surface-50 rounded-md border border-surface-200 group">
               <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-[13px] font-medium text-surface-700 select-none">
                 <span>{t('demoAccountsHeading')}</span>
                 <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
@@ -323,31 +323,30 @@ export default function LoginPage() {
               icon={<Mail className="w-4 h-4" />}
             />
 
-            <div className="relative">
-              <Input
-                label={t('passwordLabel')}
-                type={showPassword ? 'text' : 'password'}
-                placeholder={t('passwordPlaceholder')}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-                icon={<Lock className="w-4 h-4" />}
-                className="pe-11"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute end-0 bottom-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-              >
-                {showPassword ? (
-                  <EyeOff className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
+            <Input
+              label={t('passwordLabel')}
+              type={showPassword ? 'text' : 'password'}
+              placeholder={t('passwordPlaceholder')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              icon={<Lock className="w-4 h-4" />}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors rounded-md"
+                  aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              }
+            />
 
             <div className="flex items-center justify-between text-[13px] pt-0.5">
               <label className="min-h-11 inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
@@ -373,12 +372,12 @@ export default function LoginPage() {
 
             <p className="text-sm text-center text-surface-600 pt-1">
               {t('newPatientPrompt')}{' '}
-              <Link href="/register" className="font-medium text-primary-700 hover:text-primary-800 transition-colors">
+              <Link href="/register" className="inline-flex items-center min-h-10 px-1 font-medium text-primary-700 hover:text-primary-800 transition-colors">
                 {t('createAccount')}
               </Link>
             </p>
 
-            <div className="bg-surface-50 border border-surface-200 rounded-lg p-3">
+            <div className="bg-surface-50 border border-surface-200 rounded-md p-3">
               <Link
                 href="/inquiry"
                 className="min-h-11 flex items-center justify-between gap-2 text-[13px] font-medium text-surface-700 hover:text-primary-700 transition-colors"
@@ -398,7 +397,7 @@ export default function LoginPage() {
       {/* STEP 2: 2FA TOTP Verification */}
       {step === '2fa' && (
         <div className="space-y-5 animate-fade-in">
-          <div className="w-10 h-10 bg-surface-100 border border-surface-200 rounded-lg flex items-center justify-center text-primary-600">
+          <div className="w-10 h-10 bg-surface-100 border border-surface-200 rounded-md flex items-center justify-center text-primary-600">
             <ShieldCheck className="w-5 h-5" />
           </div>
 
@@ -457,7 +456,7 @@ export default function LoginPage() {
       {/* STEP 3: 2FA Setup Form */}
       {step === '2fa-setup' && (
         <div className="space-y-5 animate-fade-in">
-          <div className="w-10 h-10 bg-warning-50 border border-warning-200 rounded-lg flex items-center justify-center text-warning-700">
+          <div className="w-10 h-10 bg-warning-50 border border-warning-200 rounded-md flex items-center justify-center text-warning-700">
             <ShieldCheck className="w-5 h-5" />
           </div>
 

@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -67,7 +68,6 @@ const STATUS_VALUES = [
   'CONFIRMED',
   'IN_PROGRESS',
   'COMPLETED',
-  'RESCHEDULED',
 ] as const;
 
 export default function DoctorAppointmentsPage() {
@@ -231,45 +231,42 @@ export default function DoctorAppointmentsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header & Filter Tabs */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">{t('title')}</h1>
-          <p className="text-sm text-surface-500 mt-0.5">
-            {t('subtitle')}
-          </p>
-        </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('searchAria')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('searchPlaceholder')}
+                className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+              />
+            </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={t('searchAria')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-            />
-          </div>
-
-          <div className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start">
-            {(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                className={`min-h-10 px-3.5 py-1.5 rounded text-xs font-medium transition-colors ${
-                  filter === tab
-                    ? 'bg-white text-surface-900 shadow-2xs font-semibold'
-                    : 'text-surface-600 hover:text-surface-900'
-                }`}
-              >
-                {t(`tabLabels.${tab}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+            <div className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start">
+              {(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setFilter(tab)}
+                  className={`min-h-10 px-3.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                    filter === tab
+                      ? 'bg-white text-surface-900 shadow-2xs font-semibold'
+                      : 'text-surface-600 hover:text-surface-900'
+                  }`}
+                >
+                  {t(`tabLabels.${tab}`)}
+                </button>
+              ))}
+            </div>
+          </>
+        }
+      />
 
       {/* Appointments List */}
       {loading ? (
@@ -374,14 +371,15 @@ export default function DoctorAppointmentsPage() {
                     )}
                     <div className="w-44">
                       <Select
-                        aria-label={t('statusAria', { name: appt.patient.user.fullName })}
+                        ariaLabel={t('statusAria', { name: appt.patient.user.fullName })}
                         value={appt.status}
+                        placeholder={localizeEnumLabel(appt.status, tEnums, 'status')}
                         onChange={(newStatus) => {
                           if (newStatus === appt.status) return;
                           setPendingStatusChange({ appt, newStatus });
                         }}
                         options={statusOptions}
-                        disabled={isSaving}
+                        disabled={isSaving || appt.status === 'CANCELLED'}
                       />
                     </div>
 
@@ -472,12 +470,16 @@ export default function DoctorAppointmentsPage() {
       <ConfirmDialog
         open={Boolean(pendingStatusChange)}
         title={
-          pendingStatusChange?.newStatus === 'COMPLETED'
+          pendingStatusChange?.newStatus === 'CANCELLED'
+            ? t('cancelModal.title')
+            : pendingStatusChange?.newStatus === 'COMPLETED'
             ? t('confirmStatus.completedTitle')
             : t('confirmStatus.changeTitle')
         }
         message={
-          pendingStatusChange?.newStatus === 'COMPLETED'
+          pendingStatusChange?.newStatus === 'CANCELLED'
+            ? t('cancelModal.subtitle')
+            : pendingStatusChange?.newStatus === 'COMPLETED'
             ? t('confirmStatus.completedMessage')
             : t('confirmStatus.changeMessage')
         }
@@ -513,12 +515,20 @@ export default function DoctorAppointmentsPage() {
         }
         confirmLabel={
           pendingStatusChange
-            ? t('confirmStatus.confirmPrefix', {
-                status: localizeEnumLabel(pendingStatusChange.newStatus, tEnums, 'status'),
-              })
+            ? pendingStatusChange.newStatus === 'CANCELLED'
+              ? t('cancelModal.confirmBtn')
+              : t('confirmStatus.confirmPrefix', {
+                  status: localizeEnumLabel(pendingStatusChange.newStatus, tEnums, 'status'),
+                })
             : t('confirmStatus.updateFallback')
         }
-        variant={pendingStatusChange?.newStatus === 'COMPLETED' ? 'primary' : 'warning'}
+        variant={
+          pendingStatusChange?.newStatus === 'CANCELLED'
+            ? 'danger'
+            : pendingStatusChange?.newStatus === 'COMPLETED'
+            ? 'primary'
+            : 'warning'
+        }
         loading={
           Boolean(pendingStatusChange) &&
           updatingId === pendingStatusChange?.appt.id

@@ -385,16 +385,6 @@
     "submitFollowUpAlertBtn": "Log Check-In for Doctor Alert",
     "submitFollowUpBtn": "Submit Recovery Check-In"
   },
-  "appointments": {
-    "title": "Appointments & Teleconsultations",
-    "subtitle": "Manage hospital consultations, pre-op assessments, and follow-up calls.",
-    "bookButton": "Request Consultation"
-  },
-  "documents": {
-    "title": "Medical Records & Passport Vault",
-    "subtitle": "Upload medical scans, lab reports, passport copies, and download verified certificates.",
-    "uploadButton": "Upload Document"
-  },
   "accommodations": {
     "title": "Recovery Stays & Partner Hotels",
     "subtitle": "Accredited partner hotels and step-free recovery suites inspected for post-procedure comfort near your treating hospital.",
@@ -451,7 +441,7 @@
     "accreditedBadge": "Accredited Recovery Hotel",
     "partnerHotelTag": "Partner recovery hotel",
     "overviewHeading": "Partner Hotel Overview",
-    "defaultDescription": "Partner hotel offering step-free recovery suites, dedicated medical concierge support, and seamless hospital transfers.",
+    "defaultDescription": "Partner hotel offering step-free recovery suites, dedicated medical concierge support, and coordinated hospital transfers.",
     "hospitalityTitle": "Recovery-Ready Hospitality",
     "hospitalityDesc": "Step-free suites, clinical dietary coordination, and FRRO Form 'C' desk support.",
     "shuttleTitle": "Hospital Shuttle Proximity",
@@ -518,7 +508,7 @@
     "colAmount": "Amount",
     "netInvoicedTotal": "Net Invoiced Total",
     "notePrefix": "Note:",
-    "officialFooter": "Official hospital statement — receipts update upon settlement",
+    "officialFooter": "Official hospital statement · receipts update upon settlement",
     "downloadPdf": "Download PDF Invoice",
     "payBalance": "Pay Balance",
     "modalTitle": "Settle Hospital Invoice",
@@ -625,10 +615,6 @@
       "reportsLabel": "Review Uploaded Reports",
       "reportsPrompt": "Hi, I have uploaded new medical reports to my Document Vault. Could the doctor review them?"
     }
-  },
-  "profile": {
-    "title": "Health & Travel Profile",
-    "subtitle": "Keep your passport, emergency contacts, allergies, and language preferences current."
   },
   "grievance": {
     "title": "Help, Concerns & Grievance Redressal",
@@ -845,8 +831,8 @@
       "ENT": "ENT",
       "General Surgery": "General Surgery"
     },
-    "unsavedStickyMsg": "You have unsaved changes — click Save Medical Profile to persist them.",
-    "encryptedFooterNote": "Protected with end-to-end clinical encryption",
+    "unsavedStickyMsg": "You have unsaved changes. Click Save Medical Profile to save them.",
+    "encryptedFooterNote": "Protected with AES-256 encrypted storage and TLS in transit",
     "savingChanges": "Saving Changes…",
     "saveProfileBtn": "Save Medical Profile",
     "deleteDialogTitle": "Delete {category} Record?",

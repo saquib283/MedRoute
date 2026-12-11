@@ -51,7 +51,7 @@ export function Tabs({ tabs, activeTab, onChange, variant = 'underline', classNa
 
   return (
     <div className={`border-b border-surface-200 ${className}`}>
-      <nav className="flex gap-0 -mb-px overflow-x-auto" role="tablist">
+      <nav className="flex gap-0 -mb-px overflow-x-auto edge-fade-scroller no-scrollbar" role="tablist">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -59,7 +59,7 @@ export function Tabs({ tabs, activeTab, onChange, variant = 'underline', classNa
             role="tab"
             aria-selected={activeTab === tab.id}
             onClick={() => onChange(tab.id)}
-            className={`inline-flex items-center gap-2 px-4 py-3 min-h-[44px] text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-2.5 min-h-[44px] text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
               activeTab === tab.id
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-surface-600 hover:text-surface-900 hover:border-surface-300'

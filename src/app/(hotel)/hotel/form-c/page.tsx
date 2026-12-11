@@ -376,7 +376,7 @@ export default function HotelFormCPage() {
         </div>
       </Card>
 
-      <Card padding="none">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="p-8 space-y-3">
             {[1, 2, 3].map((i) => (
@@ -394,11 +394,9 @@ export default function HotelFormCPage() {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead>{t('colGuestVisa')}</TableHead>
-                <TableHead>{t('colReservation')}</TableHead>
                 <TableHead>{t('colPassportVisa')}</TableHead>
                 <TableHead>{t('colWindow')}</TableHead>
                 <TableHead>{t('colBoiApp')}</TableHead>
-                <TableHead>{t('colStatus')}</TableHead>
                 <TableHead align="end">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
@@ -414,21 +412,19 @@ export default function HotelFormCPage() {
                       <p className="text-xs text-surface-600">
                         {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
                       </p>
-                    </TableCell>
-                    <TableCell className="py-3.5 space-y-0.5 whitespace-nowrap">
-                      <p className="font-mono text-xs font-semibold text-surface-900">
-                        {rec.booking?.bookingNo || t('linkedCase')}
+                      <p className="text-xs text-surface-500 pt-0.5">
+                        <span className="font-mono font-medium text-primary-700">
+                          {rec.booking?.bookingNo || t('linkedCase')}
+                        </span>
+                        {rec.booking?.roomType ? ` · ${rec.booking.roomType}` : ''}
                       </p>
-                      {rec.booking?.roomType && (
-                        <p className="text-xs text-surface-500">{rec.booking.roomType}</p>
-                      )}
                     </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
+                    <TableCell numeric className="py-3.5 space-y-0.5">
                       <p className="font-mono text-xs font-semibold text-surface-900">{rec.passportNumber}</p>
                       <p className="font-mono text-xs text-surface-500">{rec.visaNumber}</p>
                     </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-1 whitespace-nowrap">
-                      <p className="text-xs text-surface-700">
+                    <TableCell numeric className="py-3.5 space-y-1">
+                      <p className="text-xs text-surface-700 tabular-nums">
                         {t('deadlinePrefix', { date: formatLocalizedDate(rec.deadline, locale, 'dateTime') })}
                       </p>
                       {isPending ? (
@@ -438,32 +434,32 @@ export default function HotelFormCPage() {
                             : t('hoursRemaining', { hours: rec.hoursRemaining })}
                         </Badge>
                       ) : (
-                        <span className="text-xs text-surface-500">
+                        <span className="text-xs text-surface-500 tabular-nums block">
                           {t('filedPrefix', {
                             date: rec.submittedAt ? formatLocalizedDate(rec.submittedAt, locale, 'dateTime') : '—',
                           })}
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="py-3.5 space-y-0.5">
-                      <p className="font-mono text-xs font-semibold text-surface-900">
-                        {rec.formCApplicationNumber || '—'}
+                    <TableCell className="py-3.5 space-y-1">
+                      <div>
+                        <StatusBadge status={rec.status} size="sm" />
+                      </div>
+                      <p className="font-mono text-xs font-medium text-surface-800">
+                        {rec.formCApplicationNumber || t('pendingBoiRef')}
                       </p>
                       {rec.submittedBy && (
-                        <p className="text-xs text-surface-500 truncate max-w-44">{rec.submittedBy}</p>
+                        <p className="text-xs text-surface-500 truncate max-w-40">{rec.submittedBy}</p>
                       )}
                     </TableCell>
-                    <TableCell className="py-3.5 whitespace-nowrap">
-                      <StatusBadge status={rec.status} size="sm" />
-                    </TableCell>
-                    <TableCell align="end" className="py-3.5 whitespace-nowrap">
+                    <TableCell align="end" className="py-3.5">
                       {rec.status === 'PENDING_SUBMISSION' && (
-                        <Button size="sm" onClick={() => openSubmitModal(rec)}>
+                        <Button size="sm" onClick={() => openSubmitModal(rec)} className="whitespace-nowrap">
                           {t('recordBoiBtn')}
                         </Button>
                       )}
                       {rec.status === 'SUBMITTED_TO_BOI' && (
-                        <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)}>
+                        <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)} className="whitespace-nowrap">
                           {t('markAcknowledgedBtn')}
                         </Button>
                       )}
@@ -731,7 +727,9 @@ export default function HotelFormCPage() {
               variant="warning"
               loading={creating}
               onConfirm={() => void executeCreateSubmit()}
-              onCancel={() => setPendingFormCConfirm(null)}
+              onCancel={() => {
+                if (!creating) setPendingFormCConfirm(null);
+              }}
             />
           );
         }
@@ -766,7 +764,9 @@ export default function HotelFormCPage() {
             variant="warning"
             loading={updatingBoi}
             onConfirm={() => void executeUpdateBoi()}
-            onCancel={() => setPendingFormCConfirm(null)}
+            onCancel={() => {
+              if (!updatingBoi) setPendingFormCConfirm(null);
+            }}
           />
         );
       })()}

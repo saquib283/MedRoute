@@ -34,6 +34,7 @@ interface Hospital {
 
 export default function AdminHospitalsPage() {
   const t = useTranslations('admin.hospitals');
+  const tActions = useTranslations('common.actions');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
 
@@ -90,13 +91,15 @@ export default function AdminHospitalsPage() {
   });
   const [saving, setSaving] = useState(false);
 
-  // Deactivate state
-  const [deactivateConfirm, setDeactivateConfirm] = useState<{ open: boolean; id: string; name: string }>({
+  // Deactivate / Reactivate & Override Confirmations
+  const [statusConfirm, setStatusConfirm] = useState<{ open: boolean; hospital: Hospital | null; nextActive: boolean }>({
     open: false,
-    id: '',
-    name: '',
+    hospital: null,
+    nextActive: false,
   });
   const [deactivating, setDeactivating] = useState(false);
+  const [confirmSaveHospitalOpen, setConfirmSaveHospitalOpen] = useState(false);
+  const [confirmAddOverrideOpen, setConfirmAddOverrideOpen] = useState(false);
   const [overrideDeleteConfirm, setOverrideDeleteConfirm] = useState<{ open: boolean; id: string }>({
     open: false,
     id: '',
@@ -130,7 +133,7 @@ export default function AdminHospitalsPage() {
     return () => clearTimeout(timer);
   }, [selectedHospitalId, fetchOverrides]);
 
-  const handleAddOverride = async (e: React.FormEvent) => {
+  const handleAddOverride = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedHospitalId) {
       toast.error(t('selectHospitalError'));
@@ -140,6 +143,10 @@ export default function AdminHospitalsPage() {
       toast.error(t('fillOverrideError'));
       return;
     }
+    setConfirmAddOverrideOpen(true);
+  };
+
+  const executeAddOverride = async () => {
     setSavingOverride(true);
     try {
       const res = await fetch('/api/v1/admin/hospitals/overrides', {
@@ -165,6 +172,7 @@ export default function AdminHospitalsPage() {
       toast.error(t('errorOccurred'));
     } finally {
       setSavingOverride(false);
+      setConfirmAddOverrideOpen(false);
     }
   };
 
@@ -234,8 +242,7 @@ export default function AdminHospitalsPage() {
     setShowModal(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveHospital = async () => {
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
@@ -273,22 +280,62 @@ export default function AdminHospitalsPage() {
       toast.error(t('saveError'));
     } finally {
       setSaving(false);
+      setConfirmSaveHospitalOpen(false);
     }
   };
 
-  const handleDeactivate = async () => {
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      editing &&
+      (form.isActive !== editing.isActive ||
+        (form.commissionRate.trim() || '') !== (editing.commissionRate?.toString() || ''))
+    ) {
+      setConfirmSaveHospitalOpen(true);
+      return;
+    }
+    void executeSaveHospital();
+  };
+
+  const handleToggleHospitalStatus = async () => {
+    const h = statusConfirm.hospital;
+    if (!h) return;
     setDeactivating(true);
     try {
-      const res = await fetch(`/api/v1/admin/hospitals?id=${deactivateConfirm.id}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (!data.success) {
-        toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
-        return;
+      if (!statusConfirm.nextActive) {
+        const res = await fetch(`/api/v1/admin/hospitals?id=${h.id}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json();
+        if (!data.success) {
+          toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
+          return;
+        }
+        toast.success(t('deactivatedSuccess'));
+      } else {
+        const res = await fetch('/api/v1/admin/hospitals', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: h.id,
+            name: h.name,
+            city: h.city,
+            address: h.address,
+            accreditation: h.accreditation || undefined,
+            contactPerson: h.contactPerson || undefined,
+            commissionRate: h.commissionRate !== null ? Number(h.commissionRate) : undefined,
+            departments: Array.isArray(h.departments) ? h.departments : [],
+            isActive: true,
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
+          return;
+        }
+        toast.success(t('updatedSuccess'));
       }
-      toast.success(t('deactivatedSuccess'));
-      setDeactivateConfirm({ open: false, id: '', name: '' });
+      setStatusConfirm({ open: false, hospital: null, nextActive: false });
       fetchHospitals();
     } catch {
       toast.error(t('errorOccurred'));
@@ -404,14 +451,23 @@ export default function AdminHospitalsPage() {
                     <Button variant="secondary" size="sm" className="flex-1" onClick={() => openEdit(h)}>
                       {t('editBtn')}
                     </Button>
-                    {h.isActive && (
+                    {h.isActive ? (
                       <Button
                         variant="ghost"
                         size="sm"
                         className="text-danger-600 hover:text-danger-700"
-                        onClick={() => setDeactivateConfirm({ open: true, id: h.id, name: h.name })}
+                        onClick={() => setStatusConfirm({ open: true, hospital: h, nextActive: false })}
                       >
                         {t('deactivateBtn')}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-primary-700 hover:text-primary-800"
+                        onClick={() => setStatusConfirm({ open: true, hospital: h, nextActive: true })}
+                      >
+                        {tActions('reactivate')}
                       </Button>
                     )}
                   </div>
@@ -520,7 +576,7 @@ export default function AdminHospitalsPage() {
                   <TableBody>
                     {overrides.map((o) => (
                       <TableRow key={o.id}>
-                        <TableCell numeric className="px-5 py-3 font-mono font-semibold text-primary-700">{Number(o.rate)}%</TableCell>
+                        <TableCell numeric className="px-5 py-3 font-semibold text-primary-700">{Number(o.rate)}%</TableCell>
                         <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.startDate, locale, 'short')}</TableCell>
                         <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.endDate, locale, 'short')}</TableCell>
                         <TableCell className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</TableCell>
@@ -545,7 +601,11 @@ export default function AdminHospitalsPage() {
 
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setConfirmSaveHospitalOpen(false);
+          setShowModal(false);
+        }}
+        preventClose={saving || confirmSaveHospitalOpen}
         title={editing ? t('editModalTitle') : t('addModalTitle')}
         maxWidth="lg"
       >
@@ -652,16 +712,78 @@ export default function AdminHospitalsPage() {
         </form>
       </Modal>
 
-      {/* Confirm Deactivation */}
+      {/* Confirm Deactivation / Reactivation */}
       <ConfirmDialog
-        open={deactivateConfirm.open}
-        title={t('deactivateConfirmTitle')}
-        message={t('deactivateConfirmMsg', { name: deactivateConfirm.name })}
-        confirmLabel={t('deactivateConfirmLabel')}
-        variant="danger"
+        open={statusConfirm.open}
+        title={statusConfirm.nextActive ? tActions('reactivate') : t('deactivateConfirmTitle')}
+        message={
+          statusConfirm.nextActive
+            ? t('subtitle')
+            : t('deactivateConfirmMsg', { name: statusConfirm.hospital?.name || '' })
+        }
+        details={
+          statusConfirm.hospital
+            ? [
+                { label: t('labelName'), value: statusConfirm.hospital.name },
+                { label: t('labelCity'), value: statusConfirm.hospital.city },
+                {
+                  label: t('activeCheckbox'),
+                  value: statusConfirm.nextActive ? t('statusActive') : t('statusInactive'),
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={statusConfirm.nextActive ? tActions('reactivate') : t('deactivateConfirmLabel')}
+        variant={statusConfirm.nextActive ? 'primary' : 'danger'}
         loading={deactivating}
-        onConfirm={handleDeactivate}
-        onCancel={() => setDeactivateConfirm({ open: false, id: '', name: '' })}
+        onConfirm={handleToggleHospitalStatus}
+        onCancel={() => setStatusConfirm({ open: false, hospital: null, nextActive: false })}
+      />
+
+      {/* Confirm Hospital Commission / Status Save */}
+      <ConfirmDialog
+        open={confirmSaveHospitalOpen && Boolean(editing)}
+        title={!form.isActive ? t('deactivateConfirmTitle') : t('editModalTitle')}
+        message={!form.isActive ? t('deactivateConfirmMsg', { name: form.name }) : t('subtitle')}
+        details={[
+          { label: t('labelName'), value: `${form.name} (${form.city})` },
+          {
+            label: t('labelCommissionPct'),
+            value: form.commissionRate.trim() ? `${form.commissionRate.trim()}%` : '—',
+          },
+          {
+            label: t('activeCheckbox'),
+            value: form.isActive ? t('statusActive') : t('statusInactive'),
+          },
+        ]}
+        confirmLabel={t('saveBtn')}
+        variant={!form.isActive ? 'danger' : 'warning'}
+        loading={saving}
+        onConfirm={() => void executeSaveHospital()}
+        onCancel={() => setConfirmSaveHospitalOpen(false)}
+      />
+
+      {/* Confirm Applying Commission Rate Override */}
+      <ConfirmDialog
+        open={confirmAddOverrideOpen}
+        title={t('applyOverrideBtn')}
+        message={t('subtitle')}
+        details={[
+          {
+            label: t('selectHospitalLabel'),
+            value: hospitals.find((h) => h.id === selectedHospitalId)?.name || selectedHospitalId,
+          },
+          { label: t('thRate'), value: `${overrideForm.rate}%` },
+          {
+            label: `${t('thStartDate')} – ${t('thEndDate')}`,
+            value: `${overrideForm.startDate} → ${overrideForm.endDate}`,
+          },
+        ]}
+        confirmLabel={t('applyOverrideBtn')}
+        variant="warning"
+        loading={savingOverride}
+        onConfirm={() => void executeAddOverride()}
+        onCancel={() => setConfirmAddOverrideOpen(false)}
       />
 
       {/* Confirm Commission Override Removal */}

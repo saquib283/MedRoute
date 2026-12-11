@@ -304,7 +304,7 @@ export function NotificationBell() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-xs font-semibold uppercase tracking-wide ${channelMeta.className}`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${channelMeta.className}`}
                         >
                           <ChannelIcon className="w-3 h-3" aria-hidden="true" />
                           {channelMeta.label}

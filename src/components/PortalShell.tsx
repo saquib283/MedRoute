@@ -14,6 +14,8 @@ import { useTranslations } from 'next-intl';
 import { ChevronDown, ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { CurrencySelector } from '@/components/ui/CurrencySelector';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { PortalShellPresenceContext } from '@/components/ui/PageHeader';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import logoImg from '../../public/assets/logo.png';
 
@@ -83,6 +85,8 @@ export function PortalShell({
   const pathname = usePathname();
   const tCommon = useTranslations('common');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const closeDrawerRef = useRef<HTMLButtonElement>(null);
 
@@ -147,25 +151,38 @@ export function PortalShell({
       .map((part) => part[0]?.toUpperCase() || '')
       .join('') || 'A';
 
-  const renderSidebarBody = () => (
+  const renderSidebarBody = (isMobileDrawer = false) => (
     <div className="flex flex-col h-full">
       {/* Brand header — 56px hairline aligned */}
       <div className="h-14 px-4 border-b border-surface-200 flex items-center justify-between gap-2 bg-white shrink-0">
         <Link
           href={homeHref}
           onClick={() => setMobileOpen(false)}
-          className="inline-flex items-center gap-2 min-h-[44px] px-1 rounded-md"
+          className="inline-flex items-center gap-2 min-h-[44px] px-1 rounded-md min-w-0"
         >
           <Image
             src={logoImg}
-            alt="Afzal Healthcare — MediRoute India"
+            alt="Afzal Healthcare · MediRoute India"
             className="h-7 w-auto object-contain shrink-0"
             priority
           />
         </Link>
-        <span className="text-xs font-semibold text-surface-600 bg-surface-100 border border-surface-200 px-2 py-0.5 rounded-md truncate">
-          {portalName}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-xs font-semibold text-surface-600 bg-surface-100 border border-surface-200 px-2 py-0.5 rounded-md truncate max-w-[120px]">
+            {portalName}
+          </span>
+          {isMobileDrawer && (
+            <button
+              ref={closeDrawerRef}
+              type="button"
+              onClick={closeMobileDrawer}
+              aria-label={tCommon('closeMenu')}
+              className="inline-flex items-center justify-center w-10 h-10 -me-2 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Navigation */}
@@ -313,10 +330,17 @@ export function PortalShell({
           </div>
         )}
 
+        {isMobileDrawer && (
+          <div className="flex items-center gap-2 pb-1">
+            <LanguageSwitcher variant="compact" />
+            {showCurrencySelector && <CurrencySelector variant="compact" />}
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={onSignOut}
-          className="w-full min-h-[44px] flex items-center justify-start gap-2.5 px-2.5 rounded-md text-sm font-medium text-surface-700 bg-white border border-surface-200 hover:bg-surface-100 hover:text-surface-900 transition-colors"
+          onClick={() => setConfirmSignOutOpen(true)}
+          className="w-full min-h-[44px] flex items-center justify-start gap-2.5 px-2.5 rounded-md text-sm font-medium text-surface-700 bg-white border border-surface-200 hover:bg-surface-100 hover:text-surface-900 active:scale-[0.98] transition-[background-color,color,transform] duration-150"
         >
           <LogOut className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
           <span>{tCommon('signOut')}</span>
@@ -325,11 +349,21 @@ export function PortalShell({
     </div>
   );
 
+  const handleConfirmSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      await Promise.resolve(onSignOut());
+    } finally {
+      setIsSigningOut(false);
+      setConfirmSignOutOpen(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-surface-100 flex font-sans">
+    <div className="min-h-screen bg-surface-100 flex font-sans overflow-x-clip">
       {/* Desktop Sticky Sidebar (256px) */}
       <aside className="hidden lg:flex lg:flex-col w-64 bg-white border-e border-surface-200 sticky top-0 h-dvh shrink-0 z-30 no-print">
-        {renderSidebarBody()}
+        {renderSidebarBody(false)}
       </aside>
 
       {/* Accessible Mobile Drawer Dialog */}
@@ -346,26 +380,15 @@ export function PortalShell({
             onClick={closeMobileDrawer}
           />
           <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-white border-e border-surface-200 shadow-md flex flex-col">
-            <div className="flex justify-end p-2 border-b border-surface-200">
-              <button
-                ref={closeDrawerRef}
-                type="button"
-                onClick={closeMobileDrawer}
-                aria-label={tCommon('closeMenu')}
-                className="inline-flex items-center justify-center w-11 h-11 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-              {renderSidebarBody()}
+              {renderSidebarBody(true)}
             </div>
           </aside>
         </div>
       )}
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0" inert={mobileOpen || undefined}>
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip" inert={mobileOpen || undefined}>
         <header className="sticky top-0 z-20 h-14 bg-white border-b border-surface-200 px-4 sm:px-6 lg:px-8 flex items-center shrink-0 no-print">
           <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -417,8 +440,10 @@ export function PortalShell({
                   {roleBadge}
                 </span>
               )}
-              <LanguageSwitcher variant="compact" />
-              {showCurrencySelector && <CurrencySelector variant="compact" />}
+              <div className="hidden md:flex items-center gap-2">
+                <LanguageSwitcher variant="compact" />
+                {showCurrencySelector && <CurrencySelector variant="compact" />}
+              </div>
               {showNotifications && <NotificationBell />}
               {headerActions}
             </div>
@@ -428,9 +453,24 @@ export function PortalShell({
         {alertBanner}
 
         <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 py-6 min-w-0">
-          <div className="max-w-7xl mx-auto w-full">{children}</div>
+          <div className="max-w-7xl mx-auto w-full min-w-0">
+            <PortalShellPresenceContext.Provider value={true}>
+              {children}
+            </PortalShellPresenceContext.Provider>
+          </div>
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmSignOutOpen}
+        title={tCommon('signOutConfirmTitle')}
+        message={tCommon('signOutConfirmMessage')}
+        confirmLabel={isSigningOut ? tCommon('signingOut') : tCommon('signOut')}
+        variant="warning"
+        loading={isSigningOut}
+        onConfirm={() => void handleConfirmSignOut()}
+        onCancel={() => setConfirmSignOutOpen(false)}
+      />
     </div>
   );
 }

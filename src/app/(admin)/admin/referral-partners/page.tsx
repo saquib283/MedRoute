@@ -114,6 +114,7 @@ const EMPTY_FORM: PartnerFormState = {
   const [editingPartner, setEditingPartner] = useState<ReferralPartnerRecord | null>(null);
   const [form, setForm] = useState<PartnerFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [confirmSavePartnerOpen, setConfirmSavePartnerOpen] = useState(false);
 
   const loadPartners = useCallback(async (isCancelled?: () => boolean) => {
     setLoading(true);
@@ -198,8 +199,7 @@ const EMPTY_FORM: PartnerFormState = {
     setModalOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSavePartner = async () => {
     setSaving(true);
     try {
       const commissionNum = Number(form.commissionPercent);
@@ -241,7 +241,21 @@ const EMPTY_FORM: PartnerFormState = {
       toast.error(t('saveFailed'));
     } finally {
       setSaving(false);
+      setConfirmSavePartnerOpen(false);
     }
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      editingPartner &&
+      (form.isActive !== editingPartner.isActive ||
+        Number(form.commissionPercent) !== Number(editingPartner.commissionPercent))
+    ) {
+      setConfirmSavePartnerOpen(true);
+      return;
+    }
+    void executeSavePartner();
   };
 
   const handleToggleActive = async (partner: ReferralPartnerRecord) => {
@@ -406,10 +420,8 @@ const EMPTY_FORM: PartnerFormState = {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead className="px-5">{t('thPartnerContact')}</TableHead>
-                <TableHead className="px-5">{t('thTypeCountry')}</TableHead>
                 <TableHead className="px-5">{t('thAttributionLink')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thCommission')}</TableHead>
-                <TableHead align="end" className="px-5">{t('thLeadsCases')}</TableHead>
                 <TableHead className="px-5">{t('thStatus')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -417,7 +429,7 @@ const EMPTY_FORM: PartnerFormState = {
             <TableBody>
               {filteredPartners.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">
+                  <TableCell colSpan={5} align="center" className="px-5 py-12 text-surface-500">
                     {partners.length === 0 ? t('emptyNone') : t('emptyFiltered')}
                   </TableCell>
                 </TableRow>
@@ -432,33 +444,32 @@ const EMPTY_FORM: PartnerFormState = {
                     <TableRow key={partner.id}>
                       <TableCell className="px-5 py-3.5 align-top">
                         <div className="font-medium text-surface-900">{partner.name}</div>
-                        {partner.contactName && (
-                          <p className="text-xs text-surface-600 mt-0.5">{partner.contactName}</p>
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'} size="sm">
+                            {getPartnerTypeLabel(partner.partnerType)}
+                          </Badge>
+                          <span className="inline-flex items-center gap-1 text-xs text-surface-600">
+                            <Globe className="w-3 h-3 text-surface-400" aria-hidden="true" />
+                            <span>{partner.country}</span>
+                          </span>
+                        </div>
+                        {(partner.contactName || partner.contactEmail || partner.contactPhone) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-surface-500">
+                            {partner.contactName && <span>{partner.contactName}</span>}
+                            {partner.contactEmail && (
+                              <span className="inline-flex items-center gap-1">
+                                <Mail className="w-3 h-3" aria-hidden="true" />
+                                {partner.contactEmail}
+                              </span>
+                            )}
+                            {partner.contactPhone && (
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Phone className="w-3 h-3" aria-hidden="true" />
+                                {partner.contactPhone}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-surface-500">
-                          {partner.contactEmail && (
-                            <span className="inline-flex items-center gap-1">
-                              <Mail className="w-3 h-3" aria-hidden="true" />
-                              {partner.contactEmail}
-                            </span>
-                          )}
-                          {partner.contactPhone && (
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Phone className="w-3 h-3" aria-hidden="true" />
-                              {partner.contactPhone}
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-
-                      <TableCell className="px-5 py-3.5 align-top">
-                        <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'}>
-                          {getPartnerTypeLabel(partner.partnerType)}
-                        </Badge>
-                        <div className="flex items-center gap-1 text-xs text-surface-600 mt-1.5">
-                          <Globe className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />
-                          <span>{partner.country}</span>
-                        </div>
                       </TableCell>
 
                       <TableCell className="px-5 py-3.5 align-top">
@@ -469,7 +480,7 @@ const EMPTY_FORM: PartnerFormState = {
                           <button
                             type="button"
                             onClick={() => void handleCopyReferralLink(partner.code)}
-                            className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 min-h-10 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                             title={t('copyTooltip', { code: partner.code })}
                           >
                             {isCopied ? (
@@ -488,18 +499,13 @@ const EMPTY_FORM: PartnerFormState = {
                       </TableCell>
 
                       <TableCell align="end" numeric className="px-5 py-3.5 align-top">
-                        <span className="text-sm font-semibold text-surface-900">
+                        <span className="text-sm font-semibold text-surface-900 block">
                           {comm.toFixed(1)}%
                         </span>
-                      </TableCell>
-
-                      <TableCell align="end" numeric className="px-5 py-3.5 align-top">
-                        <div className="text-sm font-semibold text-surface-900">
-                          {leadsCount} <span className="text-xs font-normal text-surface-500">{t('leadsWord')}</span>
-                        </div>
-                        <div className="text-xs font-medium text-primary-700 mt-0.5">
-                          {casesCount} {casesCount === 1 ? t('caseSingular') : t('casePlural')}
-                        </div>
+                        <span className="text-xs text-surface-500 block mt-0.5">
+                          {leadsCount} {t('leadsWord')} · {casesCount}{' '}
+                          {casesCount === 1 ? t('caseSingular') : t('casePlural')}
+                        </span>
                       </TableCell>
 
                       <TableCell className="px-5 py-3.5 align-top">
@@ -513,7 +519,7 @@ const EMPTY_FORM: PartnerFormState = {
                           <Button
                             variant="secondary"
                             size="sm"
-                            className="min-h-11"
+                            className="min-h-10"
                             onClick={() => setPendingTogglePartner(partner)}
                             isLoading={togglingId === partner.id}
                             aria-label={
@@ -538,7 +544,7 @@ const EMPTY_FORM: PartnerFormState = {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="min-h-11"
+                            className="min-h-10"
                             onClick={() => openEditModal(partner)}
                             aria-label={t('editAria', { name: partner.name })}
                           >
@@ -559,7 +565,11 @@ const EMPTY_FORM: PartnerFormState = {
       {/* Create / Edit Referral Partner Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setConfirmSavePartnerOpen(false);
+          setModalOpen(false);
+        }}
+        preventClose={saving || confirmSavePartnerOpen}
         title={editingPartner ? t('editModalTitle') : t('createModalTitle')}
         subtitle={t('modalSubtitle')}
         icon={<Handshake className="w-4 h-4" />}
@@ -727,6 +737,47 @@ const EMPTY_FORM: PartnerFormState = {
           void handleToggleActive(pendingTogglePartner);
         }}
         onCancel={() => setPendingTogglePartner(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmSavePartnerOpen && Boolean(editingPartner)}
+        title={
+          editingPartner && !form.isActive && editingPartner.isActive
+            ? t('confirmDisableTitle')
+            : t('editModalTitle')
+        }
+        message={
+          editingPartner && !form.isActive && editingPartner.isActive
+            ? t('confirmDisableMsg')
+            : t('modalSubtitle')
+        }
+        details={
+          editingPartner
+            ? ([
+                { label: t('detailPartnerName'), value: form.name.trim() },
+                {
+                  label: t('labelCommissionPct'),
+                  value:
+                    Number(form.commissionPercent) !== Number(editingPartner.commissionPercent)
+                      ? `${Number(editingPartner.commissionPercent).toFixed(1)}% → ${Number(form.commissionPercent).toFixed(1)}%`
+                      : `${Number(form.commissionPercent).toFixed(1)}%`,
+                },
+                {
+                  label: t('thStatus'),
+                  value: form.isActive ? t('statusActive') : t('statusInactive'),
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={t('saveChangesBtn')}
+        variant={
+          editingPartner && !form.isActive && editingPartner.isActive
+            ? 'danger'
+            : 'warning'
+        }
+        loading={saving}
+        onConfirm={() => void executeSavePartner()}
+        onCancel={() => setConfirmSavePartnerOpen(false)}
       />
     </div>
   );

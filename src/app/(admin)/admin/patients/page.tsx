@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, SUPPORTED_LOCALES, normalizeLocale } from '@/i18n/config';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
@@ -38,6 +39,7 @@ const URGENCY_BADGE: Record<string, 'default' | 'warning' | 'danger'> = {
 
 export default function AdminPatientsPage() {
   const t = useTranslations('admin.patients');
+  const tCases = useTranslations('admin.cases');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
 
@@ -53,6 +55,7 @@ export default function AdminPatientsPage() {
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [reassignManagerId, setReassignManagerId] = useState('');
   const [reassigning, setReassigning] = useState(false);
+  const [confirmReassignOpen, setConfirmReassignOpen] = useState(false);
 
   const fetchPatients = useCallback(async (page = 1) => {
     setLoading(true);
@@ -85,7 +88,7 @@ export default function AdminPatientsPage() {
       .catch(() => {});
   }, []);
 
-  const handleReassign = async () => {
+  const executeReassign = async () => {
     if (!selectedPatient) return;
     setReassigning(true);
     try {
@@ -99,7 +102,10 @@ export default function AdminPatientsPage() {
       toast.success(t('reassignedSuccess'));
       setSelectedPatient(null);
       fetchPatients(pagination.page);
-    } catch { toast.error(t('reassignError')); } finally { setReassigning(false); }
+    } catch { toast.error(t('reassignError')); } finally {
+      setReassigning(false);
+      setConfirmReassignOpen(false);
+    }
   };
 
   const getUrgencyLabel = (lvl: string) =>
@@ -171,10 +177,9 @@ export default function AdminPatientsPage() {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead className="px-5">{t('thPatient')}</TableHead>
-                <TableHead className="px-5">{t('thNationality')}</TableHead>
                 <TableHead className="px-5">{t('thUrgency')}</TableHead>
                 <TableHead className="px-5">{t('thCoordinator')}</TableHead>
-                <TableHead className="px-5">{t('thCases')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thCases')}</TableHead>
                 <TableHead className="px-5">{t('thJoined')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -182,24 +187,23 @@ export default function AdminPatientsPage() {
             <TableBody>
               {patients.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
                 </TableRow>
               ) : (
                 patients.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="px-5 py-3.5">
                       <p className="font-medium text-surface-900">{p.user.fullName}</p>
-                      <p className="text-xs text-surface-500">{p.user.email}</p>
+                      <p className="text-xs text-surface-500">{p.user.email} · {p.nationality}</p>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">{p.nationality}</TableCell>
                     <TableCell className="px-5 py-3.5">
                       <Badge variant={URGENCY_BADGE[p.urgencyLevel] || 'default'}>{getUrgencyLabel(p.urgencyLevel)}</Badge>
                     </TableCell>
                     <TableCell className="px-5 py-3.5 text-surface-600">{p.assignedManager?.fullName || '—'}</TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{p._count.cases}</TableCell>
+                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{p._count.cases}</TableCell>
                     <TableCell numeric className="px-5 py-3.5 text-xs text-surface-500">{formatLocalizedDate(p.user.createdAt, locale, 'short')}</TableCell>
                     <TableCell align="end" className="px-5 py-3.5">
-                      <Button variant="ghost" size="sm" onClick={() => { setSelectedPatient(p); setReassignManagerId(p.assignedManager?.id || ''); }}>{t('viewBtn')}</Button>
+                      <Button variant="ghost" size="sm" onClick={() => { setConfirmReassignOpen(false); setSelectedPatient(p); setReassignManagerId(p.assignedManager?.id || ''); }}>{t('viewBtn')}</Button>
                     </TableCell>
                   </TableRow>
                 ))
@@ -221,7 +225,11 @@ export default function AdminPatientsPage() {
       {/* Patient Detail Modal */}
       <Modal
         open={Boolean(selectedPatient)}
-        onClose={() => setSelectedPatient(null)}
+        onClose={() => {
+          setConfirmReassignOpen(false);
+          setSelectedPatient(null);
+        }}
+        preventClose={reassigning || confirmReassignOpen}
         title={t('detailTitle')}
         maxWidth="lg"
       >
@@ -254,11 +262,43 @@ export default function AdminPatientsPage() {
                 ]}
                 placeholder={t('selectCoordinatorPlaceholder')}
               />
-              <Button size="sm" className="w-full" onClick={handleReassign} isLoading={reassigning}>{t('reassignBtn')}</Button>
+              <Button
+                size="sm"
+                className="w-full"
+                disabled={reassignManagerId === (selectedPatient.assignedManager?.id || '')}
+                onClick={() => setConfirmReassignOpen(true)}
+                isLoading={reassigning}
+              >
+                {t('reassignBtn')}
+              </Button>
             </div>
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmReassignOpen && Boolean(selectedPatient)}
+        title={tCases('reassignTitle')}
+        message={tCases('reassignMessage')}
+        details={
+          selectedPatient
+            ? ([
+                { label: t('labelName'), value: selectedPatient.user.fullName },
+                {
+                  label: tCases('transitionLabel'),
+                  value: `${selectedPatient.assignedManager?.fullName || tCases('unassigned')} → ${
+                    managers.find((m) => m.id === reassignManagerId)?.fullName || tCases('unassigned')
+                  }`,
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={tCases('confirmReassignBtn')}
+        variant="warning"
+        loading={reassigning}
+        onConfirm={() => void executeReassign()}
+        onCancel={() => setConfirmReassignOpen(false)}
+      />
     </div>
   );
 }

@@ -90,6 +90,7 @@ export default function HotelBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   // Status confirmation state
@@ -99,6 +100,13 @@ export default function HotelBookingsPage() {
   } | null>(null);
 
   const searchInputId = useId();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const fetchBookings = useCallback(async () => {
     setLoading(true);
@@ -123,12 +131,14 @@ export default function HotelBookingsPage() {
   }, [statusFilter, search, t, tErrors]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     const params = new URLSearchParams();
     if (statusFilter !== 'ALL') params.set('status', statusFilter);
-    if (search.trim()) params.set('search', search.trim());
+    if (debouncedSearch) params.set('search', debouncedSearch);
 
-    fetch(`/api/v1/hotel/bookings?${params}`)
+    setLoading(true);
+    fetch(`/api/v1/hotel/bookings?${params}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((json) => {
         if (!active) return;
@@ -140,7 +150,8 @@ export default function HotelBookingsPage() {
           toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (active) toast.error(t('networkLoadError'));
       })
       .finally(() => {
@@ -149,8 +160,9 @@ export default function HotelBookingsPage() {
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [statusFilter, search, t, tErrors]);
+  }, [statusFilter, debouncedSearch, t, tErrors]);
 
   const handleStatusTransition = async (
     bookingId: string,
@@ -212,19 +224,19 @@ export default function HotelBookingsPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card padding="sm" className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-surface-500">{t('shownStays')}</p>
+          <p className="text-xs font-medium text-surface-500">{t('shownStays')}</p>
           <p className="text-xl font-bold text-surface-900 tabular-nums">{metrics.totalBookings}</p>
         </Card>
         <Card padding="sm" className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-surface-500">{t('grossTariff')}</p>
+          <p className="text-xs font-medium text-surface-500">{t('grossTariff')}</p>
           <PriceTag amountInINR={metrics.grossRevenueUsd} sourceCurrency="USD" size="lg" />
         </Card>
         <Card padding="sm" className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-surface-500">{t('afzalCommission')}</p>
+          <p className="text-xs font-medium text-surface-500">{t('afzalCommission')}</p>
           <PriceTag amountInINR={metrics.commissionAmountUsd} sourceCurrency="USD" size="lg" />
         </Card>
         <Card padding="sm" className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-surface-500">{t('netHotelPayout')}</p>
+          <p className="text-xs font-medium text-surface-500">{t('netHotelPayout')}</p>
           <PriceTag amountInINR={metrics.netPayoutUsd} sourceCurrency="USD" size="lg" className="text-primary-700" />
         </Card>
       </div>
@@ -261,7 +273,7 @@ export default function HotelBookingsPage() {
         </div>
       </Card>
 
-      <Card padding="none">
+      <Card padding="none" className="overflow-hidden">
         {loading ? (
           <div className="p-8 space-y-3">
             {[1, 2, 3].map((i) => (
@@ -280,9 +292,7 @@ export default function HotelBookingsPage() {
               <TableRow hover={false}>
                 <TableHead>{t('colReservation')}</TableHead>
                 <TableHead>{t('colGuest')}</TableHead>
-                <TableHead>{t('colDates')}</TableHead>
-                <TableHead>{t('colAmounts')}</TableHead>
-                <TableHead>{t('colFormC')}</TableHead>
+                <TableHead align="end">{t('colAmounts')}</TableHead>
                 <TableHead>{t('colStatus')}</TableHead>
                 <TableHead align="end">{t('colActions')}</TableHead>
               </TableRow>
@@ -299,44 +309,53 @@ export default function HotelBookingsPage() {
                 return (
                   <TableRow key={b.id} className="align-top">
                     <TableCell className="py-3.5 space-y-0.5">
-                      <p className="font-mono text-sm font-bold text-surface-900 tabular-nums">{b.bookingNo}</p>
-                      <p className="text-sm font-medium text-surface-700">{b.roomType}</p>
-                      <p className="text-xs text-surface-500 tabular-nums">{t('guestsCount', { count: b.numGuests })}</p>
+                      <p className="font-mono text-xs font-semibold text-primary-700 tabular-nums">{b.bookingNo}</p>
+                      <p className="text-xs font-medium text-surface-800 max-w-[200px] truncate" title={b.roomType}>
+                        {b.roomType}
+                      </p>
+                      <p className="text-xs text-surface-500 tabular-nums">
+                        {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
+                        {formatLocalizedDate(b.checkOutDate, locale, 'short')} ·{' '}
+                        {t('nightsCount', { count: b.numNights })}
+                      </p>
                     </TableCell>
                     <TableCell className="py-3.5 space-y-0.5">
                       <p className="font-semibold text-surface-900">{b.patient.user.fullName}</p>
-                      <p className="text-xs text-surface-600">
-                        {b.patient.nationality} · {b.patient.primaryLanguage}
+                      <p className="text-xs text-surface-600 tabular-nums">
+                        {b.patient.nationality} · {b.patient.primaryLanguage} ·{' '}
+                        {t('guestsCount', { count: b.numGuests })}
                       </p>
                       {b.specialRequests && (
-                        <p className="text-sm text-surface-600 max-w-xs line-clamp-2">{b.specialRequests}</p>
+                        <p className="text-xs text-surface-500 max-w-[220px] line-clamp-1" title={b.specialRequests}>
+                          {b.specialRequests}
+                        </p>
                       )}
                     </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
-                      <p className="text-sm font-semibold text-surface-900 tabular-nums">
-                        {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
-                      </p>
-                      <p className="text-xs text-surface-500 tabular-nums">{t('nightsCount', { count: b.numNights })}</p>
-                    </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-0.5 whitespace-nowrap">
-                      <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
-                      <p className="text-sm text-primary-700 tabular-nums">
-                        {t('netPrefix')} <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="sm" />
+                    <TableCell align="end" numeric className="py-3.5 space-y-0.5">
+                      <div className="font-semibold text-surface-900">
+                        <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
+                      </div>
+                      <p className="text-xs text-primary-700 tabular-nums">
+                        {t('netPrefix')}{' '}
+                        <PriceTag amountInINR={netUsd} sourceCurrency="USD" size="xs" />
                       </p>
                     </TableCell>
-                    <TableCell className="py-3.5 whitespace-nowrap">
-                      {hasPendingFormC ? (
-                        <Badge variant="danger" dot>{t('formCDueOverdue')}</Badge>
-                      ) : hasFiledFormC ? (
-                        <Badge variant="success" dot>{t('formCFiledCount', { count: regs.length })}</Badge>
-                      ) : b.status === 'CHECKED_IN' ? (
-                        <Badge variant="warning">{t('formCRequired24h')}</Badge>
-                      ) : (
-                        <span className="text-sm text-surface-500">{t('formCOnArrival')}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="py-3.5 whitespace-nowrap">
-                      <StatusBadge status={b.status} size="sm" />
+                    <TableCell className="py-3.5 space-y-1.5">
+                      <div>
+                        <StatusBadge status={b.status} size="sm" />
+                      </div>
+                      <div className="flex items-center gap-1 text-xs">
+                        <span className="text-surface-500">{t('colFormC')}:</span>
+                        {hasPendingFormC ? (
+                          <Badge variant="danger" dot>{t('formCDueOverdue')}</Badge>
+                        ) : hasFiledFormC ? (
+                          <Badge variant="success" dot>{t('formCFiledCount', { count: regs.length })}</Badge>
+                        ) : b.status === 'CHECKED_IN' ? (
+                          <Badge variant="warning">{t('formCRequired24h')}</Badge>
+                        ) : (
+                          <span className="text-surface-500">{t('formCOnArrival')}</span>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell align="end" className="py-3.5">
                       <div className="flex items-center justify-end gap-1.5 flex-wrap">
@@ -350,6 +369,7 @@ export default function HotelBookingsPage() {
                                 targetStatus: 'CONFIRMED',
                               })
                             }
+                            className="whitespace-nowrap"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{t('confirmAction')}</span>
@@ -365,6 +385,7 @@ export default function HotelBookingsPage() {
                                 targetStatus: 'CHECKED_IN',
                               })
                             }
+                            className="whitespace-nowrap"
                           >
                             <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{t('checkInAction')}</span>
@@ -381,6 +402,7 @@ export default function HotelBookingsPage() {
                                 targetStatus: 'COMPLETED',
                               })
                             }
+                            className="whitespace-nowrap"
                           >
                             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{t('checkOutAction')}</span>
@@ -461,7 +483,9 @@ export default function HotelBookingsPage() {
             variant={config.variant}
             loading={busyBookingId === booking.id}
             onConfirm={() => void handleStatusTransition(booking.id, targetStatus)}
-            onCancel={() => setPendingStatusConfirm(null)}
+            onCancel={() => {
+              if (!busyBookingId) setPendingStatusConfirm(null);
+            }}
           />
         );
       })()}

@@ -17,7 +17,6 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PageLoader } from '@/components/ui/PageLoader';
-import { humanizeLabel, humanizeRole } from '@/lib/labels';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -130,14 +129,14 @@ export default function VerificationPage({
           <Link href="/" className="flex items-center gap-2 min-h-11">
             <Image
               src={logoImg}
-              alt="Afzal Healthcare — MediRoute India"
+              alt="Afzal Healthcare (MediRoute India)"
               className="h-8 w-auto object-contain"
               priority
             />
           </Link>
           <div className="flex items-center gap-3">
             <LanguageSwitcher variant="compact" />
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{tVerify('officialRegistry')}</span>
             </div>
@@ -155,7 +154,7 @@ export default function VerificationPage({
         ) : error || !data ? (
           <Card className="p-8 text-center bg-white border border-danger-200 space-y-5">
             <div>
-              <div className="w-12 h-12 rounded-full bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-md bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" aria-hidden="true" />
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-surface-900">{tVerify('failedHeading')}</h1>
@@ -212,20 +211,22 @@ export default function VerificationPage({
               {/* Certificate Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-                    <span>{tVerify('verifiedBadge')}</span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+                      {tVerify('certificateTitle')}
+                    </h1>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
+                      <span>{tVerify('verifiedBadge')}</span>
+                    </span>
                   </div>
-                  <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-                    {tVerify('certificateTitle')}
-                  </h1>
                   <p className="text-xs text-surface-500">
                     {tVerify('legalNotice')}
                   </p>
                 </div>
 
                 <div className="text-left sm:text-right shrink-0">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block">
+                  <span className="text-xs font-medium text-surface-500 block">
                     {tVerify('verificationCodeLabel')}
                   </span>
                   <span className="text-base font-mono font-bold text-primary-700 tabular-nums">
@@ -235,22 +236,22 @@ export default function VerificationPage({
               </div>
 
               {/* Certificate Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50 p-4 rounded-lg border border-surface-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50 p-4 rounded-md border border-surface-200">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-0.5">
+                  <span className="text-xs font-medium text-surface-500 block mb-0.5">
                     {tVerify('signerLabel')}
                   </span>
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
                     <span className="font-bold text-surface-900">{data.signerFullName}</span>
                   </div>
-                  <span className="text-xs text-surface-500 ps-6 block font-mono">
-                    {data.signerEmailMasked} ({localizeEnumLabel(data.signerRole, tEnums, 'role')})
+                  <span className="text-xs text-surface-500 ps-6 block">
+                    <span className="font-mono">{data.signerEmailMasked}</span> ({localizeEnumLabel(data.signerRole, tEnums, 'role')})
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-0.5">
+                  <span className="text-xs font-medium text-surface-500 block mb-0.5">
                     {tVerify('signedAtLabel')}
                   </span>
                   <div className="flex items-center gap-2">
@@ -260,12 +261,12 @@ export default function VerificationPage({
                     </span>
                   </div>
                   <span className="text-xs text-surface-500 ps-6 block tabular-nums">
-                    IP: {data.ipAddressMasked} ({data.geoCountry})
+                    IP: <span className="font-mono">{data.ipAddressMasked}</span> ({data.geoCountry})
                   </span>
                 </div>
 
                 <div className="sm:col-span-2 pt-2 border-t border-surface-200/60">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block mb-1">
+                  <span className="text-xs font-medium text-surface-500 block mb-1">
                     {tVerify('consentTypeLabel')}
                   </span>
                   <span className="font-semibold text-primary-900 text-xs px-2.5 py-1 rounded bg-primary-50 border border-primary-200/60 inline-block">
@@ -276,22 +277,22 @@ export default function VerificationPage({
 
               {/* Statement Body */}
               <div className="space-y-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-surface-500 block">
+                <span className="text-xs font-medium text-surface-500 block">
                   {tVerify('legalStatementLabel')}
                 </span>
-                <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 text-xs sm:text-sm text-surface-700 leading-relaxed font-serif italic max-w-prose">
+                <div className="p-4 rounded-md bg-surface-50 border border-surface-200 text-xs sm:text-sm text-surface-700 leading-relaxed font-serif italic max-w-prose">
                   &ldquo;{data.statement}&rdquo;
                 </div>
               </div>
 
               {/* Cryptographic SHA-256 Digest */}
-              <div className="space-y-1.5 p-3.5 bg-surface-900 text-surface-100 rounded-lg text-xs">
+              <div className="space-y-1.5 p-3.5 bg-surface-900 text-surface-100 rounded-md text-xs">
                 <div className="flex items-center justify-between text-surface-300">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <Hash className="w-3.5 h-3.5 text-primary-300" aria-hidden="true" />
                     <span>{tVerify('digestHeading')}</span>
                   </div>
-                  <span className="text-xs text-success-300 font-semibold uppercase">
+                  <span className="text-xs text-success-300 font-semibold">
                     {tVerify('tamperEvident')}
                   </span>
                 </div>

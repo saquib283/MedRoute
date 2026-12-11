@@ -6,13 +6,14 @@
  * soft deactivation/reactivation, and booking lifecycle transitions.
  */
 
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -37,9 +38,12 @@ import {
   MapPin,
   Percent,
   Bed,
+  Building2,
   Pencil,
   Power,
+  Receipt,
   RotateCcw,
+  X,
 } from 'lucide-react';
 
 interface Hotel {
@@ -99,6 +103,8 @@ interface Metrics {
 
 type PendingAccommodationConfirm =
   | { kind: 'TOGGLE_HOTEL'; hotel: Hotel; currentlyActive: boolean }
+  | { kind: 'SAVE_HOTEL'; hotel: Hotel }
+  | { kind: 'SAVE_BOOKING'; booking: Booking }
   | {
       kind: 'BOOKING_STATUS';
       booking: Booking;
@@ -186,6 +192,7 @@ export default function PartnerAccommodationsWorkspace({
   });
   const [isLoading, setIsLoading] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
+  const [activeTab, setActiveTab] = useState<'directory' | 'ledger'>('directory');
 
   // Hotel Add / Edit Modal State
   const [isHotelModalOpen, setIsHotelModalOpen] = useState(false);
@@ -273,8 +280,7 @@ export default function PartnerAccommodationsWorkspace({
     setIsHotelModalOpen(true);
   };
 
-  const handleSaveHotel = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveHotel = async () => {
     setIsSavingHotel(true);
 
     try {
@@ -340,7 +346,17 @@ export default function PartnerAccommodationsWorkspace({
       );
     } finally {
       setIsSavingHotel(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleSaveHotel = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingHotel) {
+      setPendingConfirm({ kind: 'SAVE_HOTEL', hotel: editingHotel });
+      return;
+    }
+    void executeSaveHotel();
   };
 
   const executeToggleHotelActive = async (hotel: Hotel, currentlyActive: boolean) => {
@@ -453,8 +469,7 @@ export default function PartnerAccommodationsWorkspace({
       )
     : { valid: false, numNights: 0, totalUsd: 0 };
 
-  const handleSaveBookingEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveBookingEdit = async () => {
     if (!editingBooking) return;
     setIsSavingBooking(true);
 
@@ -489,8 +504,31 @@ export default function PartnerAccommodationsWorkspace({
       );
     } finally {
       setIsSavingBooking(false);
+      setPendingConfirm(null);
     }
   };
+
+  const handleSaveBookingEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBooking || !bookingStayPreview.valid) return;
+    setPendingConfirm({ kind: 'SAVE_BOOKING', booking: editingBooking });
+  };
+
+  const workspaceTabs = useMemo(
+    () => [
+      {
+        id: 'directory',
+        label: t('directoryTitle', { count: hotels.length }),
+        icon: <Building2 className="w-4 h-4" aria-hidden="true" />,
+      },
+      {
+        id: 'ledger',
+        label: t('ledgerTitle'),
+        icon: <Receipt className="w-4 h-4" aria-hidden="true" />,
+      },
+    ],
+    [t, hotels.length]
+  );
 
   if (isLoading) {
     return (
@@ -516,15 +554,17 @@ export default function PartnerAccommodationsWorkspace({
 
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <label className="flex items-center gap-2 px-3 min-h-11 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={showInactive}
-                onChange={(e) => setShowInactive(e.target.checked)}
-                className="w-4 h-4 rounded accent-primary-600"
-              />
-              {t('showInactive')}
-            </label>
+            {activeTab === 'directory' && (
+              <label className="flex items-center gap-2 px-3 min-h-11 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                  className="w-4 h-4 rounded accent-primary-600"
+                />
+                {t('showInactive')}
+              </label>
+            )}
 
             <Link
               href="/admin/accommodations/create"
@@ -597,306 +637,349 @@ export default function PartnerAccommodationsWorkspace({
         )}
       </div>
 
-      {/* ─── Partner Hotels Directory Grid ────────────────────────────── */}
-      <div className="space-y-4">
-        <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-          {t('directoryTitle', { count: hotels.length })}
-        </h2>
+      {/* ─── Workspace Underline Tabs ─────────────────────────────────── */}
+      <Tabs
+        tabs={workspaceTabs}
+        activeTab={activeTab}
+        onChange={(id) => setActiveTab(id as 'directory' | 'ledger')}
+        variant="underline"
+      />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {hotels.map((hotel) => {
-            const imageList = Array.isArray(hotel.images) ? hotel.images : [];
-            const amenityList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
-            const safeImg = sanitizeHotelImageUrl(imageList[0] || DEFAULT_HOTEL_COVER_IMAGE);
-            const isActive = hotel.isActive !== false;
+      {activeTab === 'directory' ? (
+        <TabPanel>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {hotels.map((hotel) => {
+              const imageList = Array.isArray(hotel.images) ? hotel.images : [];
+              const amenityList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
+              const safeImg = sanitizeHotelImageUrl(imageList[0] || DEFAULT_HOTEL_COVER_IMAGE);
+              const isActive = hotel.isActive !== false;
 
-            return (
-              <Card
-                key={hotel.id}
-                padding="none"
-                className={`overflow-hidden transition-colors flex flex-col justify-between ${
-                  isActive ? 'hover:border-surface-300' : 'border-surface-300 opacity-75'
-                }`}
-              >
-                <div>
-                  {/* Photo Banner */}
-                  <div
-                    role="img"
-                    aria-label={hotel.name}
-                    className="relative h-44 w-full bg-surface-100 bg-cover bg-center border-b border-surface-200 overflow-hidden"
-                    style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
-                  >
-                    <div className="absolute top-3 right-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
-                      <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" /> {hotel.starRating}
-                    </div>
-                    {isAdmin && hotel.commissionPercent !== undefined && (
-                      <div className="absolute bottom-3 left-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
-                        {t('facilitationFeeBadge', { percent: String(hotel.commissionPercent) })}
+              return (
+                <Card
+                  key={hotel.id}
+                  padding="none"
+                  className={`overflow-hidden transition-colors flex flex-col justify-between ${
+                    isActive ? 'hover:border-surface-300' : 'border-surface-300 opacity-75'
+                  }`}
+                >
+                  <div>
+                    {/* Photo Banner */}
+                    <div
+                      role="img"
+                      aria-label={hotel.name}
+                      className="relative h-44 w-full bg-surface-100 bg-cover bg-center border-b border-surface-200 overflow-hidden"
+                      style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
+                    >
+                      <div className="absolute top-3 right-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
+                        <Star
+                          className="w-3 h-3 fill-warning-400 text-warning-400"
+                          aria-hidden="true"
+                        />{' '}
+                        {hotel.starRating}
                       </div>
-                    )}
-                    {!isActive && (
-                      <div className="absolute top-3 left-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
-                        {t('inactive')}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Details */}
-                  <div className="p-5 space-y-3">
-                    <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-surface-900 leading-snug">
-                        {hotel.name}
-                      </h3>
-                      <p className="text-xs text-surface-500 flex items-center gap-1 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
-                        <span>
-                          {t('distanceKm', {
-                            address: hotel.address,
-                            distance: hotel.distanceKm,
-                          })}
-                        </span>
-                      </p>
-                    </div>
-
-                    <p className="text-xs text-surface-600 leading-relaxed line-clamp-2">
-                      {hotel.description}
-                    </p>
-
-                    {/* Medical Amenities Pills */}
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                      {amenityList.slice(0, 3).map((amenity, idx) => (
-                        <span
-                          key={idx}
-                          className="px-2 py-0.5 bg-surface-50 text-surface-700 rounded text-xs font-medium border border-surface-200"
-                        >
-                          {amenity}
-                        </span>
-                      ))}
-                      {amenityList.length > 3 && (
-                        <span className="text-xs font-medium text-surface-500">
-                          {t('moreAmenities', { count: amenityList.length - 3 })}
-                        </span>
+                      {isAdmin && hotel.commissionPercent !== undefined && (
+                        <div className="absolute bottom-3 left-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
+                          {t('facilitationFeeBadge', { percent: String(hotel.commissionPercent) })}
+                        </div>
+                      )}
+                      {!isActive && (
+                        <div className="absolute top-3 left-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
+                          {t('inactive')}
+                        </div>
                       )}
                     </div>
-                  </div>
-                </div>
 
-                {/* Footer Pricing & Actions */}
-                <div className="p-5 pt-3.5 border-t border-surface-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-medium text-surface-500 block">
-                        {t('nightlyRate')}
-                      </span>
-                      <div className="flex items-baseline gap-1 mt-0.5">
-                        <PriceTag
-                          amountInINR={Number(hotel.nightlyRateUsd)}
-                          sourceCurrency="USD"
-                          size="lg"
-                        />
-                        <span className="text-xs text-surface-500 font-normal">{t('perNight')}</span>
+                    {/* Details */}
+                    <div className="p-5 space-y-3">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-semibold text-surface-900 leading-snug">
+                          {hotel.name}
+                        </h3>
+                        <p className="text-xs text-surface-500 flex items-center gap-1 mt-1">
+                          <MapPin
+                            className="w-3.5 h-3.5 text-surface-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {t('distanceKm', {
+                              address: hotel.address,
+                              distance: hotel.distanceKm,
+                            })}
+                          </span>
+                        </p>
+                      </div>
+
+                      <p className="text-xs text-surface-600 leading-relaxed line-clamp-2">
+                        {hotel.description}
+                      </p>
+
+                      {/* Medical Amenities Pills */}
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        {amenityList.slice(0, 3).map((amenity, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 bg-surface-50 text-surface-700 rounded-md text-xs font-medium border border-surface-200"
+                          >
+                            {amenity}
+                          </span>
+                        ))}
+                        {amenityList.length > 3 && (
+                          <span className="text-xs font-medium text-surface-500">
+                            {t('moreAmenities', { count: amenityList.length - 3 })}
+                          </span>
+                        )}
                       </div>
                     </div>
-
-                    <span
-                      className={`px-2 py-0.5 text-xs font-medium rounded border ${
-                        isActive
-                          ? 'bg-success-50 text-success-800 border-success-200'
-                          : 'bg-surface-100 text-surface-700 border-surface-200'
-                      }`}
-                    >
-                      {isActive ? t('activePartner') : t('inactive')}
-                    </span>
                   </div>
 
-                  {isAdmin && (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => openEditModal(hotel)}
-                        className="flex-1"
-                      >
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t('edit')}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={togglingHotelId === hotel.id}
-                        onClick={() => handleToggleHotelActive(hotel)}
-                        className={`flex-1 ${
+                  {/* Footer Pricing & Actions */}
+                  <div className="p-5 pt-3.5 border-t border-surface-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-medium text-surface-500 block">
+                          {t('nightlyRate')}
+                        </span>
+                        <div className="flex items-baseline gap-1 mt-0.5">
+                          <PriceTag
+                            amountInINR={Number(hotel.nightlyRateUsd)}
+                            sourceCurrency="USD"
+                            size="lg"
+                          />
+                          <span className="text-xs text-surface-500 font-normal">
+                            {t('perNight')}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 text-xs font-medium rounded-md border ${
                           isActive
-                            ? 'text-danger-700 hover:bg-danger-50'
-                            : 'text-success-700 hover:bg-success-50'
+                            ? 'bg-success-50 text-success-800 border-success-200'
+                            : 'bg-surface-100 text-surface-700 border-surface-200'
                         }`}
                       >
-                        {isActive ? (
-                          <>
-                            <Power className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{togglingHotelId === hotel.id ? t('deactivating') : t('deactivate')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{togglingHotelId === hotel.id ? t('reactivating') : t('reactivate')}</span>
-                          </>
-                        )}
-                      </Button>
+                        {isActive ? t('activePartner') : t('inactive')}
+                      </span>
                     </div>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* ─── Recent Accommodation Bookings & Fee Ledger ───────────────── */}
-      <div className="space-y-4 pt-2">
-        <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-          {t('ledgerTitle')}
-        </h2>
-
-        <Card padding="none" className="overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow hover={false}>
-                <TableHead>{t('colBookingNo')}</TableHead>
-                <TableHead>{t('colPatientName')}</TableHead>
-                <TableHead>{t('colHotel')}</TableHead>
-                <TableHead>{t('colDates')}</TableHead>
-                <TableHead>{t('colTotal')}</TableHead>
-                {isAdmin && (
-                  <TableHead>{t('colFee')}</TableHead>
-                )}
-                <TableHead>{t('colStatus')}</TableHead>
-                <TableHead align="end">{t('colActions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody className="text-surface-700">
-              {bookings.length === 0 ? (
+                    {isAdmin && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openEditModal(hotel)}
+                          className="flex-1"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{t('edit')}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={togglingHotelId === hotel.id}
+                          onClick={() => handleToggleHotelActive(hotel)}
+                          className={`flex-1 ${
+                            isActive
+                              ? 'text-danger-700 hover:bg-danger-50'
+                              : 'text-success-700 hover:bg-success-50'
+                          }`}
+                        >
+                          {isActive ? (
+                            <>
+                              <Power className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {togglingHotelId === hotel.id ? t('deactivating') : t('deactivate')}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {togglingHotelId === hotel.id ? t('reactivating') : t('reactivate')}
+                              </span>
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </TabPanel>
+      ) : (
+        <TabPanel>
+          <Card padding="none" className="overflow-hidden">
+            <Table>
+              <TableHeader>
                 <TableRow hover={false}>
-                  <TableCell colSpan={isAdmin ? 8 : 7} align="center" className="p-8 text-surface-500">
-                    {t('emptyBookings')}
-                  </TableCell>
+                  <TableHead className="px-3">{t('colPatientName')}</TableHead>
+                  <TableHead className="px-3">{t('colHotel')}</TableHead>
+                  <TableHead className="px-3">{t('colDates')}</TableHead>
+                  <TableHead className="px-3">{t('colTotal')}</TableHead>
+                  {isAdmin && <TableHead className="px-3">{t('colFee')}</TableHead>}
+                  <TableHead className="px-3">{t('colStatus')}</TableHead>
+                  <TableHead align="end" className="px-3">
+                    {t('colActions')}
+                  </TableHead>
                 </TableRow>
-              ) : (
-                bookings.map((b) => {
-                  const isBusy = updatingBookingId === b.id;
-                  const canCheckIn = b.status === 'PENDING' || b.status === 'CONFIRMED';
-                  const canComplete = b.status === 'CONFIRMED' || b.status === 'CHECKED_IN';
-                  const canCancel = b.status === 'PENDING' || b.status === 'CONFIRMED';
-                  const canEditStay =
-                    b.status === 'PENDING' || b.status === 'CONFIRMED' || b.status === 'CHECKED_IN';
+              </TableHeader>
+              <TableBody className="text-surface-700">
+                {bookings.length === 0 ? (
+                  <TableRow hover={false}>
+                    <TableCell
+                      colSpan={isAdmin ? 7 : 6}
+                      align="center"
+                      className="p-8 text-surface-500"
+                    >
+                      {t('emptyBookings')}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  bookings.map((b) => {
+                    const isBusy = updatingBookingId === b.id;
+                    const canCheckIn = b.status === 'PENDING' || b.status === 'CONFIRMED';
+                    const canComplete = b.status === 'CHECKED_IN';
+                    const canCancel = b.status === 'PENDING' || b.status === 'CONFIRMED';
+                    const canEditStay =
+                      b.status === 'PENDING' ||
+                      b.status === 'CONFIRMED' ||
+                      b.status === 'CHECKED_IN';
 
-                  return (
-                    <TableRow key={b.id}>
-                      <TableCell className="py-3.5 font-mono font-medium text-surface-900">{b.bookingNo}</TableCell>
-                      <TableCell className="py-3.5">
-                        <p className="font-semibold text-surface-900">{b.patient?.user?.fullName}</p>
-                        <p className="text-xs text-surface-500">{b.patient?.user?.email}</p>
-                      </TableCell>
-                      <TableCell className="py-3.5 font-medium text-surface-900">{b.hotel?.name}</TableCell>
-                      <TableCell numeric className="py-3.5 text-surface-600">
-                        {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
-                        {formatLocalizedDate(b.checkOutDate, locale, 'short')}{' '}
-                        {t('nightsCount', { nights: b.numNights })}
-                      </TableCell>
-                      <TableCell className="py-3.5">
-                        <PriceTag
-                          amountInINR={Number(b.totalAmountUsd)}
-                          sourceCurrency="USD"
-                          size="xs"
-                          showCode
-                        />
-                      </TableCell>
-                      {isAdmin && (
-                        <TableCell className="py-3.5">
-                          <span className="inline-flex items-center gap-1 font-medium tabular-nums text-success-800 bg-success-50 px-2 py-0.5 rounded border border-success-200">
-                            <span>+</span>
-                            <PriceTag
-                              amountInINR={Number(b.commissionAmountUsd)}
-                              sourceCurrency="USD"
-                              size="xs"
-                              showCode
-                              className="text-success-800"
-                            />
-                            <span>{t('feeSuffix')}</span>
+                    return (
+                      <TableRow key={b.id}>
+                        <TableCell className="px-3 py-3 max-w-[180px]">
+                          <p className="font-mono text-xs text-surface-500 truncate">
+                            {b.bookingNo}
+                          </p>
+                          <p className="text-sm font-semibold text-surface-900 truncate">
+                            {b.patient?.user?.fullName}
+                          </p>
+                        </TableCell>
+
+                        <TableCell className="px-3 py-3 max-w-[190px]">
+                          <p
+                            className="text-xs font-medium text-surface-900 truncate"
+                            title={b.hotel?.name}
+                          >
+                            {b.hotel?.name}
+                          </p>
+                          <p className="text-xs text-surface-500 truncate mt-0.5">{b.roomType}</p>
+                        </TableCell>
+
+                        <TableCell numeric className="px-3 py-3 text-surface-600">
+                          <p className="text-xs text-surface-800 tabular-nums whitespace-nowrap">
+                            {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
+                            {formatLocalizedDate(b.checkOutDate, locale, 'short')}
+                          </p>
+                          <p className="text-xs text-surface-500 tabular-nums mt-0.5">
+                            {t('nightsCount', { nights: b.numNights })}
+                          </p>
+                        </TableCell>
+
+                        <TableCell className="px-3 py-3 whitespace-nowrap">
+                          <PriceTag
+                            amountInINR={Number(b.totalAmountUsd)}
+                            sourceCurrency="USD"
+                            size="xs"
+                            showCode
+                          />
+                        </TableCell>
+
+                        {isAdmin && (
+                          <TableCell className="px-3 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 font-medium tabular-nums text-success-800 bg-success-50 px-2 py-0.5 rounded-md border border-success-200">
+                              <span>+</span>
+                              <PriceTag
+                                amountInINR={Number(b.commissionAmountUsd)}
+                                sourceCurrency="USD"
+                                size="xs"
+                                className="text-success-800"
+                              />
+                            </span>
+                          </TableCell>
+                        )}
+
+                        <TableCell className="px-3 py-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${getBookingStatusBadgeClass(
+                              b.status
+                            )}`}
+                          >
+                            {localizeEnumLabel(b.status, tEnums, 'status')}
                           </span>
                         </TableCell>
-                      )}
-                      <TableCell className="py-3.5">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${getBookingStatusBadgeClass(
-                            b.status
-                          )}`}
-                        >
-                          {localizeEnumLabel(b.status, tEnums, 'status')}
-                        </span>
-                      </TableCell>
-                      <TableCell className="py-3.5">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          {canEditStay && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => openEditBookingModal(b)}
-                              className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-50 text-surface-700 border border-surface-400 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
-                            >
-                              {t('editDates')}
-                            </button>
-                          )}
-                          {canCheckIn && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleBookingStatusChange(b, 'CHECKED_IN')}
-                              className="min-h-11 px-3 py-1.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
-                            >
-                              {t('checkIn')}
-                            </button>
-                          )}
-                          {canComplete && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleBookingStatusChange(b, 'COMPLETED')}
-                              className="min-h-11 px-3 py-1.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
-                            >
-                              {t('complete')}
-                            </button>
-                          )}
-                          {canCancel && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleBookingStatusChange(b, 'CANCELLED')}
-                              className="min-h-11 px-3 py-1.5 bg-danger-50 hover:bg-danger-100 text-danger-800 border border-danger-200 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
-                            >
-                              {t('cancel')}
-                            </button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </Card>
-      </div>
+
+                        <TableCell align="end" className="px-3 py-3">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {canCheckIn && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleBookingStatusChange(b, 'CHECKED_IN')}
+                                className="min-h-10 px-2.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+                              >
+                                {t('checkIn')}
+                              </button>
+                            )}
+                            {canComplete && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleBookingStatusChange(b, 'COMPLETED')}
+                                className="min-h-10 px-2.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+                              >
+                                {t('complete')}
+                              </button>
+                            )}
+                            {canEditStay && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={t('editDates')}
+                                title={t('editDates')}
+                                onClick={() => openEditBookingModal(b)}
+                                className="inline-flex items-center justify-center min-h-10 w-10 bg-white hover:bg-surface-50 text-surface-700 border border-surface-300 rounded-md transition-colors disabled:opacity-50"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                            {canCancel && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={t('cancel')}
+                                title={t('cancel')}
+                                onClick={() => handleBookingStatusChange(b, 'CANCELLED')}
+                                className="inline-flex items-center justify-center min-h-10 w-10 bg-white hover:bg-danger-50 text-surface-500 hover:text-danger-700 border border-surface-300 hover:border-danger-200 rounded-md transition-colors disabled:opacity-50"
+                              >
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </Card>
+        </TabPanel>
+      )}
 
       {/* ─── Edit Partner Hotel Modal ─────────────────────────────────── */}
       <Modal
         open={isHotelModalOpen}
         onClose={() => {
+          if (isSavingHotel || pendingConfirm?.kind === 'SAVE_HOTEL') return;
           setIsHotelModalOpen(false);
           setEditingHotel(null);
         }}
+        preventClose={isSavingHotel || pendingConfirm?.kind === 'SAVE_HOTEL'}
         title={
           editingHotel
             ? t('hotelModal.editTitle', { name: editingHotel.name })
@@ -1071,7 +1154,7 @@ export default function PartnerAccommodationsWorkspace({
               rows={3}
               value={formData.imageUrlsInput}
               onChange={(e) => setFormData({ ...formData, imageUrlsInput: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-xs font-mono text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
             />
           </div>
 
@@ -1092,6 +1175,7 @@ export default function PartnerAccommodationsWorkspace({
             <Button
               type="button"
               size="sm"
+              disabled={isSavingHotel}
               onClick={() => {
                 setIsHotelModalOpen(false);
                 setEditingHotel(null);
@@ -1114,7 +1198,11 @@ export default function PartnerAccommodationsWorkspace({
       {/* ─── Edit Booking Stay Dates & Details Modal ──────────────────── */}
       <Modal
         open={Boolean(editingBooking)}
-        onClose={() => setEditingBooking(null)}
+        onClose={() => {
+          if (isSavingBooking || pendingConfirm?.kind === 'SAVE_BOOKING') return;
+          setEditingBooking(null);
+        }}
+        preventClose={isSavingBooking || pendingConfirm?.kind === 'SAVE_BOOKING'}
         title={editingBooking?.hotel?.name || t('stayModal.fallbackTitle')}
         subtitle={
           editingBooking
@@ -1219,6 +1307,7 @@ export default function PartnerAccommodationsWorkspace({
                 type="button"
                 size="sm"
                 variant="secondary"
+                disabled={isSavingBooking}
                 onClick={() => setEditingBooking(null)}
               >
                 {t('cancel')}
@@ -1245,6 +1334,103 @@ export default function PartnerAccommodationsWorkspace({
               message=""
               onConfirm={() => {}}
               onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'SAVE_HOTEL') {
+          const { hotel } = pendingConfirm;
+          const prevRate = Number(hotel.nightlyRateUsd);
+          const nextRate = Number(formData.nightlyRateUsd);
+          const prevFee = Number(hotel.commissionPercent ?? 15);
+          const nextFee = Number(formData.commissionPercent);
+          const commercialsChanged = prevRate !== nextRate || prevFee !== nextFee;
+
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('confirmHotel.nameLabel'),
+              value: formData.name.trim() || hotel.name,
+            },
+            {
+              label: t('confirmHotel.cityLabel'),
+              value: formData.city.trim() || hotel.city,
+            },
+            {
+              label: t('hotelModal.rateLabel'),
+              value: prevRate !== nextRate ? `$${prevRate} → $${nextRate}` : `$${nextRate}`,
+            },
+            {
+              label: t('hotelModal.feeLabel'),
+              value: prevFee !== nextFee ? `${prevFee}% → ${nextFee}%` : `${nextFee}%`,
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('hotelModal.editTitle', { name: formData.name.trim() || hotel.name })}
+              message={t('hotelModal.subtitle')}
+              details={details}
+              confirmLabel={t('hotelModal.saveChanges')}
+              cancelLabel={t('cancel')}
+              variant={commercialsChanged ? 'warning' : 'primary'}
+              loading={isSavingHotel}
+              onConfirm={() => void executeSaveHotel()}
+              onCancel={() => {
+                if (!isSavingHotel) setPendingConfirm(null);
+              }}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'SAVE_BOOKING') {
+          const { booking } = pendingConfirm;
+          const guestName = booking.patient?.user?.fullName || t('confirmBooking.patientFallback');
+          const guestCaseLabel = booking.caseId
+            ? t('confirmBooking.caseSuffix', {
+                guest: guestName,
+                bookingNo: booking.bookingNo,
+                caseShort: booking.caseId.slice(-6),
+              })
+            : t('confirmBooking.noCaseSuffix', {
+                guest: guestName,
+                bookingNo: booking.bookingNo,
+              });
+          const hotelLabel = booking.hotel?.city
+            ? `${booking.hotel.name} (${booking.hotel.city})`
+            : booking.hotel?.name || t('confirmBooking.hotelFallback');
+
+          const details: ConfirmDialogDetail[] = [
+            { label: t('confirmBooking.guestBookingLabel'), value: guestCaseLabel },
+            { label: t('confirmBooking.hotelLabel'), value: hotelLabel },
+            {
+              label: t('colDates'),
+              value: `${formatLocalizedDate(
+                bookingForm.checkInDate,
+                locale,
+                'short'
+              )} – ${formatLocalizedDate(bookingForm.checkOutDate, locale, 'short')} ${t(
+                'nightsCount',
+                { nights: bookingStayPreview.numNights }
+              )}`,
+            },
+            { label: t('stayModal.roomTypeLabel'), value: bookingForm.roomType },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('stayModal.fallbackTitle')}
+              message={t('stayModal.recalculated', { nights: bookingStayPreview.numNights })}
+              details={details}
+              confirmLabel={t('stayModal.saveUpdate')}
+              cancelLabel={t('cancel')}
+              variant="warning"
+              loading={isSavingBooking}
+              onConfirm={() => void executeSaveBookingEdit()}
+              onCancel={() => {
+                if (!isSavingBooking) setPendingConfirm(null);
+              }}
             />
           );
         }

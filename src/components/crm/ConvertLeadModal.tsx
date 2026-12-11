@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
@@ -44,6 +45,13 @@ export interface ConvertLeadModalProps {
 
 const BLOOD_GROUP_CODES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 
+interface ConvertLeadModalBodyProps extends Omit<ConvertLeadModalProps, 'open'> {
+  isSubmitting: boolean;
+  setIsSubmitting: React.Dispatch<React.SetStateAction<boolean>>;
+  confirmOpen: boolean;
+  setConfirmOpen: React.Dispatch<React.SetStateAction<boolean>>;
+}
+
 function ConvertLeadModalBody({
   onClose,
   role,
@@ -53,7 +61,11 @@ function ConvertLeadModalBody({
   doctors,
   initialMode = 'NEW_PATIENT',
   preselectedPatientId,
-}: Omit<ConvertLeadModalProps, 'open'>) {
+  isSubmitting,
+  setIsSubmitting,
+  confirmOpen,
+  setConfirmOpen,
+}: ConvertLeadModalBodyProps) {
   const router = useRouter();
   const t = useTranslations('clinical.crm');
   const tEnums = useTranslations('enums');
@@ -68,7 +80,6 @@ function ConvertLeadModalBody({
   );
 
   const [mode, setMode] = useState<'NEW_PATIENT' | 'EXISTING_PATIENT'>(initialMode);
-  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdCredentials, setCreatedCredentials] = useState<{
     caseId: string;
@@ -152,7 +163,7 @@ function ConvertLeadModalBody({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleRequestSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -174,7 +185,12 @@ function ConvertLeadModalBody({
       return;
     }
 
-    setSubmitting(true);
+    setConfirmOpen(true);
+  };
+
+  const executeConversion = async () => {
+    setFormError(null);
+    setIsSubmitting(true);
     try {
       const payload =
         mode === 'NEW_PATIENT'
@@ -240,6 +256,7 @@ function ConvertLeadModalBody({
         }),
         t('convertModal.conversionCompleteTitle')
       );
+      setConfirmOpen(false);
       onClose();
       router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${caseId}`);
     } catch (err) {
@@ -247,14 +264,54 @@ function ConvertLeadModalBody({
       toast.error(msg, t('convertModal.connectionErrorTitle'));
       setFormError(msg);
     } finally {
-      setSubmitting(false);
+      setIsSubmitting(false);
+      setConfirmOpen(false);
     }
   };
+
+  const selectedHospitalName = useMemo(
+    () => hospitals.find((h) => h.id === hospitalId)?.name || null,
+    [hospitals, hospitalId]
+  );
+
+  const matchedExistingPatient = useMemo(
+    () => duplicatePatients.find((pat) => pat.id === existingPatientId.trim()) || null,
+    [duplicatePatients, existingPatientId]
+  );
+
+  const confirmDetails: ConfirmDialogDetail[] = [
+    {
+      label: t('dossier.leadNameLabel'),
+      value: `${lead.fullName} (${lead.referenceNo})`,
+    },
+    {
+      label: t('pipeline.convertPage.modeSection'),
+      value:
+        mode === 'NEW_PATIENT'
+          ? t('convertModal.tabNewPatient')
+          : t('convertModal.tabExistingPatient'),
+    },
+    mode === 'NEW_PATIENT'
+      ? {
+          label: t('convertModal.portalEmailLabel'),
+          value: email.trim(),
+        }
+      : {
+          label: t('convertModal.existingPatientIdLabel'),
+          value: matchedExistingPatient
+            ? `${matchedExistingPatient.fullName} (${existingPatientId.trim()})`
+            : existingPatientId.trim(),
+        },
+    {
+      label: t('convertModal.targetHospitalLabel'),
+      value: selectedHospitalName || t('convertModal.hospitalLater'),
+    },
+  ];
 
   if (createdCredentials) {
     return (
       <div className="space-y-4">
-        <div className="p-4 rounded-lg bg-success-50 border border-success-200 flex items-start gap-3">
+        <div className="p-4 rounded-md bg-success-50 border border-success-200 flex items-start gap-3">
           <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-semibold text-success-900">
@@ -271,7 +328,7 @@ function ConvertLeadModalBody({
             <span className="font-medium text-surface-500 block">
               {t('convertModal.loginEmailLabel')}
             </span>
-            <span className="font-mono font-semibold text-surface-900 select-all">
+            <span className="font-semibold text-surface-900 select-all">
               {createdCredentials.email}
             </span>
           </div>
@@ -318,7 +375,8 @@ function ConvertLeadModalBody({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <>
+      <form onSubmit={handleRequestSubmit} className="space-y-5">
       {/* Patient summary banner */}
       <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -537,21 +595,43 @@ function ConvertLeadModalBody({
       )}
 
       <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
-        <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
+        <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
           {t('convertModal.cancel')}
         </Button>
-        <Button type="submit" isLoading={submitting}>
+        <Button type="submit" isLoading={isSubmitting}>
           {mode === 'NEW_PATIENT'
             ? t('convertModal.submitNew')
             : t('convertModal.submitExisting')}
         </Button>
       </div>
     </form>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={t('convertModal.title')}
+        message={t('convertModal.subtitle')}
+        details={confirmDetails}
+        confirmLabel={
+          mode === 'NEW_PATIENT'
+            ? t('convertModal.submitNew')
+            : t('convertModal.submitExisting')
+        }
+        cancelLabel={t('convertModal.cancel')}
+        variant="primary"
+        loading={isSubmitting}
+        onConfirm={() => void executeConversion()}
+        onCancel={() => {
+          if (!isSubmitting) setConfirmOpen(false);
+        }}
+      />
+    </>
   );
 }
 
 export function ConvertLeadModal(props: ConvertLeadModalProps) {
   const t = useTranslations('clinical.crm.convertModal');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const modalKey = `${props.lead.id}-${props.initialMode || 'NEW_PATIENT'}-${
     props.preselectedPatientId || ''
   }-${props.open ? 'open' : 'closed'}`;
@@ -559,11 +639,14 @@ export function ConvertLeadModal(props: ConvertLeadModalProps) {
   return (
     <Modal
       open={props.open}
-      onClose={props.onClose}
+      onClose={() => {
+        if (isSubmitting || confirmOpen) return;
+        props.onClose();
+      }}
       title={t('title')}
       subtitle={t('subtitle')}
       maxWidthClass="max-w-2xl"
-      preventClose={false}
+      preventClose={isSubmitting || confirmOpen}
     >
       {props.open && (
         <ConvertLeadModalBody
@@ -576,6 +659,10 @@ export function ConvertLeadModal(props: ConvertLeadModalProps) {
           doctors={props.doctors}
           initialMode={props.initialMode}
           preselectedPatientId={props.preselectedPatientId}
+          isSubmitting={isSubmitting}
+          setIsSubmitting={setIsSubmitting}
+          confirmOpen={confirmOpen}
+          setConfirmOpen={setConfirmOpen}
         />
       )}
     </Modal>

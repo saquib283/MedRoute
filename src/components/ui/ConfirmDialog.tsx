@@ -7,7 +7,7 @@
 
 import React, { useEffect, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
 
 export interface ConfirmDialogDetail {
   label: string;
@@ -148,7 +148,7 @@ export function ConfirmDialog({
             autoFocus
             onClick={onCancel}
             disabled={loading}
-            className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 transition-colors disabled:opacity-50"
+            className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 disabled:opacity-50"
           >
             {cancelLabel ?? tActions('cancel')}
           </button>
@@ -156,9 +156,10 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className={`min-h-[44px] px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 ${confirmColor}`}
+            className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-md text-sm font-medium active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 disabled:opacity-50 ${confirmColor}`}
           >
-            {loading ? tActions('processing') : (confirmLabel ?? tActions('confirm'))}
+            {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />}
+            <span>{loading ? tActions('processing') : (confirmLabel ?? tActions('confirm'))}</span>
           </button>
         </div>
       </div>

@@ -5,7 +5,8 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatLocalizedDate } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -50,6 +51,7 @@ interface LedgerItem {
 }
 
 export default function HospitalFinancePage() {
+  const locale = useLocale();
   const t = useTranslations('portals.hospital.finance');
   const { convert, format } = useCurrency();
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
@@ -221,23 +223,25 @@ export default function HospitalFinancePage() {
         </div>
       )}
 
-      {/* Ledger Table */}
-      <Card className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-surface-200">
+      {/* Compact 5-Column Settlement Table inside flush Card padding="none" */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-surface-900">{t('ledgerTitle')}</h2>
-            <p className="text-xs text-surface-500">{t('ledgerSubtitle')}</p>
+            <p className="text-xs text-surface-500 mt-0.5">{t('ledgerSubtitle')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg bg-surface-100 p-1 text-xs font-semibold border border-surface-200">
+            <div className="inline-flex rounded-md bg-surface-100 p-0.5 text-xs font-medium border border-surface-200">
               {(['ALL', 'SETTLED', 'PENDING'] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setFilter(key)}
                   className={`min-h-10 px-3 py-1 rounded-md transition-colors ${
-                    filter === key ? 'bg-white text-surface-900 shadow-xs' : 'text-surface-600'
+                    filter === key
+                      ? 'bg-white text-surface-900 shadow-2xs font-semibold'
+                      : 'text-surface-600 hover:text-surface-900'
                   }`}
                 >
                   {t(`filters.${key}`)}
@@ -246,13 +250,16 @@ export default function HospitalFinancePage() {
             </div>
 
             <Button size="sm" variant="secondary" onClick={handleExportCsv}>
-              <Download className="w-4 h-4" /> {t('exportCsvBtn')}
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>{t('exportCsvBtn')}</span>
             </Button>
           </div>
         </div>
 
         {loading ? (
-          <PageLoader />
+          <div className="p-6">
+            <PageLoader compact />
+          </div>
         ) : filteredLedger.length === 0 ? (
           <EmptyState
             title={t('emptyTitle')}
@@ -265,44 +272,77 @@ export default function HospitalFinancePage() {
               <TableRow hover={false}>
                 <TableHead>{t('colInvoiceNo')}</TableHead>
                 <TableHead>{t('colPatient')}</TableHead>
-                <TableHead>{t('colGrossBilled')}</TableHead>
-                <TableHead>{t('colFeeRate', { rate: summary?.commissionRate ?? 0 })}</TableHead>
-                <TableHead>{t('colNetPayout')}</TableHead>
-                <TableHead>{t('colInvoiceStatus')}</TableHead>
+                <TableHead align="end">{t('colGrossBilled')}</TableHead>
+                <TableHead align="end">{t('colNetPayout')}</TableHead>
                 <TableHead align="end">{t('colSettlement')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredLedger.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-mono font-semibold text-primary-700">{item.invoiceNumber}</TableCell>
-                  <TableCell>
-                    <span className="font-semibold text-surface-900 block">{item.patientName}</span>
-                    <span className="text-xs text-surface-500">{item.patientNationality}</span>
-                  </TableCell>
-                  <TableCell numeric className="font-mono font-semibold text-surface-900">
-                    <PriceTag amountInINR={item.grossAmount} sourceCurrency={item.currency || 'USD'} />
-                  </TableCell>
-                  <TableCell numeric className="font-mono font-medium text-primary-800">
-                    <PriceTag amountInINR={item.commissionAmount} sourceCurrency={item.currency || 'USD'} />
-                  </TableCell>
-                  <TableCell numeric className="font-mono font-semibold text-success-700">
-                    <PriceTag amountInINR={item.netPayableToHospital} sourceCurrency={item.currency || 'USD'} />
-                  </TableCell>
-                  <TableCell><StatusBadge status={item.status} /></TableCell>
-                  <TableCell align="end">
-                    {item.settlementStatus === 'SETTLED' ? (
-                      <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('settledStatus')}
+              {filteredLedger.map((item) => {
+                const effectiveRate = item.commissionRate ?? summary?.commissionRate ?? 0;
+                const dateDisplay = item.paidAt || item.issuedAt;
+                return (
+                  <TableRow key={item.id}>
+                    <TableCell>
+                      <span className="font-mono font-semibold text-primary-700 block">
+                        {item.invoiceNumber}
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-warning-700 font-semibold text-xs">
-                        <Clock className="w-3.5 h-3.5" aria-hidden="true" /> {t('pendingCollectionStatus')}
+                      {dateDisplay && (
+                        <span className="text-xs text-surface-500 tabular-nums block mt-0.5">
+                          {formatLocalizedDate(dateDisplay, locale, 'short')}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <span className="font-semibold text-surface-900 block">
+                        {item.patientName}
                       </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+                      <span className="text-xs text-surface-500 block mt-0.5">
+                        {item.patientNationality}
+                      </span>
+                    </TableCell>
+                    <TableCell align="end" numeric>
+                      <span className="font-semibold text-surface-900 block">
+                        <PriceTag
+                          amountInINR={item.grossAmount}
+                          sourceCurrency={item.currency || 'USD'}
+                        />
+                      </span>
+                      <span className="text-xs text-surface-500 block mt-0.5">
+                        {t('colFeeRate', { rate: effectiveRate })}:{' '}
+                        <PriceTag
+                          amountInINR={item.commissionAmount}
+                          sourceCurrency={item.currency || 'USD'}
+                          size="xs"
+                          className="font-normal text-surface-600"
+                        />
+                      </span>
+                    </TableCell>
+                    <TableCell align="end" numeric className="font-semibold text-success-700">
+                      <PriceTag
+                        amountInINR={item.netPayableToHospital}
+                        sourceCurrency={item.currency || 'USD'}
+                      />
+                    </TableCell>
+                    <TableCell align="end">
+                      <div className="inline-flex flex-col items-end gap-1">
+                        <StatusBadge status={item.status} />
+                        {item.settlementStatus === 'SETTLED' ? (
+                          <span className="inline-flex items-center gap-1 text-success-700 font-medium text-xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{t('settledStatus')}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-warning-700 font-medium text-xs">
+                            <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{t('pendingCollectionStatus')}</span>
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

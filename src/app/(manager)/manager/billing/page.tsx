@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -19,7 +20,6 @@ import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
-import type { MultiPageOcrExtractionResult } from '@/lib/services/billing-ocr.service';
 import {
   Receipt,
   Plus,
@@ -107,6 +107,25 @@ interface MetadataCaseItem {
   };
 }
 
+interface OcrExtractionPayload {
+  title?: string;
+  category?: string;
+  currency?: string;
+  confidenceScore?: number;
+  extractionMode: 'PDF_TEXT' | 'SCANNED_FALLBACK';
+  hospitalName?: string;
+  invoiceNumber?: string;
+  pageCount?: number;
+  pages?: { pageNumber: number; itemsFound: number; pageSubtotal: number }[];
+  items?: {
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+    category: string;
+  }[];
+}
+
 const KNOWN_ITEM_CATEGORIES = new Set([
   'SURGERY_OT',
   'BED_RENT',
@@ -125,9 +144,9 @@ type PendingSettlementConfirm =
       payload: Record<string, unknown>;
     }
   | {
-      kind: 'SETTLEMENT_STATUS';
+      kind: 'SETTLEMENT_UPDATE';
       bill: MedicalBillData;
-      targetStatus: 'PAID' | 'CANCELLED';
+      targetStatus: string;
       incrementAmount: number;
       totalAmount: number;
       remaining: number;
@@ -196,6 +215,7 @@ export default function ManagerBillingPage() {
   const [createStep, setCreateStep] = useState<1 | 2>(1);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingCreateConfirm, setPendingCreateConfirm] = useState(false);
 
   const { convert, format } = useCurrency();
   const settlePayId = useId();
@@ -248,7 +268,7 @@ export default function ManagerBillingPage() {
 
       const data = await res.json();
       if (res.ok && data.success && data.data?.ocr) {
-        const ocr = data.data.ocr as MultiPageOcrExtractionResult;
+        const ocr = data.data.ocr as OcrExtractionPayload;
         setBillTitle(ocr.title || t('createModal.ocrFallbackTitleDefault'));
         setBillCategory(ocr.category || 'HOSPITAL_SURGERY');
         setCurrency(ocr.currency || 'USD');
@@ -451,9 +471,17 @@ export default function ManagerBillingPage() {
     payload.status = settlementStatus;
     payload.notes = settlementNotes.trim();
 
-    if (settlementStatus === 'PAID' || settlementStatus === 'CANCELLED') {
+    const isPaymentRecorded = parsedIncrement > 0;
+    const isStatusChanged = settlementStatus !== selectedBillForDetails.status;
+
+    if (
+      isPaymentRecorded ||
+      isStatusChanged ||
+      settlementStatus === 'PAID' ||
+      settlementStatus === 'CANCELLED'
+    ) {
       setPendingSettlementConfirm({
-        kind: 'SETTLEMENT_STATUS',
+        kind: 'SETTLEMENT_UPDATE',
         bill: selectedBillForDetails,
         targetStatus: settlementStatus,
         incrementAmount: parsedIncrement,
@@ -515,6 +543,7 @@ export default function ManagerBillingPage() {
   };
 
   const closeCreateModal = () => {
+    setPendingCreateConfirm(false);
     setIsModalOpen(false);
     setCreateStep(1);
     setStep1Error(null);
@@ -543,29 +572,7 @@ export default function ManagerBillingPage() {
     }
   };
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (createStep === 1) {
-      handleNextStep();
-      return;
-    }
-
-    if (!validateStep1()) {
-      setCreateStep(1);
-      return;
-    }
-
-    if (lineItems.length === 0 || lineItems.some((item) => !item.description.trim())) {
-      toast.error(t('validation.descReq'), t('validation.title'));
-      return;
-    }
-
-    const parsedPaid = paidAmountInput.trim() ? parseFloat(paidAmountInput) : 0;
-    if (!Number.isFinite(parsedPaid) || parsedPaid < 0 || parsedPaid > computedTotal + 0.005) {
-      toast.error(t('validation.paidInvalid'), t('validation.title'));
-      return;
-    }
-
+  const executeCreateBill = async () => {
     setIsSubmitting(true);
     try {
       const formData = new FormData();
@@ -606,7 +613,34 @@ export default function ManagerBillingPage() {
       toast.error(translateApiError(err, tErrors, t('toasts.createNetError')), t('toasts.connErrorTitle'));
     } finally {
       setIsSubmitting(false);
+      setPendingCreateConfirm(false);
     }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (createStep === 1) {
+      handleNextStep();
+      return;
+    }
+
+    if (!validateStep1()) {
+      setCreateStep(1);
+      return;
+    }
+
+    if (lineItems.length === 0 || lineItems.some((item) => !item.description.trim())) {
+      toast.error(t('validation.descReq'), t('validation.title'));
+      return;
+    }
+
+    const parsedPaid = paidAmountInput.trim() ? parseFloat(paidAmountInput) : 0;
+    if (!Number.isFinite(parsedPaid) || parsedPaid < 0 || parsedPaid > computedTotal + 0.005) {
+      toast.error(t('validation.paidInvalid'), t('validation.title'));
+      return;
+    }
+
+    setPendingCreateConfirm(true);
   };
 
   const resetForm = () => {
@@ -658,32 +692,32 @@ export default function ManagerBillingPage() {
     switch (status) {
       case 'PAID':
         return (
-          <span className="inline-flex items-center gap-1 bg-success-50 text-success-800 border border-success-200 px-2 py-0.5 rounded text-xs font-medium">
-            <CheckCircle2 className="w-3 h-3 text-success-600" aria-hidden="true" /> {t('statuses.PAID')}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap bg-success-50 text-success-800 border border-success-200 px-2 py-0.5 rounded text-xs font-medium">
+            <CheckCircle2 className="w-3 h-3 text-success-600 shrink-0" aria-hidden="true" /> {t('statuses.PAID')}
           </span>
         );
       case 'PARTIALLY_PAID':
         return (
-          <span className="inline-flex items-center gap-1 bg-info-50 text-info-800 border border-info-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Percent className="w-3 h-3 text-info-600" aria-hidden="true" /> {t('statuses.PARTIALLY_PAID')}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap bg-info-50 text-info-800 border border-info-200 px-2 py-0.5 rounded text-xs font-medium">
+            <Percent className="w-3 h-3 text-info-600 shrink-0" aria-hidden="true" /> {t('statuses.PARTIALLY_PAID')}
           </span>
         );
       case 'OVERDUE':
         return (
-          <span className="inline-flex items-center gap-1 bg-danger-50 text-danger-800 border border-danger-200 px-2 py-0.5 rounded text-xs font-medium">
-            <AlertCircle className="w-3 h-3 text-danger-600" aria-hidden="true" /> {t('statuses.OVERDUE')}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap bg-danger-50 text-danger-800 border border-danger-200 px-2 py-0.5 rounded text-xs font-medium">
+            <AlertCircle className="w-3 h-3 text-danger-600 shrink-0" aria-hidden="true" /> {t('statuses.OVERDUE')}
           </span>
         );
       case 'CANCELLED':
         return (
-          <span className="inline-flex items-center gap-1 bg-surface-100 text-surface-700 border border-surface-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Ban className="w-3 h-3 text-surface-500" aria-hidden="true" /> {t('statuses.CANCELLED')}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap bg-surface-100 text-surface-700 border border-surface-200 px-2 py-0.5 rounded text-xs font-medium">
+            <Ban className="w-3 h-3 text-surface-500 shrink-0" aria-hidden="true" /> {t('statuses.CANCELLED')}
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 bg-warning-50 text-warning-800 border border-warning-200 px-2 py-0.5 rounded text-xs font-medium">
-            <Clock className="w-3 h-3 text-warning-600" aria-hidden="true" /> {t('statuses.PENDING')}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap bg-warning-50 text-warning-800 border border-warning-200 px-2 py-0.5 rounded text-xs font-medium">
+            <Clock className="w-3 h-3 text-warning-600 shrink-0" aria-hidden="true" /> {t('statuses.PENDING')}
           </span>
         );
     }
@@ -701,25 +735,20 @@ export default function ManagerBillingPage() {
   return (
     <div className="space-y-6">
       {/* ─── Page Title & Action Bar ─────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
-            {t('title')}
-          </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            {t('subtitle')}
-          </p>
-        </div>
-
-        <Button
-          size="sm"
-          onClick={openCreateModal}
-          className="shrink-0"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>{t('createBtn')}</span>
-        </Button>
-      </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <Button
+            size="sm"
+            onClick={openCreateModal}
+            className="shrink-0"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>{t('createBtn')}</span>
+          </Button>
+        }
+      />
 
       {/* ─── KPI Widgets ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -777,15 +806,19 @@ export default function ManagerBillingPage() {
       </div>
 
       {/* ─── Search & Status Filters ────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label={t('filterGroupAria')}>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={t('filterGroupAria')}
+        >
           {['ALL', 'PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'].map((st) => (
             <button
               key={st}
               type="button"
               aria-pressed={activeStatusFilter === st}
               onClick={() => setActiveStatusFilter(st)}
-              className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
+              className={`min-h-10 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
                 activeStatusFilter === st
                   ? 'bg-surface-900 text-white border-surface-900'
                   : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-300'
@@ -796,15 +829,15 @@ export default function ManagerBillingPage() {
           ))}
         </div>
 
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
+        <div className="relative w-full lg:w-64 shrink-0">
+          <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             aria-label={t('searchAria')}
             placeholder={t('searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="min-h-11 pl-9 pr-4 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 w-full sm:w-72"
+            className="min-h-11 ps-9 pe-4 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 w-full"
           />
         </div>
       </div>
@@ -827,13 +860,13 @@ export default function ManagerBillingPage() {
           <Table>
             <TableHeader>
               <TableRow hover={false}>
-                <TableHead>{t('colInvoice')}</TableHead>
-                <TableHead>{t('colPatient')}</TableHead>
-                <TableHead>{t('colBreakdown')}</TableHead>
-                <TableHead>{t('colTotal')}</TableHead>
-                <TableHead>{t('colPaid')}</TableHead>
-                <TableHead>{t('colStatus')}</TableHead>
-                <TableHead align="end">{t('colActions')}</TableHead>
+                <TableHead className="px-3">{t('colInvoice')}</TableHead>
+                <TableHead className="px-3">{t('colPatient')}</TableHead>
+                <TableHead className="px-3">{t('colBreakdown')}</TableHead>
+                <TableHead className="px-3">{t('colTotal')}</TableHead>
+                <TableHead className="px-3">{t('colPaid')}</TableHead>
+                <TableHead className="px-3">{t('colStatus')}</TableHead>
+                <TableHead align="end" className="px-3">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -842,52 +875,55 @@ export default function ManagerBillingPage() {
                 const remainingAmount = Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount));
                 return (
                   <TableRow key={bill.id}>
-                    <TableCell className="py-3.5">
-                      <span className="text-xs font-mono font-medium text-surface-600 block">
+                    <TableCell className="px-3 py-3 max-w-[190px]">
+                      <span className="text-xs font-mono font-medium text-surface-600 block truncate">
                         {bill.billNumber}
                       </span>
-                      <p className="text-sm font-semibold text-surface-900 mt-0.5" title={bill.title}>
+                      <p className="text-sm font-semibold text-surface-900 mt-0.5 truncate" title={bill.title}>
                         {bill.title}
                       </p>
-                      <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
+                      <p className="text-xs text-surface-500 mt-0.5 tabular-nums whitespace-nowrap">
                         {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
                       </p>
                     </TableCell>
 
-                    <TableCell className="py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
+                    <TableCell className="px-3 py-3 max-w-[170px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
                           {bill.patient?.user?.fullName?.charAt(0) || 'P'}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-surface-900 truncate">{bill.patient?.user?.fullName}</p>
-                          <p className="text-xs text-surface-500 truncate">{bill.patient?.user?.email}</p>
+                          <p className="text-sm font-semibold text-surface-900 truncate">
+                            {bill.patient?.user?.fullName}
+                          </p>
+                          <p className="text-xs text-surface-500 truncate">
+                            {bill.patient?.user?.email}
+                          </p>
                         </div>
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-3 py-3">
                       <button
                         type="button"
                         onClick={() => openBillDetails(bill)}
-                        className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-300 transition-colors tabular-nums"
+                        className="inline-flex items-center gap-1.5 min-h-10 px-2.5 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-300 transition-colors tabular-nums whitespace-nowrap"
                       >
-                        <Layers className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                        <Layers className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                         <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
                       </button>
                     </TableCell>
 
-                    <TableCell className="py-3.5">
+                    <TableCell className="px-3 py-3 whitespace-nowrap">
                       <PriceTag
                         amountInINR={Number(bill.totalAmount)}
                         sourceCurrency={billCurrency}
                         size="sm"
                         showCode
-                        showOriginalINR={billCurrency !== 'INR'}
                       />
                     </TableCell>
 
-                    <TableCell numeric className="py-3.5">
+                    <TableCell numeric className="px-3 py-3 whitespace-nowrap">
                       <PriceTag
                         amountInINR={Number(bill.paidAmount)}
                         sourceCurrency={billCurrency}
@@ -904,17 +940,17 @@ export default function ManagerBillingPage() {
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3.5">{renderStatusBadge(bill.status)}</TableCell>
+                    <TableCell className="px-3 py-3">{renderStatusBadge(bill.status)}</TableCell>
 
-                    <TableCell align="end" className="py-3.5">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <TableCell align="end" className="px-3 py-3">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                         {bill.fileUrl && (
                           <a
                             href={bill.fileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
-                            className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
+                            className="inline-flex items-center justify-center min-h-10 min-w-10 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
                             title={t('downloadPdfTitle')}
                           >
                             <Download className="w-4 h-4" aria-hidden="true" />
@@ -1076,7 +1112,7 @@ export default function ManagerBillingPage() {
             </div>
 
             {/* Payment & Status Settlement Panel */}
-            <div className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-4">
+            <div className="p-4 bg-surface-50 rounded-md border border-surface-200 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-surface-900">
@@ -1196,7 +1232,7 @@ export default function ManagerBillingPage() {
       <Modal
         open={isModalOpen}
         onClose={closeCreateModal}
-        preventClose={isSubmitting}
+        preventClose={isSubmitting || isOcrScanning || pendingCreateConfirm}
         title={t('createModal.title')}
         subtitle={t('createModal.subtitle')}
         maxWidthClass="max-w-3xl"
@@ -1269,7 +1305,7 @@ export default function ManagerBillingPage() {
           {createStep === 1 ? (
             <div className="space-y-5">
               {/* ─── OCR Bill Auto-Scanner Dropzone ───────────────────────── */}
-              <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3">
+              <div className="p-4 bg-surface-50 border border-surface-200 rounded-md space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-md bg-white text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
@@ -1802,6 +1838,7 @@ export default function ManagerBillingPage() {
         }
 
         const isCancelling = pendingSettlementConfirm.targetStatus === 'CANCELLED';
+        const isMarkingPaid = pendingSettlementConfirm.targetStatus === 'PAID';
         const amountSummary =
           pendingSettlementConfirm.incrementAmount > 0
             ? t('confirmSettle.amountPayment', {
@@ -1815,6 +1852,7 @@ export default function ManagerBillingPage() {
 
         const details: ConfirmDialogDetail[] = [
           { label: t('confirmSettle.detailInvoice'), value: `${bill.billNumber} — ${bill.title}` },
+          { label: t('confirmSettle.detailPatientCase'), value: patientCaseLabel },
           {
             label: t('confirmSettle.detailTargetStatus'),
             value: localizeEnumLabel(pendingSettlementConfirm.targetStatus, tEnums, 'status'),
@@ -1822,20 +1860,75 @@ export default function ManagerBillingPage() {
           { label: t('confirmSettle.detailAmount'), value: amountSummary },
         ];
 
+        const dialogTitle = isCancelling
+          ? t('confirmSettle.cancelTitle')
+          : isMarkingPaid
+          ? t('confirmSettle.markPaidTitle')
+          : t('detailsModal.settlementHeading');
+        const dialogMessage = isCancelling
+          ? t('confirmSettle.cancelMsg')
+          : isMarkingPaid
+          ? t('confirmSettle.markPaidMsg')
+          : t('detailsModal.settlementDesc');
+        const dialogConfirmLabel = isCancelling
+          ? t('confirmSettle.cancelBtn')
+          : isMarkingPaid
+          ? t('confirmSettle.markPaidBtn')
+          : t('detailsModal.saveBtn');
+
         return (
           <ConfirmDialog
             open
-            title={isCancelling ? t('confirmSettle.cancelTitle') : t('confirmSettle.markPaidTitle')}
-            message={isCancelling ? t('confirmSettle.cancelMsg') : t('confirmSettle.markPaidMsg')}
+            title={dialogTitle}
+            message={dialogMessage}
             details={details}
-            confirmLabel={isCancelling ? t('confirmSettle.cancelBtn') : t('confirmSettle.markPaidBtn')}
-            variant={isCancelling ? 'danger' : 'warning'}
+            confirmLabel={dialogConfirmLabel}
+            variant={isCancelling ? 'danger' : isMarkingPaid ? 'warning' : 'primary'}
             loading={isUpdatingBill}
             onConfirm={() => void executeBillSettlement(payload, false)}
             onCancel={() => setPendingSettlementConfirm(null)}
           />
         );
       })()}
+
+      {/* ─── Confirm New Medical Bill Creation ──────────────────────────── */}
+      <ConfirmDialog
+        open={pendingCreateConfirm}
+        title={t('createModal.title')}
+        message={t('createModal.subtitle')}
+        details={
+          pendingCreateConfirm
+            ? ([
+                {
+                  label: t('confirmSettle.detailPatientCase'),
+                  value: t('confirmSettle.patientCaseShort', {
+                    patient:
+                      caseOptions.find((o) => o.caseId === selectedCaseId)?.patientName ||
+                      t('patientFallback'),
+                    caseShort: selectedCaseId.slice(-6),
+                  }),
+                },
+                {
+                  label: t('createModal.invoiceTitleLabel'),
+                  value: billTitle.trim(),
+                },
+                {
+                  label: t('confirmSettle.detailTargetStatus'),
+                  value: localizeEnumLabel(billStatus, tEnums, 'status'),
+                },
+                {
+                  label: t('confirmSettle.detailAmount'),
+                  value: formatExactBillAmount(computedTotal, currency, intlTag),
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={t('createModal.issueBtn')}
+        variant="primary"
+        loading={isSubmitting}
+        onConfirm={() => void executeCreateBill()}
+        onCancel={() => setPendingCreateConfirm(false)}
+      />
     </div>
   );
 }

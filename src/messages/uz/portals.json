@@ -1041,7 +1041,7 @@
     "dashboard": {
       "loading": "Operatsion koʻrsatkichlar yuklanmoqda...",
       "title": "Operatsiyalar umumiy koʻrinishi",
-      "subtitle": "Biriktirilgan tibbiy sayohatchilar va davolash voronkalarining real vaqtdagi holati.",
+      "subtitle": "Biriktirilgan xalqaro bemorlar va davolash ishlarining joriy holati.",
       "kpiAssignedCohort": "Biriktirilgan bemorlar",
       "kpiActiveCases": "Faol klinik ishlar",
       "kpiUpcomingAppts": "Yaqinlashayotgan qabullar",

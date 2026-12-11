@@ -11,13 +11,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { humanizeLabel } from '@/lib/labels';
 import {
   ShieldCheck,
   Lock,
@@ -40,10 +40,15 @@ interface ConsentRecord {
 export default function PatientPrivacyPage() {
   const locale = useLocale();
   const t = useTranslations('patient.privacy');
+  const tGrievance = useTranslations('patient.grievance');
+  const tActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
+  const [revokedCodes, setRevokedCodes] = useState<Set<string>>(() => new Set());
+  const [revokeTarget, setRevokeTarget] = useState<ConsentRecord | null>(null);
+  const [revoking, setRevoking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [confirmExportOpen, setConfirmExportOpen] = useState(false);
@@ -51,10 +56,27 @@ export default function PatientPrivacyPage() {
   const fetchConsents = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/v1/legal/consents');
+      const [res, grvRes] = await Promise.all([
+        fetch('/api/v1/legal/consents'),
+        fetch('/api/v1/compliance/grievances?category=PRIVACY_DATA'),
+      ]);
       const d = await res.json();
       if (d.success && d.data?.consents) {
         setConsents(d.data.consents);
+      }
+      if (grvRes.ok) {
+        const grvJson = await grvRes.json().catch(() => null);
+        const list = Array.isArray(grvJson?.data?.grievances) ? grvJson.data.grievances : [];
+        const matched = new Set<string>();
+        for (const g of list as Array<{ subject?: string; description?: string; status?: string }>) {
+          if (g.status === 'CLOSED') continue;
+          const haystack = `${g.subject || ''} ${g.description || ''}`;
+          const codeMatches = haystack.match(/MR-PROOF-[A-Z0-9-]+/g);
+          if (codeMatches) {
+            codeMatches.forEach((code) => matched.add(code));
+          }
+        }
+        setRevokedCodes(matched);
       }
     } catch {
       toast.error(t('fetchError'));
@@ -96,6 +118,44 @@ export default function PatientPrivacyPage() {
     }
   };
 
+  const handleConfirmRevokeConsent = async () => {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    try {
+      const consentLabel = localizeEnumLabel(revokeTarget.consentType, tEnums, 'label');
+      const res = await fetch('/api/v1/compliance/grievances', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: 'PRIVACY_DATA',
+          severity: 'HIGH',
+          subject: `${t('dpoTitle')} — ${revokeTarget.verificationCode}`,
+          description: `${consentLabel} (${revokeTarget.verificationCode}): ${revokeTarget.statement}`,
+        }),
+      });
+      const d = await res.json();
+      if (res.ok && d.success) {
+        setRevokedCodes((prev) => {
+          const next = new Set(prev);
+          next.add(revokeTarget.verificationCode);
+          return next;
+        });
+        toast.success(
+          tGrievance('submitSuccessToast', {
+            ticket: d.data?.grievance?.ticketNumber || revokeTarget.verificationCode,
+          })
+        );
+        setRevokeTarget(null);
+      } else {
+        toast.error(translateApiError(d?.error, tErrors, tGrievance('submitErrorFallback')));
+      }
+    } catch {
+      toast.error(tGrievance('networkError'));
+    } finally {
+      setRevoking(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
@@ -114,53 +174,36 @@ export default function PatientPrivacyPage() {
         }
       />
 
-      <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-primary-50 border-primary-200">
-        <div className="space-y-1 max-w-prose">
-          <div className="inline-flex items-center gap-1.5 text-primary-900 text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+      {/* Compact Clinical Data Protection Summary Bar */}
+      <Card padding="sm" className="bg-surface-50 border-surface-200 space-y-3">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-surface-900 text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 text-primary-700 shrink-0" aria-hidden="true" />
             <span>
               {t('bannerTitlePrefix')}
               <GlossaryTerm glossaryKey="DSAR" label={t('dsarGlossaryLabel')} />
             </span>
           </div>
-          <p className="text-xs text-primary-900 leading-relaxed">
+          <p className="text-xs text-surface-600 leading-relaxed max-w-3xl">
             {t('bannerDesc')}
           </p>
         </div>
+
+        <div className="pt-2.5 border-t border-surface-200 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-surface-700">
+          <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
+            <Lock className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+            <span>{t('card1Title')}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
+            <Eye className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+            <span>{t('card2Title')}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
+            <Database className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+            <span>{t('card3Title')}</span>
+          </span>
+        </div>
       </Card>
-
-      {/* Privacy Safeguards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-        <Card className="space-y-2">
-          <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
-            <Lock className="w-4 h-4" />
-          </div>
-          <h3 className="text-sm font-semibold text-surface-900">{t('card1Title')}</h3>
-          <p className="text-surface-600 leading-relaxed">
-            {t('card1Desc')}
-          </p>
-        </Card>
-
-        <Card className="space-y-2">
-          <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
-            <Eye className="w-4 h-4" />
-          </div>
-          <h3 className="text-sm font-semibold text-surface-900">{t('card2Title')}</h3>
-          <p className="text-surface-600 leading-relaxed">
-            {t('card2Desc')}
-          </p>
-        </Card>
-
-        <Card className="space-y-2">
-          <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-700 border border-primary-100 flex items-center justify-center">
-            <Database className="w-4 h-4" />
-          </div>
-          <h3 className="text-sm font-semibold text-surface-900">{t('card3Title')}</h3>
-          <p className="text-surface-600 leading-relaxed">
-            {t('card3Desc')}
-          </p>
-        </Card>
-      </div>
 
       {/* Signed Consent History */}
       <Card className="space-y-4">
@@ -181,33 +224,55 @@ export default function PatientPrivacyPage() {
           />
         ) : (
           <div className="divide-y divide-surface-200">
-            {consents.map((c) => (
-              <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="space-y-1 max-w-prose">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-semibold text-primary-700 tabular-nums">{c.verificationCode}</span>
-                    <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
-                      {localizeEnumLabel(c.consentType, tEnums, 'label')}
-                    </span>
+            {consents.map((c) => {
+              const isRevocationPending = revokedCodes.has(c.verificationCode);
+              return (
+                <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-1 max-w-prose">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-semibold text-primary-700 tabular-nums">{c.verificationCode}</span>
+                      <span className="font-semibold text-xs px-2 py-0.5 rounded bg-primary-50 text-primary-800 border border-primary-200">
+                        {localizeEnumLabel(c.consentType, tEnums, 'label')}
+                      </span>
+                      {isRevocationPending && (
+                        <Badge variant="warning" dot>
+                          {tEnums('IN_REVIEW')}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-surface-700 leading-relaxed">&ldquo;{c.statement}&rdquo;</p>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {t('signedMeta', {
+                        date: formatLocalizedDate(c.signedAt, locale, 'short'),
+                        hash: c.documentHash.slice(0, 16),
+                      })}
+                    </p>
                   </div>
-                  <p className="text-surface-700 font-serif">&ldquo;{c.statement}&rdquo;</p>
-                  <p className="text-xs text-surface-500 font-mono tabular-nums">
-                    {t('signedMeta', {
-                      date: formatLocalizedDate(c.signedAt, locale, 'short'),
-                      hash: c.documentHash.slice(0, 16),
-                    })}
-                  </p>
-                </div>
 
-                <Link
-                  href={`/verify/${c.verificationCode}`}
-                  target="_blank"
-                  className="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> {t('verifyProof')}
-                </Link>
-              </div>
-            ))}
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <Link
+                      href={`/verify/${c.verificationCode}`}
+                      target="_blank"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> {t('verifyProof')}
+                    </Link>
+
+                    {!isRevocationPending && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setRevokeTarget(c)}
+                        className="text-danger-700 border-danger-200 hover:bg-danger-50"
+                      >
+                        {tActions('deactivate')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>
@@ -227,6 +292,33 @@ export default function PatientPrivacyPage() {
           {t('privacyPolicyLink')}
         </Link>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        title={t('dpoTitle')}
+        message={t('bannerDesc')}
+        details={
+          revokeTarget
+            ? ([
+                {
+                  label: tGrievance('categoryLabel'),
+                  value: localizeEnumLabel(revokeTarget.consentType, tEnums, 'label'),
+                },
+                {
+                  label: tGrievance('subjectLabel'),
+                  value: revokeTarget.verificationCode,
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={tActions('deactivate')}
+        variant="danger"
+        loading={revoking}
+        onConfirm={() => void handleConfirmRevokeConsent()}
+        onCancel={() => {
+          if (!revoking) setRevokeTarget(null);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmExportOpen}

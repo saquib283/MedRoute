@@ -224,7 +224,7 @@ export default function RegisterPage() {
       </div>
 
       {inquiryRef && (
-        <div className="p-3 rounded-lg bg-info-50 border border-info-200 text-xs text-info-900">
+        <div className="p-3 rounded-md bg-info-50 border border-info-200 text-xs text-info-900">
           {t('linkingInquiry', { ref: inquiryRef })}
         </div>
       )}
@@ -233,14 +233,17 @@ export default function RegisterPage() {
       <nav aria-label={t('stepsAria')} className="grid grid-cols-2 gap-2">
         <button
           type="button"
+          aria-current={step === 1 ? 'step' : undefined}
           onClick={() => {
-            setError('');
-            setStep(1);
+            if (step !== 1) {
+              setError('');
+              setStep(1);
+            }
           }}
           className={`min-h-11 px-3 py-2 rounded-md border text-left flex items-center gap-2 transition-colors ${
             step === 1
               ? 'bg-primary-50 border-primary-600 text-primary-900'
-              : 'bg-surface-50 border-surface-200 text-surface-700 hover:bg-surface-100'
+              : 'bg-surface-50 border-surface-300 text-surface-800 hover:bg-primary-50/40 hover:border-primary-400 cursor-pointer'
           }`}
         >
           <span
@@ -255,11 +258,18 @@ export default function RegisterPage() {
           <span className="text-xs font-medium truncate">{t('step1Heading')}</span>
         </button>
 
-        <div
-          className={`min-h-11 px-3 py-2 rounded-md border text-left flex items-center gap-2 ${
+        <button
+          type="button"
+          aria-current={step === 2 ? 'step' : undefined}
+          onClick={() => {
+            if (step === 1) {
+              handleAdvanceToStepTwo();
+            }
+          }}
+          className={`min-h-11 px-3 py-2 rounded-md border text-left flex items-center gap-2 transition-colors ${
             step === 2
               ? 'bg-primary-50 border-primary-600 text-primary-900'
-              : 'bg-white border-surface-200 text-surface-500'
+              : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50 cursor-pointer'
           }`}
         >
           <span
@@ -272,7 +282,7 @@ export default function RegisterPage() {
             2
           </span>
           <span className="text-xs font-medium truncate">{t('step2Heading')}</span>
-        </div>
+        </button>
       </nav>
 
       <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
@@ -288,39 +298,41 @@ export default function RegisterPage() {
 
         {step === 1 ? (
           <div className="space-y-3.5">
-            <Input
-              label={t('fullNameLabel')}
-              type="text"
-              placeholder={t('fullNamePlaceholder')}
-              value={formData.fullName}
-              onChange={(e) => {
-                setFormData({ ...formData, fullName: e.target.value });
-                if (stepOneErrors.fullName) {
-                  setStepOneErrors((prev) => ({ ...prev, fullName: undefined }));
-                }
-              }}
-              error={stepOneErrors.fullName}
-              required
-              autoComplete="name"
-              icon={<User className="w-4 h-4" />}
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input
+                label={t('fullNameLabel')}
+                type="text"
+                placeholder={t('fullNamePlaceholder')}
+                value={formData.fullName}
+                onChange={(e) => {
+                  setFormData({ ...formData, fullName: e.target.value });
+                  if (stepOneErrors.fullName) {
+                    setStepOneErrors((prev) => ({ ...prev, fullName: undefined }));
+                  }
+                }}
+                error={stepOneErrors.fullName}
+                required
+                autoComplete="name"
+                icon={<User className="w-4 h-4" />}
+              />
 
-            <Input
-              label={t('emailLabel')}
-              type="email"
-              placeholder={t('emailPlaceholder')}
-              value={formData.email}
-              onChange={(e) => {
-                setFormData({ ...formData, email: e.target.value });
-                if (stepOneErrors.email) {
-                  setStepOneErrors((prev) => ({ ...prev, email: undefined }));
-                }
-              }}
-              error={stepOneErrors.email}
-              required
-              autoComplete="email"
-              icon={<Mail className="w-4 h-4" />}
-            />
+              <Input
+                label={t('emailLabel')}
+                type="email"
+                placeholder={t('emailPlaceholder')}
+                value={formData.email}
+                onChange={(e) => {
+                  setFormData({ ...formData, email: e.target.value });
+                  if (stepOneErrors.email) {
+                    setStepOneErrors((prev) => ({ ...prev, email: undefined }));
+                  }
+                }}
+                error={stepOneErrors.email}
+                required
+                autoComplete="email"
+                icon={<Mail className="w-4 h-4" />}
+              />
+            </div>
 
             <Input
               label={t('phoneLabel')}
@@ -339,33 +351,32 @@ export default function RegisterPage() {
               icon={<Phone className="w-4 h-4" />}
             />
 
-            <div className="relative">
-              <Input
-                label={t('passwordLabel')}
-                type={showPassword ? 'text' : 'password'}
-                placeholder={t('passwordPlaceholder')}
-                value={formData.password}
-                onChange={(e) => {
-                  setFormData({ ...formData, password: e.target.value });
-                  if (stepOneErrors.password) {
-                    setStepOneErrors((prev) => ({ ...prev, password: undefined }));
-                  }
-                }}
-                error={stepOneErrors.password}
-                required
-                autoComplete="new-password"
-                icon={<Lock className="w-4 h-4" />}
-                className="pe-11"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? tLogin('hidePassword') : tLogin('showPassword')}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
-              </button>
-            </div>
+            <Input
+              label={t('passwordLabel')}
+              type={showPassword ? 'text' : 'password'}
+              placeholder={t('passwordPlaceholder')}
+              value={formData.password}
+              onChange={(e) => {
+                setFormData({ ...formData, password: e.target.value });
+                if (stepOneErrors.password) {
+                  setStepOneErrors((prev) => ({ ...prev, password: undefined }));
+                }
+              }}
+              error={stepOneErrors.password}
+              required
+              autoComplete="new-password"
+              icon={<Lock className="w-4 h-4" />}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors rounded-md"
+                  aria-label={showPassword ? tLogin('hidePassword') : tLogin('showPassword')}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              }
+            />
 
             <Button
               type="button"
@@ -379,7 +390,7 @@ export default function RegisterPage() {
           </div>
         ) : (
           <div className="space-y-3.5">
-            <label className="min-h-11 flex items-start gap-2.5 p-3 rounded-lg bg-surface-50 border border-surface-200 cursor-pointer text-xs font-medium text-surface-800">
+            <label className="min-h-11 flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 cursor-pointer text-xs font-medium text-surface-800">
               <input
                 type="checkbox"
                 checked={deferPassport}
@@ -518,13 +529,13 @@ export default function RegisterPage() {
           {t('alreadyHaveAccount')}{' '}
           <Link
             href="/login"
-            className="font-medium text-primary-600 hover:text-primary-700 transition-colors"
+            className="inline-flex items-center min-h-10 px-1 font-medium text-primary-600 hover:text-primary-700 transition-colors"
           >
             {t('signInLink')}
           </Link>
         </p>
 
-        <div className="bg-surface-50 border border-surface-200 rounded-lg p-3">
+        <div className="bg-surface-50 border border-surface-200 rounded-md p-3">
           <Link
             href="/inquiry"
             className="min-h-11 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:text-primary-700 transition-colors"

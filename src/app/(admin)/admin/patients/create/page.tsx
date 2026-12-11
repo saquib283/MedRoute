@@ -34,6 +34,7 @@ import { PhoneInput, COUNTRY_CODES } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
@@ -103,6 +104,8 @@ export default function AdminCreatePatientPage() {
   const tCreate = useTranslations('admin.createPages');
   const tLayout = useTranslations('admin.layout');
   const tAuth = useTranslations('auth.login');
+  const tReg = useTranslations('auth.register');
+  const tConvert = useTranslations('clinical.crm.convertModal');
   const tErrors = useTranslations('errors');
 
   const conditionId = useId();
@@ -129,6 +132,8 @@ export default function AdminCreatePatientPage() {
   const [errors, setErrors] = useState<Partial<Record<PatientFieldErrorKey, string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -211,7 +216,7 @@ export default function AdminCreatePatientPage() {
     clearFieldError('password');
   };
 
-  const handleReset = () => {
+  const executeReset = () => {
     setFullName('');
     setEmail('');
     setPassword('');
@@ -225,6 +230,15 @@ export default function AdminCreatePatientPage() {
     setAssignedManagerId('');
     setMedicalCondition('');
     setErrors({});
+    setConfirmResetOpen(false);
+  };
+
+  const handleReset = () => {
+    if (isDirty) {
+      setConfirmResetOpen(true);
+      return;
+    }
+    executeReset();
   };
 
   const combinedPhone = useMemo(
@@ -237,35 +251,41 @@ export default function AdminCreatePatientPage() {
     [managers, assignedManagerId]
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const nextErrors: Partial<Record<PatientFieldErrorKey, string>> = {};
     if (fullName.trim().length < 2) {
-      nextErrors.fullName = t('labelFullName').replace(/\s*\*$/, '');
+      nextErrors.fullName = tErrors('MISSING_REQUIRED_FIELD');
     }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      nextErrors.email = t('labelEmail');
+    if (!email.trim()) {
+      nextErrors.email = tConvert('emailRequiredError');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = tErrors('VALIDATION_ERROR');
     }
     if (password.length < 8) {
       nextErrors.password = t('placeholderPassword');
     }
     if (nationality.trim().length < 2) {
-      nextErrors.nationality = t('labelNationality');
+      nextErrors.nationality = tReg('nationalityError');
     }
     if (passportNo.trim().length < 5) {
-      nextErrors.passportNo = t('labelPassportNoReq').replace(/\s*\*$/, '');
+      nextErrors.passportNo = tReg('passportError');
     }
     if (!dob || Number.isNaN(Date.parse(dob))) {
-      nextErrors.dob = t('labelDobReq').replace(/\s*\*$/, '');
+      nextErrors.dob = tReg('dobError');
     }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
-      toast.error(t('onboardFailed'));
+      toast.error(tErrors('VALIDATION_ERROR'));
       return;
     }
 
+    setConfirmCreateOpen(true);
+  };
+
+  const executeOnboardPatient = async () => {
     setSubmitting(true);
     try {
       const payload = {
@@ -300,6 +320,7 @@ export default function AdminCreatePatientPage() {
       toast.error(t('onboardFailed'));
     } finally {
       setSubmitting(false);
+      setConfirmCreateOpen(false);
     }
   };
 
@@ -418,35 +439,34 @@ export default function AdminCreatePatientPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-              <div className="relative">
-                <Input
-                  label={t('labelPasswordReq').replace(/\s*\*$/, '')}
-                  type={showPassword ? 'text' : 'password'}
-                  minLength={8}
-                  icon={<KeyRound className="w-4 h-4" />}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError('password');
-                  }}
-                  placeholder={t('placeholderPassword')}
-                  error={errors.password}
-                  className="pe-11"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? tAuth('hidePassword') : tAuth('showPassword')}
-                  className="absolute end-1 top-[26px] min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-surface-500 hover:text-surface-800 rounded-md"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
+              <Input
+                label={t('labelPasswordReq').replace(/\s*\*$/, '')}
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                icon={<KeyRound className="w-4 h-4" />}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError('password');
+                }}
+                placeholder={t('placeholderPassword')}
+                error={errors.password}
+                endAdornment={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? tAuth('hidePassword') : tAuth('showPassword')}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-surface-500 hover:text-surface-800 rounded-md transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                }
+                required
+              />
 
               <PhoneInput
                 label={t('labelPhone')}
@@ -571,7 +591,7 @@ export default function AdminCreatePatientPage() {
               {tCreate('patients.summaryTitle')}
             </h2>
 
-            <div className="p-4 rounded-lg border border-surface-200 bg-surface-50/70 space-y-3">
+            <div className="p-4 rounded-md border border-surface-200 bg-surface-50/70 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-surface-900 text-sm sm:text-base truncate">
@@ -654,6 +674,36 @@ export default function AdminCreatePatientPage() {
           </Card>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmCreateOpen}
+        title={t('submitOnboardBtn')}
+        message={t('onboardSubtitle')}
+        details={[
+          { label: t('labelName'), value: fullName.trim() },
+          { label: t('labelEmail'), value: email.trim() },
+          { label: t('labelNationality'), value: nationality.trim() },
+          {
+            label: t('thCoordinator'),
+            value: selectedManager?.fullName || t('autoAssignCoordinator'),
+          },
+        ]}
+        confirmLabel={t('submitOnboardBtn')}
+        variant="primary"
+        loading={submitting}
+        onConfirm={() => void executeOnboardPatient()}
+        onCancel={() => setConfirmCreateOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title={tCreate('common.resetBtn')}
+        message={tCreate('common.unsavedWarning')}
+        confirmLabel={tCreate('common.resetBtn')}
+        variant="warning"
+        onConfirm={executeReset}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }

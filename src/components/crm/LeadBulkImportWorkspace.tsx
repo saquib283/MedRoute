@@ -27,7 +27,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
 import { translateApiError } from '@/lib/i18n/format';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
-import { createLeadSchema } from '@/lib/validation/leads-crm-schemas';
+import { LEAD_SOURCES, createLeadSchema } from '@/lib/validation/leads-crm-schemas';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -379,121 +379,6 @@ export function LeadBulkImportWorkspace() {
               />
             </div>
           </FormSectionCard>
-
-          {/* 3. Parsed Rows Validation Preview */}
-          <FormSectionCard
-            icon={<Table2 className="w-4 h-4" />}
-            title={t('pipeline.importPage.previewSection')}
-            description={t('pipeline.importPage.previewDesc')}
-          >
-            {evaluatedRows.length === 0 ? (
-              <EmptyState
-                icon={<FileSpreadsheet className="w-6 h-6" aria-hidden="true" />}
-                title={t('pipeline.importPage.previewSection')}
-                description={t('pipeline.importPage.noRowsYet')}
-              />
-            ) : (
-              <div className="space-y-3">
-                <div className="border border-surface-200 rounded-md overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow hover={false}>
-                        <TableHead className="w-16">{t('pipeline.importPage.colRow')}</TableHead>
-                        <TableHead>{t('pipeline.importPage.colName')}</TableHead>
-                        <TableHead>{t('pipeline.importPage.colNationality')}</TableHead>
-                        <TableHead>{t('pipeline.importPage.colPhone')}</TableHead>
-                        <TableHead>{t('pipeline.importPage.colSource')}</TableHead>
-                        <TableHead>{t('pipeline.importPage.colStatus')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {previewRows.map((item) => (
-                        <TableRow key={item.rowNumber} hover={false}>
-                          <TableCell numeric className="font-mono text-xs text-surface-500">
-                            #{item.rowNumber}
-                          </TableCell>
-                          <TableCell className="text-xs font-medium text-surface-900">
-                            {item.raw.fullName || '—'}
-                          </TableCell>
-                          <TableCell className="text-xs text-surface-700">
-                            {item.raw.nationality || '—'}
-                          </TableCell>
-                          <TableCell className="text-xs font-mono text-surface-700">
-                            {item.raw.phone || item.raw.whatsappNumber || item.raw.email || '—'}
-                          </TableCell>
-                          <TableCell className="text-xs text-surface-700">
-                            {item.raw.source || 'PHONE_CALL'}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <div className="space-y-1">
-                              <Badge variant={item.valid ? 'success' : 'danger'} size="sm" dot>
-                                {item.valid
-                                  ? t('pipeline.importPage.rowReady')
-                                  : t('pipeline.importPage.rowInvalid')}
-                              </Badge>
-                              {!item.valid && item.errorMessage && (
-                                <p className="text-xs text-danger-700 leading-snug">
-                                  {item.errorMessage}
-                                </p>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                {evaluatedRows.length > PREVIEW_LIMIT && (
-                  <p className="text-xs text-surface-500 tabular-nums">
-                    {t('pipeline.importPage.showingLimit', {
-                      shown: PREVIEW_LIMIT,
-                      total: evaluatedRows.length,
-                    })}
-                  </p>
-                )}
-              </div>
-            )}
-          </FormSectionCard>
-
-          {/* 4. Import Summary & Row Errors */}
-          {importResult && (
-            <FormSectionCard
-              icon={<CheckCircle2 className="w-4 h-4 text-success-600" />}
-              title={t('pipeline.importPage.resultsTitle')}
-              headerActions={
-                <Link
-                  href="/admin/leads"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
-                  <span>{t('pipeline.importPage.backBtn')}</span>
-                </Link>
-              }
-            >
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3 text-xs">
-                <p className="font-semibold text-surface-900 tabular-nums">
-                  {t('pipeline.importModal.resultSummary', {
-                    created: importResult.createdCount,
-                    skipped: importResult.skippedCount,
-                  })}
-                </p>
-
-                {importResult.errors.length > 0 && (
-                  <ul className="max-h-56 overflow-y-auto space-y-1.5 text-danger-700 pt-2 border-t border-surface-200">
-                    {importResult.errors.map((errItem) => (
-                      <li key={errItem.row}>
-                        {t('pipeline.importModal.rowError', {
-                          row: errItem.row,
-                          error: errItem.error,
-                        })}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </FormSectionCard>
-          )}
         </div>
 
         {/* Right Sticky Sidebar */}
@@ -574,6 +459,157 @@ export function LeadBulkImportWorkspace() {
               <span>{t('pipeline.importPage.backBtn')}</span>
             </Link>
           </Card>
+        </div>
+
+        {/* Full-Width Parsed Rows Validation Preview & Outcomes */}
+        <div className="col-span-full lg:col-span-12 space-y-6">
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200 flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className="p-2 rounded-md bg-primary-50 text-primary-700 shrink-0"
+                  aria-hidden="true"
+                >
+                  <Table2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-surface-900">
+                    {t('pipeline.importPage.previewSection')}
+                  </h2>
+                  <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">
+                    {t('pipeline.importPage.previewDesc')}
+                  </p>
+                </div>
+              </div>
+
+              {evaluatedRows.length > 0 && (
+                <Badge
+                  variant={validCount === evaluatedRows.length ? 'success' : 'warning'}
+                  className="tabular-nums"
+                >
+                  {t('pipeline.confirmImport.validPreviewValue', {
+                    valid: validCount,
+                    total: evaluatedRows.length,
+                  })}
+                </Badge>
+              )}
+            </div>
+
+            {evaluatedRows.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<FileSpreadsheet className="w-6 h-6" aria-hidden="true" />}
+                  title={t('pipeline.importPage.previewSection')}
+                  description={t('pipeline.importPage.noRowsYet')}
+                />
+              </div>
+            ) : (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow hover={false}>
+                      <TableHead className="w-16">{t('pipeline.importPage.colRow')}</TableHead>
+                      <TableHead>{t('pipeline.importPage.colName')}</TableHead>
+                      <TableHead>{t('pipeline.importPage.colNationality')}</TableHead>
+                      <TableHead>{t('pipeline.importPage.colPhone')}</TableHead>
+                      <TableHead>{t('pipeline.importPage.colSource')}</TableHead>
+                      <TableHead>{t('pipeline.importPage.colStatus')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {previewRows.map((item) => {
+                      const rawSource = item.raw.source || 'PHONE_CALL';
+                      const sourceLabel = (LEAD_SOURCES as readonly string[]).includes(rawSource)
+                        ? t(`sources.${rawSource}`)
+                        : rawSource;
+
+                      return (
+                        <TableRow key={item.rowNumber} hover={false}>
+                          <TableCell numeric className="tabular-nums text-xs text-surface-500">
+                            #{item.rowNumber}
+                          </TableCell>
+                          <TableCell className="text-xs font-medium text-surface-900">
+                            {item.raw.fullName || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs text-surface-700">
+                            {item.raw.nationality || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs tabular-nums text-surface-700">
+                            {item.raw.phone || item.raw.whatsappNumber || item.raw.email || '—'}
+                          </TableCell>
+                          <TableCell className="text-xs text-surface-700">
+                            {sourceLabel}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <div className="space-y-1">
+                              <Badge variant={item.valid ? 'success' : 'danger'} size="sm" dot>
+                                {item.valid
+                                  ? t('pipeline.importPage.rowReady')
+                                  : t('pipeline.importPage.rowInvalid')}
+                              </Badge>
+                              {!item.valid && item.errorMessage && (
+                                <p className="text-xs text-danger-700 leading-snug">
+                                  {item.errorMessage}
+                                </p>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+
+                {evaluatedRows.length > PREVIEW_LIMIT && (
+                  <div className="px-5 py-3 border-t border-surface-200 bg-surface-50 text-xs text-surface-500 tabular-nums">
+                    {t('pipeline.importPage.showingLimit', {
+                      shown: PREVIEW_LIMIT,
+                      total: evaluatedRows.length,
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+
+          {/* Import Summary & Row Errors */}
+          {importResult && (
+            <FormSectionCard
+              icon={<CheckCircle2 className="w-4 h-4 text-success-600" />}
+              title={t('pipeline.importPage.resultsTitle')}
+              headerActions={
+                <Link
+                  href="/admin/leads"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                  <span>{t('pipeline.importPage.backBtn')}</span>
+                </Link>
+              }
+            >
+              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3 text-xs">
+                <p className="font-semibold text-surface-900 tabular-nums">
+                  {t('pipeline.importModal.resultSummary', {
+                    created: importResult.createdCount,
+                    skipped: importResult.skippedCount,
+                  })}
+                </p>
+
+                {importResult.errors.length > 0 && (
+                  <ul className="max-h-56 overflow-y-auto space-y-1.5 text-danger-700 pt-2 border-t border-surface-200">
+                    {importResult.errors.map((errItem) => (
+                      <li key={errItem.row}>
+                        {t('pipeline.importModal.rowError', {
+                          row: errItem.row,
+                          error: errItem.error,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </FormSectionCard>
+          )}
         </div>
       </form>
 

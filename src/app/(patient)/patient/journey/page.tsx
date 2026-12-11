@@ -31,19 +31,11 @@ import {
 import {
   Stethoscope, MapPin, Receipt, Phone, MessageSquare,
   CheckCircle2, Clock, Plane, FileText, Heart, BedDouble,
-  ArrowRight, Shield, AlertCircle, Download, Check,
+  ArrowRight, Shield, AlertCircle, Download,
 } from 'lucide-react';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type JourneyCase = any;
-
-const JOURNEY_STAGE_STEPPER = [
-  { key: 'review', statuses: ['INQUIRY_RECEIVED', 'UNDER_REVIEW'] },
-  { key: 'travel', statuses: ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED'] },
-  { key: 'procedure', statuses: ['IN_TREATMENT'] },
-  { key: 'recovery', statuses: ['ICU_RECOVERY', 'WARD_RECOVERY', 'POST_TREATMENT'] },
-  { key: 'home', statuses: ['OUTPATIENT_RECUPERATION', 'FIT_TO_FLY_CLEARED', 'REMOTE_REHAB', 'CLOSED'] },
-] as const;
 
 export default function PatientJourneyPage() {
   const locale = useLocale();
@@ -172,11 +164,6 @@ export default function PatientJourneyPage() {
     ? format(activeCase.totalEstimatedCost, undefined, { sourceCurrency: 'USD' })
     : '—';
 
-  const stageIdxRaw = JOURNEY_STAGE_STEPPER.findIndex((stage) =>
-    (stage.statuses as readonly string[]).includes(activeCase.status)
-  );
-  const activeStageIndex = stageIdxRaw >= 0 ? stageIdxRaw : 0;
-
   const headerSubtitleParts = [
     activeCase.hospital?.name
       ? activeCase.hospital.city
@@ -209,67 +196,30 @@ export default function PatientJourneyPage() {
         }
       />
 
-      {/* Single Calm Phase Stepper + Essential Figures Strip */}
+      {/* Compact Essential Figures Strip (JourneyTimeline renders the 5-stage care progress) */}
       <section
         aria-label={t('regionSummaryAria')}
-        className="bg-white border border-surface-200 rounded-lg p-5 space-y-4 shadow-2xs"
+        className="bg-surface-50 border border-surface-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-surface-600"
       >
-        <ol className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {JOURNEY_STAGE_STEPPER.map((stage, idx) => {
-            const done = activeCase.status === 'CLOSED' || idx < activeStageIndex;
-            const current = activeCase.status !== 'CLOSED' && idx === activeStageIndex;
-            return (
-              <li key={stage.key} className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold border ${
-                    done
-                      ? 'bg-success-50 border-success-400 text-success-700'
-                      : current
-                      ? 'bg-primary-600 border-primary-600 text-white'
-                      : 'bg-surface-50 border-surface-300 text-surface-500'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {done ? <Check className="w-3.5 h-3.5" /> : idx + 1}
-                </span>
-                <div className="min-w-0">
-                  <p
-                    className={`text-xs font-semibold truncate ${
-                      current ? 'text-primary-800' : done ? 'text-surface-900' : 'text-surface-500'
-                    }`}
-                  >
-                    {t(`stepper.${stage.key}`)}
-                  </p>
-                  <p className="text-xs text-surface-500">
-                    {done ? t('stepper.done') : current ? t('stepper.current') : t('stepper.later')}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        <div className="pt-3.5 border-t border-surface-200 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-surface-600">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <div className="tabular-nums">
-              <span>{t('summary.estimate')} </span>
-              <span className="font-semibold text-surface-900">{formattedEstimate}</span>
-            </div>
-            <div className="tabular-nums">
-              <span>{t('summary.paid')} </span>
-              <span className="font-semibold text-success-700">{format(totalPaidInr)}</span>
-              {totalBilledInr > 0 && (
-                <span className="text-surface-500"> {t('summary.ofTotal', { amount: format(totalBilledInr) })}</span>
-              )}
-            </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+          <div className="tabular-nums">
+            <span>{t('summary.estimate')} </span>
+            <span className="font-semibold text-surface-900">{formattedEstimate}</span>
           </div>
-          {activeCase.manager?.fullName && (
-            <div>
-              <span>{t('summary.coordinator')} </span>
-              <span className="font-semibold text-surface-900">{activeCase.manager.fullName}</span>
-            </div>
-          )}
+          <div className="tabular-nums">
+            <span>{t('summary.paid')} </span>
+            <span className="font-semibold text-success-700">{format(totalPaidInr)}</span>
+            {totalBilledInr > 0 && (
+              <span className="text-surface-500"> {t('summary.ofTotal', { amount: format(totalBilledInr) })}</span>
+            )}
+          </div>
         </div>
+        {activeCase.manager?.fullName && (
+          <div>
+            <span>{t('summary.coordinator')} </span>
+            <span className="font-semibold text-surface-900">{activeCase.manager.fullName}</span>
+          </div>
+        )}
       </section>
 
       <Tabs tabs={tabs} activeTab={activeTab} onChange={(next) => setActiveTab(next as JourneyTabId)} />
@@ -338,7 +288,7 @@ export default function PatientJourneyPage() {
                         </TableBody>
                         <TableFooter>
                           <TableRow hover={false}>
-                            <TableCell colSpan={3} align="end" className="uppercase text-xs tracking-wider">
+                            <TableCell colSpan={3} align="end" className="text-xs font-medium text-surface-600">
                               {t('treatmentTab.totalEstimatedCost')}
                             </TableCell>
                             <TableCell align="end" numeric>
@@ -426,7 +376,7 @@ export default function PatientJourneyPage() {
               >
                 {signingPlan && (
                   <div className="space-y-5">
-                    <div className="p-4 bg-surface-50 rounded-lg border border-surface-200 text-sm space-y-1.5">
+                    <div className="p-4 bg-surface-50 rounded-md border border-surface-200 text-sm space-y-1.5">
                       <p className="font-bold text-surface-900">
                         {t('treatmentTab.planLabel', { title: signingPlan.title })}
                       </p>
@@ -518,12 +468,11 @@ export default function PatientJourneyPage() {
                   <Plane className="w-5 h-5 text-primary-600" /> {t('travelTab.visaHeading')}
                 </h3>
                 {(!activeCase.visaAssistances || activeCase.visaAssistances.length === 0) ? (
-                  <Card className="p-5 bg-white border border-surface-200">
-                    <EmptyState
-                      title={t('travelTab.visaPendingTitle')}
-                      description={t('travelTab.visaPendingDesc')}
-                    />
-                  </Card>
+                  <EmptyState
+                    icon={<Plane className="w-6 h-6" />}
+                    title={t('travelTab.visaPendingTitle')}
+                    description={t('travelTab.visaPendingDesc')}
+                  />
                 ) : (
                   activeCase.visaAssistances.map((v: JourneyCase) => (
                     <Card key={v.id} className="p-5 bg-white border border-surface-200 space-y-3">
@@ -578,12 +527,11 @@ export default function PatientJourneyPage() {
                   <MapPin className="w-5 h-5 text-primary-600" /> {t('travelTab.transfersHeading')}
                 </h3>
                 {(!activeCase.transferBookings || activeCase.transferBookings.length === 0) ? (
-                  <Card className="p-5 bg-white border border-surface-200">
-                    <EmptyState
-                      title={t('travelTab.transfersEmptyTitle')}
-                      description={t('travelTab.transfersEmptyDesc')}
-                    />
-                  </Card>
+                  <EmptyState
+                    icon={<MapPin className="w-6 h-6" />}
+                    title={t('travelTab.transfersEmptyTitle')}
+                    description={t('travelTab.transfersEmptyDesc')}
+                  />
                 ) : (
                   activeCase.transferBookings.map((tr: JourneyCase) => (
                     <Card key={tr.id} className="p-4 bg-white border border-surface-200">
@@ -620,7 +568,10 @@ export default function PatientJourneyPage() {
                         <BedDouble className="w-4 h-4 text-primary-600" aria-hidden="true" />
                         <span>{t('travelTab.hotelHeading')}</span>
                       </h3>
-                      <Link href="/patient/accommodations" className="text-xs font-semibold text-primary-700 hover:underline">
+                      <Link
+                        href="/patient/accommodations"
+                        className="inline-flex items-center min-h-10 px-2 rounded-md text-xs font-semibold text-primary-700 hover:underline"
+                      >
                         {t('travelTab.manageStaysLink')}
                       </Link>
                     </div>
@@ -709,7 +660,7 @@ export default function PatientJourneyPage() {
                     </div>
                     {inv.payments && inv.payments.length > 0 && (
                       <div className="border-t border-surface-100 pt-3 mt-3">
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">
+                        <p className="text-xs font-semibold text-surface-600 mb-2">
                           {t('billsTab.paymentHistory')}
                         </p>
                         {inv.payments.map((p: JourneyCase) => (
@@ -762,14 +713,14 @@ export default function PatientJourneyPage() {
 
                     <div className="border-t border-surface-100 pt-4 space-y-3">
                       <div>
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-1">
+                        <p className="text-xs font-semibold text-surface-500 mb-1">
                           {t('dischargeTab.diagnosis')}
                         </p>
                         <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.diagnosis}</p>
                       </div>
                       {ds.procedurePerformed && (
                         <div>
-                          <p className="text-xs font-bold text-surface-500 uppercase mb-1">
+                          <p className="text-xs font-semibold text-surface-500 mb-1">
                             {t('dischargeTab.procedure')}
                           </p>
                           <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.procedurePerformed}</p>
@@ -779,12 +730,12 @@ export default function PatientJourneyPage() {
 
                     {ds.dischargeMedications && Array.isArray(ds.dischargeMedications) && ds.dischargeMedications.length > 0 && (
                       <div className="border-t border-surface-100 pt-4">
-                        <p className="text-xs font-bold text-surface-500 uppercase mb-2">
+                        <p className="text-xs font-semibold text-surface-500 mb-2">
                           {t('dischargeTab.medications')}
                         </p>
                         <div className="space-y-2">
                           {ds.dischargeMedications.map((med: JourneyCase, i: number) => (
-                            <div key={i} className="flex items-center justify-between p-2.5 bg-surface-50 rounded-lg text-sm">
+                            <div key={i} className="flex items-center justify-between p-2.5 bg-surface-50 rounded-md text-sm">
                               <span className="font-semibold text-surface-900">{med.name}</span>
                               <span className="text-surface-600">{med.dosage} · {med.frequency} · {med.duration}</span>
                             </div>
@@ -795,16 +746,16 @@ export default function PatientJourneyPage() {
 
                     <div className="border-t border-surface-100 pt-4 grid grid-cols-1 lg:grid-cols-2 gap-3 text-base">
                       {ds.dietaryInstructions && (
-                        <div className="p-3.5 bg-info-50 rounded-lg border border-info-200">
-                          <p className="text-xs font-semibold text-info-700 mb-1 uppercase">
+                        <div className="p-3.5 bg-info-50 rounded-md border border-info-200">
+                          <p className="text-xs font-semibold text-info-700 mb-1">
                             {t('dischargeTab.dietInstructions')}
                           </p>
                           <p className="text-base text-info-900 leading-relaxed max-w-prose">{ds.dietaryInstructions}</p>
                         </div>
                       )}
                       {ds.activityRestrictions && (
-                        <div className="p-3.5 bg-warning-50 rounded-lg border border-warning-200">
-                          <p className="text-xs font-semibold text-warning-700 mb-1 uppercase">
+                        <div className="p-3.5 bg-warning-50 rounded-md border border-warning-200">
+                          <p className="text-xs font-semibold text-warning-700 mb-1">
                             {t('dischargeTab.activityRestrictions')}
                           </p>
                           <p className="text-base text-warning-900 leading-relaxed max-w-prose">{ds.activityRestrictions}</p>
@@ -813,7 +764,7 @@ export default function PatientJourneyPage() {
                     </div>
 
                     {ds.fitToTravel && (
-                      <div className="flex items-center gap-2 p-3 bg-success-50 border border-success-200 rounded-lg">
+                      <div className="flex items-center gap-2 p-3 bg-success-50 border border-success-200 rounded-md">
                         <CheckCircle2 className="w-5 h-5 text-success-600" />
                         <span className="text-sm font-bold text-success-700">
                           {t('dischargeTab.clearedForTravel', {

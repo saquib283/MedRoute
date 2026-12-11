@@ -1,10 +1,14 @@
+'use client';
+
 /**
  * Afzal Healthcare — Badge Component
  * Restrained rectangular status indicators (6px radius) with subtle semantic tints.
  */
 
 import React from 'react';
+import { useTranslations } from 'next-intl';
 import { CASE_STATUS_LABELS } from '@/lib/constants';
+import { localizeEnumLabel } from '@/lib/i18n/format';
 
 export type BadgeVariant =
   | 'default'
@@ -74,6 +78,7 @@ export function Badge({
 }
 
 export function CaseStatusBadge({ status }: { status: string }) {
+  const tEnums = useTranslations('enums');
   const variantMap: Record<string, BadgeVariant> = {
     INQUIRY_RECEIVED: 'info',
     UNDER_REVIEW: 'warning',
@@ -90,7 +95,7 @@ export function CaseStatusBadge({ status }: { status: string }) {
   };
 
   const variant = variantMap[status] || 'default';
-  const label = CASE_STATUS_LABELS[status] || status;
+  const label = localizeEnumLabel(status, tEnums, 'status') || CASE_STATUS_LABELS[status] || status;
 
   return (
     <Badge variant={variant} dot>
@@ -100,16 +105,18 @@ export function CaseStatusBadge({ status }: { status: string }) {
 }
 
 export function UrgencyBadge({ level }: { level: string }) {
-  const config: Record<string, { variant: BadgeVariant; label: string }> = {
-    ROUTINE: { variant: 'default', label: 'Routine' },
-    SEMI_URGENT: { variant: 'warning', label: 'Semi-Urgent' },
-    URGENT: { variant: 'danger', label: 'Urgent' },
+  const tEnums = useTranslations('enums');
+  const config: Record<string, { variant: BadgeVariant; fallback: string }> = {
+    ROUTINE: { variant: 'default', fallback: 'Routine' },
+    SEMI_URGENT: { variant: 'warning', fallback: 'Semi-Urgent' },
+    URGENT: { variant: 'danger', fallback: 'Urgent' },
   };
 
-  const { variant, label } = config[level] || {
+  const { variant, fallback } = config[level] || {
     variant: 'default' as BadgeVariant,
-    label: level,
+    fallback: level,
   };
+  const label = localizeEnumLabel(level, tEnums, 'label') || fallback;
 
   return (
     <Badge variant={variant} dot>

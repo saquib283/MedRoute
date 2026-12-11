@@ -27,6 +27,7 @@ interface SystemSettings {
 
 export default function AdminSettingsPage() {
   const t = useTranslations('admin.settings');
+  const tStates = useTranslations('common.states');
   const tErrors = useTranslations('errors');
 
   const [settings, setSettings] = useState<SystemSettings | null>(null);
@@ -34,6 +35,7 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [userRole, setUserRole] = useState('');
   const [maintenanceConfirmOpen, setMaintenanceConfirmOpen] = useState(false);
+  const [confirmSaveSettingsOpen, setConfirmSaveSettingsOpen] = useState(false);
 
   const maxPatientsId = useId();
   const defaultCommId = useId();
@@ -74,8 +76,13 @@ export default function AdminSettingsPage() {
       .catch(() => setLoading(false));
   }, [fetchSettings]);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!settings) return;
+    setConfirmSaveSettingsOpen(true);
+  };
+
+  const executeSaveSettings = async () => {
     if (!settings) return;
     setSaving(true);
     try {
@@ -94,6 +101,7 @@ export default function AdminSettingsPage() {
       toast.error(t('saveError'));
     } finally {
       setSaving(false);
+      setConfirmSaveSettingsOpen(false);
     }
   };
 
@@ -131,7 +139,7 @@ export default function AdminSettingsPage() {
       {/* Platform Configuration & Communications Hub */}
       <Card padding="md" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-surface-600">
+          <h2 className="text-sm font-semibold text-surface-900">
             {t('hubHeading')}
           </h2>
         </div>
@@ -307,6 +315,30 @@ export default function AdminSettingsPage() {
           setMaintenanceConfirmOpen(false);
         }}
         onCancel={() => setMaintenanceConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmSaveSettingsOpen && Boolean(settings)}
+        title={t('saveBtn')}
+        message={t('subtitle')}
+        details={
+          settings
+            ? [
+                { label: t('maxPatientsLabel'), value: String(settings.maxPatientsPerManager) },
+                { label: t('defaultCommLabel'), value: `${settings.defaultCommissionRate}%` },
+                { label: t('sessionTimeoutLabel'), value: `${settings.sessionTimeoutMinutes}` },
+                {
+                  label: t('maintenanceTitle'),
+                  value: settings.maintenanceMode ? tStates('active') : tStates('inactive'),
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={t('saveBtn')}
+        variant={settings?.maintenanceMode ? 'danger' : 'warning'}
+        loading={saving}
+        onConfirm={() => void executeSaveSettings()}
+        onCancel={() => setConfirmSaveSettingsOpen(false)}
       />
     </div>
   );

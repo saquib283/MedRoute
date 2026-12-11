@@ -113,7 +113,7 @@ export function LanguageSwitcher({
         <div
           role="listbox"
           aria-label={tCommon('selectLanguage')}
-          className="absolute end-0 mt-1.5 w-44 rounded-lg bg-white border border-surface-200 shadow-lg py-1 z-50"
+          className="absolute end-0 mt-1.5 w-[min(11rem,calc(100vw-2rem))] rounded-lg bg-white border border-surface-200 shadow-lg py-1 z-50"
         >
           {SUPPORTED_LOCALES.map((loc) => {
             const item = LOCALE_META[loc];

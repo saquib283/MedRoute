@@ -5,7 +5,7 @@
  * Full case oversight with search, filters, status transitions, and manager reassignment.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useId } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
@@ -16,9 +16,10 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { CASE_STATUS_ORDER } from '@/lib/constants';
+import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { AlertTriangle, ExternalLink, FileCheck2 } from 'lucide-react';
 
 interface AdminCase {
   id: string;
@@ -50,11 +51,32 @@ const STATUS_BADGE: Record<string, 'primary' | 'warning' | 'success' | 'danger' 
   CLOSED: 'default',
 };
 
+const GUARDRAIL_MSG_TO_KEY: Record<string, string> = {
+  'Cannot reopen a closed case without an explicit administrative override reason':
+    'guardrails.reopenOverride',
+  'Cannot transition to Fit-to-Fly Cleared without a signed Fit-to-Fly medical clearance':
+    'guardrails.fitToFlyRequired',
+  'Cannot transition to Remote Tele-Rehab before Fit-to-Fly medical clearance is certified':
+    'guardrails.remoteRehabFtfRequired',
+  'Cannot transition into inpatient surgical or recovery care without passport verification or an explicit override reason':
+    'guardrails.passportRequired',
+  'Cannot close case while unpaid hospital bills remain unsettled without an explicit override reason':
+    'guardrails.unpaidBillsClosure',
+  'Cannot close an inpatient case before Fit-to-Fly clearance is granted without an explicit override reason':
+    'guardrails.inpatientFtfClosure',
+};
+
 export default function AdminCasesPage() {
   const t = useTranslations('admin.cases');
+  const tWorkspace = useTranslations('clinical.clinicalWorkspace');
+  const tDocs = useTranslations('clinical.documentsPanel');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
+  const notesFieldId = useId();
+  const urgentCheckboxId = useId();
+  const escalationFieldId = useId();
+  const overrideFieldId = useId();
 
   const [cases, setCases] = useState<AdminCase[]>([]);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
@@ -65,14 +87,74 @@ export default function AdminCasesPage() {
   const [urgentOnly, setUrgentOnly] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1 });
 
-  // Detail drawer
+  // Quick-edit modal state
   const [selectedCase, setSelectedCase] = useState<AdminCase | null>(null);
+  const [targetStatus, setTargetStatus] = useState<string>('INQUIRY_RECEIVED');
+  const [isUrgent, setIsUrgent] = useState(false);
+  const [escalationNote, setEscalationNote] = useState('');
+  const [caseNotes, setCaseNotes] = useState('');
+  const [overrideReason, setOverrideReason] = useState('');
+  const [gateContext, setGateContext] = useState<{
+    hasVerifiedPassport: boolean;
+    hasClearedFitToFly: boolean;
+    unpaidBillCount: number;
+  }>({
+    hasVerifiedPassport: false,
+    hasClearedFitToFly: false,
+    unpaidBillCount: 0,
+  });
   const [updating, setUpdating] = useState(false);
   const [pendingCaseMutation, setPendingCaseMutation] = useState<
-    | { kind: 'STATUS'; caseItem: AdminCase; newStatus: string }
+    | {
+        kind: 'QUICK_SAVE';
+        caseItem: AdminCase;
+        newStatus: string;
+        newIsUrgent: boolean;
+        newEscalationNote: string;
+        newNotes: string;
+        newOverrideReason: string;
+      }
     | { kind: 'REASSIGN'; caseItem: AdminCase; newManagerId: string }
     | null
   >(null);
+
+  const openQuickEditModal = (c: AdminCase) => {
+    setSelectedCase(c);
+    setTargetStatus(c.status);
+    setIsUrgent(c.isUrgent);
+    setEscalationNote(c.escalationNote || '');
+    setCaseNotes(c.notes || '');
+    setOverrideReason('');
+    setGateContext({
+      hasVerifiedPassport: false,
+      hasClearedFitToFly: false,
+      unpaidBillCount: 0,
+    });
+    setPendingCaseMutation(null);
+  };
+
+  useEffect(() => {
+    if (!selectedCase?.id) return;
+    let cancelled = false;
+    fetch(`/api/v1/cases/${selectedCase.id}/lifecycle`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled || !json.success || !json.data) return;
+        const docs: Array<{ category: string; verificationStatus: string }> =
+          json.data.documents || [];
+        setGateContext({
+          hasVerifiedPassport: docs.some(
+            (d) => d.category === 'PASSPORT' && d.verificationStatus === 'VERIFIED'
+          ),
+          hasClearedFitToFly: Boolean(json.data.case?.fitToFlyClearance?.isCleared === true),
+          unpaidBillCount: Number(json.data.unpaidBillCount || 0),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCase?.id]);
 
   const fetchCases = useCallback(async (page = 1) => {
     setLoading(true);
@@ -102,20 +184,128 @@ export default function AdminCasesPage() {
       .catch(() => {});
   }, []);
 
-  const handleStatusChange = async (caseId: string, newStatus: string) => {
+  const rawGuardWithoutOverride = useMemo(() => {
+    if (!selectedCase) return { ok: true as const };
+    return validateCaseStatusTransition({
+      currentStatus: selectedCase.status,
+      nextStatus: targetStatus,
+      hasVerifiedPassport: gateContext.hasVerifiedPassport,
+      hasClearedFitToFly: gateContext.hasClearedFitToFly,
+      unpaidBillCount: gateContext.unpaidBillCount,
+      overrideReason: null,
+    });
+  }, [selectedCase, targetStatus, gateContext]);
+
+  const liveTransitionGuard = useMemo(() => {
+    if (!selectedCase) return { ok: true as const };
+    const rawResult = validateCaseStatusTransition({
+      currentStatus: selectedCase.status,
+      nextStatus: targetStatus,
+      hasVerifiedPassport: gateContext.hasVerifiedPassport,
+      hasClearedFitToFly: gateContext.hasClearedFitToFly,
+      unpaidBillCount: gateContext.unpaidBillCount,
+      overrideReason: overrideReason.trim() || escalationNote.trim() || null,
+    });
+    if (rawResult.ok) return rawResult;
+    const translatedKey = GUARDRAIL_MSG_TO_KEY[rawResult.message];
+    return {
+      ok: false as const,
+      message: translatedKey ? tWorkspace(translatedKey) : rawResult.message,
+    };
+  }, [selectedCase, targetStatus, gateContext, overrideReason, escalationNote, tWorkspace]);
+
+  const executeCaseUpdate = async (payload: {
+    caseId: string;
+    newStatus: string;
+    newIsUrgent: boolean;
+    newEscalationNote: string;
+    newNotes: string;
+    newOverrideReason: string;
+  }) => {
     setUpdating(true);
     try {
       const res = await fetch('/api/v1/admin/cases', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: caseId, status: newStatus }),
+        body: JSON.stringify({
+          id: payload.caseId,
+          status: payload.newStatus,
+          isUrgent: payload.newIsUrgent,
+          escalationNote: payload.newEscalationNote.trim() || null,
+          notes: payload.newNotes,
+          ...(payload.newOverrideReason.trim()
+            ? { overrideReason: payload.newOverrideReason.trim() }
+            : {}),
+        }),
       });
       const data = await res.json();
-      if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('statusUpdateFailed'))); return; }
-      toast.success(t('statusUpdated', { status: localizeEnumLabel(newStatus, tEnums, 'status') }));
+      if (!data.success) {
+        toast.error(translateApiError(data.error, tErrors, t('statusUpdateFailed')));
+        return;
+      }
+      toast.success(
+        t('statusUpdated', { status: localizeEnumLabel(payload.newStatus, tEnums, 'status') })
+      );
       setSelectedCase(null);
       fetchCases(pagination.page);
-    } catch { toast.error(t('caseUpdateFailed')); } finally { setUpdating(false); setPendingCaseMutation(null); }
+    } catch {
+      toast.error(t('caseUpdateFailed'));
+    } finally {
+      setUpdating(false);
+      setPendingCaseMutation(null);
+    }
+  };
+
+  const requestQuickSave = (overrideNextStatus?: string) => {
+    if (!selectedCase) return;
+    const desiredStatus = overrideNextStatus ?? targetStatus;
+    const guard = validateCaseStatusTransition({
+      currentStatus: selectedCase.status,
+      nextStatus: desiredStatus,
+      hasVerifiedPassport: gateContext.hasVerifiedPassport,
+      hasClearedFitToFly: gateContext.hasClearedFitToFly,
+      unpaidBillCount: gateContext.unpaidBillCount,
+      overrideReason: overrideReason.trim() || escalationNote.trim() || null,
+    });
+
+    if (!guard.ok) {
+      if (overrideNextStatus) {
+        setTargetStatus(overrideNextStatus);
+      }
+      const key = GUARDRAIL_MSG_TO_KEY[guard.message];
+      toast.error(
+        key ? tWorkspace(key) : guard.message,
+        tWorkspace('toasts.guardrailTitle')
+      );
+      return;
+    }
+
+    const statusChanged = desiredStatus !== selectedCase.status;
+    const urgencyChanged =
+      isUrgent !== selectedCase.isUrgent ||
+      escalationNote.trim() !== (selectedCase.escalationNote || '').trim();
+
+    if (statusChanged || urgencyChanged) {
+      setPendingCaseMutation({
+        kind: 'QUICK_SAVE',
+        caseItem: selectedCase,
+        newStatus: desiredStatus,
+        newIsUrgent: isUrgent,
+        newEscalationNote: escalationNote,
+        newNotes: caseNotes,
+        newOverrideReason: overrideReason,
+      });
+      return;
+    }
+
+    void executeCaseUpdate({
+      caseId: selectedCase.id,
+      newStatus: desiredStatus,
+      newIsUrgent: isUrgent,
+      newEscalationNote: escalationNote,
+      newNotes: caseNotes,
+      newOverrideReason: overrideReason,
+    });
   };
 
   const handleReassign = async (caseId: string, managerId: string) => {
@@ -244,7 +434,7 @@ export default function AdminCasesPage() {
                         >
                           {t('openWorkspaceBtn')}
                         </Link>
-                        <Button variant="ghost" size="sm" onClick={() => setSelectedCase(c)}>
+                        <Button variant="ghost" size="sm" onClick={() => openQuickEditModal(c)}>
                           {t('manageBtn')}
                         </Button>
                       </div>
@@ -266,7 +456,7 @@ export default function AdminCasesPage() {
         )}
       </Card>
 
-      {/* Case Detail Modal */}
+      {/* Case Quick-Edit Modal */}
       <Modal
         open={Boolean(selectedCase)}
         onClose={() => {
@@ -275,54 +465,38 @@ export default function AdminCasesPage() {
         }}
         preventClose={updating || Boolean(pendingCaseMutation)}
         title={t('modalTitle')}
-        maxWidth="2xl"
+        maxWidth="xl"
       >
         {selectedCase && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><p className="text-xs font-medium text-surface-500">{t('labelPatient')}</p><p className="text-sm font-medium text-surface-900 mt-0.5">{selectedCase.patient.user.fullName}</p></div>
-              <div><p className="text-xs font-medium text-surface-500">{t('labelCoordinator')}</p><p className="text-sm text-surface-700 mt-0.5">{selectedCase.manager?.fullName || t('unassigned')}</p></div>
-              <div><p className="text-xs font-medium text-surface-500">{t('labelStatus')}</p><p className="mt-0.5"><Badge variant={STATUS_BADGE[selectedCase.status] || 'default'}>{localizeEnumLabel(selectedCase.status, tEnums, 'status')}</Badge></p></div>
-              <div><p className="text-xs font-medium text-surface-500">{t('labelAppointments')}</p><p className="text-sm text-surface-700 tabular-nums mt-0.5">{selectedCase._count.appointments}</p></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-surface-50 rounded-md border border-surface-200">
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('labelPatient')}</p>
+                <p className="text-sm font-semibold text-surface-900 mt-0.5">{selectedCase.patient.user.fullName}</p>
+                <p className="text-xs text-surface-500">{selectedCase.patient.user.email}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('labelCoordinator')}</p>
+                <p className="text-sm text-surface-700 mt-0.5">{selectedCase.manager?.fullName || t('unassigned')}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('labelStatus')}</p>
+                <p className="mt-1">
+                  <Badge variant={STATUS_BADGE[selectedCase.status] || 'default'}>
+                    {localizeEnumLabel(selectedCase.status, tEnums, 'status')}
+                  </Badge>
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-surface-500">{t('labelAppointments')}</p>
+                <p className="text-sm text-surface-700 tabular-nums mt-0.5">{selectedCase._count.appointments}</p>
+              </div>
             </div>
 
-            {selectedCase.notes && (
-              <div><p className="text-xs font-medium text-surface-500 mb-1">{t('notesLabel')}</p><p className="text-sm text-surface-700 bg-surface-100 p-3 rounded-md border border-surface-200">{selectedCase.notes}</p></div>
-            )}
-            {selectedCase.escalationNote && (
-              <div><p className="text-xs font-medium text-warning-700 mb-1">{t('escalationNoteLabel')}</p><p className="text-sm text-warning-800 bg-warning-50 p-3 rounded-md border border-warning-200">{selectedCase.escalationNote}</p></div>
-            )}
-
-            {/* Status Transition */}
-            {selectedCase.status !== 'CLOSED' && (
-              <div className="pt-4 border-t border-surface-200 space-y-2">
-                <p className="text-xs font-medium text-surface-700">{t('advanceStatusLabel')}</p>
-                {(() => {
-                  const next = getNextStatus(selectedCase.status);
-                  return next ? (
-                    <Button
-                      size="sm"
-                      className="w-full"
-                      onClick={() =>
-                        setPendingCaseMutation({
-                          kind: 'STATUS',
-                          caseItem: selectedCase,
-                          newStatus: next,
-                        })
-                      }
-                      isLoading={updating}
-                    >
-                      {t('moveToBtn', { status: localizeEnumLabel(next, tEnums, 'status') })}
-                    </Button>
-                  ) : null;
-                })()}
-              </div>
-            )}
-
             {/* Reassign Coordinator */}
-            <div className="space-y-2 pt-4 border-t border-surface-200">
-              <p className="text-xs font-medium text-surface-700">{t('reassignCoordinatorLabel')}</p>
+            <div className="space-y-2">
               <Select
+                label={t('reassignCoordinatorLabel')}
                 value={selectedCase.manager?.id || ''}
                 onChange={(val) => {
                   if (val === (selectedCase.manager?.id || '')) return;
@@ -334,32 +508,170 @@ export default function AdminCasesPage() {
                 }}
                 options={[
                   { value: '', label: t('selectCoordinatorEmpty') },
-                  ...managers.map((m) => ({ value: m.id, label: m.fullName }))
+                  ...managers.map((m) => ({ value: m.id, label: m.fullName })),
                 ]}
                 placeholder={t('selectCoordinatorPlaceholder')}
                 disabled={updating}
               />
             </div>
 
-            {/* Clinical Workspace & Pathway Navigation */}
-            <div className="pt-4 border-t border-surface-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <Link
-                href={`/admin/cases/${selectedCase.id}`}
-                className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
-              >
-                {t('openWorkspaceBtn')}
-              </Link>
-              <Link
-                href={`/admin/cases/${selectedCase.id}/pathway`}
-                className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
-              >
-                {t('configurePathwayBtn')}
-              </Link>
-            </div>
+            {/* Quick-Edit Stage, Notes & Urgency */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                requestQuickSave();
+              }}
+              className="pt-4 border-t border-surface-200 space-y-4"
+            >
+              <div className="space-y-2.5">
+                <Select
+                  label={tWorkspace('triage.lifecycleStatusField')}
+                  value={targetStatus}
+                  onChange={setTargetStatus}
+                  options={STATUS_OPTIONS.map((s) => ({
+                    value: s,
+                    label: localizeEnumLabel(s, tEnums, 'status'),
+                  }))}
+                  disabled={updating}
+                />
 
-            {/* Case Documents Verification & Official Certificate Issuance */}
-            <div className="pt-4 border-t border-surface-200">
-              <CaseDocumentsManagerPanel key={selectedCase.id} caseId={selectedCase.id} canVerify />
+                {selectedCase.status !== 'CLOSED' && (() => {
+                  const next = getNextStatus(selectedCase.status);
+                  return next && targetStatus === selectedCase.status ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => requestQuickSave(next)}
+                      disabled={updating}
+                    >
+                      {t('moveToBtn', { status: localizeEnumLabel(next, tEnums, 'status') })}
+                    </Button>
+                  ) : null;
+                })()}
+
+                {!rawGuardWithoutOverride.ok && (
+                  <div className="p-3 rounded-md bg-warning-50 border border-warning-200 space-y-2">
+                    <div className="flex items-start gap-2 text-xs text-warning-900">
+                      <AlertTriangle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold">{tWorkspace('triage.guardrailActiveTitle')}</p>
+                        <p className="mt-0.5 text-warning-800">
+                          {GUARDRAIL_MSG_TO_KEY[rawGuardWithoutOverride.message]
+                            ? tWorkspace(GUARDRAIL_MSG_TO_KEY[rawGuardWithoutOverride.message])
+                            : rawGuardWithoutOverride.message}
+                        </p>
+                      </div>
+                    </div>
+
+                    {targetStatus !== 'FIT_TO_FLY_CLEARED' && (
+                      <div className="space-y-1 pt-1">
+                        <label htmlFor={overrideFieldId} className="block text-xs font-medium text-surface-700">
+                          {tWorkspace('triage.overrideField')}
+                        </label>
+                        <input
+                          id={overrideFieldId}
+                          type="text"
+                          value={overrideReason}
+                          onChange={(e) => setOverrideReason(e.target.value)}
+                          placeholder={tWorkspace('triage.overridePlaceholder')}
+                          className="w-full min-h-10 px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                        />
+                        <p className="text-[11px] text-surface-600">{tWorkspace('triage.overrideHelper')}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor={notesFieldId} className="block text-[13px] font-medium text-surface-700">
+                  {t('notesLabel')}
+                </label>
+                <textarea
+                  id={notesFieldId}
+                  rows={3}
+                  value={caseNotes}
+                  onChange={(e) => setCaseNotes(e.target.value)}
+                  placeholder={tWorkspace('triage.caseNotesPlaceholder')}
+                  className="w-full p-2.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                />
+              </div>
+
+              <label
+                htmlFor={urgentCheckboxId}
+                className="flex items-center gap-2.5 min-h-10 cursor-pointer select-none"
+              >
+                <input
+                  id={urgentCheckboxId}
+                  type="checkbox"
+                  checked={isUrgent}
+                  onChange={(e) => setIsUrgent(e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-400 accent-primary-600"
+                />
+                <span className="text-sm font-medium text-surface-800">
+                  {tWorkspace('triage.urgentCheckbox')}
+                </span>
+              </label>
+
+              {(isUrgent || escalationNote.trim().length > 0 || Boolean(selectedCase.escalationNote)) && (
+                <div className="space-y-1.5">
+                  <label htmlFor={escalationFieldId} className="block text-[13px] font-medium text-warning-800">
+                    {t('escalationNoteLabel')}
+                  </label>
+                  <textarea
+                    id={escalationFieldId}
+                    rows={2}
+                    value={escalationNote}
+                    onChange={(e) => setEscalationNote(e.target.value)}
+                    placeholder={tWorkspace('triage.escalationPlaceholder')}
+                    className="w-full p-2.5 bg-warning-50/50 border border-warning-300 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-warning-600"
+                  />
+                </div>
+              )}
+
+              <Button
+                type="submit"
+                size="sm"
+                className="w-full"
+                isLoading={updating}
+                disabled={updating || !liveTransitionGuard.ok}
+              >
+                {updating ? tWorkspace('triage.savingStatusBtn') : tWorkspace('triage.saveStatusBtn')}
+              </Button>
+            </form>
+
+            {/* Clean Link to Case Documents & Visa Vault + Workspace Navigation */}
+            <div className="pt-4 border-t border-surface-200 space-y-2.5">
+              <Link
+                href={`/admin/cases/${selectedCase.id}?tab=visa_travel`}
+                className="flex items-center justify-between gap-3 w-full min-h-11 px-3.5 py-2.5 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-800 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2 text-xs font-medium">
+                  <FileCheck2 className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
+                  <span>{tDocs('title')}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 shrink-0">
+                  <span>{tWorkspace('tabs.visa_travel')}</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Link
+                  href={`/admin/cases/${selectedCase.id}`}
+                  className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-600 text-white hover:bg-primary-700 border border-primary-700/20 shadow-2xs transition-colors"
+                >
+                  {t('openWorkspaceBtn')}
+                </Link>
+                <Link
+                  href={`/admin/cases/${selectedCase.id}/pathway`}
+                  className="inline-flex items-center justify-center w-full min-h-11 px-4 text-xs font-medium rounded-md bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200 transition-colors"
+                >
+                  {t('configurePathwayBtn')}
+                </Link>
+              </div>
             </div>
           </div>
         )}
@@ -378,28 +690,83 @@ export default function AdminCasesPage() {
           );
         }
 
-        if (pendingCaseMutation.kind === 'STATUS') {
-          const { caseItem, newStatus } = pendingCaseMutation;
+        if (pendingCaseMutation.kind === 'QUICK_SAVE') {
+          const {
+            caseItem,
+            newStatus,
+            newIsUrgent,
+            newEscalationNote,
+            newNotes,
+            newOverrideReason,
+          } = pendingCaseMutation;
           const oldLabel = localizeEnumLabel(caseItem.status, tEnums, 'status');
           const newLabel = localizeEnumLabel(newStatus, tEnums, 'status');
-          const isClosing = newStatus === 'CLOSED';
+          const statusChanged = newStatus !== caseItem.status;
+          const isClosing = statusChanged && newStatus === 'CLOSED';
+          const hasOverride = Boolean(newOverrideReason.trim());
+
+          const title = isClosing
+            ? t('closeCaseTitle')
+            : hasOverride && statusChanged
+              ? tWorkspace('confirm.overrideTitle')
+              : statusChanged
+                ? t('advanceStageTitle')
+                : tWorkspace('confirm.urgentChangeTitle');
+          const message = isClosing
+            ? t('closeCaseMessage')
+            : hasOverride && statusChanged
+              ? tWorkspace('confirm.overrideMessage')
+              : statusChanged
+                ? t('advanceStageMessage')
+                : tWorkspace('confirm.urgentChangeMessage');
+
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('caseRefLabel'),
+              value: `${caseItem.patient.user.fullName} · ${caseItem.id}`,
+            },
+          ];
+          if (statusChanged) {
+            details.push({ label: t('transitionLabel'), value: `${oldLabel} → ${newLabel}` });
+          }
+          details.push({
+            label: tWorkspace('confirm.urgencyStatusLabel'),
+            value: newIsUrgent
+              ? tWorkspace('confirm.urgentActiveValue')
+              : tWorkspace('confirm.urgentNormalValue'),
+          });
+          if (hasOverride) {
+            details.push({
+              label: tWorkspace('confirm.overrideReasonLabel'),
+              value: newOverrideReason.trim(),
+            });
+          }
+
           return (
             <ConfirmDialog
               open
-              title={isClosing ? t('closeCaseTitle') : t('advanceStageTitle')}
-              message={isClosing ? t('closeCaseMessage') : t('advanceStageMessage')}
-              details={[
-                {
-                  label: t('caseRefLabel'),
-                  value: `${caseItem.patient.user.fullName} · ${caseItem.id}`,
-                },
-                { label: t('fieldChangedLabel'), value: t('caseStatusField') },
-                { label: t('transitionLabel'), value: `${oldLabel} → ${newLabel}` },
-              ] satisfies ConfirmDialogDetail[]}
-              confirmLabel={isClosing ? t('confirmCloseBtn') : t('moveToConfirmBtn', { status: newLabel })}
+              title={title}
+              message={message}
+              details={details}
+              confirmLabel={
+                isClosing
+                  ? t('confirmCloseBtn')
+                  : statusChanged
+                    ? t('moveToConfirmBtn', { status: newLabel })
+                    : tWorkspace('confirm.saveStatusConfirmBtn')
+              }
               variant={isClosing ? 'danger' : 'warning'}
               loading={updating}
-              onConfirm={() => void handleStatusChange(caseItem.id, newStatus)}
+              onConfirm={() =>
+                void executeCaseUpdate({
+                  caseId: caseItem.id,
+                  newStatus,
+                  newIsUrgent,
+                  newEscalationNote,
+                  newNotes,
+                  newOverrideReason,
+                })
+              }
               onCancel={() => setPendingCaseMutation(null)}
             />
           );

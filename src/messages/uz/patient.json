@@ -385,16 +385,6 @@
     "submitFollowUpAlertBtn": "Shifokorni shoshilinch ogohlantirish uchun yuborish",
     "submitFollowUpBtn": "Tiklanish hisobotini yuborish"
   },
-  "appointments": {
-    "title": "Qabullar va telekonsultatsiyalar",
-    "subtitle": "Shifoxona qabullari, operatsiyadan oldingi koʻriklar va video konsultatsiyalarni boshqaring.",
-    "bookButton": "Konsultatsiya soʻrash"
-  },
-  "documents": {
-    "title": "Tibbiy hujjatlar va pasport",
-    "subtitle": "Tahlillar, rentgen/MRT natijalari va pasport nusxalarini yuklang hamda tasdiqlangan sertifikatlarni yuklab oling.",
-    "uploadButton": "Hujjat yuklash"
-  },
   "accommodations": {
     "title": "Tiklanish mehmonxonalari va hamkor maskanlar",
     "subtitle": "Davolovchi shifoxona yaqinidagi qulay, toʻsiqsiz tiklanish xonalariga ega akkreditatsiyadan oʻtgan hamkor mehmonxonalar.",
@@ -626,10 +616,6 @@
       "reportsPrompt": "Assalomu alaykum, Hujjatlar boʻlimiga yangi tibbiy tahlillarni yukladim. Shifokor koʻrib chiqa oladimi?"
     }
   },
-  "profile": {
-    "title": "Salomatlik va safar profili",
-    "subtitle": "Pasport, shoshilinch aloqa, allergiya va til sozlamalaringizni dolzarb holda saqlang."
-  },
   "grievance": {
     "title": "Yordam, murojaatlar va shikoyatlarni koʻrib chiqish",
     "subtitle": "NABH Bemor huquqlari standartlari doirasida davolanish, toʻlov yoki turar joy boʻyicha murojaat yuboring.",
@@ -845,8 +831,8 @@
       "ENT": "LOR",
       "General Surgery": "Umumiy jarrohlik"
     },
-    "unsavedStickyMsg": "Saqlanmagan oʻzgarishlar bor — saqlash uchun «Tibbiy profilni saqlash» tugmasini bosing.",
-    "encryptedFooterNote": "Tibbiy darajadagi shifrlash bilan himoyalangan",
+    "unsavedStickyMsg": "Saqlanmagan oʻzgarishlar bor. Saqlash uchun «Tibbiy profilni saqlash» tugmasini bosing.",
+    "encryptedFooterNote": "AES-256 shifrlangan saqlash va TLS himoyalangan uzatish bilan himoyalangan",
     "savingChanges": "Saqlanmoqda…",
     "saveProfileBtn": "Tibbiy profilni saqlash",
     "deleteDialogTitle": "{category} yozuvini oʻchirasizmi?",

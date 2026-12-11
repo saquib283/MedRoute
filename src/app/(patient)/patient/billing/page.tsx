@@ -33,6 +33,7 @@ import {
   FileCheck,
   RefreshCw,
   Copy,
+  ChevronDown,
 } from 'lucide-react';
 
 interface BillItem {
@@ -153,12 +154,38 @@ export default function PatientBillingPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('CARD');
   const [referenceNo, setReferenceNo] = useState('');
   const [isPaying, setIsPaying] = useState(false);
+  const [expandedBillIds, setExpandedBillIds] = useState<Record<string, boolean>>({});
+  const [showWireDetails, setShowWireDetails] = useState(false);
   const [pendingPaymentConfirm, setPendingPaymentConfirm] = useState<{
     bill: MedicalBill;
     amount: number;
     paymentMethod: PaymentMethodOption;
     referenceNo: string;
   } | null>(null);
+
+  const firstUnsettledBillId = useMemo(
+    () =>
+      bills.find((b) => {
+        if (b.status === 'PAID' || b.status === 'CANCELLED') return false;
+        const total = Number(b.totalAmount) || 0;
+        const paid = Number(b.paidAmount) || 0;
+        return total - paid > 0;
+      })?.id ?? null,
+    [bills]
+  );
+
+  const isBillExpanded = useCallback(
+    (billId: string) =>
+      expandedBillIds[billId] !== undefined
+        ? expandedBillIds[billId]
+        : billId === firstUnsettledBillId,
+    [expandedBillIds, firstUnsettledBillId]
+  );
+
+  const toggleBillItems = (billId: string) => {
+    const current = isBillExpanded(billId);
+    setExpandedBillIds((prev) => ({ ...prev, [billId]: !current }));
+  };
 
   const copyToClipboard = async (value: string, label: string) => {
     try {
@@ -207,6 +234,7 @@ export default function PatientBillingPage() {
     setPaymentMode('FULL');
     setCustomAmount(due.toFixed(2));
     setPaymentMethod('CARD');
+    setShowWireDetails(false);
     setReferenceNo('');
   };
 
@@ -353,6 +381,8 @@ export default function PatientBillingPage() {
             const due = Math.max(0, total - paid);
             const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
             const breakdownHeadingId = `invoice-breakdown-${bill.id}`;
+            const breakdownPanelId = `invoice-breakdown-panel-${bill.id}`;
+            const expanded = isBillExpanded(bill.id);
 
             return (
               <Card key={bill.id} className="p-5 sm:p-6 space-y-5">
@@ -432,91 +462,116 @@ export default function PatientBillingPage() {
                   </div>
                 </div>
 
-                {/* Container-Adaptive Itemized Breakdown Table */}
+                {/* Collapsible Container-Adaptive Itemized Breakdown Table */}
                 <div className="space-y-2.5">
-                  <h3 id={breakdownHeadingId} className="text-xs font-medium text-surface-600">
-                    {t('itemizedCharges')}
-                  </h3>
-
-                  <Table
-                    stackedOnMobile
-                    tabIndex={0}
-                    role="region"
-                    aria-labelledby={breakdownHeadingId}
-                    className="border border-surface-200 rounded-lg bg-white"
+                  <button
+                    type="button"
+                    id={breakdownHeadingId}
+                    onClick={() => toggleBillItems(bill.id)}
+                    aria-expanded={expanded}
+                    aria-controls={breakdownPanelId}
+                    className="w-full min-h-10 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
                   >
-                    <TableHeader>
-                      <TableRow hover={false}>
-                        <TableHead>{t('colDescription')}</TableHead>
-                        <TableHead>{t('colDepartment')}</TableHead>
-                        <TableHead align="center">{t('colQty')}</TableHead>
-                        <TableHead align="end">{t('colUnitRate')}</TableHead>
-                        <TableHead align="end">{t('colAmount')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody className="divide-surface-100">
-                      {bill.items.map((item) => (
-                        <TableRow key={item.id}>
-                          <th scope="row" className="px-4 py-3 font-medium text-surface-900">
-                            {item.description}
-                          </th>
-                          <TableCell dataLabel={t('colDepartment')}>
-                            <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
-                              {resolveCategoryLabel(item.category)}
-                            </span>
-                          </TableCell>
-                          <TableCell
-                            dataLabel={t('colQty')}
-                            align="center"
-                            numeric
-                            className="text-surface-700"
-                          >
-                            {item.quantity}
-                          </TableCell>
-                          <TableCell
-                            dataLabel={t('colUnitRate')}
-                            align="end"
-                            numeric
-                            className="text-surface-700"
-                          >
-                            <PriceTag
-                              amountInINR={item.unitPrice}
-                              sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                              size="xs"
-                              className="font-normal text-surface-700"
-                            />
-                          </TableCell>
-                          <TableCell
-                            dataLabel={t('colAmount')}
-                            align="end"
-                            numeric
-                            className="font-semibold text-surface-900"
-                          >
-                            <PriceTag
-                              amountInINR={item.amount}
-                              sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                              size="xs"
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow hover={false}>
-                        <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
-                          {t('netInvoicedTotal')}
-                        </TableCell>
-                        <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
-                          <PriceTag
-                            amountInINR={total}
-                            sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
-                            size="sm"
-                            showCode
-                          />
-                        </TableCell>
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
+                    <span className="inline-flex items-center gap-2">
+                      <span>{t('itemizedCharges')}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white border border-surface-200 text-surface-600 tabular-nums">
+                        {bill.items.length}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-primary-700">
+                      <span>{expanded ? tActions('close') : tActions('view')}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-150 ${
+                          expanded ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+
+                  {expanded && (
+                    <div id={breakdownPanelId}>
+                      <Table
+                        stackedOnMobile
+                        tabIndex={0}
+                        role="region"
+                        aria-labelledby={breakdownHeadingId}
+                        className="border border-surface-200 rounded-md bg-white"
+                      >
+                        <TableHeader>
+                          <TableRow hover={false}>
+                            <TableHead>{t('colDescription')}</TableHead>
+                            <TableHead>{t('colDepartment')}</TableHead>
+                            <TableHead align="center">{t('colQty')}</TableHead>
+                            <TableHead align="end">{t('colUnitRate')}</TableHead>
+                            <TableHead align="end">{t('colAmount')}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody className="divide-surface-100">
+                          {bill.items.map((item) => (
+                            <TableRow key={item.id}>
+                              <th scope="row" className="px-4 py-3 font-medium text-surface-900">
+                                {item.description}
+                              </th>
+                              <TableCell dataLabel={t('colDepartment')}>
+                                <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
+                                  {resolveCategoryLabel(item.category)}
+                                </span>
+                              </TableCell>
+                              <TableCell
+                                dataLabel={t('colQty')}
+                                align="center"
+                                numeric
+                                className="text-surface-700"
+                              >
+                                {item.quantity}
+                              </TableCell>
+                              <TableCell
+                                dataLabel={t('colUnitRate')}
+                                align="end"
+                                numeric
+                                className="text-surface-700"
+                              >
+                                <PriceTag
+                                  amountInINR={item.unitPrice}
+                                  sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                                  size="xs"
+                                  className="font-normal text-surface-700"
+                                />
+                              </TableCell>
+                              <TableCell
+                                dataLabel={t('colAmount')}
+                                align="end"
+                                numeric
+                                className="font-semibold text-surface-900"
+                              >
+                                <PriceTag
+                                  amountInINR={item.amount}
+                                  sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                                  size="xs"
+                                />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                        <TableFooter>
+                          <TableRow hover={false}>
+                            <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
+                              {t('netInvoicedTotal')}
+                            </TableCell>
+                            <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
+                              <PriceTag
+                                amountInINR={total}
+                                sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
+                                size="sm"
+                                showCode
+                              />
+                            </TableCell>
+                          </TableRow>
+                        </TableFooter>
+                      </Table>
+                    </div>
+                  )}
                 </div>
 
                 {/* Hospital & Billing Note */}
@@ -676,59 +731,83 @@ export default function PatientBillingPage() {
               label={t('settlementMethodLabel')}
               options={paymentMethodOptions}
               value={paymentMethod}
-              onChange={(val) => setPaymentMethod(val as PaymentMethodOption)}
+              onChange={(val) => {
+                setPaymentMethod(val as PaymentMethodOption);
+                setShowWireDetails(false);
+              }}
               required
             />
 
             {paymentMethod === 'WIRE_TRANSFER' && (
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 space-y-2">
-                <div className="flex items-center gap-2 font-medium text-surface-900">
-                  <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
-                  <span>{t('wireDetailsTitle')}</span>
-                </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                  <div>
-                    <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
-                    <dd className="font-medium text-surface-900">{t('beneficiaryValue')}</dd>
+              <div className="rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowWireDetails((prev) => !prev)}
+                  aria-expanded={showWireDetails}
+                  className="w-full min-h-10 px-3.5 py-2.5 flex items-center justify-between gap-2 font-medium text-surface-900 hover:bg-surface-100 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
+                    <span>{t('wireDetailsTitle')}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-primary-700">
+                    <span>{showWireDetails ? tActions('close') : tActions('view')}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-150 ${
+                        showWireDetails ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+
+                {showWireDetails && (
+                  <div className="px-3.5 pb-3.5 pt-2 border-t border-surface-200 space-y-2">
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                      <div>
+                        <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
+                        <dd className="font-medium text-surface-900">{t('beneficiaryValue')}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
+                        <dd className="font-medium text-surface-900">{t('bankBranchValue')}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
+                        <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
+                          <span>HDFCINBBXXX</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard('HDFCINBBXXX', t('swiftLabel'))}
+                            aria-label={t('swiftCopyAria')}
+                            className="inline-flex items-center justify-center min-h-10 min-w-10 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                          >
+                            <Copy className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
+                        <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
+                          <span>50200078419204</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyToClipboard('50200078419204', t('escrowLabel'))}
+                            aria-label={t('escrowCopyAria')}
+                            className="inline-flex items-center justify-center min-h-10 min-w-10 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                          >
+                            <Copy className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
+                      {t('wireMemoNotePrefix')}
+                      <strong className="font-mono font-medium text-surface-900">{paymentModalBill.billNumber}</strong>
+                      {t('wireMemoNoteSuffix')}
+                    </p>
                   </div>
-                  <div>
-                    <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
-                    <dd className="font-medium text-surface-900">{t('bankBranchValue')}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
-                    <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
-                      <span>HDFCINBBXXX</span>
-                      <button
-                        type="button"
-                        onClick={() => void copyToClipboard('HDFCINBBXXX', t('swiftLabel'))}
-                        aria-label={t('swiftCopyAria')}
-                        className="p-1 text-primary-700 hover:bg-primary-50 rounded"
-                      >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
-                    <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
-                      <span>50200078419204</span>
-                      <button
-                        type="button"
-                        onClick={() => void copyToClipboard('50200078419204', t('escrowLabel'))}
-                        aria-label={t('escrowCopyAria')}
-                        className="p-1 text-primary-700 hover:bg-primary-50 rounded"
-                      >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </dd>
-                  </div>
-                </dl>
-                <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
-                  {t('wireMemoNotePrefix')}
-                  <strong className="font-medium text-surface-900">{paymentModalBill.billNumber}</strong>
-                  {t('wireMemoNoteSuffix')}
-                </p>
+                )}
               </div>
             )}
 

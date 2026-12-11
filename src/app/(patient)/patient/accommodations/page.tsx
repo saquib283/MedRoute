@@ -13,11 +13,12 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   getDefaultStayDates,
   previewHotelStayCost,
@@ -72,32 +73,6 @@ interface Booking {
 const DEFAULT_IMAGE_URL =
   'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80';
 
-const ROOM_TYPE_OPTIONS: SelectOption[] = [
-  {
-    value: 'Deluxe Medical Suite with Recliner',
-    label: 'Deluxe Medical Suite with Recliner',
-    description: 'Step-free bath, motorized recliner & nurse call bell',
-  },
-  {
-    value: 'Executive Attendant Family Suite',
-    label: 'Executive Attendant Family Suite',
-    description: 'Separate companion bedroom & kitchenette',
-  },
-  {
-    value: 'Standard Recovery Room',
-    label: 'Standard Recovery Room',
-    description: 'Quiet floor with elevator access near hospital',
-  },
-];
-
-const BOOKING_STATUS_LABELS: Record<string, string> = {
-  CONFIRMED: 'Confirmed',
-  PENDING: 'Pending Confirmation',
-  CHECKED_IN: 'Checked In',
-  COMPLETED: 'Completed',
-  CANCELLED: 'Cancelled',
-};
-
 function getSafeImageUrl(url: string | undefined): string | null {
   if (!url) return null;
   const trimmed = url.trim();
@@ -113,6 +88,7 @@ export default function PatientAccommodationsPage() {
   const tActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
+  const { format } = useCurrency();
 
   const roomTypeOptions: SelectOption[] = useMemo(
     () => [
@@ -141,6 +117,7 @@ export default function PatientAccommodationsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedHotel, setSelectedHotel] = useState<Hotel | null>(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [confirmBookingOpen, setConfirmBookingOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [cancelTargetBooking, setCancelTargetBooking] = useState<Booking | null>(null);
@@ -209,8 +186,16 @@ export default function PatientAccommodationsPage() {
     ? previewHotelStayCost(checkInDate, checkOutDate, Number(selectedHotel.nightlyRateUsd))
     : { valid: false, numNights: 0, totalUsd: 0 };
 
-  const handleBookHotel = async (e: React.FormEvent) => {
+  const handleBookHotel = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedHotel || !stayPreview.valid) {
+      toast.error(stayPreview.error || t('selectValidDatesError'));
+      return;
+    }
+    setConfirmBookingOpen(true);
+  };
+
+  const executeBookHotel = async () => {
     if (!selectedHotel || !stayPreview.valid) return;
 
     setIsSubmitting(true);
@@ -223,7 +208,7 @@ export default function PatientAccommodationsPage() {
           checkInDate,
           checkOutDate,
           roomType,
-          numGuests,
+          numGuests: Number(numGuests) || 2,
           ...(specialRequests.trim() ? { specialRequests: specialRequests.trim() } : {}),
         }),
       });
@@ -236,6 +221,7 @@ export default function PatientAccommodationsPage() {
             hotel: selectedHotel.name,
           })
         );
+        setConfirmBookingOpen(false);
         setIsBookingModalOpen(false);
         setSpecialRequests('');
         void fetchData();
@@ -543,8 +529,13 @@ export default function PatientAccommodationsPage() {
       {/* Reserve Hotel Stay Modal */}
       <Modal
         open={isBookingModalOpen && Boolean(selectedHotel)}
-        onClose={() => setIsBookingModalOpen(false)}
-        preventClose={isSubmitting}
+        onClose={() => {
+          if (!isSubmitting) {
+            setConfirmBookingOpen(false);
+            setIsBookingModalOpen(false);
+          }
+        }}
+        preventClose={isSubmitting || confirmBookingOpen}
         title={selectedHotel ? t('modalReserveTitle', { hotel: selectedHotel.name }) : t('modalReserveDefault')}
         subtitle={
           selectedHotel
@@ -667,6 +658,37 @@ export default function PatientAccommodationsPage() {
           </form>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={confirmBookingOpen && Boolean(selectedHotel)}
+        title={t('confirmBookingTitle')}
+        message={t('confirmBookingMsg')}
+        details={
+          selectedHotel
+            ? ([
+                {
+                  label: t('confirmHotelName'),
+                  value: `${selectedHotel.name} (${selectedHotel.city})`,
+                },
+                {
+                  label: t('confirmCheckInOut'),
+                  value: `${formatLocalizedDate(checkInDate, locale, 'short')} → ${formatLocalizedDate(checkOutDate, locale, 'short')} (${t('estimatedStay', { nights: stayPreview.numNights })})`,
+                },
+                {
+                  label: t('confirmGuestsTotal'),
+                  value: `${Number(numGuests) || 2} · ${format(stayPreview.totalUsd, undefined, { sourceCurrency: 'USD' })} (${roomType})`,
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={t('confirmReservationBtn')}
+        variant="primary"
+        loading={isSubmitting}
+        onCancel={() => {
+          if (!isSubmitting) setConfirmBookingOpen(false);
+        }}
+        onConfirm={() => void executeBookHotel()}
+      />
 
       <ConfirmDialog
         open={Boolean(cancelTargetBooking)}

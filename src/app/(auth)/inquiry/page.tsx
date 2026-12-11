@@ -27,7 +27,6 @@ import {
   publicInquirySchema,
   type LeadTemperatureValue,
   type LeadUrgencyLevelValue,
-  type PreferredTravelWindowValue,
 } from '@/lib/validation/leads-crm-schemas';
 import {
   AlertCircle,
@@ -35,7 +34,9 @@ import {
   ArrowRight,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  DollarSign,
   Globe,
   Languages,
   Mail,
@@ -72,6 +73,7 @@ interface InquiryFormState {
   specialtyInterest: string;
   urgencyLevel: LeadUrgencyLevelValue;
   preferredTravelWindow: string;
+  estimatedBudgetUsd: string;
   hasDiagnosticReports: boolean;
   passportReady: boolean;
   medicalCondition: string;
@@ -88,6 +90,7 @@ const INITIAL_FORM_STATE: InquiryFormState = {
   specialtyInterest: '',
   urgencyLevel: 'ROUTINE',
   preferredTravelWindow: '',
+  estimatedBudgetUsd: '',
   hasDiagnosticReports: false,
   passportReady: false,
   medicalCondition: '',
@@ -98,6 +101,8 @@ export default function PublicInquiryPage() {
   const locale = normalizeLocale(useLocale());
   const t = useTranslations('auth.inquiry');
   const tLogin = useTranslations('auth.login');
+  const tStates = useTranslations('common.states');
+  const tDossier = useTranslations('clinical.crm.dossier');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
@@ -105,6 +110,7 @@ export default function PublicInquiryPage() {
     ...INITIAL_FORM_STATE,
     preferredLanguage: localeToLanguageName(locale),
   }));
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
 
   const languageOptions = useMemo(
     () => COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
@@ -186,6 +192,7 @@ export default function PublicInquiryPage() {
       specialtyInterest: formData.specialtyInterest,
       urgencyLevel: formData.urgencyLevel,
       preferredTravelWindow: formData.preferredTravelWindow,
+      estimatedBudgetUsd: formData.estimatedBudgetUsd,
       hasDiagnosticReports: formData.hasDiagnosticReports,
       passportReady: formData.passportReady,
       medicalCondition: formData.medicalCondition,
@@ -206,6 +213,14 @@ export default function PublicInquiryPage() {
         }
       }
       setFieldErrors(nextErrors);
+      if (
+        nextErrors.preferredLanguage ||
+        nextErrors.preferredTravelWindow ||
+        nextErrors.estimatedBudgetUsd ||
+        nextErrors.urgencyLevel
+      ) {
+        setShowOptionalDetails(true);
+      }
       setFormError(parsed.error.issues[0]?.message || t('reviewHighlighted'));
       return;
     }
@@ -276,7 +291,7 @@ export default function PublicInquiryPage() {
     return (
       <div className="space-y-5 animate-fade-in">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-lg flex items-center justify-center text-success-700 shrink-0">
+          <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-md flex items-center justify-center text-success-700 shrink-0">
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
@@ -325,7 +340,7 @@ export default function PublicInquiryPage() {
           </p>
         </Card>
 
-        <div className="bg-primary-50 border border-primary-200 rounded-lg p-4 space-y-3">
+        <div className="bg-primary-50 border border-primary-200 rounded-md p-4 space-y-3">
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-surface-900">
               {t('portalBannerTitle')}
@@ -434,37 +449,39 @@ export default function PublicInquiryPage() {
           icon={<User className="w-4 h-4" />}
         />
 
-        <PhoneInput
-          label={t('phoneLabel')}
-          countryCode={formData.countryCode}
-          onCountryCodeChange={(code) => {
-            setFormData((prev) => ({ ...prev, countryCode: code }));
-            clearFieldError('phone');
-          }}
-          phoneNumber={formData.phoneNumber}
-          onPhoneNumberChange={(num) => {
-            setFormData((prev) => ({ ...prev, phoneNumber: num }));
-            clearFieldError('phone');
-          }}
-          placeholder={t('phonePlaceholder')}
-          error={fieldErrors.phone}
-        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+          <PhoneInput
+            label={t('phoneLabel')}
+            countryCode={formData.countryCode}
+            onCountryCodeChange={(code) => {
+              setFormData((prev) => ({ ...prev, countryCode: code }));
+              clearFieldError('phone');
+            }}
+            phoneNumber={formData.phoneNumber}
+            onPhoneNumberChange={(num) => {
+              setFormData((prev) => ({ ...prev, phoneNumber: num }));
+              clearFieldError('phone');
+            }}
+            placeholder={t('phonePlaceholder')}
+            error={fieldErrors.phone}
+          />
 
-        <Input
-          label={t('emailLabel')}
-          type="email"
-          placeholder={t('emailPlaceholder')}
-          value={formData.email}
-          onChange={(e) => {
-            setFormData((prev) => ({ ...prev, email: e.target.value }));
-            clearFieldError('email');
-          }}
-          error={fieldErrors.email}
-          autoComplete="email"
-          icon={<Mail className="w-4 h-4" />}
-        />
+          <Input
+            label={t('emailLabel')}
+            type="email"
+            placeholder={t('emailPlaceholder')}
+            value={formData.email}
+            onChange={(e) => {
+              setFormData((prev) => ({ ...prev, email: e.target.value }));
+              clearFieldError('email');
+            }}
+            error={fieldErrors.email}
+            autoComplete="email"
+            icon={<Mail className="w-4 h-4" />}
+          />
+        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
           <Input
             label={t('countryLabel')}
             type="text"
@@ -480,22 +497,6 @@ export default function PublicInquiryPage() {
           />
 
           <Select
-            label={t('preferredLanguageLabel')}
-            options={languageOptions}
-            value={formData.preferredLanguage}
-            onChange={(val) => {
-              setFormData((prev) => ({ ...prev, preferredLanguage: val }));
-              clearFieldError('preferredLanguage');
-            }}
-            placeholder={t('languagePlaceholder')}
-            searchable
-            error={fieldErrors.preferredLanguage}
-            icon={<Languages className="w-4 h-4" />}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Select
             label={t('specialtyLabel')}
             options={specialtyOptions}
             value={formData.specialtyInterest}
@@ -507,46 +508,6 @@ export default function PublicInquiryPage() {
             error={fieldErrors.specialtyInterest}
             icon={<Stethoscope className="w-4 h-4" />}
           />
-
-          <Select
-            label={t('travelWindowLabel')}
-            options={travelWindowOptions}
-            value={formData.preferredTravelWindow}
-            onChange={(val) => {
-              setFormData((prev) => ({ ...prev, preferredTravelWindow: val }));
-              clearFieldError('preferredTravelWindow');
-            }}
-            placeholder={t('travelWindowPlaceholder')}
-            error={fieldErrors.preferredTravelWindow}
-            icon={<Calendar className="w-4 h-4" />}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-surface-700">
-            {t('urgencyLabel')}
-          </span>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('urgencyLabel')}>
-            {LEAD_URGENCY_LEVELS.map((level) => {
-              const isSelected = formData.urgencyLevel === level;
-              return (
-                <button
-                  key={level}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setFormData((prev) => ({ ...prev, urgencyLevel: level }))}
-                  className={`min-h-11 px-2.5 py-2 rounded-md border text-xs font-medium transition-colors ${
-                    isSelected
-                      ? 'bg-primary-600 text-white border-primary-600'
-                      : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-500'
-                  }`}
-                >
-                  {localizeEnumLabel(level, tEnums, 'label') || URGENCY_LEVEL_LABELS[level]}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -580,30 +541,131 @@ export default function PublicInquiryPage() {
           )}
         </div>
 
-        <div className="bg-surface-50 border border-surface-200 rounded-lg px-3.5 py-2 space-y-1">
-          <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
-            <input
-              type="checkbox"
-              checked={formData.hasDiagnosticReports}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, hasDiagnosticReports: e.target.checked }))
-              }
-              className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
-            />
-            <span>{t('hasReportsLabel')}</span>
-          </label>
+        {/* Progressive Disclosure for Optional Travel, Budget & Readiness Details */}
+        <div className="rounded-md border border-surface-200 bg-surface-50/70 overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={showOptionalDetails}
+            onClick={() => setShowOptionalDetails((prev) => !prev)}
+            className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-surface-800 hover:bg-surface-100/80 transition-colors"
+          >
+            <span className="truncate">
+              {t('travelWindowLabel')} · {tDossier('declaredBudgetLabel')} · {t('urgencyLabel')}
+            </span>
+            <span className="inline-flex items-center gap-1.5 shrink-0 text-surface-500">
+              <span className="px-2 py-0.5 rounded bg-white border border-surface-200 text-[11px] font-medium text-surface-600">
+                {tStates('optional')}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-150 ${
+                  showOptionalDetails ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
 
-          <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
-            <input
-              type="checkbox"
-              checked={formData.passportReady}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, passportReady: e.target.checked }))
-              }
-              className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
-            />
-            <span>{t('passportReadyLabel')}</span>
-          </label>
+          {showOptionalDetails && (
+            <div className="p-3.5 border-t border-surface-200 bg-white space-y-3.5 animate-fade-in">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                <Select
+                  label={t('preferredLanguageLabel')}
+                  options={languageOptions}
+                  value={formData.preferredLanguage}
+                  onChange={(val) => {
+                    setFormData((prev) => ({ ...prev, preferredLanguage: val }));
+                    clearFieldError('preferredLanguage');
+                  }}
+                  placeholder={t('languagePlaceholder')}
+                  searchable
+                  error={fieldErrors.preferredLanguage}
+                  icon={<Languages className="w-4 h-4" />}
+                />
+
+                <Select
+                  label={t('travelWindowLabel')}
+                  options={travelWindowOptions}
+                  value={formData.preferredTravelWindow}
+                  onChange={(val) => {
+                    setFormData((prev) => ({ ...prev, preferredTravelWindow: val }));
+                    clearFieldError('preferredTravelWindow');
+                  }}
+                  placeholder={t('travelWindowPlaceholder')}
+                  error={fieldErrors.preferredTravelWindow}
+                  icon={<Calendar className="w-4 h-4" />}
+                />
+              </div>
+
+              <Input
+                label={`${tDossier('declaredBudgetLabel')} (USD)`}
+                type="number"
+                min={0}
+                step="100"
+                placeholder="e.g. 5000"
+                value={formData.estimatedBudgetUsd}
+                onChange={(e) => {
+                  setFormData((prev) => ({ ...prev, estimatedBudgetUsd: e.target.value }));
+                  clearFieldError('estimatedBudgetUsd');
+                }}
+                error={fieldErrors.estimatedBudgetUsd}
+                icon={<DollarSign className="w-4 h-4" />}
+                className="tabular-nums"
+              />
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-surface-700">
+                  {t('urgencyLabel')}
+                </span>
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('urgencyLabel')}>
+                  {LEAD_URGENCY_LEVELS.map((level) => {
+                    const isSelected = formData.urgencyLevel === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => setFormData((prev) => ({ ...prev, urgencyLevel: level }))}
+                        className={`min-h-11 px-2.5 py-2 rounded-md border text-xs font-medium transition-colors ${
+                          isSelected
+                            ? 'bg-primary-600 text-white border-primary-600'
+                            : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-500'
+                        }`}
+                      >
+                        {localizeEnumLabel(level, tEnums, 'label') || URGENCY_LEVEL_LABELS[level]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-surface-50 border border-surface-200 rounded-md px-3.5 py-2 space-y-1">
+                <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
+                  <input
+                    type="checkbox"
+                    checked={formData.hasDiagnosticReports}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, hasDiagnosticReports: e.target.checked }))
+                    }
+                    className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
+                  />
+                  <span>{t('hasReportsLabel')}</span>
+                </label>
+
+                <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
+                  <input
+                    type="checkbox"
+                    checked={formData.passportReady}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, passportReady: e.target.checked }))
+                    }
+                    className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0 shrink-0"
+                  />
+                  <span>{t('passportReadyLabel')}</span>
+                </label>
+              </div>
+            </div>
+          )}
         </div>
 
         <Button type="submit" fullWidth size="lg" isLoading={isSubmitting}>

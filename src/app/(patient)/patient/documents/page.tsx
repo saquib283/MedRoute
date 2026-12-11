@@ -11,6 +11,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
@@ -43,6 +45,7 @@ import {
   FolderLock,
   Plane,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react';
 
 interface DocumentItem {
@@ -102,6 +105,7 @@ const DISCHARGE_PHASE_STATUSES = new Set([
 export default function DocumentVaultPage() {
   const locale = useLocale();
   const t = useTranslations('patient.documents');
+  const tActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
@@ -134,6 +138,8 @@ export default function DocumentVaultPage() {
   const [selectedCategory, setSelectedCategory] = useState('PASSPORT');
   const [fileToUpload, setFileToUpload] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isChecklistOpen, setIsChecklistOpen] = useState(true);
 
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -144,7 +150,6 @@ export default function DocumentVaultPage() {
 
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadCardRef = useRef<HTMLDivElement>(null);
   const dropzoneBtnRef = useRef<HTMLButtonElement>(null);
 
   const fetchDocuments = useCallback(async () => {
@@ -247,11 +252,13 @@ export default function DocumentVaultPage() {
 
   const handleSelectChecklistCategory = (categoryKey: string) => {
     setActiveVaultTab('documents');
-    setSelectedCategory(categoryKey);
+    if ((UPLOAD_CATEGORY_CODES as readonly string[]).includes(categoryKey)) {
+      setSelectedCategory(categoryKey);
+    }
+    setIsUploadModalOpen(true);
     setTimeout(() => {
-      uploadCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       dropzoneBtnRef.current?.focus();
-    }, 100);
+    }, 80);
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -305,6 +312,7 @@ export default function DocumentVaultPage() {
         );
         setFileToUpload(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+        setIsUploadModalOpen(false);
         void fetchDocuments();
       } else {
         toast.error(
@@ -424,38 +432,23 @@ export default function DocumentVaultPage() {
 
   return (
     <div className="space-y-6 pb-10 animate-fade-in">
-      {/* ─── Clean Flat Page Header with Compact Readiness Meter ────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div className="max-w-2xl">
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            {t('title')}
-          </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            {t('subtitle')}
-          </p>
-        </div>
-
-        <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[230px]">
-          <div className="flex items-center justify-between text-xs mb-1.5 gap-3">
-            <span className="font-medium text-surface-600">{t('travelClearanceLabel')}</span>
-            <span className="font-semibold text-surface-900 tabular-nums">
-              {t('verifiedProgress', {
-                count: readinessMetrics.count,
-                total: readinessMetrics.total,
-              })}
-              {readinessMetrics.pendingCount > 0
-                ? t('pendingSuffix', { pendingCount: readinessMetrics.pendingCount })
-                : ''}
-            </span>
-          </div>
-          <div className="w-full h-1.5 bg-surface-150 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-primary-600 rounded-full transition-[width] duration-300"
-              style={{ width: `${readinessMetrics.percent}%` }}
-            />
-          </div>
-        </div>
-      </div>
+      {/* ─── Clean Flat Page Header with Upload Action ────────── */}
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setIsUploadModalOpen(true);
+            }}
+          >
+            <UploadCloud className="w-4 h-4" aria-hidden="true" />
+            <span>{tActions('upload')}</span>
+          </Button>
+        }
+      />
 
       {/* Error Recovery Banner */}
       {loadError && (
@@ -562,268 +555,167 @@ export default function DocumentVaultPage() {
             </div>
           )}
 
-          {/* Phase-Adaptive Document Checklist */}
-          <Card className="p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-surface-900">
-              {checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')}
-            </h2>
-            <span className="text-xs text-surface-500">
-              {checklistTab === 'PRE_TRAVEL' ? t('preTravelSubtitle') : t('dischargePackSubtitle')}
-            </span>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label={t('checklistAria')}
-            className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={checklistTab === 'PRE_TRAVEL'}
-              onClick={() => setChecklistTab('PRE_TRAVEL')}
-              className={`min-h-11 px-3 rounded-md text-xs font-medium transition-colors ${
-                checklistTab === 'PRE_TRAVEL'
-                  ? 'bg-white text-surface-900 shadow-2xs'
-                  : 'text-surface-600 hover:text-surface-900'
-              }`}
-            >
-              {t('preTravelTabBtn')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={checklistTab === 'DISCHARGE_RETURN'}
-              onClick={() => setChecklistTab('DISCHARGE_RETURN')}
-              className={`min-h-11 px-3 rounded-md text-xs font-medium transition-colors ${
-                checklistTab === 'DISCHARGE_RETURN'
-                  ? 'bg-white text-surface-900 shadow-2xs'
-                  : 'text-surface-600 hover:text-surface-900'
-              }`}
-            >
-              {t('dischargeTabBtn')}
-            </button>
-          </div>
-        </div>
-
-        <div
-          className={`grid grid-cols-1 sm:grid-cols-2 ${
-            checklistTab === 'PRE_TRAVEL' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
-          } gap-3`}
-        >
-          {activeChecklistDocs.map((doc) => {
-            const isVerified = readinessMetrics.uploadedCategories.has(doc.key);
-            const isPending = !isVerified && readinessMetrics.pendingCategories.has(doc.key);
-            const canQuickSelect = !isVerified && doc.uploadable;
-            const roleLabel = t(`roles.${doc.roleKey}`);
-            const docLabel = localizeEnumLabel(doc.key, tEnums, 'label');
-
-            if (canQuickSelect) {
-              return (
-                <button
-                  key={doc.key}
-                  type="button"
-                  onClick={() => handleSelectChecklistCategory(doc.key)}
-                  className={`p-3.5 rounded-md border text-left flex flex-col justify-between space-y-2.5 transition-colors min-h-[96px] ${
-                    isPending
-                      ? 'border-info-200 bg-info-50/40 hover:bg-info-50/80'
-                      : 'border-warning-200 bg-warning-50/40 hover:bg-warning-50/80'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 w-full">
-                    <span className="text-xs text-surface-500">{roleLabel}</span>
-                    {isPending ? (
-                      <Clock className="w-3.5 h-3.5 text-info-700 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <AlertCircle className="w-3.5 h-3.5 text-warning-600 shrink-0" aria-hidden="true" />
-                    )}
+          {/* Compact Collapsible Readiness Summary Bar */}
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold text-surface-900">
+                  {checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')}
+                </h2>
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-surface-50 border border-surface-200 text-xs">
+                  <span className="font-semibold text-surface-900 tabular-nums">
+                    {t('verifiedProgress', {
+                      count: readinessMetrics.count,
+                      total: readinessMetrics.total,
+                    })}
+                    {readinessMetrics.pendingCount > 0
+                      ? t('pendingSuffix', { pendingCount: readinessMetrics.pendingCount })
+                      : ''}
+                  </span>
+                  <div className="w-16 h-1.5 bg-surface-200 rounded-full overflow-hidden hidden sm:block">
+                    <div
+                      className="h-full bg-primary-600 rounded-full transition-[width] duration-300"
+                      style={{ width: `${readinessMetrics.percent}%` }}
+                    />
                   </div>
-                  <div>
-                    <h3 className="text-xs font-medium text-surface-900 leading-snug">
-                      {docLabel}
-                    </h3>
-                    <p
-                      className={`text-xs font-medium mt-0.5 ${
-                        isPending ? 'text-info-800' : 'text-primary-700'
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label={t('checklistAria')}
+                  className="inline-flex p-0.5 bg-surface-100 border border-surface-200 rounded-md"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={checklistTab === 'PRE_TRAVEL'}
+                    onClick={() => setChecklistTab('PRE_TRAVEL')}
+                    className={`min-h-10 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                      checklistTab === 'PRE_TRAVEL'
+                        ? 'bg-white text-surface-900 shadow-2xs'
+                        : 'text-surface-600 hover:text-surface-900'
+                    }`}
+                  >
+                    {t('preTravelTabBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={checklistTab === 'DISCHARGE_RETURN'}
+                    onClick={() => setChecklistTab('DISCHARGE_RETURN')}
+                    className={`min-h-10 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                      checklistTab === 'DISCHARGE_RETURN'
+                        ? 'bg-white text-surface-900 shadow-2xs'
+                        : 'text-surface-600 hover:text-surface-900'
+                    }`}
+                  >
+                    {t('dischargeTabBtn')}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsChecklistOpen((prev) => !prev)}
+                  aria-expanded={isChecklistOpen}
+                  aria-controls="readiness-checklist-strip"
+                  aria-label={
+                    checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')
+                  }
+                  className="inline-flex items-center justify-center min-h-10 min-w-10 rounded-md border border-surface-200 bg-white hover:bg-surface-50 text-surface-600 hover:text-surface-900 transition-colors"
+                >
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform duration-150 ${
+                      isChecklistOpen ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+
+            {isChecklistOpen && (
+              <div
+                id="readiness-checklist-strip"
+                className={`px-4 py-3 bg-surface-50/60 border-t border-surface-200 grid grid-cols-1 sm:grid-cols-2 ${
+                  checklistTab === 'PRE_TRAVEL' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+                } gap-2`}
+              >
+                {activeChecklistDocs.map((doc) => {
+                  const isVerified = readinessMetrics.uploadedCategories.has(doc.key);
+                  const isPending = !isVerified && readinessMetrics.pendingCategories.has(doc.key);
+                  const canQuickSelect = !isVerified && doc.uploadable;
+                  const docLabel = localizeEnumLabel(doc.key, tEnums, 'label');
+
+                  if (canQuickSelect) {
+                    return (
+                      <button
+                        key={doc.key}
+                        type="button"
+                        onClick={() => handleSelectChecklistCategory(doc.key)}
+                        className={`min-h-11 px-3 py-2 rounded-md border text-start flex items-center justify-between gap-2 transition-colors ${
+                          isPending
+                            ? 'border-info-200 bg-white hover:bg-info-50/60'
+                            : 'border-warning-200 bg-white hover:bg-warning-50/60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {isPending ? (
+                            <Clock className="w-3.5 h-3.5 text-info-700 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <AlertCircle className="w-3.5 h-3.5 text-warning-600 shrink-0" aria-hidden="true" />
+                          )}
+                          <div className="min-w-0">
+                            <span className="text-xs font-medium text-surface-900 block truncate">
+                              {docLabel}
+                            </span>
+                            <span className="text-[11px] text-surface-500 block truncate">
+                              {isPending ? t('awaitingReviewStatus') : t(`roles.${doc.roleKey}`)}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-xs font-semibold text-primary-700 shrink-0">
+                          {tActions('upload')}
+                        </span>
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={doc.key}
+                      className={`min-h-11 px-3 py-2 rounded-md border flex items-center justify-between gap-2 ${
+                        isVerified
+                          ? 'bg-white/80 border-surface-200'
+                          : 'bg-white border-surface-200'
                       }`}
                     >
-                      {isPending
-                        ? t('awaitingReviewStatus')
-                        : doc.key === 'FRRO_REGISTRATION'
-                          ? t('optionalManualUpload')
-                          : t('selectToUpload')}
-                    </p>
-                  </div>
-                </button>
-              );
-            }
-
-            return (
-              <div
-                key={doc.key}
-                className={`p-3.5 rounded-md border flex flex-col justify-between space-y-2.5 min-h-[96px] ${
-                  isVerified
-                    ? 'bg-surface-50 border-surface-200'
-                    : 'bg-white border-surface-200'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-xs text-surface-500">{roleLabel}</span>
-                  {isVerified ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                  )}
-                </div>
-
-                <div>
-                  <h3 className="text-xs font-medium text-surface-900 leading-snug">
-                    {docLabel}
-                  </h3>
-                  <p className="text-xs text-surface-500 mt-0.5">
-                    {isVerified
-                      ? t('verifiedStatus')
-                      : isPending
-                      ? t('awaitingReviewStatus')
-                      : t('issuedByHospitalStatus')}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-
-      {/* Keyboard-Accessible Document Upload Card */}
-      <div ref={uploadCardRef} id="document-upload-section">
-        <Card className="p-5 space-y-5">
-          <div>
-            <h2 className="text-sm font-semibold text-surface-900">{t('uploadCardTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-0.5">
-              {t('uploadCardSubtitle')}
-            </p>
-          </div>
-
-          <form onSubmit={handleUploadSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="md:col-span-1">
-                <Select
-                  label={t('documentTypeLabel')}
-                  options={uploadCategoryOptions}
-                  value={selectedCategory}
-                  onChange={setSelectedCategory}
-                  helperText={t('documentTypeHelper')}
-                />
-              </div>
-
-              <div className="md:col-span-2 space-y-1.5">
-                <span className="text-xs font-medium text-surface-700 block">{t('documentFileLabel')}</span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  onChange={handleFileChange}
-                  accept=".jpg,.jpeg,.png,.pdf"
-                  className="sr-only"
-                  tabIndex={-1}
-                />
-
-                {fileToUpload ? (
-                  <div
-                    onDragEnter={handleDrag}
-                    onDragLeave={handleDrag}
-                    onDragOver={handleDrag}
-                    onDrop={handleDrop}
-                    className="border border-primary-300 bg-primary-50/40 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-md bg-white border border-surface-200 text-primary-700 flex items-center justify-center shrink-0">
-                        <FileText className="w-4 h-4" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium text-surface-900 truncate">
-                          {fileToUpload.name}
-                        </p>
-                        <p className="text-xs text-surface-500 tabular-nums">
-                          {t('readyToUpload', { size: formatFileSize(fileToUpload.size) })}
-                        </p>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {isVerified ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                        )}
+                        <div className="min-w-0">
+                          <span className="text-xs font-medium text-surface-900 block truncate">
+                            {docLabel}
+                          </span>
+                          <span className="text-[11px] text-surface-500 block truncate">
+                            {isVerified
+                              ? t('verifiedStatus')
+                              : isPending
+                              ? t('awaitingReviewStatus')
+                              : t('issuedByHospitalStatus')}
+                          </span>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        {t('changeFileBtn')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setFileToUpload(null);
-                          if (fileInputRef.current) fileInputRef.current.value = '';
-                        }}
-                        className="text-danger-700 hover:bg-danger-50"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t('removeBtn')}</span>
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    ref={dropzoneBtnRef}
-                    type="button"
-                    onDragEnter={handleDrag}
-                    onDragLeave={handleDrag}
-                    onDragOver={handleDrag}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`
-                      w-full min-h-[124px] border border-dashed rounded-md p-5 text-center cursor-pointer
-                      transition-colors flex flex-col items-center justify-center gap-2
-                      ${
-                        dragActive
-                          ? 'border-primary-600 bg-primary-50/50'
-                          : 'border-surface-400 hover:border-surface-500 bg-surface-50/50 hover:bg-surface-50'
-                      }
-                    `}
-                  >
-                    <div className="w-9 h-9 rounded-md bg-white text-surface-600 border border-surface-200 flex items-center justify-center">
-                      <UploadCloud className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <span className="text-xs sm:text-sm font-medium text-surface-900 block">
-                        {t('dropzoneTitle')}
-                      </span>
-                      <span className="text-xs text-surface-500 mt-0.5 block">
-                        {t('dropzoneSubtitle')}
-                      </span>
-                    </div>
-                  </button>
-                )}
+                  );
+                })}
               </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <Button
-                type="submit"
-                size="sm"
-                isLoading={isUploading}
-                disabled={isUploading || !fileToUpload}
-              >
-                <FileCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isUploading ? t('uploadingBtn') : t('uploadBtn')}</span>
-              </Button>
-            </div>
-          </form>
-        </Card>
-      </div>
+            )}
+          </Card>
 
       {/* Vault Explorer & Filters */}
       <div className="space-y-4">
@@ -1065,6 +957,145 @@ export default function DocumentVaultPage() {
           />
         </TabPanel>
       )}
+
+      {/* Progressive Disclosure Upload Document Modal */}
+      <Modal
+        open={isUploadModalOpen}
+        onClose={() => {
+          if (!isUploading) {
+            setIsUploadModalOpen(false);
+          }
+        }}
+        preventClose={isUploading}
+        title={t('uploadCardTitle')}
+        subtitle={t('uploadCardSubtitle')}
+        icon={<UploadCloud className="w-4 h-4" />}
+        maxWidth="lg"
+      >
+        <form onSubmit={handleUploadSubmit} className="space-y-4">
+          <Select
+            label={t('documentTypeLabel')}
+            options={uploadCategoryOptions}
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            helperText={t('documentTypeHelper')}
+          />
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-surface-700 block">
+              {t('documentFileLabel')}
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              onChange={handleFileChange}
+              accept=".jpg,.jpeg,.png,.pdf"
+              className="sr-only"
+              tabIndex={-1}
+            />
+
+            {fileToUpload ? (
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                className="border border-primary-300 bg-primary-50/40 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-md bg-white border border-surface-200 text-primary-700 flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-surface-900 truncate">
+                      {fileToUpload.name}
+                    </p>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {t('readyToUpload', { size: formatFileSize(fileToUpload.size) })}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {t('changeFileBtn')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setFileToUpload(null);
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    className="text-danger-700 hover:bg-danger-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('removeBtn')}</span>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <button
+                ref={dropzoneBtnRef}
+                type="button"
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`
+                  w-full min-h-[124px] border border-dashed rounded-md p-5 text-center cursor-pointer
+                  transition-colors flex flex-col items-center justify-center gap-2
+                  ${
+                    dragActive
+                      ? 'border-primary-600 bg-primary-50/50'
+                      : 'border-surface-400 hover:border-surface-500 bg-surface-50/50 hover:bg-surface-50'
+                  }
+                `}
+              >
+                <div className="w-9 h-9 rounded-md bg-white text-surface-600 border border-surface-200 flex items-center justify-center">
+                  <UploadCloud className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <span className="text-xs sm:text-sm font-medium text-surface-900 block">
+                    {t('dropzoneTitle')}
+                  </span>
+                  <span className="text-xs text-surface-500 mt-0.5 block">
+                    {t('dropzoneSubtitle')}
+                  </span>
+                </div>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-100">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsUploadModalOpen(false)}
+              disabled={isUploading}
+            >
+              {tActions('cancel')}
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              isLoading={isUploading}
+              disabled={isUploading || !fileToUpload}
+            >
+              <FileCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isUploading ? t('uploadingBtn') : t('uploadBtn')}</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

@@ -13,9 +13,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
+import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { APPOINTMENT_MODES } from '@/lib/constants';
@@ -24,7 +26,15 @@ import {
   formatDoctorDisplayName,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
-import { Video, Languages, ExternalLink, Search } from 'lucide-react';
+import {
+  Video,
+  Languages,
+  ExternalLink,
+  Search,
+  Pencil,
+  CheckCircle2,
+  X,
+} from 'lucide-react';
 
 enum AppointmentStatus {
   SCHEDULED = 'SCHEDULED',
@@ -105,6 +115,10 @@ export default function AppointmentsManager() {
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('portals.manager.appointments');
+  const tAdminAppts = useTranslations('admin.appointments');
+  const tPatientAppts = useTranslations('patient.appointments');
+  const tDocAppts = useTranslations('portals.doctor.appointments');
+  const tCommonActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
@@ -116,6 +130,7 @@ export default function AppointmentsManager() {
 
   // Tab Filtering & Search
   const [activeTab, setActiveTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [hospitalFilterId, setHospitalFilterId] = useState('');
 
@@ -190,12 +205,16 @@ export default function AppointmentsManager() {
     const activeCase = patient?.cases[0];
 
     if (!activeCase) {
-      setFormError(t('bookModal.errNoCase'));
+      const msg = t('bookModal.errNoCase');
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
     if (!targetHospitalId || !targetDoctorId || !scheduledAtStr) {
-      setFormError(t('bookModal.errMissingFields'));
+      const msg = t('bookModal.errMissingFields');
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -223,6 +242,11 @@ export default function AppointmentsManager() {
           const reloadData = await reloadRes.json();
           setAppointments(reloadData.appointments);
         }
+        toast.success(
+          tAdminAppts('markedStatusToast', {
+            status: localizeEnumLabel(AppointmentStatus.SCHEDULED, tEnums, 'status'),
+          })
+        );
         setIsBookModalOpen(false);
         setTargetPatientId('');
         setTargetHospitalId('');
@@ -234,11 +258,15 @@ export default function AppointmentsManager() {
         setScheduledAtStr('');
       } else {
         const errData = await res.json().catch(() => null);
-        setFormError(translateApiError(errData, tErrors, t('bookModal.errCreateFailed')));
+        const msg = translateApiError(errData, tErrors, t('bookModal.errCreateFailed'));
+        setFormError(msg);
+        toast.error(msg);
       }
     } catch (err) {
       console.error('Appointment schedule failed:', err);
-      setFormError(t('bookModal.errCreateNet'));
+      const msg = t('bookModal.errCreateNet');
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -257,9 +285,18 @@ export default function AppointmentsManager() {
         setAppointments((prev) =>
           prev.map((a) => (a.id === appointmentId ? { ...a, status } : a))
         );
+        toast.success(
+          tAdminAppts('markedStatusToast', {
+            status: localizeEnumLabel(status, tEnums, 'status'),
+          })
+        );
+      } else {
+        const errData = await res.json().catch(() => null);
+        toast.error(translateApiError(errData, tErrors, tAdminAppts('updateFailed')));
       }
     } catch (err) {
       console.error('Quick status update failed:', err);
+      toast.error(t('rescheduleModal.errNetwork'));
     } finally {
       setSubmitting(false);
       setPendingQuickAction(null);
@@ -330,17 +367,24 @@ export default function AppointmentsManager() {
               : a
           )
         );
+        toast.success(
+          hasNewDate ? tAdminAppts('rescheduleSuccess') : tDocAppts('updatedToast')
+        );
         setReschedulingAppt(null);
         setRescheduleDateStr('');
         setEditMeetingUrl('');
         setEditInterpreterLanguage('');
         setFormError('');
       } else {
-        setFormError(translateApiError(data, tErrors, t('rescheduleModal.errUpdateFailed')));
+        const msg = translateApiError(data, tErrors, t('rescheduleModal.errUpdateFailed'));
+        setFormError(msg);
+        toast.error(msg);
       }
     } catch (err) {
       console.error('Reschedule failed:', err);
-      setFormError(t('rescheduleModal.errNetwork'));
+      const msg = t('rescheduleModal.errNetwork');
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -348,7 +392,11 @@ export default function AppointmentsManager() {
 
   const handleCancel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cancellingAppt || !cancellationReason) return;
+    if (!cancellingAppt) return;
+    if (!cancellationReason.trim()) {
+      toast.error(tAdminAppts('reasonRequired'));
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -358,19 +406,32 @@ export default function AppointmentsManager() {
         body: JSON.stringify({
           appointmentId: cancellingAppt.id,
           status: AppointmentStatus.CANCELLED,
-          cancellationReason,
+          cancellationReason: cancellationReason.trim(),
         }),
       });
 
       if (res.ok) {
         setAppointments((prev) =>
-          prev.map((a) => (a.id === cancellingAppt.id ? { ...a, status: AppointmentStatus.CANCELLED, cancellationReason } : a))
+          prev.map((a) =>
+            a.id === cancellingAppt.id
+              ? {
+                  ...a,
+                  status: AppointmentStatus.CANCELLED,
+                  cancellationReason: cancellationReason.trim(),
+                }
+              : a
+          )
         );
+        toast.success(tAdminAppts('cancelSuccess'));
         setCancellingAppt(null);
         setCancellationReason('');
+      } else {
+        const errData = await res.json().catch(() => null);
+        toast.error(translateApiError(errData, tErrors, tAdminAppts('cancelFailed')));
       }
     } catch (err) {
       console.error('Cancellation failed:', err);
+      toast.error(tAdminAppts('cancelFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -388,6 +449,7 @@ export default function AppointmentsManager() {
   const activeRoster = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return baseRoster.filter((appt) => {
+      if (statusFilter !== 'ALL' && appt.status !== statusFilter) return false;
       if (hospitalFilterId && appt.hospital.name !== hospitalFilterId) return false;
       if (!q) return true;
       return (
@@ -397,7 +459,15 @@ export default function AppointmentsManager() {
         appt.caseId.toLowerCase().includes(q)
       );
     });
-  }, [baseRoster, searchQuery, hospitalFilterId]);
+  }, [baseRoster, statusFilter, searchQuery, hospitalFilterId]);
+
+  const filterPillStatuses = useMemo(
+    () =>
+      activeTab === 'UPCOMING'
+        ? (['ALL', 'SCHEDULED', 'CONFIRMED', 'IN_PROGRESS', 'RESCHEDULED'] as const)
+        : (['ALL', 'COMPLETED', 'CANCELLED', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'] as const),
+    [activeTab]
+  );
 
   if (loading) {
     return (
@@ -412,98 +482,127 @@ export default function AppointmentsManager() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            {t('subtitle')}
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            setFormError('');
-            setIsBookModalOpen(true);
-          }}
-        >
-          {t('bookBtn')}
-        </Button>
-      </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              setFormError('');
+              setIsBookModalOpen(true);
+            }}
+          >
+            {t('bookBtn')}
+          </Button>
+        }
+      />
 
       {/* Tabs navigation + Search / Hospital Filter */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-surface-200 pb-3">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          <button
-            type="button"
-            className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'UPCOMING'
-                ? 'border-primary-600 text-primary-700'
-                : 'border-transparent text-surface-500 hover:text-surface-800'
-            }`}
-            onClick={() => setActiveTab('UPCOMING')}
-          >
-            <span>{t('tabUpcoming')}</span>
-            <span
-              className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+      <div className="space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-surface-200 pb-3">
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
                 activeTab === 'UPCOMING'
-                  ? 'bg-primary-50 text-primary-700 border border-primary-200'
-                  : 'bg-surface-100 text-surface-600'
+                  ? 'border-primary-600 text-primary-700'
+                  : 'border-transparent text-surface-500 hover:text-surface-800'
               }`}
+              onClick={() => {
+                setActiveTab('UPCOMING');
+                setStatusFilter('ALL');
+              }}
             >
-              {upcomingAppointments.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'PAST'
-                ? 'border-primary-600 text-primary-700'
-                : 'border-transparent text-surface-500 hover:text-surface-800'
-            }`}
-            onClick={() => setActiveTab('PAST')}
-          >
-            <span>{t('tabPast')}</span>
-            <span
-              className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+              <span>{t('tabUpcoming')}</span>
+              <span
+                className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+                  activeTab === 'UPCOMING'
+                    ? 'bg-primary-50 text-primary-700 border border-primary-200'
+                    : 'bg-surface-100 text-surface-600'
+                }`}
+              >
+                {upcomingAppointments.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`min-h-11 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 ${
                 activeTab === 'PAST'
-                  ? 'bg-primary-50 text-primary-700 border border-primary-200'
-                  : 'bg-surface-100 text-surface-600'
+                  ? 'border-primary-600 text-primary-700'
+                  : 'border-transparent text-surface-500 hover:text-surface-800'
               }`}
+              onClick={() => {
+                setActiveTab('PAST');
+                setStatusFilter('ALL');
+              }}
             >
-              {pastAppointments.length}
-            </span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative w-full sm:w-56">
-            <Search
-              className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label={t('searchAria')}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-            />
+              <span>{t('tabPast')}</span>
+              <span
+                className={`px-1.5 py-0.5 text-xs rounded font-medium tabular-nums ${
+                  activeTab === 'PAST'
+                    ? 'bg-primary-50 text-primary-700 border border-primary-200'
+                    : 'bg-surface-100 text-surface-600'
+                }`}
+              >
+                {pastAppointments.length}
+              </span>
+            </button>
           </div>
 
-          <Select
-            ariaLabel={t('filterHospitalAria')}
-            value={hospitalFilterId}
-            onChange={(val) => setHospitalFilterId(val)}
-            className="w-full sm:w-64 shrink-0"
-            options={[
-              { value: '', label: t('allHospitals') },
-              ...hospitals.map((h) => ({
-                value: h.name,
-                label: `${h.name} (${h.city})`,
-              })),
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-56">
+              <Search
+                className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label={t('searchAria')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('searchPlaceholder')}
+                className="w-full min-h-11 ps-9 pe-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+              />
+            </div>
+
+            <Select
+              ariaLabel={t('filterHospitalAria')}
+              value={hospitalFilterId}
+              onChange={(val) => setHospitalFilterId(val)}
+              className="w-full sm:w-60 shrink-0"
+              options={[
+                { value: '', label: t('allHospitals') },
+                ...hospitals.map((h) => ({
+                  value: h.name,
+                  label: `${h.name} (${h.city})`,
+                })),
+              ]}
+            />
+          </div>
+        </div>
+
+        {/* Status Filter Pills — flex-wrap so zero horizontal scroll */}
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label={tPatientAppts('filterAria')}
+        >
+          {filterPillStatuses.map((st) => (
+            <button
+              key={st}
+              type="button"
+              aria-pressed={statusFilter === st}
+              onClick={() => setStatusFilter(st)}
+              className={`min-h-10 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
+                statusFilter === st
+                  ? 'bg-surface-900 text-white border-surface-900'
+                  : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-300'
+              }`}
+            >
+              {st === 'ALL' ? tAdminAppts('allStatuses') : localizeEnumLabel(st, tEnums, 'status')}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -512,18 +611,18 @@ export default function AppointmentsManager() {
         <Table>
           <TableHeader>
             <TableRow hover={false}>
-              <TableHead className="px-5">{t('colPatient')}</TableHead>
-              <TableHead className="px-5">{t('colDoctorHospital')}</TableHead>
-              <TableHead className="px-5">{t('colTypeMode')}</TableHead>
-              <TableHead className="px-5">{t('colSchedule')}</TableHead>
-              <TableHead className="px-5">{t('colStatusNotes')}</TableHead>
-              <TableHead align="center" className="px-5">{t('colActions')}</TableHead>
+              <TableHead className="px-3.5">{t('colPatient')}</TableHead>
+              <TableHead className="px-3.5">{t('colDoctorHospital')}</TableHead>
+              <TableHead className="px-3.5">{t('colTypeMode')}</TableHead>
+              <TableHead className="px-3.5">{t('colSchedule')}</TableHead>
+              <TableHead className="px-3.5">{t('colStatusNotes')}</TableHead>
+              <TableHead align="end" className="px-3.5">{t('colActions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {activeRoster.length === 0 ? (
               <TableRow hover={false}>
-                <TableCell colSpan={6} align="center" className="px-5 py-10 text-surface-500">
+                <TableCell colSpan={6} align="center" className="px-4 py-10 text-surface-500">
                   {t('emptyTable')}
                 </TableCell>
               </TableRow>
@@ -535,22 +634,36 @@ export default function AppointmentsManager() {
                   t('istSuffix')
                 );
                 const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
+                const isTerminal =
+                  appt.status === AppointmentStatus.CANCELLED ||
+                  appt.status === AppointmentStatus.COMPLETED;
+                const needsConfirm =
+                  appt.status === AppointmentStatus.SCHEDULED ||
+                  appt.status === AppointmentStatus.RESCHEDULED;
+
                 return (
                   <TableRow key={appt.id}>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="text-sm font-semibold text-surface-900">{appt.patient.user.fullName}</p>
-                      <p className="text-xs text-surface-500 font-mono">
-                        {t('caseIdPrefix', { id: appt.caseId })}
+                    <TableCell className="px-3.5 py-3">
+                      <p className="text-sm font-semibold text-surface-900">
+                        {appt.patient.user.fullName}
+                      </p>
+                      <p
+                        className="text-xs text-surface-500 font-mono truncate max-w-[140px]"
+                        title={appt.caseId}
+                      >
+                        {t('caseIdPrefix', { id: appt.caseId.slice(-8) })}
                       </p>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(appt.doctor.fullName)}</p>
+                    <TableCell className="px-3.5 py-3">
+                      <p className="text-sm font-medium text-surface-900">
+                        {formatDoctorDisplayName(appt.doctor.fullName)}
+                      </p>
                       <p className="text-xs text-surface-500">
-                        {appt.doctor.specialisation.name} • {appt.hospital.name} ({appt.hospital.city})
+                        {appt.doctor.specialisation.name} · {appt.hospital.name}
                       </p>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5 space-y-1.5">
-                      <div className="flex flex-wrap gap-1.5">
+                    <TableCell className="px-3.5 py-3 space-y-1">
+                      <div className="flex flex-wrap gap-1">
                         <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
                           {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
                         </span>
@@ -566,13 +679,13 @@ export default function AppointmentsManager() {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-700">
-                      <p className="font-medium text-surface-900">{dualTz.istLabel}</p>
-                      <p className="text-xs text-surface-500">
+                    <TableCell numeric className="px-3.5 py-3 text-surface-700">
+                      <p className="text-xs font-medium text-surface-900">{dualTz.istLabel}</p>
+                      <p className="text-xs text-surface-500 mt-0.5">
                         {t('localPrefix', { time: dualTz.localLabel })}
                       </p>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
+                    <TableCell className="px-3.5 py-3">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
                           appt.status === 'CANCELLED'
@@ -585,40 +698,41 @@ export default function AppointmentsManager() {
                         {localizeEnumLabel(appt.status, tEnums, 'status')}
                       </span>
                       {appt.cancellationReason && (
-                        <p className="text-xs text-danger-600 mt-1 max-w-[180px] truncate" title={appt.cancellationReason}>
+                        <p className="text-xs text-danger-600 mt-1 max-w-[150px] truncate" title={appt.cancellationReason}>
                           {t('reasonPrefix', { reason: appt.cancellationReason })}
                         </p>
                       )}
                       {appt.clinicalNotes && (
-                        <p className="text-xs text-surface-600 mt-1 max-w-[200px] truncate" title={appt.clinicalNotes}>
+                        <p className="text-xs text-surface-600 mt-1 max-w-[160px] truncate" title={appt.clinicalNotes}>
                           {t('notesPrefix', { notes: appt.clinicalNotes })}
                         </p>
                       )}
                     </TableCell>
-                    <TableCell align="center" className="px-5 py-3.5">
-                      <div className="flex flex-wrap justify-center gap-1.5">
+                    <TableCell align="end" className="px-3.5 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
                         {isTeleconsult &&
                           isSafeHttpUrl(appt.meetingUrl) &&
                           appt.meetingUrl &&
-                          appt.status !== 'CANCELLED' &&
-                          appt.status !== 'COMPLETED' && (
+                          !isTerminal && (
                             <a
                               href={appt.meetingUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
+                              aria-label={t('joinVideoBtn')}
+                              title={t('joinVideoBtn')}
+                              className="inline-flex items-center justify-center gap-1 min-h-10 min-w-10 px-2.5 rounded-md border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-medium transition-colors"
                             >
                               <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('joinVideoBtn')}</span>
                               <ExternalLink className="w-3 h-3" aria-hidden="true" />
                             </a>
                           )}
-                        {appt.status !== 'CANCELLED' && appt.status !== 'COMPLETED' && (
+
+                        {!isTerminal && (
                           <>
-                            {(appt.status === 'SCHEDULED' || appt.status === 'RESCHEDULED') && (
+                            {/* 1 Primary Contextual Action */}
+                            {needsConfirm ? (
                               <Button
                                 size="sm"
-                                variant="secondary"
                                 disabled={submitting}
                                 onClick={() =>
                                   setPendingQuickAction({
@@ -629,22 +743,45 @@ export default function AppointmentsManager() {
                               >
                                 {t('confirmBtn')}
                               </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                disabled={submitting}
+                                onClick={() =>
+                                  setPendingQuickAction({
+                                    appt,
+                                    targetStatus: AppointmentStatus.COMPLETED,
+                                  })
+                                }
+                              >
+                                {t('completeBtn')}
+                              </Button>
                             )}
-                            <Button
-                              size="sm"
-                              variant="secondary"
+
+                            {/* Compact Secondary Actions */}
+                            {needsConfirm && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                aria-label={t('completeBtn')}
+                                title={t('completeBtn')}
+                                onClick={() =>
+                                  setPendingQuickAction({
+                                    appt,
+                                    targetStatus: AppointmentStatus.COMPLETED,
+                                  })
+                                }
+                                className="inline-flex items-center justify-center min-h-10 w-10 rounded-md border border-surface-300 bg-white text-surface-600 hover:bg-surface-50 hover:text-surface-900 transition-colors disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
                               disabled={submitting}
-                              onClick={() =>
-                                setPendingQuickAction({
-                                  appt,
-                                  targetStatus: AppointmentStatus.COMPLETED,
-                                })
-                              }
-                            >
-                              {t('completeBtn')}
-                            </Button>
-                            <Button
-                              size="sm"
+                              aria-label={t('rescheduleVideoBtn')}
+                              title={t('rescheduleVideoBtn')}
                               onClick={() => {
                                 setFormError('');
                                 setReschedulingAppt(appt);
@@ -653,12 +790,22 @@ export default function AppointmentsManager() {
                                 setEditMeetingUrl(appt.meetingUrl || '');
                                 setEditInterpreterLanguage(appt.interpreterLanguage || '');
                               }}
+                              className="inline-flex items-center justify-center gap-1 min-h-10 px-2.5 rounded-md border border-surface-300 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-medium transition-colors disabled:opacity-50"
                             >
-                              {t('rescheduleVideoBtn')}
-                            </Button>
-                            <Button size="sm" variant="secondary" onClick={() => setCancellingAppt(appt)}>
-                              {t('cancelBtn')}
-                            </Button>
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{tCommonActions('edit')}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              aria-label={t('cancelBtn')}
+                              title={t('cancelBtn')}
+                              onClick={() => setCancellingAppt(appt)}
+                              className="inline-flex items-center justify-center min-h-10 w-10 rounded-md border border-surface-300 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
+                            >
+                              <X className="w-4 h-4" aria-hidden="true" />
+                            </button>
                           </>
                         )}
                       </div>

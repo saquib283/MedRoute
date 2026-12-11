@@ -231,8 +231,12 @@ const ISO_MAP: Record<string, string> = {
 
 export function getCountryFlag(countryName: string): string {
   const iso = ISO_MAP[countryName];
-  if (!iso || iso.length !== 2) return '🌐';
-  return String.fromCodePoint(127397 + iso.charCodeAt(0), 127397 + iso.charCodeAt(1));
+  if (!iso || iso.length !== 2) return 'INT';
+  return iso;
+}
+
+export function getCountryIsoCode(countryName: string): string {
+  return ISO_MAP[countryName] || countryName.slice(0, 2).toUpperCase();
 }
 
 export const COUNTRY_CODES: CountryCode[] = [
@@ -645,7 +649,12 @@ export function PhoneInput({
               ${isOpen ? 'bg-white border-primary-600 z-10' : ''}
             `}
           >
-            <span className="text-sm leading-none" aria-hidden="true">{selectedCountry.flag}</span>
+            <span
+              className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-surface-200/80 text-[11px] font-semibold tracking-tight text-surface-700 leading-none"
+              aria-hidden="true"
+            >
+              {getCountryIsoCode(selectedCountry.country)}
+            </span>
             <span className="tabular-nums">{selectedCountry.code}</span>
             <ChevronDown
               aria-hidden="true"
@@ -659,7 +668,7 @@ export function PhoneInput({
           {isOpen && (
             <div
               onKeyDown={handleCountryComboboxKeyDown}
-              className="absolute start-0 top-full mt-1 z-50 w-76 max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col"
+              className="absolute start-0 top-full mt-1 z-50 w-[min(19rem,calc(100vw-2rem))] max-h-80 bg-white border border-surface-200 rounded-lg shadow-md p-2 animate-scale-in flex flex-col"
             >
               {/* Search Filter Box */}
               <div className="relative p-1 mb-1">
@@ -711,7 +720,12 @@ export function PhoneInput({
                         `}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="text-base leading-none shrink-0" aria-hidden="true">{item.flag}</span>
+                          <span
+                            className="inline-flex items-center justify-center w-6 py-0.5 rounded bg-surface-100 border border-surface-200 text-[10px] font-semibold text-surface-700 leading-none shrink-0"
+                            aria-hidden="true"
+                          >
+                            {getCountryIsoCode(item.country)}
+                          </span>
                           <span className="truncate">{item.country}</span>
                         </div>
 

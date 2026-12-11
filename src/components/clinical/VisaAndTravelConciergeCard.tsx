@@ -29,6 +29,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  Pencil,
   Plane,
   Plus,
   ShieldCheck,
@@ -143,9 +144,34 @@ export function VisaAndTravelConciergeCard({
     toDateInputValue(travelLogistics?.visaExpiryDate)
   );
 
+  const hasSavedLogistics = useMemo(
+    () =>
+      Boolean(
+        passportExpiry ||
+          travelLogistics?.visaNumber ||
+          travelLogistics?.arrivalFlightNo ||
+          travelLogistics?.arrivalAt ||
+          (travelLogistics?.attendants && travelLogistics.attendants.length > 0)
+      ),
+    [passportExpiry, travelLogistics]
+  );
+
+  const [isEditing, setIsEditing] = useState(() => !hasSavedLogistics);
+  const [showReturnFlight, setShowReturnFlight] = useState(() =>
+    Boolean(
+      travelLogistics?.departureAirline ||
+        travelLogistics?.departureFlightNo ||
+        travelLogistics?.departureAt
+    )
+  );
+  const [pendingSaveConfirm, setPendingSaveConfirm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [pendingRemoveAttendantIdx, setPendingRemoveAttendantIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setIsEditing(!hasSavedLogistics);
+  }, [caseId, hasSavedLogistics]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -171,9 +197,17 @@ export function VisaAndTravelConciergeCard({
       setDepartureAirline(travelLogistics?.departureAirline || '');
       setDepartureFlightNo(travelLogistics?.departureFlightNo || '');
       setDepartureAt(toDateTimeLocalValue(travelLogistics?.departureAt));
+      setShowReturnFlight(
+        Boolean(
+          travelLogistics?.departureAirline ||
+            travelLogistics?.departureFlightNo ||
+            travelLogistics?.departureAt
+        )
+      );
       setVisaNumber(travelLogistics?.visaNumber || '');
       setVisaExpiryDate(toDateInputValue(travelLogistics?.visaExpiryDate));
       setPendingRemoveAttendantIdx(null);
+      setPendingSaveConfirm(false);
     }, 0);
     return () => clearTimeout(timer);
   }, [passportExpiry, travelLogistics]);
@@ -218,39 +252,8 @@ export function VisaAndTravelConciergeCard({
     setPendingRemoveAttendantIdx(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-
-    if (!caseId) {
-      setFormError(t('errors.noCase'));
-      return;
-    }
-
-    for (let i = 0; i < attendants.length; i += 1) {
-      const att = attendants[i];
-      const name = att.fullName.trim();
-      const passport = att.passportNo.trim();
-      const relation = att.relation.trim();
-
-      if (name.length < 2) {
-        setFormError(t('errors.attendantName', { index: i + 1 }));
-        return;
-      }
-      if (passport.length < 4) {
-        setFormError(t('errors.attendantPassport', { index: i + 1 }));
-        return;
-      }
-      if (!isMaskedPassportValue(passport) && passport.includes(':')) {
-        setFormError(t('errors.attendantPassportColon', { index: i + 1 }));
-        return;
-      }
-      if (relation.length < 2) {
-        setFormError(t('errors.attendantRelation', { index: i + 1 }));
-        return;
-      }
-    }
-
+  const executeSaveLogistics = async () => {
+    if (!caseId) return;
     setIsSaving(true);
     try {
       const payload = {
@@ -299,6 +302,7 @@ export function VisaAndTravelConciergeCard({
         t('errors.savedToast'),
         t('errors.savedToastTitle')
       );
+      setIsEditing(false);
       onSaved?.((json.data ?? {}) as Record<string, unknown>);
     } catch {
       const msg = t('errors.networkError');
@@ -306,7 +310,49 @@ export function VisaAndTravelConciergeCard({
       toast.error(msg, t('errors.connectionErrorTitle'));
     } finally {
       setIsSaving(false);
+      setPendingSaveConfirm(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (!caseId) {
+      setFormError(t('errors.noCase'));
+      return;
+    }
+
+    for (let i = 0; i < attendants.length; i += 1) {
+      const att = attendants[i];
+      const name = att.fullName.trim();
+      const passport = att.passportNo.trim();
+      const relation = att.relation.trim();
+
+      if (name.length < 2) {
+        setFormError(t('errors.attendantName', { index: i + 1 }));
+        return;
+      }
+      if (passport.length < 4) {
+        setFormError(t('errors.attendantPassport', { index: i + 1 }));
+        return;
+      }
+      if (!isMaskedPassportValue(passport) && passport.includes(':')) {
+        setFormError(t('errors.attendantPassportColon', { index: i + 1 }));
+        return;
+      }
+      if (relation.length < 2) {
+        setFormError(t('errors.attendantRelation', { index: i + 1 }));
+        return;
+      }
+    }
+
+    if (hasSavedLogistics) {
+      setPendingSaveConfirm(true);
+      return;
+    }
+
+    await executeSaveLogistics();
   };
 
   const hasFormC = Boolean(travelLogistics?.formCSubmittedAt);
@@ -352,12 +398,99 @@ export function VisaAndTravelConciergeCard({
             <Badge variant={hasFormC ? 'success' : 'info'} dot>
               {hasFormC ? t('formCFiled') : t('formCPending')}
             </Badge>
+
+            {caseId && hasSavedLogistics && !isEditing && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsEditing(true)}
+              >
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('editTravelBtn')}</span>
+              </Button>
+            )}
           </div>
         </div>
 
         {!caseId ? (
           <div className="p-4 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
             {t('noCaseNotice')}
+          </div>
+        ) : !isEditing && hasSavedLogistics ? (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5 tabular-nums">
+                <span className="text-xs font-medium text-surface-500 block">
+                  {t('passportSectionTitle')}
+                </span>
+                <p className="text-sm font-semibold text-surface-900">
+                  {passportExpiryInput
+                    ? formatLocalizedDate(passportExpiryInput, locale, 'short')
+                    : t('notSpecified')}
+                </p>
+                {visaNumber && (
+                  <p className="text-xs text-surface-600">
+                    {t('visaNumberLabel')}: <span className="font-medium text-surface-800">{visaNumber}</span>
+                    {visaExpiryDate
+                      ? ` · ${formatLocalizedDate(visaExpiryDate, locale, 'short')}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5 tabular-nums">
+                <span className="text-xs font-medium text-surface-500 block">
+                  {t('summaryInboundLabel')}
+                </span>
+                <p className="text-sm font-semibold text-surface-900">
+                  {[arrivalAirline, arrivalFlightNo].filter(Boolean).join(' ') || t('notSpecified')}
+                  {arrivalAirport ? ` → ${arrivalAirport}` : ''}
+                </p>
+                <p className="text-xs text-surface-600">
+                  {arrivalAt
+                    ? formatLocalizedDate(arrivalAt, locale, 'dateTime')
+                    : t('notSpecified')}
+                </p>
+                {(departureFlightNo || departureAt) && (
+                  <p className="text-xs text-surface-500 pt-1 border-t border-surface-200">
+                    {t('summaryReturnLabel')}:{' '}
+                    {[departureAirline, departureFlightNo].filter(Boolean).join(' ') || '—'}
+                    {departureAt ? ` (${formatLocalizedDate(departureAt, locale, 'short')})` : ''}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5">
+                <span className="text-xs font-medium text-surface-500 block">
+                  {t('summaryCompanionsLabel')} ({attendants.length} / 2)
+                </span>
+                {attendants.length === 0 ? (
+                  <p className="text-xs text-surface-600">{t('notSpecified')}</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {attendants.map((att, idx) => (
+                      <li key={idx} className="text-xs text-surface-800 flex items-center justify-between gap-2">
+                        <span className="font-medium truncate">{att.fullName}</span>
+                        <span className="text-surface-500 shrink-0">{att.relation}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {travelLogistics?.pickupConfirmed && travelLogistics.pickupDriverNotes && (
+              <div className="p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-success-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <span className="font-medium block">{t('pickupConfirmedTitle')}</span>
+                  <span className="font-normal text-success-800">
+                    {travelLogistics.pickupDriverNotes}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -372,7 +505,7 @@ export function VisaAndTravelConciergeCard({
             )}
 
             {/* Section 1: Passport Validity & Approved Visa Details */}
-            <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-4">
+            <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
@@ -447,7 +580,7 @@ export function VisaAndTravelConciergeCard({
                     return (
                       <div
                         key={index}
-                        className="p-4 rounded-lg border border-surface-200 bg-white space-y-3"
+                        className="p-4 rounded-md border border-surface-200 bg-white space-y-3"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-surface-700 tabular-nums">
@@ -568,31 +701,44 @@ export function VisaAndTravelConciergeCard({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-surface-100">
-                <Input
-                  label={t('returnAirlineLabel')}
-                  type="text"
-                  placeholder={t('inboundAirlinePlaceholder')}
-                  value={departureAirline}
-                  onChange={(e) => setDepartureAirline(e.target.value)}
-                />
-                <Input
-                  label={t('returnFlightLabel')}
-                  type="text"
-                  placeholder={t('returnFlightPlaceholder')}
-                  value={departureFlightNo}
-                  onChange={(e) => setDepartureFlightNo(e.target.value)}
-                />
-                <DatePicker
-                  label={t('departureAtLabel')}
-                  includeTime
-                  value={departureAt}
-                  onChange={(val) => setDepartureAt(val)}
-                  helperText={t('departureAtHelper')}
-                />
+              <div className="pt-2 border-t border-surface-100 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowReturnFlight((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 min-h-10 text-xs font-medium text-primary-700 hover:text-primary-800"
+                >
+                  <Plus className={`w-3.5 h-3.5 transition-transform ${showReturnFlight ? 'rotate-45' : ''}`} aria-hidden="true" />
+                  <span>{showReturnFlight ? t('hideReturnFlightBtn') : t('addReturnFlightBtn')}</span>
+                </button>
+
+                {showReturnFlight && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Input
+                      label={t('returnAirlineLabel')}
+                      type="text"
+                      placeholder={t('inboundAirlinePlaceholder')}
+                      value={departureAirline}
+                      onChange={(e) => setDepartureAirline(e.target.value)}
+                    />
+                    <Input
+                      label={t('returnFlightLabel')}
+                      type="text"
+                      placeholder={t('returnFlightPlaceholder')}
+                      value={departureFlightNo}
+                      onChange={(e) => setDepartureFlightNo(e.target.value)}
+                    />
+                    <DatePicker
+                      label={t('departureAtLabel')}
+                      includeTime
+                      value={departureAt}
+                      onChange={(val) => setDepartureAt(val)}
+                      helperText={t('departureAtHelper')}
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-3">
+              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
                 <label className="flex items-start gap-3 min-h-11 cursor-pointer">
                   <input
                     type="checkbox"
@@ -678,7 +824,18 @@ export function VisaAndTravelConciergeCard({
               </div>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-surface-100">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-surface-100">
+              {hasSavedLogistics && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isSaving}
+                  onClick={() => setIsEditing(false)}
+                >
+                  {t('cancelEditBtn')}
+                </Button>
+              )}
               <Button type="submit" size="sm" isLoading={isSaving}>
                 {isSaving ? t('saving') : t('saveButton')}
               </Button>
@@ -686,6 +843,33 @@ export function VisaAndTravelConciergeCard({
           </form>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={pendingSaveConfirm}
+        title={t('confirmSaveTitle')}
+        message={t('confirmSaveMessage')}
+        details={[
+          {
+            label: t('passportExpiryLabel'),
+            value: passportExpiryInput || t('notSpecified'),
+          },
+          {
+            label: t('summaryInboundLabel'),
+            value:
+              [arrivalAirline, arrivalFlightNo].filter(Boolean).join(' ') ||
+              t('notSpecified'),
+          },
+          {
+            label: t('summaryCompanionsLabel'),
+            value: `${attendants.length} / 2`,
+          },
+        ]}
+        confirmLabel={t('confirmSaveBtn')}
+        variant="primary"
+        loading={isSaving}
+        onConfirm={() => void executeSaveLogistics()}
+        onCancel={() => setPendingSaveConfirm(false)}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingAttendant)}

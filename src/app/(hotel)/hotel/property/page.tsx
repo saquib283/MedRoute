@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { translateApiError } from '@/lib/i18n/format';
@@ -58,6 +59,7 @@ export default function HotelPropertyPage() {
   const [hotel, setHotel] = useState<HotelProperty | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -184,12 +186,13 @@ export default function HotelPropertyPage() {
       toast.error(t('saveNetworkError'));
     } finally {
       setSaving(false);
+      setConfirmSaveOpen(false);
     }
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    void executeSave();
+    setConfirmSaveOpen(true);
   };
 
   if (loading) {
@@ -266,7 +269,7 @@ export default function HotelPropertyPage() {
 
       <Card>
         <form onSubmit={handleSave} className="space-y-6">
-          <div className="rounded-lg bg-surface-50 border border-surface-200 p-4 space-y-3">
+          <div className="rounded-md bg-surface-50 border border-surface-200 p-4 space-y-3">
             <p className="text-xs text-surface-600">{t('contractedTermsNotice')}</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
               <div>
@@ -356,14 +359,14 @@ export default function HotelPropertyPage() {
                   .map((custom) => (
                     <span
                       key={custom}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-surface-100 border border-surface-300 text-surface-800"
+                      className="inline-flex items-center gap-1.5 min-h-11 ps-3 pe-1 rounded-md text-xs font-medium bg-surface-100 border border-surface-300 text-surface-800"
                     >
                       <span>{custom}</span>
                       <button
                         type="button"
                         onClick={() => toggleAmenity(custom)}
                         aria-label={t('removeAmenityAria', { name: custom })}
-                        className="text-surface-500 hover:text-surface-900"
+                        className="inline-flex items-center justify-center min-h-10 min-w-10 p-1.5 rounded-md text-surface-500 hover:text-surface-900 hover:bg-surface-200 transition-colors"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -420,6 +423,33 @@ export default function HotelPropertyPage() {
           </div>
         </form>
       </Card>
+
+      <ConfirmDialog
+        open={confirmSaveOpen}
+        title={`${t('saveButton')}?`}
+        message={t('subtitle')}
+        details={[
+          {
+            label: t('confirmModal.propertyNameLabel'),
+            value: `${hotel.name} (${hotel.city})`,
+          },
+          {
+            label: t('phoneLabel'),
+            value: contactPhone.trim() || '—',
+          },
+          {
+            label: t('amenitiesHeading'),
+            value: String(amenities.length),
+          },
+        ] satisfies ConfirmDialogDetail[]}
+        confirmLabel={t('saveButton')}
+        variant="primary"
+        loading={saving}
+        onConfirm={() => void executeSave()}
+        onCancel={() => {
+          if (!saving) setConfirmSaveOpen(false);
+        }}
+      />
     </div>
   );
 }

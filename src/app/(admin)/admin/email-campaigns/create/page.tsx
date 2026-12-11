@@ -182,11 +182,7 @@ export default function CreateEmailCampaignPage() {
       toast.error(tCampaigns('scheduledPlaceholder'));
       return;
     }
-    if (deliveryMode === 'IMMEDIATE') {
-      setConfirmSendOpen(true);
-      return;
-    }
-    void executeSend();
+    setConfirmSendOpen(true);
   };
 
   const checklistItems = [
@@ -299,7 +295,7 @@ export default function CreateEmailCampaignPage() {
                   setDeliveryMode('IMMEDIATE');
                   setScheduledAt('');
                 }}
-                className={`min-h-11 p-4 rounded-lg border text-start transition-colors flex items-start gap-3 ${
+                className={`min-h-11 p-4 rounded-md border text-start transition-colors flex items-start gap-3 ${
                   deliveryMode === 'IMMEDIATE'
                     ? 'bg-primary-50/70 border-primary-500 ring-1 ring-primary-500'
                     : 'bg-white border-surface-300 hover:bg-surface-50'
@@ -326,7 +322,7 @@ export default function CreateEmailCampaignPage() {
                 role="radio"
                 aria-checked={deliveryMode === 'SCHEDULED'}
                 onClick={() => setDeliveryMode('SCHEDULED')}
-                className={`min-h-11 p-4 rounded-lg border text-start transition-colors flex items-start gap-3 ${
+                className={`min-h-11 p-4 rounded-md border text-start transition-colors flex items-start gap-3 ${
                   deliveryMode === 'SCHEDULED'
                     ? 'bg-primary-50/70 border-primary-500 ring-1 ring-primary-500'
                     : 'bg-white border-surface-300 hover:bg-surface-50'
@@ -489,15 +485,47 @@ export default function CreateEmailCampaignPage() {
 
       <ConfirmDialog
         open={confirmSendOpen}
-        title={tCampaigns('confirmSendTitle')}
-        message={tCampaigns('confirmSendMsg', {
-          name: name.trim(),
-          templateName: selectedTemplate?.name || tCampaigns('selectedTemplateFallback'),
-          subject: selectedTemplate?.subject || '',
-          audience: getAudienceLabel(targetRole),
-        })}
-        confirmLabel={tCampaigns('confirmSendBtn')}
-        variant="primary"
+        title={
+          deliveryMode === 'SCHEDULED'
+            ? tCampaigns('warnScheduledTitle')
+            : tCampaigns('confirmSendTitle')
+        }
+        message={
+          deliveryMode === 'SCHEDULED'
+            ? tCampaigns('warnScheduledBody', {
+                date: scheduledAt
+                  ? formatLocalizedDate(scheduledAt, locale, 'dateTime')
+                  : '',
+              })
+            : tCampaigns('confirmSendMsg', {
+                name: name.trim(),
+                templateName: selectedTemplate?.name || tCampaigns('selectedTemplateFallback'),
+                subject: selectedTemplate?.subject || '',
+                audience: getAudienceLabel(targetRole),
+              })
+        }
+        details={[
+          { label: tCampaigns('detailName'), value: name.trim() },
+          {
+            label: tCampaigns('detailTemplate'),
+            value: selectedTemplate?.name || tCampaigns('selectedTemplateFallback'),
+          },
+          { label: tCampaigns('detailAudience'), value: getAudienceLabel(targetRole) },
+          ...(deliveryMode === 'SCHEDULED' && scheduledAt
+            ? [
+                {
+                  label: tCampaigns('labelScheduledAt'),
+                  value: formatLocalizedDate(scheduledAt, locale, 'dateTime'),
+                },
+              ]
+            : []),
+        ]}
+        confirmLabel={
+          deliveryMode === 'SCHEDULED'
+            ? tCampaigns('scheduleSubmitBtn')
+            : tCampaigns('confirmSendBtn')
+        }
+        variant={deliveryMode === 'SCHEDULED' ? 'warning' : 'primary'}
         loading={sending}
         onConfirm={() => void executeSend()}
         onCancel={() => setConfirmSendOpen(false)}

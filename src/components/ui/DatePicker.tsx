@@ -54,6 +54,7 @@ export function DatePicker({
   const resolvedPlaceholder = placeholder ?? tCommon('selectDate');
   const hasTimePicker = showTimePicker !== undefined ? showTimePicker : includeTime;
   const [isOpen, setIsOpen] = useState(false);
+  const [alignEnd, setAlignEnd] = useState(false);
   const [pickerView, setPickerView] = useState<'days' | 'years' | 'months'>('days');
   const containerRef = useRef<HTMLDivElement>(null);
   const controlId = useId();
@@ -121,11 +122,17 @@ export function DatePicker({
 
   const handleToggleOpen = () => {
     if (disabled) return;
-    if (!isOpen && value) {
-      const d = parseLocalCalendarDate(value);
-      if (!isNaN(d.getTime())) {
-        setViewYear(d.getFullYear());
-        setViewMonth(d.getMonth());
+    if (!isOpen) {
+      if (typeof window !== 'undefined' && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        setAlignEnd(rect.left + 296 > window.innerWidth && rect.right >= 296);
+      }
+      if (value) {
+        const d = parseLocalCalendarDate(value);
+        if (!isNaN(d.getTime())) {
+          setViewYear(d.getFullYear());
+          setViewMonth(d.getMonth());
+        }
       }
     }
     setPickerView('days');
@@ -233,7 +240,9 @@ export function DatePicker({
             </span>
           </div>
 
-          {!value && <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />}
+          {!value && hasTimePicker && (
+            <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+          )}
         </button>
 
         {value && !disabled && (
@@ -252,7 +261,11 @@ export function DatePicker({
 
         {/* Calendar Popover */}
         {isOpen && (
-          <div className="absolute z-50 start-0 mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3.5 w-72 space-y-3 animate-scale-in">
+          <div
+            className={`absolute z-50 ${
+              alignEnd ? 'end-0' : 'start-0'
+            } mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3.5 w-[min(18rem,calc(100vw-2rem))] space-y-3 animate-scale-in`}
+          >
             {/* Header: Month & Year Navigator */}
             <div className="flex items-center justify-between pb-2 border-b border-surface-100">
               <button

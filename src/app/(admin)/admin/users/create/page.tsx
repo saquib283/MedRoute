@@ -37,6 +37,7 @@ import { PhoneInput, COUNTRY_CODES } from '@/components/ui/PhoneInput';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
@@ -138,6 +139,7 @@ export default function AdminCreateUserPage() {
   const tLayout = useTranslations('admin.layout');
   const tEnums = useTranslations('enums');
   const tAuth = useTranslations('auth.login');
+  const tReg = useTranslations('auth.register');
   const tErrors = useTranslations('errors');
 
   const defaultDialCode = COUNTRY_CODES[0]?.code || '+91';
@@ -164,6 +166,8 @@ export default function AdminCreateUserPage() {
   const [errors, setErrors] = useState<Partial<Record<UserFieldErrorKey, string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -271,7 +275,7 @@ export default function AdminCreateUserPage() {
     clearFieldError('password');
   };
 
-  const handleReset = () => {
+  const executeReset = () => {
     setRole('MANAGER');
     setFullName('');
     setEmail('');
@@ -285,6 +289,15 @@ export default function AdminCreateUserPage() {
     setPassportNo('');
     setDob('');
     setErrors({});
+    setConfirmResetOpen(false);
+  };
+
+  const handleReset = () => {
+    if (isDirty) {
+      setConfirmResetOpen(true);
+      return;
+    }
+    executeReset();
   };
 
   const combinedPhone = useMemo(
@@ -302,13 +315,15 @@ export default function AdminCreateUserPage() {
     [hotels, hotelId]
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const nextErrors: Partial<Record<UserFieldErrorKey, string>> = {};
-    if (!fullName.trim()) nextErrors.fullName = t('labelFullName');
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      nextErrors.email = t('labelEmail');
+    if (fullName.trim().length < 2) nextErrors.fullName = tErrors('MISSING_REQUIRED_FIELD');
+    if (!email.trim()) {
+      nextErrors.email = tErrors('MISSING_REQUIRED_FIELD');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = tErrors('VALIDATION_ERROR');
     }
     if (password.length < 8) {
       nextErrors.password = t('placeholderPassword');
@@ -321,13 +336,13 @@ export default function AdminCreateUserPage() {
     }
     if (role === 'PATIENT') {
       if (nationality.trim().length < 2) {
-        nextErrors.nationality = t('labelNationalityReq').replace(/\s*\*$/, '');
+        nextErrors.nationality = tReg('nationalityError');
       }
       if (passportNo.trim().length < 5) {
-        nextErrors.passportNo = t('labelPassportReq').replace(/\s*\*$/, '');
+        nextErrors.passportNo = tReg('passportError');
       }
       if (!dob || Number.isNaN(Date.parse(dob))) {
-        nextErrors.dob = t('labelDobReq').replace(/\s*\*$/, '');
+        nextErrors.dob = tReg('dobError');
       }
     }
 
@@ -335,10 +350,14 @@ export default function AdminCreateUserPage() {
       setErrors(nextErrors);
       if (nextErrors.hospitalId) toast.error(t('selectHospitalError'));
       else if (nextErrors.hotelId) toast.error(t('selectHotelError'));
-      else toast.error(t('createFailed'));
+      else toast.error(tErrors('VALIDATION_ERROR'));
       return;
     }
 
+    setConfirmCreateOpen(true);
+  };
+
+  const executeCreateUser = async () => {
     setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
@@ -376,6 +395,7 @@ export default function AdminCreateUserPage() {
       toast.error(t('saveError'));
     } finally {
       setSubmitting(false);
+      setConfirmCreateOpen(false);
     }
   };
 
@@ -467,7 +487,7 @@ export default function AdminCreateUserPage() {
                     role="radio"
                     aria-checked={selected}
                     onClick={() => handleRoleChange(r)}
-                    className={`min-h-[44px] p-3.5 rounded-lg border text-start transition-colors flex items-center justify-between gap-2.5 ${
+                    className={`min-h-[44px] p-3.5 rounded-md border text-start transition-colors flex items-center justify-between gap-2.5 ${
                       selected
                         ? 'bg-primary-50/70 border-primary-500 ring-1 ring-primary-500'
                         : 'bg-white border-surface-300 hover:bg-surface-50'
@@ -549,35 +569,34 @@ export default function AdminCreateUserPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-              <div className="relative">
-                <Input
-                  label={t('labelPassword')}
-                  type={showPassword ? 'text' : 'password'}
-                  minLength={8}
-                  icon={<KeyRound className="w-4 h-4" />}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError('password');
-                  }}
-                  placeholder={t('placeholderPassword')}
-                  error={errors.password}
-                  className="pe-11"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? tAuth('hidePassword') : tAuth('showPassword')}
-                  className="absolute end-1 top-[26px] min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-surface-500 hover:text-surface-800 rounded-md"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
+              <Input
+                label={t('labelPassword')}
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                icon={<KeyRound className="w-4 h-4" />}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError('password');
+                }}
+                placeholder={t('placeholderPassword')}
+                error={errors.password}
+                endAdornment={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? tAuth('hidePassword') : tAuth('showPassword')}
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-surface-500 hover:text-surface-800 rounded-md transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                }
+                required
+              />
 
               <PhoneInput
                 label={t('labelPhone')}
@@ -706,7 +725,7 @@ export default function AdminCreateUserPage() {
               {tCreate('users.summaryTitle')}
             </h2>
 
-            <div className="p-4 rounded-lg border border-surface-200 bg-surface-50/70 space-y-3">
+            <div className="p-4 rounded-md border border-surface-200 bg-surface-50/70 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-surface-900 text-sm sm:text-base truncate">
@@ -803,6 +822,38 @@ export default function AdminCreateUserPage() {
           </Card>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmCreateOpen}
+        title={t('createSubmitBtn')}
+        message={tCreate('users.subtitle')}
+        details={[
+          { label: t('detailUserName'), value: fullName.trim() },
+          { label: t('detailEmail'), value: email.trim() },
+          { label: t('detailRole'), value: localizeEnumLabel(role, tEnums, 'role') },
+          ...(role === 'HOSPITAL' && selectedHospital
+            ? [{ label: t('linkedHospital'), value: selectedHospital.name }]
+            : []),
+          ...(role === 'HOTEL' && selectedHotel
+            ? [{ label: t('linkedHotel'), value: selectedHotel.name }]
+            : []),
+        ]}
+        confirmLabel={t('createSubmitBtn')}
+        variant={role === 'ADMIN' ? 'danger' : 'primary'}
+        loading={submitting}
+        onConfirm={() => void executeCreateUser()}
+        onCancel={() => setConfirmCreateOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title={tCreate('common.resetBtn')}
+        message={tCreate('common.unsavedWarning')}
+        confirmLabel={tCreate('common.resetBtn')}
+        variant="warning"
+        onConfirm={executeReset}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }

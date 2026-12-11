@@ -52,6 +52,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  Pencil,
 } from 'lucide-react';
 
 interface ClinicalStepItem {
@@ -184,6 +185,7 @@ export default function DoctorCaseWorkspacePage({
 }) {
   const { id: caseId } = use(params);
   const t = useTranslations('portals.doctor');
+  const tCommon = useTranslations('common');
   const tClinical = useTranslations('clinical');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
@@ -243,8 +245,10 @@ export default function DoctorCaseWorkspacePage({
     fallbackKey: 'loadFailed' | 'networkError';
   } | null>(null);
 
-  // Step milestone drafts keyed by step.id
+  // Step milestone drafts keyed by step.id + progressive disclosure & confirm state
   const [stepDrafts, setStepDrafts] = useState<Record<string, StepDraft>>({});
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [confirmStepId, setConfirmStepId] = useState<string | null>(null);
   const [savingStepId, setSavingStepId] = useState<string | null>(null);
 
   // Pre-Travel Treatment Plan & Opinion state
@@ -261,9 +265,11 @@ export default function DoctorCaseWorkspacePage({
 
   // Post-return follow-up feedback drafts keyed by milestone
   const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
+  const [editingFollowUps, setEditingFollowUps] = useState<Record<string, boolean>>({});
   const [savingFollowUpMilestone, setSavingFollowUpMilestone] = useState<string | null>(null);
 
   // Fit-to-Fly form state
+  const [isEditingFitToFly, setIsEditingFitToFly] = useState(false);
   const [isCleared, setIsCleared] = useState(true);
   const [restrictions, setRestrictions] = useState('');
   const [reEvalDate, setReEvalDate] = useState('');
@@ -515,6 +521,8 @@ export default function DoctorCaseWorkspacePage({
           },
         }));
       }
+      setEditingStepId(null);
+      setConfirmStepId(null);
       toast.success(
         t('caseWorkspace.milestoneSaved'),
         t('caseWorkspace.milestoneSavedTitle')
@@ -618,6 +626,7 @@ export default function DoctorCaseWorkspacePage({
         t('caseWorkspace.followUpSaved', { milestone: milestoneLabel }),
         t('caseWorkspace.followUpSavedTitle')
       );
+      setEditingFollowUps((prev) => ({ ...prev, [milestone]: false }));
       await loadCaseWorkspace({ silent: true });
     } catch (err) {
       toast.error(
@@ -679,6 +688,7 @@ export default function DoctorCaseWorkspacePage({
       syncFitToFlyForm(json.data?.fitToFlyClearance ?? null, travelLogistics);
       setCertificateDoc(json.data?.certificateDocument ?? null);
       setFitToFlyFile(null);
+      setIsEditingFitToFly(false);
       if (fitToFlyFileInputRef.current) {
         fitToFlyFileInputRef.current.value = '';
       }
@@ -877,7 +887,7 @@ export default function DoctorCaseWorkspacePage({
                     (stage.stageOrder === firstIncompleteStageOrder || !allStageComplete);
 
                   return (
-                    <div key={stage.stageOrder} className="rounded-lg border border-surface-200 overflow-hidden bg-white">
+                    <div key={stage.stageOrder} className="rounded-md border border-surface-200 overflow-hidden bg-white">
                       <button
                         type="button"
                         aria-expanded={isStageOpen}
@@ -887,7 +897,7 @@ export default function DoctorCaseWorkspacePage({
                             [stage.stageOrder]: !isStageOpen,
                           }))
                         }
-                        className="w-full min-h-12 px-4 py-3 flex items-center justify-between gap-3 bg-surface-50 hover:bg-surface-100/70 transition-colors text-start"
+                        className="w-full min-h-11 px-4 py-3 flex items-center justify-between gap-3 bg-surface-50 hover:bg-surface-100/70 transition-colors text-start"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="px-2 py-0.5 rounded text-xs font-medium bg-white text-surface-700 border border-surface-200 tabular-nums shrink-0">
@@ -910,7 +920,7 @@ export default function DoctorCaseWorkspacePage({
                       </button>
 
                       {isStageOpen && (
-                        <div className="p-4 space-y-3 border-t border-surface-200">
+                        <div className="divide-y divide-surface-200 border-t border-surface-200 bg-white">
                           {stage.steps.map((step) => {
                             const canDoctorModify =
                               !isClosed && (!step.requiredRole || step.requiredRole === 'DOCTOR');
@@ -920,15 +930,19 @@ export default function DoctorCaseWorkspacePage({
                               doctorNotes: step.doctorNotes || '',
                             };
                             const isSavingThis = savingStepId === step.id;
+                            const isEditingThis = editingStepId === step.id;
+                            const decisionOption = step.decisionBranch
+                              ? DECISION_BRANCH_VALUES.find((b) => b.value === step.decisionBranch)
+                              : null;
 
                             return (
                               <div
                                 key={step.id}
-                                className="p-4 rounded-lg border border-surface-200 bg-surface-50/50 space-y-3"
+                                className="px-4 py-3.5 space-y-2.5"
                               >
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div className="space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                                  <div className="space-y-1 min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <span className="font-semibold text-sm text-surface-900">
                                         {step.title}
                                       </span>
@@ -943,6 +957,11 @@ export default function DoctorCaseWorkspacePage({
                                           {localizeEnumLabel(step.requiredRole, tEnums, 'role')}
                                         </Badge>
                                       )}
+                                      {decisionOption && (
+                                        <Badge variant="info" size="sm">
+                                          {t(`caseWorkspace.decisionBranches.${decisionOption.key}`)}
+                                        </Badge>
+                                      )}
                                     </div>
                                     {step.completedAt && (
                                       <p className="text-xs text-success-700 font-medium tabular-nums">
@@ -953,85 +972,130 @@ export default function DoctorCaseWorkspacePage({
                                     )}
                                   </div>
 
-                                  <Badge
-                                    variant={
-                                      step.status === 'COMPLETED'
-                                        ? 'success'
-                                        : step.status === 'ACTION_REQUIRED'
-                                        ? 'danger'
-                                        : step.status === 'IN_PROGRESS'
-                                        ? 'warning'
-                                        : 'default'
-                                    }
-                                    dot
-                                  >
-                                    {localizeEnumLabel(step.status, tEnums, 'status')}
-                                  </Badge>
-                                </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <Badge
+                                      variant={
+                                        step.status === 'COMPLETED'
+                                          ? 'success'
+                                          : step.status === 'ACTION_REQUIRED'
+                                          ? 'danger'
+                                          : step.status === 'IN_PROGRESS'
+                                          ? 'warning'
+                                          : 'default'
+                                      }
+                                      dot
+                                    >
+                                      {localizeEnumLabel(step.status, tEnums, 'status')}
+                                    </Badge>
 
-                                {canDoctorModify ? (
-                                  <div className="space-y-3 pt-3 border-t border-surface-200">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                      <Select
-                                        label={t('caseWorkspace.milestoneStatusLabel')}
-                                        value={draft.status}
-                                        onChange={(val) =>
-                                          setStepDrafts((prev) => ({
-                                            ...prev,
-                                            [step.id]: { ...draft, status: val },
-                                          }))
-                                        }
-                                        options={stepStatusOptions}
-                                        disabled={isSavingThis}
-                                      />
-
-                                      <Select
-                                        label={t('caseWorkspace.decisionBranchLabel')}
-                                        value={draft.decisionBranch}
-                                        onChange={(val) =>
-                                          setStepDrafts((prev) => ({
-                                            ...prev,
-                                            [step.id]: { ...draft, decisionBranch: val },
-                                          }))
-                                        }
-                                        options={decisionBranchOptions}
-                                        disabled={isSavingThis}
-                                      />
-                                    </div>
-
-                                    <div className="space-y-1">
-                                      <label htmlFor={`step-notes-${step.id}`} className="block text-[13px] font-medium text-surface-700">
-                                        {t('caseWorkspace.doctorNotesLabel')}
-                                      </label>
-                                      <textarea
-                                        id={`step-notes-${step.id}`}
-                                        rows={2}
-                                        value={draft.doctorNotes}
-                                        onChange={(e) =>
-                                          setStepDrafts((prev) => ({
-                                            ...prev,
-                                            [step.id]: { ...draft, doctorNotes: e.target.value },
-                                          }))
-                                        }
-                                        placeholder={t('caseWorkspace.doctorNotesPlaceholder')}
-                                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
-                                      />
-                                    </div>
-
-                                    <div className="flex justify-end">
+                                    {canDoctorModify && !isEditingThis && (
                                       <Button
                                         type="button"
                                         size="sm"
-                                        isLoading={isSavingThis}
-                                        onClick={() => void handleSaveMilestone(step.id)}
+                                        variant="secondary"
+                                        onClick={() => setEditingStepId(step.id)}
                                       >
-                                        <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                                        {t('caseWorkspace.saveMilestone')}
+                                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>
+                                          {step.status === 'COMPLETED' || Boolean(step.doctorNotes)
+                                            ? tCommon('actions.edit')
+                                            : tCommon('actions.update')}
+                                        </span>
                                       </Button>
-                                    </div>
+                                    )}
                                   </div>
+                                </div>
+
+                                {!isEditingThis && step.doctorNotes && (
+                                  <p className="text-xs text-surface-700 bg-surface-50 border border-surface-200 rounded-md px-3 py-2 leading-relaxed">
+                                    {step.doctorNotes}
+                                  </p>
+                                )}
+
+                                {canDoctorModify ? (
+                                  isEditingThis ? (
+                                    <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <Select
+                                          label={t('caseWorkspace.milestoneStatusLabel')}
+                                          value={draft.status}
+                                          onChange={(val) =>
+                                            setStepDrafts((prev) => ({
+                                              ...prev,
+                                              [step.id]: { ...draft, status: val },
+                                            }))
+                                          }
+                                          options={stepStatusOptions}
+                                          disabled={isSavingThis}
+                                        />
+
+                                        <Select
+                                          label={t('caseWorkspace.decisionBranchLabel')}
+                                          value={draft.decisionBranch}
+                                          onChange={(val) =>
+                                            setStepDrafts((prev) => ({
+                                              ...prev,
+                                              [step.id]: { ...draft, decisionBranch: val },
+                                            }))
+                                          }
+                                          options={decisionBranchOptions}
+                                          disabled={isSavingThis}
+                                        />
+                                      </div>
+
+                                      <div className="space-y-1">
+                                        <label htmlFor={`step-notes-${step.id}`} className="block text-[13px] font-medium text-surface-700">
+                                          {t('caseWorkspace.doctorNotesLabel')}
+                                        </label>
+                                        <textarea
+                                          id={`step-notes-${step.id}`}
+                                          rows={2}
+                                          value={draft.doctorNotes}
+                                          onChange={(e) =>
+                                            setStepDrafts((prev) => ({
+                                              ...prev,
+                                              [step.id]: { ...draft, doctorNotes: e.target.value },
+                                            }))
+                                          }
+                                          placeholder={t('caseWorkspace.doctorNotesPlaceholder')}
+                                          className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+                                        />
+                                      </div>
+
+                                      <div className="flex items-center justify-end gap-2">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          disabled={isSavingThis}
+                                          onClick={() => {
+                                            setStepDrafts((prev) => ({
+                                              ...prev,
+                                              [step.id]: {
+                                                status: step.status,
+                                                decisionBranch: step.decisionBranch || '',
+                                                doctorNotes: step.doctorNotes || '',
+                                              },
+                                            }));
+                                            setEditingStepId(null);
+                                          }}
+                                        >
+                                          {tCommon('actions.cancel')}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          isLoading={isSavingThis}
+                                          onClick={() => setConfirmStepId(step.id)}
+                                        >
+                                          <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>{t('caseWorkspace.saveMilestone')}</span>
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  ) : null
                                 ) : (
-                                  <div className="pt-2.5 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
                                     <span className="inline-flex items-center gap-1.5">
                                       <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                                       {isClosed
@@ -1042,9 +1106,6 @@ export default function DoctorCaseWorkspacePage({
                                               : t('caseWorkspace.assignedStaffFallback'),
                                           })}
                                     </span>
-                                    {step.doctorNotes && (
-                                      <span className="text-surface-700">{step.doctorNotes}</span>
-                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1110,7 +1171,7 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {treatmentPlan?.procedureName && (
-              <div className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-2.5 text-sm">
+              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2.5 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <span className="text-xs text-surface-500 block">{t('caseWorkspace.diagnosisLabel')}</span>
@@ -1267,10 +1328,14 @@ export default function DoctorCaseWorkspacePage({
                   ? t(`caseWorkspace.followUpMilestones.${item.milestone}`)
                   : item.milestone;
                 const isSavingThis = savingFollowUpMilestone === item.milestone;
+                const isReviewed = item.status === 'REVIEWED';
+                const isSubmitted = item.status === 'SUBMITTED';
+                const isEditingReview = Boolean(editingFollowUps[item.milestone]);
+
                 return (
                   <div
                     key={item.milestone}
-                    className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm flex flex-col justify-between"
+                    className="p-3.5 rounded-md border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm flex flex-col justify-between"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -1285,9 +1350,9 @@ export default function DoctorCaseWorkspacePage({
                         </div>
                         <Badge
                           variant={
-                            item.status === 'REVIEWED'
+                            isReviewed
                               ? 'success'
-                              : item.status === 'SUBMITTED'
+                              : isSubmitted
                               ? 'info'
                               : 'default'
                           }
@@ -1316,7 +1381,39 @@ export default function DoctorCaseWorkspacePage({
                       )}
                     </div>
 
-                    {!isClosed && (
+                    {item.status === 'PENDING' ? (
+                      <p className="text-xs text-surface-500 pt-2 border-t border-surface-200">
+                        {tClinical('clinicalWorkspace.discharge.awaitingCheckIn')}
+                      </p>
+                    ) : isReviewed && !isEditingReview ? (
+                      <div className="space-y-2 pt-2 border-t border-surface-200">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-surface-800">
+                            {t('caseWorkspace.specialistFeedbackLabel')}
+                          </span>
+                          {!isClosed && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingFollowUps((prev) => ({
+                                  ...prev,
+                                  [item.milestone]: true,
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 min-h-10 px-2 rounded-md text-xs font-medium text-primary-700 hover:bg-primary-50 transition-colors"
+                            >
+                              <Pencil className="w-3 h-3" aria-hidden="true" />
+                              <span>{tCommon('actions.edit')}</span>
+                            </button>
+                          )}
+                        </div>
+                        {item.doctorFeedback && (
+                          <p className="text-xs text-surface-700 bg-white border border-surface-200 rounded-md p-2.5 leading-relaxed">
+                            {item.doctorFeedback}
+                          </p>
+                        )}
+                      </div>
+                    ) : !isClosed && (isSubmitted || isEditingReview) ? (
                       <div className="space-y-2 pt-2 border-t border-surface-200">
                         <label
                           htmlFor={`followup-feedback-${item.milestone}`}
@@ -1337,19 +1434,42 @@ export default function DoctorCaseWorkspacePage({
                           placeholder={t('caseWorkspace.feedbackPlaceholder')}
                           className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none"
                         />
-                        <Button
-                          type="button"
-                          size="sm"
-                          fullWidth
-                          variant="secondary"
-                          isLoading={isSavingThis}
-                          onClick={() => void handleSaveFollowUpFeedback(item.milestone)}
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          {t('caseWorkspace.saveReview')}
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          {isReviewed && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={isSavingThis}
+                              onClick={() => {
+                                setFollowUpDrafts((prev) => ({
+                                  ...prev,
+                                  [item.milestone]: item.doctorFeedback || '',
+                                }));
+                                setEditingFollowUps((prev) => ({
+                                  ...prev,
+                                  [item.milestone]: false,
+                                }));
+                              }}
+                            >
+                              {tCommon('actions.cancel')}
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            fullWidth={!isReviewed}
+                            className={isReviewed ? 'flex-1' : ''}
+                            variant="secondary"
+                            isLoading={isSavingThis}
+                            onClick={() => void handleSaveFollowUpFeedback(item.milestone)}
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            {t('caseWorkspace.saveReview')}
+                          </Button>
+                        </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 );
               })}
@@ -1371,15 +1491,28 @@ export default function DoctorCaseWorkspacePage({
                   {t('caseWorkspace.ftfSubtitle')}
                 </p>
               </div>
-              {fitToFly?.isCleared ? (
-                <Badge variant="success" size="sm">
-                  <CheckCircle2 className="w-3 h-3" /> {t('caseWorkspace.clearedBadge')}
-                </Badge>
-              ) : (
-                <Badge variant="warning" size="sm">
-                  {t('caseWorkspace.pendingHoldBadge')}
-                </Badge>
-              )}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {fitToFly?.isCleared ? (
+                  <Badge variant="success" size="sm">
+                    <CheckCircle2 className="w-3 h-3" /> {t('caseWorkspace.clearedBadge')}
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" size="sm">
+                    {t('caseWorkspace.pendingHoldBadge')}
+                  </Badge>
+                )}
+                {fitToFly?.isCleared && !isClosed && !isEditingFitToFly && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setIsEditingFitToFly(true)}
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{tCommon('actions.edit')}</span>
+                  </Button>
+                )}
+              </div>
             </div>
 
             {fitToFly && (
@@ -1413,6 +1546,14 @@ export default function DoctorCaseWorkspacePage({
                     {fitToFly.flightNumber ? ` • ${t('caseWorkspace.flightLabel', { flight: fitToFly.flightNumber })}` : ''}
                   </p>
                 )}
+                {fitToFly.departureDate && (
+                  <p className="text-xs text-surface-600 tabular-nums">
+                    {t('caseWorkspace.departureDateField')}:{' '}
+                    <span className="font-medium text-surface-800">
+                      {formatLocalizedDate(fitToFly.departureDate, locale, 'short')}
+                    </span>
+                  </p>
+                )}
                 {fitToFly.restrictions && (
                   <p className="text-surface-700 leading-relaxed">
                     <span className="font-medium">{t('caseWorkspace.restrictionsPrefix')}</span> {fitToFly.restrictions}
@@ -1434,184 +1575,205 @@ export default function DoctorCaseWorkspacePage({
               </div>
             )}
 
-            <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-sm">
-              <div className="space-y-1.5">
-                <span className="block text-[13px] font-medium text-surface-700">
-                  {t('caseWorkspace.clearanceDecision')}
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={isClosed || savingFitToFly}
-                    onClick={() => setIsCleared(true)}
-                    className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
-                      isCleared
-                        ? 'bg-success-50 border-success-300 text-success-800'
-                        : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
-                    }`}
-                  >
-                    {t('caseWorkspace.clearedToFlyBtn')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isClosed || savingFitToFly}
-                    onClick={() => setIsCleared(false)}
-                    className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
-                      !isCleared
-                        ? 'bg-warning-50 border-warning-300 text-warning-800'
-                        : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
-                    }`}
-                  >
-                    {t('caseWorkspace.holdReEvalBtn')}
-                  </button>
-                </div>
-              </div>
-
-              {/* 5-Point IATA Physiological Flight-Safety Checklist */}
-              <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-2">
-                <p className="text-[13px] font-semibold text-surface-800">
-                  {t('caseWorkspace.iataChecklistTitle')}
-                </p>
+            {(!fitToFly?.isCleared || isEditingFitToFly) && (
+              <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-sm">
                 <div className="space-y-1.5">
-                  {IATA_CHECKLIST_KEYS.map((key) => (
-                    <label
-                      key={key}
-                      className="flex items-start gap-2.5 min-h-11 py-2 cursor-pointer text-surface-700 leading-relaxed"
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={isClosed || savingFitToFly}
-                        checked={checklist[key]}
-                        onChange={(e) =>
-                          setChecklist((prev) => ({
-                            ...prev,
-                            [key]: e.target.checked,
-                          }))
-                        }
-                        className="mt-1 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
-                      />
-                      <span>{t(`caseWorkspace.iataChecklist.${key}`)}</span>
-                    </label>
-                  ))}
-                </div>
-                {isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok && (
-                  <p className="text-warning-800 bg-warning-50 border border-warning-200 rounded-md p-2.5 text-sm font-medium">
-                    {t('caseWorkspace.iataChecklistWarning')}
-                  </p>
-                )}
-              </div>
-
-              <Select
-                label={t('caseWorkspace.airlineSsrField')}
-                value={ssrCode}
-                onChange={setSsrCode}
-                options={ssrCodeOptions}
-                disabled={isClosed || savingFitToFly}
-              />
-
-              <label className="flex items-center gap-2.5 min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 cursor-pointer">
-                <input
-                  type="checkbox"
-                  disabled={isClosed || savingFitToFly}
-                  checked={requiresMedif}
-                  onChange={(e) => setRequiresMedif(e.target.checked)}
-                  className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
-                />
-                <span className="font-medium text-surface-800">
-                  {t('caseWorkspace.medifCheckbox')}
-                </span>
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label htmlFor="ftf-flight-no" className="block text-[13px] font-medium text-surface-700">
-                    {t('caseWorkspace.returnFlightField')}
-                  </label>
-                  <input
-                    id="ftf-flight-no"
-                    type="text"
-                    disabled={isClosed || savingFitToFly}
-                    value={flightNumber}
-                    onChange={(e) => setFlightNumber(e.target.value)}
-                    placeholder={t('caseWorkspace.returnFlightPlaceholder')}
-                    className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                  />
-                </div>
-                <DatePicker
-                  label={t('caseWorkspace.departureDateField')}
-                  disabled={isClosed || savingFitToFly}
-                  value={departureDate}
-                  onChange={(val) => setDepartureDate(val)}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ftf-restrictions" className="block text-[13px] font-medium text-surface-700">
-                  {t('caseWorkspace.restrictionsField')}
-                </label>
-                <textarea
-                  id="ftf-restrictions"
-                  rows={3}
-                  disabled={isClosed || savingFitToFly}
-                  value={restrictions}
-                  onChange={(e) => setRestrictions(e.target.value)}
-                  placeholder={t('caseWorkspace.restrictionsPlaceholder')}
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                />
-              </div>
-
-              <DatePicker
-                label={t('caseWorkspace.reEvalDateField')}
-                disabled={isClosed || savingFitToFly}
-                value={reEvalDate}
-                onChange={(val) => setReEvalDate(val)}
-              />
-
-              <div className="space-y-1">
-                <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">
-                  {t('caseWorkspace.attachmentField')}
-                </label>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <input
-                    id="ftf-cert-file"
-                    ref={fitToFlyFileInputRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    disabled={isClosed || savingFitToFly}
-                    onChange={(e) => setFitToFlyFile(e.target.files?.[0] || null)}
-                    className="block w-full text-sm text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
-                  />
-                  {fitToFlyFile && (
+                  <span className="block text-[13px] font-medium text-surface-700">
+                    {t('caseWorkspace.clearanceDecision')}
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setFitToFlyFile(null);
-                        if (fitToFlyFileInputRef.current) fitToFlyFileInputRef.current.value = '';
-                      }}
-                      className="min-h-11 inline-flex items-center gap-1 text-xs font-medium text-surface-600 hover:text-danger-700"
+                      disabled={isClosed || savingFitToFly}
+                      onClick={() => setIsCleared(true)}
+                      className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
+                        isCleared
+                          ? 'bg-success-50 border-success-300 text-success-800'
+                          : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
+                      }`}
                     >
-                      <X className="w-3.5 h-3.5" /> {t('caseWorkspace.clearFile')}
+                      {t('caseWorkspace.clearedToFlyBtn')}
                     </button>
+                    <button
+                      type="button"
+                      disabled={isClosed || savingFitToFly}
+                      onClick={() => setIsCleared(false)}
+                      className={`min-h-11 px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
+                        !isCleared
+                          ? 'bg-warning-50 border-warning-300 text-warning-800'
+                          : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50'
+                      }`}
+                    >
+                      {t('caseWorkspace.holdReEvalBtn')}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 5-Point IATA Physiological Flight-Safety Checklist */}
+                <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-2">
+                  <p className="text-[13px] font-semibold text-surface-800">
+                    {t('caseWorkspace.iataChecklistTitle')}
+                  </p>
+                  <div className="space-y-1.5">
+                    {IATA_CHECKLIST_KEYS.map((key) => (
+                      <label
+                        key={key}
+                        className="flex items-start gap-2.5 min-h-11 py-2 cursor-pointer text-surface-700 leading-relaxed"
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isClosed || savingFitToFly}
+                          checked={checklist[key]}
+                          onChange={(e) =>
+                            setChecklist((prev) => ({
+                              ...prev,
+                              [key]: e.target.checked,
+                            }))
+                          }
+                          className="mt-1 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
+                        />
+                        <span>{t(`caseWorkspace.iataChecklist.${key}`)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok && (
+                    <p className="text-warning-800 bg-warning-50 border border-warning-200 rounded-md p-2.5 text-sm font-medium">
+                      {t('caseWorkspace.iataChecklistWarning')}
+                    </p>
                   )}
                 </div>
-                <p className="text-xs text-surface-500 flex items-center gap-1">
-                  <Upload className="w-3 h-3 shrink-0" />
-                  {t('caseWorkspace.autoGenerateHint')}
-                </p>
-              </div>
 
-              <Button
-                type="submit"
-                fullWidth
-                size="sm"
-                isLoading={savingFitToFly}
-                disabled={isClosed || (isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok)}
-              >
-                {isCleared
-                  ? t('caseWorkspace.certifyPdfBtn')
-                  : t('caseWorkspace.saveHoldBtn')}
-              </Button>
-            </form>
+                <Select
+                  label={t('caseWorkspace.airlineSsrField')}
+                  value={ssrCode}
+                  onChange={setSsrCode}
+                  options={ssrCodeOptions}
+                  disabled={isClosed || savingFitToFly}
+                />
+
+                <label className="flex items-center gap-2.5 min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={isClosed || savingFitToFly}
+                    checked={requiresMedif}
+                    onChange={(e) => setRequiresMedif(e.target.checked)}
+                    className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600 shrink-0"
+                  />
+                  <span className="font-medium text-surface-800">
+                    {t('caseWorkspace.medifCheckbox')}
+                  </span>
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="ftf-flight-no" className="block text-[13px] font-medium text-surface-700">
+                      {t('caseWorkspace.returnFlightField')}
+                    </label>
+                    <input
+                      id="ftf-flight-no"
+                      type="text"
+                      disabled={isClosed || savingFitToFly}
+                      value={flightNumber}
+                      onChange={(e) => setFlightNumber(e.target.value)}
+                      placeholder={t('caseWorkspace.returnFlightPlaceholder')}
+                      className="w-full min-h-11 px-3 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                    />
+                  </div>
+                  <DatePicker
+                    label={t('caseWorkspace.departureDateField')}
+                    disabled={isClosed || savingFitToFly}
+                    value={departureDate}
+                    onChange={(val) => setDepartureDate(val)}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="ftf-restrictions" className="block text-[13px] font-medium text-surface-700">
+                    {t('caseWorkspace.restrictionsField')}
+                  </label>
+                  <textarea
+                    id="ftf-restrictions"
+                    rows={3}
+                    disabled={isClosed || savingFitToFly}
+                    value={restrictions}
+                    onChange={(e) => setRestrictions(e.target.value)}
+                    placeholder={t('caseWorkspace.restrictionsPlaceholder')}
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  />
+                </div>
+
+                <DatePicker
+                  label={t('caseWorkspace.reEvalDateField')}
+                  disabled={isClosed || savingFitToFly}
+                  value={reEvalDate}
+                  onChange={(val) => setReEvalDate(val)}
+                />
+
+                <div className="space-y-1">
+                  <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">
+                    {t('caseWorkspace.attachmentField')}
+                  </label>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <input
+                      id="ftf-cert-file"
+                      ref={fitToFlyFileInputRef}
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      disabled={isClosed || savingFitToFly}
+                      onChange={(e) => setFitToFlyFile(e.target.files?.[0] || null)}
+                      className="block w-full text-sm text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                    />
+                    {fitToFlyFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFitToFlyFile(null);
+                          if (fitToFlyFileInputRef.current) fitToFlyFileInputRef.current.value = '';
+                        }}
+                        className="min-h-11 inline-flex items-center gap-1 text-xs font-medium text-surface-600 hover:text-danger-700"
+                      >
+                        <X className="w-3.5 h-3.5" /> {t('caseWorkspace.clearFile')}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-surface-500 flex items-center gap-1">
+                    <Upload className="w-3 h-3 shrink-0" />
+                    {t('caseWorkspace.autoGenerateHint')}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  {fitToFly?.isCleared && isEditingFitToFly && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={savingFitToFly}
+                      onClick={() => {
+                        syncFitToFlyForm(fitToFly, travelLogistics);
+                        setFitToFlyFile(null);
+                        if (fitToFlyFileInputRef.current) fitToFlyFileInputRef.current.value = '';
+                        setIsEditingFitToFly(false);
+                      }}
+                    >
+                      {tCommon('actions.cancel')}
+                    </Button>
+                  )}
+                  <Button
+                    type="submit"
+                    fullWidth={!(fitToFly?.isCleared && isEditingFitToFly)}
+                    className={fitToFly?.isCleared && isEditingFitToFly ? 'flex-1' : ''}
+                    size="sm"
+                    isLoading={savingFitToFly}
+                    disabled={isClosed || (isCleared && !validateFitToFlySafetyChecklist(true, checklist).ok)}
+                  >
+                    {isCleared
+                      ? t('caseWorkspace.certifyPdfBtn')
+                      : t('caseWorkspace.saveHoldBtn')}
+                  </Button>
+                </div>
+              </form>
+            )}
           </Card>
 
           {/* Case Documents & Clinical Certificates */}
@@ -1624,6 +1786,68 @@ export default function DoctorCaseWorkspacePage({
           />
         </div>
       </div>
+
+      {(() => {
+        const confirmStep = confirmStepId
+          ? caseData.clinicalSteps.find((s) => s.id === confirmStepId)
+          : null;
+        const confirmDraft = confirmStep ? stepDrafts[confirmStep.id] : null;
+        const confirmDecisionOption = confirmDraft?.decisionBranch
+          ? DECISION_BRANCH_VALUES.find((b) => b.value === confirmDraft.decisionBranch)
+          : null;
+
+        return (
+          <ConfirmDialog
+            open={Boolean(confirmStep && confirmDraft)}
+            onCancel={() => setConfirmStepId(null)}
+            onConfirm={() => {
+              if (confirmStep) {
+                void handleSaveMilestone(confirmStep.id);
+              }
+            }}
+            title={t('caseWorkspace.saveMilestone')}
+            message={t('caseWorkspace.milestonesSubtitle')}
+            details={
+              confirmStep && confirmDraft
+                ? ([
+                    {
+                      label: t('caseWorkspace.detailPatientCase'),
+                      value: `${caseData.patient.user.fullName} · ${caseData.id}`,
+                    },
+                    {
+                      label: tClinical('pathwayBuilder.milestoneTitleLabel'),
+                      value: confirmStep.title,
+                    },
+                    {
+                      label: t('caseWorkspace.milestoneStatusLabel'),
+                      value:
+                        confirmDraft.status === confirmStep.status
+                          ? localizeEnumLabel(confirmDraft.status, tEnums, 'status')
+                          : `${localizeEnumLabel(confirmStep.status, tEnums, 'status')} → ${localizeEnumLabel(
+                              confirmDraft.status,
+                              tEnums,
+                              'status'
+                            )}`,
+                    },
+                    ...(confirmDecisionOption
+                      ? [
+                          {
+                            label: t('caseWorkspace.decisionBranchLabel'),
+                            value: t(
+                              `caseWorkspace.decisionBranches.${confirmDecisionOption.key}`
+                            ),
+                          },
+                        ]
+                      : []),
+                  ] satisfies ConfirmDialogDetail[])
+                : undefined
+            }
+            confirmLabel={t('caseWorkspace.saveMilestone')}
+            variant="primary"
+            loading={Boolean(confirmStep && savingStepId === confirmStep.id)}
+          />
+        );
+      })()}
 
       <ConfirmDialog
         open={confirmPublishOpen}

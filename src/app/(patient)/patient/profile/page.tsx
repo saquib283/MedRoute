@@ -180,18 +180,20 @@ export default function PatientProfilePage() {
   const [medName, setMedName] = useState('');
   const [medDosage, setMedDosage] = useState('');
   const [medFreq, setMedFreq] = useState('');
+  const [isAddingMed, setIsAddingMed] = useState(false);
 
   const [surgeries, setSurgeries] = useState<Surgery[]>([]);
   const [surgName, setSurgName] = useState('');
   const [surgDate, setSurgDate] = useState('');
   const [surgNotes, setSurgNotes] = useState('');
+  const [isAddingSurg, setIsAddingSurg] = useState(false);
 
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]);
   const [noKnownConditionsConfirmed, setNoKnownConditionsConfirmed] = useState(false);
   const [noKnownMedsConfirmed, setNoKnownMedsConfirmed] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [pendingDeleteRecord, setPendingDeleteRecord] = useState<{
-    category: 'Allergy' | 'Medication' | 'Surgery';
+    category: 'Allergy' | 'Condition' | 'Medication' | 'Surgery';
     index: number;
     itemName: string;
   } | null>(null);
@@ -500,7 +502,9 @@ export default function PatientProfilePage() {
     }
   };
   const removeCondition = (index: number) => {
-    setConditions(conditions.filter((_, i) => i !== index));
+    const itemName = conditions[index];
+    if (!itemName) return;
+    setPendingDeleteRecord({ category: 'Condition', index, itemName });
   };
 
   const addMedication = () => {
@@ -512,6 +516,7 @@ export default function PatientProfilePage() {
       setMedName('');
       setMedDosage('');
       setMedFreq('');
+      setIsAddingMed(false);
     }
   };
   const removeMedication = (index: number) => {
@@ -533,6 +538,7 @@ export default function PatientProfilePage() {
       setSurgName('');
       setSurgDate('');
       setSurgNotes('');
+      setIsAddingSurg(false);
     }
   };
   const removeSurgery = (index: number) => {
@@ -550,6 +556,8 @@ export default function PatientProfilePage() {
     const { category, index } = pendingDeleteRecord;
     if (category === 'Allergy') {
       setAllergies((prev) => prev.filter((_, i) => i !== index));
+    } else if (category === 'Condition') {
+      setConditions((prev) => prev.filter((_, i) => i !== index));
     } else if (category === 'Medication') {
       setMedications((prev) => prev.filter((_, i) => i !== index));
     } else {
@@ -734,40 +742,39 @@ export default function PatientProfilePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Input label={t('fullNameLabel')} type="text" value={fullName} disabled />
               <Input label={t('emailLabel')} type="email" value={email} disabled />
               <Input label={t('phoneLabel')} type="text" value={phone} disabled />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input label={t('nationalityLabel')} type="text" value={nationality} disabled />
-                <Input label={t('dobLabel')} type="text" value={dob} disabled />
+              <Input label={t('nationalityLabel')} type="text" value={nationality} disabled />
+              <Input label={t('dobLabel')} type="text" value={dob} disabled />
+            </div>
+
+            <div className="pt-3 border-t border-surface-100 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex-1 max-w-sm">
+                <DatePicker
+                  label={t('passportExpiryLabel')}
+                  value={passportExpiry}
+                  onChange={(val) => setPassportExpiry(val)}
+                  helperText={t('passportExpiryHelper')}
+                />
               </div>
-              <div className="sm:col-span-2 pt-2 border-t border-surface-100 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="flex-1 max-w-xs">
-                  <DatePicker
-                    label={t('passportExpiryLabel')}
-                    value={passportExpiry}
-                    onChange={(val) => setPassportExpiry(val)}
-                    helperText={t('passportExpiryHelper')}
-                  />
-                </div>
-                <div className="pb-1">
-                  {passportExpiry ? (
-                    isPassportValidForMedicalVisa(passportExpiry) ? (
-                      <Badge variant="success" dot>
-                        {t('visaValidBadge')}
-                      </Badge>
-                    ) : (
-                      <Badge variant="danger" dot>
-                        {t('visaInvalidBadge')}
-                      </Badge>
-                    )
-                  ) : (
-                    <Badge variant="warning" dot>
-                      {t('visaMissingBadge')}
+              <div className="pb-1">
+                {passportExpiry ? (
+                  isPassportValidForMedicalVisa(passportExpiry) ? (
+                    <Badge variant="success" dot>
+                      {t('visaValidBadge')}
                     </Badge>
-                  )}
-                </div>
+                  ) : (
+                    <Badge variant="danger" dot>
+                      {t('visaInvalidBadge')}
+                    </Badge>
+                  )
+                ) : (
+                  <Badge variant="warning" dot>
+                    {t('visaMissingBadge')}
+                  </Badge>
+                )}
               </div>
             </div>
           </Card>
@@ -823,7 +830,7 @@ export default function PatientProfilePage() {
                 {t('emergencyCardSubtitle')}
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <Input
                 label={t('emergencyNameLabel')}
                 type="text"
@@ -857,7 +864,7 @@ export default function PatientProfilePage() {
         aria-labelledby="profile-tab-conditions"
         hidden={activeTab !== 'conditions'}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
               <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
@@ -899,7 +906,7 @@ export default function PatientProfilePage() {
                       type="button"
                       onClick={() => removeAllergy(idx)}
                       aria-label={t('removeAllergyAria', { name: allergy })}
-                      className="inline-flex items-center justify-center w-8 h-8 text-danger-600 hover:text-danger-800 hover:bg-danger-100 rounded transition-colors"
+                      className="inline-flex items-center justify-center min-h-10 min-w-10 text-danger-600 hover:text-danger-800 hover:bg-danger-100 rounded-md transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -953,7 +960,7 @@ export default function PatientProfilePage() {
                       type="button"
                       onClick={() => removeCondition(idx)}
                       aria-label={t('removeConditionAria', { name: cond })}
-                      className="inline-flex items-center justify-center w-8 h-8 text-warning-700 hover:text-warning-900 hover:bg-warning-100 rounded transition-colors"
+                      className="inline-flex items-center justify-center min-h-10 min-w-10 text-warning-700 hover:text-warning-900 hover:bg-warning-100 rounded-md transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -988,34 +995,71 @@ export default function PatientProfilePage() {
       >
         <div className="space-y-5">
           <Card className="p-5 space-y-4">
-            <div className="border-b border-surface-100 pb-3">
+            <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-surface-900">{t('medicationsCardTitle')}</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <Input
-                label={t('medNameLabel')}
-                placeholder={t('medNamePlaceholder')}
-                value={medName}
-                onChange={(e) => setMedName(e.target.value)}
-              />
-              <Input
-                label={t('medDosageLabel')}
-                placeholder={t('medDosagePlaceholder')}
-                value={medDosage}
-                onChange={(e) => setMedDosage(e.target.value)}
-              />
-              <Input
-                label={t('medScheduleLabel')}
-                placeholder={t('medSchedulePlaceholder')}
-                value={medFreq}
-                onChange={(e) => setMedFreq(e.target.value)}
-              />
-              <Button type="button" variant="secondary" size="sm" onClick={addMedication} fullWidth>
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('addMedicationBtn')}</span>
+              <Button
+                type="button"
+                variant={isAddingMed ? 'ghost' : 'secondary'}
+                size="sm"
+                onClick={() => setIsAddingMed((prev) => !prev)}
+              >
+                {isAddingMed ? (
+                  <>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{tCommon('actions.cancel')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('addMedicationBtn')}</span>
+                  </>
+                )}
               </Button>
             </div>
+
+            {isAddingMed && (
+              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Input
+                    label={t('medNameLabel')}
+                    placeholder={t('medNamePlaceholder')}
+                    value={medName}
+                    onChange={(e) => setMedName(e.target.value)}
+                  />
+                  <Input
+                    label={t('medDosageLabel')}
+                    placeholder={t('medDosagePlaceholder')}
+                    value={medDosage}
+                    onChange={(e) => setMedDosage(e.target.value)}
+                  />
+                  <Input
+                    label={t('medScheduleLabel')}
+                    placeholder={t('medSchedulePlaceholder')}
+                    value={medFreq}
+                    onChange={(e) => setMedFreq(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsAddingMed(false)}
+                  >
+                    {tCommon('actions.cancel')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={addMedication}
+                    disabled={!medName.trim()}
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('addMedicationBtn')}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <Table
               tabIndex={0}
@@ -1061,34 +1105,71 @@ export default function PatientProfilePage() {
           </Card>
 
           <Card className="p-5 space-y-4">
-            <div className="border-b border-surface-100 pb-3">
+            <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-surface-900">{t('surgeriesCardTitle')}</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <Input
-                label={t('surgNameLabel')}
-                placeholder={t('surgNamePlaceholder')}
-                value={surgName}
-                onChange={(e) => setSurgName(e.target.value)}
-              />
-              <DatePicker
-                label={t('surgDateLabel')}
-                value={surgDate}
-                onChange={setSurgDate}
-                placeholder={t('surgDatePlaceholder')}
-              />
-              <Input
-                label={t('surgNotesLabel')}
-                placeholder={t('surgNotesPlaceholder')}
-                value={surgNotes}
-                onChange={(e) => setSurgNotes(e.target.value)}
-              />
-              <Button type="button" variant="secondary" size="sm" onClick={addSurgery} fullWidth>
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('addSurgeryBtn')}</span>
+              <Button
+                type="button"
+                variant={isAddingSurg ? 'ghost' : 'secondary'}
+                size="sm"
+                onClick={() => setIsAddingSurg((prev) => !prev)}
+              >
+                {isAddingSurg ? (
+                  <>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{tCommon('actions.cancel')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('addSurgeryBtn')}</span>
+                  </>
+                )}
               </Button>
             </div>
+
+            {isAddingSurg && (
+              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Input
+                    label={t('surgNameLabel')}
+                    placeholder={t('surgNamePlaceholder')}
+                    value={surgName}
+                    onChange={(e) => setSurgName(e.target.value)}
+                  />
+                  <DatePicker
+                    label={t('surgDateLabel')}
+                    value={surgDate}
+                    onChange={setSurgDate}
+                    placeholder={t('surgDatePlaceholder')}
+                  />
+                  <Input
+                    label={t('surgNotesLabel')}
+                    placeholder={t('surgNotesPlaceholder')}
+                    value={surgNotes}
+                    onChange={(e) => setSurgNotes(e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsAddingSurg(false)}
+                  >
+                    {tCommon('actions.cancel')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={addSurgery}
+                    disabled={!surgName.trim()}
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('addSurgeryBtn')}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <Table
               tabIndex={0}
@@ -1227,9 +1308,11 @@ export default function PatientProfilePage() {
       open={Boolean(pendingDeleteRecord)}
       title={
         pendingDeleteRecord
-          ? t('deleteDialogTitle', {
-              category: t(`deleteCategories.${pendingDeleteRecord.category}`),
-            })
+          ? pendingDeleteRecord.category === 'Condition'
+            ? t('deleteDialogTitleFallback')
+            : t('deleteDialogTitle', {
+                category: t(`deleteCategories.${pendingDeleteRecord.category}`),
+              })
           : t('deleteDialogTitleFallback')
       }
       message={t('deleteDialogMessage')}
@@ -1238,7 +1321,10 @@ export default function PatientProfilePage() {
           ? ([
               {
                 label: t('deleteCategoryLabel'),
-                value: t(`deleteCategories.${pendingDeleteRecord.category}`),
+                value:
+                  pendingDeleteRecord.category === 'Condition'
+                    ? t('conditionsCardTitle')
+                    : t(`deleteCategories.${pendingDeleteRecord.category}`),
               },
               { label: t('deleteItemLabel'), value: pendingDeleteRecord.itemName },
             ] satisfies ConfirmDialogDetail[])

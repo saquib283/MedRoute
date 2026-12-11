@@ -78,6 +78,7 @@ export default function AdminAppointmentsPage() {
 
   // Cancel dialog
   const [cancelModal, setCancelModal] = useState({ open: false, id: '', reason: '' });
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
   // Reschedule dialog
   const [rescheduleModal, setRescheduleModal] = useState({ open: false, id: '', dateStr: '' });
@@ -168,12 +169,17 @@ export default function AdminAppointmentsPage() {
     }
   };
 
-  const handleCancel = async (e: React.FormEvent) => {
+  const handleCancel = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelModal.reason.trim()) {
       toast.error(t('reasonRequired'));
       return;
     }
+    setConfirmCancelOpen(true);
+  };
+
+  const executeCancel = async () => {
+    if (!cancelModal.reason.trim()) return;
     setActionLoading(true);
     try {
       const res = await fetch('/api/v1/admin/appointments', {
@@ -182,7 +188,7 @@ export default function AdminAppointmentsPage() {
         body: JSON.stringify({
           id: cancelModal.id,
           status: 'CANCELLED',
-          cancellationReason: cancelModal.reason,
+          cancellationReason: cancelModal.reason.trim(),
         }),
       });
       const data = await res.json();
@@ -198,6 +204,7 @@ export default function AdminAppointmentsPage() {
       toast.error(t('errorOccurred'));
     } finally {
       setActionLoading(false);
+      setConfirmCancelOpen(false);
       setPendingQuickConfirm(null);
     }
   };
@@ -318,7 +325,6 @@ export default function AdminAppointmentsPage() {
                 <TableHead className="px-5">{t('thPatient')}</TableHead>
                 <TableHead className="px-5">{t('thDoctorHospital')}</TableHead>
                 <TableHead className="px-5">{t('thDateTime')}</TableHead>
-                <TableHead className="px-5">{t('thType')}</TableHead>
                 <TableHead className="px-5">{t('thStatus')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -326,7 +332,7 @@ export default function AdminAppointmentsPage() {
             <TableBody>
               {appointments.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">
+                  <TableCell colSpan={5} align="center" className="px-5 py-12 text-surface-500">
                     {t('empty')}
                   </TableCell>
                 </TableRow>
@@ -340,11 +346,9 @@ export default function AdminAppointmentsPage() {
                         {a.hospital.name}, {a.hospital.city}
                       </p>
                     </TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600">
-                      {formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}
-                    </TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">
-                      {getTypeLabel(a.appointmentType)}
+                    <TableCell numeric className="px-5 py-3.5 text-surface-700">
+                      <p>{formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}</p>
+                      <p className="text-xs text-surface-500 mt-0.5">{getTypeLabel(a.appointmentType)}</p>
                     </TableCell>
                     <TableCell className="px-5 py-3.5">
                       <Badge variant={STATUS_BADGE[a.status] || 'default'}>
@@ -548,7 +552,11 @@ export default function AdminAppointmentsPage() {
       {/* Cancel Dialog */}
       <Modal
         open={cancelModal.open}
-        onClose={() => setCancelModal({ open: false, id: '', reason: '' })}
+        onClose={() => {
+          setConfirmCancelOpen(false);
+          setCancelModal({ open: false, id: '', reason: '' });
+        }}
+        preventClose={actionLoading || confirmCancelOpen}
         title={t('cancelTitle')}
         subtitle={t('cancelSubtitle')}
         maxWidth="sm"
@@ -573,7 +581,11 @@ export default function AdminAppointmentsPage() {
               type="button"
               variant="secondary"
               className="flex-1"
-              onClick={() => setCancelModal({ open: false, id: '', reason: '' })}
+              disabled={actionLoading}
+              onClick={() => {
+                setConfirmCancelOpen(false);
+                setCancelModal({ open: false, id: '', reason: '' });
+              }}
             >
               {t('goBackBtn')}
             </Button>
@@ -588,6 +600,7 @@ export default function AdminAppointmentsPage() {
       <Modal
         open={rescheduleModal.open}
         onClose={() => setRescheduleModal({ open: false, id: '', dateStr: '' })}
+        preventClose={actionLoading}
         title={t('rescheduleTitle')}
         subtitle={t('rescheduleSubtitle')}
         maxWidth="sm"
@@ -675,6 +688,36 @@ export default function AdminAppointmentsPage() {
           void handleUpdateDetails(pendingQuickConfirm.targetStatus);
         }}
         onCancel={() => setPendingQuickConfirm(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        title={t('cancelTitle')}
+        message={t('cancelSubtitle')}
+        details={(() => {
+          const appt = appointments.find((a) => a.id === cancelModal.id);
+          return [
+            ...(appt
+              ? [
+                  { label: t('labelPatient'), value: appt.patient.user.fullName },
+                  { label: t('labelDoctor'), value: formatDoctorDisplayName(appt.doctor.fullName) },
+                  {
+                    label: t('labelScheduledTime'),
+                    value: formatLocalizedDate(appt.scheduledAt, locale, 'dateTime'),
+                  },
+                ]
+              : []),
+            {
+              label: t('labelCancellationReason'),
+              value: cancelModal.reason.trim(),
+            },
+          ] satisfies ConfirmDialogDetail[];
+        })()}
+        confirmLabel={t('confirmCancelBtn')}
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={() => void executeCancel()}
+        onCancel={() => setConfirmCancelOpen(false)}
       />
     </div>
   );

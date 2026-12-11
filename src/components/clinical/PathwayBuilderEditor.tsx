@@ -10,6 +10,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -23,6 +24,11 @@ import {
   ArrowLeft,
   MoveUp,
   MoveDown,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  Pencil,
+  Check,
 } from 'lucide-react';
 
 interface ClinicalStepConfig {
@@ -183,7 +189,8 @@ function serializeStages(stages: StageGroup[]): string {
 type PendingPathwayConfirm =
   | { kind: 'APPLY_PRESET'; template: PathwayTemplate; grouped: StageGroup[] }
   | { kind: 'REMOVE_STAGE'; stageIdx: number; stageName: string; stepCount: number }
-  | { kind: 'REMOVE_STEP'; stageIdx: number; stepIdx: number; stageName: string; stepTitle: string };
+  | { kind: 'REMOVE_STEP'; stageIdx: number; stepIdx: number; stageName: string; stepTitle: string }
+  | { kind: 'SAVE_PATHWAY'; totalStages: number; totalMilestones: number };
 
 export function PathwayBuilderEditor({
   caseId,
@@ -210,6 +217,9 @@ export function PathwayBuilderEditor({
   const [pendingConfirm, setPendingConfirm] = useState<PendingPathwayConfirm | null>(null);
 
   const [stages, setStages] = useState<StageGroup[]>(INITIAL_DEFAULT_STAGES);
+  const [showPresetsPanel, setShowPresetsPanel] = useState(false);
+  const [expandedStages, setExpandedStages] = useState<Record<number, boolean>>({ 0: true });
+  const [editingStepKey, setEditingStepKey] = useState<string | null>(null);
 
   const isDirty = useMemo(
     () => savedSnapshotJson !== null && serializeStages(stages) !== savedSnapshotJson,
@@ -252,8 +262,19 @@ export function PathwayBuilderEditor({
           const grouped = groupStepsIntoStages(steps);
           setStages(grouped);
           setSavedSnapshotJson(serializeStages(grouped));
+          const nextExpanded: Record<number, boolean> = {};
+          grouped.forEach((st, idx) => {
+            if (st.steps.some((s) => s.status === 'IN_PROGRESS' || s.status === 'ACTION_REQUIRED')) {
+              nextExpanded[idx] = true;
+            }
+          });
+          if (Object.keys(nextExpanded).length === 0) {
+            nextExpanded[0] = true;
+          }
+          setExpandedStages(nextExpanded);
         } else {
           setSavedSnapshotJson(serializeStages(INITIAL_DEFAULT_STAGES));
+          setShowPresetsPanel(true);
         }
       }
     } catch (err) {
@@ -284,6 +305,9 @@ export function PathwayBuilderEditor({
   const executeApplyPresetTemplate = (template: PathwayTemplate, grouped: StageGroup[]) => {
     const presetSteps: ClinicalStepConfig[] = template.steps || [];
     setStages(grouped);
+    setExpandedStages({ 0: true });
+    setEditingStepKey(null);
+    setShowPresetsPanel(false);
     setPendingConfirm(null);
     toast.success(
       t('toasts.presetApplied', {
@@ -300,6 +324,7 @@ export function PathwayBuilderEditor({
     customCategory: string = 'PRE_OP',
     customNotes?: string
   ) => {
+    const nextIdx = stages.length;
     const nextOrder = stages.length + 1;
     const newStageName = customTitle
       ? t('titledStageName', { order: nextOrder, title: customTitle })
@@ -325,6 +350,8 @@ export function PathwayBuilderEditor({
         ],
       },
     ]);
+    setExpandedStages((prev) => ({ ...prev, [nextIdx]: true }));
+    setEditingStepKey(`${nextIdx}-0`);
     toast.info(t('toasts.stageAdded', { name: newStageName }), t('toasts.stageAddedTitle'));
   };
 
@@ -365,6 +392,7 @@ export function PathwayBuilderEditor({
   };
 
   const addSubStepToStage = (stageIdx: number) => {
+    const nextStepIdx = stages[stageIdx]?.steps.length ?? 0;
     setStages((prev) =>
       prev.map((stage, idx) => {
         if (idx !== stageIdx) return stage;
@@ -390,6 +418,8 @@ export function PathwayBuilderEditor({
         };
       })
     );
+    setExpandedStages((prev) => ({ ...prev, [stageIdx]: true }));
+    setEditingStepKey(`${stageIdx}-${nextStepIdx}`);
   };
 
   const updateStageName = (stageIdx: number, newName: string) => {
@@ -485,7 +515,7 @@ export function PathwayBuilderEditor({
     setPendingConfirm(null);
   };
 
-  const handleSavePathway = async () => {
+  const executeSavePathway = async () => {
     setIsSaving(true);
     try {
       const allSteps: ClinicalStepConfig[] = [];
@@ -512,6 +542,7 @@ export function PathwayBuilderEditor({
 
       const data = await res.json();
       if (data.success) {
+        setEditingStepKey(null);
         toast.success(
           t('toasts.saved', { milestones: allSteps.length, stages: stages.length }),
           t('toasts.savedTitle')
@@ -530,7 +561,17 @@ export function PathwayBuilderEditor({
       );
     } finally {
       setIsSaving(false);
+      setPendingConfirm(null);
     }
+  };
+
+  const handleSavePathway = () => {
+    const totalMilestones = stages.reduce((sum, st) => sum + st.steps.length, 0);
+    setPendingConfirm({
+      kind: 'SAVE_PATHWAY',
+      totalStages: stages.length,
+      totalMilestones,
+    });
   };
 
   if (isLoading) {
@@ -575,7 +616,17 @@ export function PathwayBuilderEditor({
               {t('embeddedSubtitle')}
             </p>
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              onClick={() => setShowPresetsPanel((prev) => !prev)}
+              variant="secondary"
+              size="sm"
+              disabled={isClosed}
+            >
+              <Layers className="w-4 h-4" aria-hidden="true" />
+              <span>{showPresetsPanel ? t('hideTemplatesBtn') : t('toggleTemplatesBtn')}</span>
+            </Button>
             <Button
               onClick={() => addCustomStage()}
               variant="secondary"
@@ -614,7 +665,17 @@ export function PathwayBuilderEditor({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              onClick={() => setShowPresetsPanel((prev) => !prev)}
+              variant="secondary"
+              size="sm"
+              disabled={isClosed}
+            >
+              <Layers className="w-4 h-4" aria-hidden="true" />
+              <span>{showPresetsPanel ? t('hideTemplatesBtn') : t('toggleTemplatesBtn')}</span>
+            </Button>
             <Button
               onClick={() => addCustomStage()}
               variant="secondary"
@@ -642,98 +703,105 @@ export function PathwayBuilderEditor({
         </Card>
       )}
 
-      <Card className="p-5 bg-surface-50 border-surface-200 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-          <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-            {t('presetsTitle')}
-          </h2>
-          <span className="text-xs font-medium text-surface-500">
-            {t('presetsScope')}
-          </span>
-        </div>
+      {showPresetsPanel && (
+        <Card className="p-5 bg-surface-50 border-surface-200 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+              {t('presetsTitle')}
+            </h2>
+            <span className="text-xs font-medium text-surface-500">
+              {t('presetsScope')}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {presetTemplates.map((tpl) => (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {presetTemplates.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                disabled={isClosed}
+                onClick={() => applyPresetTemplate(tpl)}
+                className="p-3.5 rounded-md bg-white border border-surface-200 hover:border-primary-400 text-left transition-colors shadow-2xs space-y-1 disabled:opacity-50"
+              >
+                <h3 className="text-xs font-semibold text-surface-900">{tpl.specialtyName}</h3>
+                <p className="text-xs text-surface-500 line-clamp-2 leading-relaxed">
+                  {tpl.description}
+                </p>
+              </button>
+            ))}
+          </div>
+
+          <div className="pt-3 border-t border-surface-200 flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-medium text-surface-600">
+              {t('quickAddLabel')}
+            </span>
             <button
-              key={tpl.id}
               type="button"
               disabled={isClosed}
-              onClick={() => applyPresetTemplate(tpl)}
-              className="p-3.5 rounded-lg bg-white border border-surface-200 hover:border-primary-400 text-left transition-colors shadow-2xs space-y-1 disabled:opacity-50"
+              onClick={() =>
+                addCustomStage(
+                  t('quickAdd.complicationTitle'),
+                  'PRE_OP',
+                  t('quickAdd.complicationNotes')
+                )
+              }
+              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
             >
-              <h3 className="text-xs font-semibold text-surface-900">{tpl.specialtyName}</h3>
-              <p className="text-xs text-surface-500 line-clamp-2 leading-relaxed">
-                {tpl.description}
-              </p>
+              {t('quickAdd.complicationBtn')}
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              disabled={isClosed}
+              onClick={() =>
+                addCustomStage(
+                  t('quickAdd.chemoTitle'),
+                  'TREATMENT',
+                  t('quickAdd.chemoNotes')
+                )
+              }
+              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            >
+              {t('quickAdd.chemoBtn')}
+            </button>
+            <button
+              type="button"
+              disabled={isClosed}
+              onClick={() =>
+                addCustomStage(
+                  t('quickAdd.revisionTitle'),
+                  'TREATMENT',
+                  t('quickAdd.revisionNotes')
+                )
+              }
+              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            >
+              {t('quickAdd.revisionBtn')}
+            </button>
+            <button
+              type="button"
+              disabled={isClosed}
+              onClick={() =>
+                addCustomStage(
+                  t('quickAdd.icuTitle'),
+                  'POST_OP',
+                  t('quickAdd.icuNotes')
+                )
+              }
+              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+            >
+              {t('quickAdd.icuBtn')}
+            </button>
+          </div>
+        </Card>
+      )}
 
-        <div className="pt-3 border-t border-surface-200 flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-medium text-surface-600">
-            {t('quickAddLabel')}
-          </span>
-          <button
-            type="button"
-            disabled={isClosed}
-            onClick={() =>
-              addCustomStage(
-                t('quickAdd.complicationTitle'),
-                'PRE_OP',
-                t('quickAdd.complicationNotes')
-              )
-            }
-            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
-          >
-            {t('quickAdd.complicationBtn')}
-          </button>
-          <button
-            type="button"
-            disabled={isClosed}
-            onClick={() =>
-              addCustomStage(
-                t('quickAdd.chemoTitle'),
-                'TREATMENT',
-                t('quickAdd.chemoNotes')
-              )
-            }
-            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
-          >
-            {t('quickAdd.chemoBtn')}
-          </button>
-          <button
-            type="button"
-            disabled={isClosed}
-            onClick={() =>
-              addCustomStage(
-                t('quickAdd.revisionTitle'),
-                'TREATMENT',
-                t('quickAdd.revisionNotes')
-              )
-            }
-            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
-          >
-            {t('quickAdd.revisionBtn')}
-          </button>
-          <button
-            type="button"
-            disabled={isClosed}
-            onClick={() =>
-              addCustomStage(
-                t('quickAdd.icuTitle'),
-                'POST_OP',
-                t('quickAdd.icuNotes')
-              )
-            }
-            className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
-          >
-            {t('quickAdd.icuBtn')}
-          </button>
-        </div>
-      </Card>
-
-      <div className="space-y-5">
+      <div className="space-y-4">
         {stages.map((stage, stageIdx) => {
+          const isExpanded = Boolean(expandedStages[stageIdx]);
+          const completedCount = stage.steps.filter((s) => s.status === 'COMPLETED').length;
+          const hasActiveStep = stage.steps.some(
+            (s) => s.status === 'IN_PROGRESS' || s.status === 'ACTION_REQUIRED'
+          );
           const stageHasLockedCompletedStep =
             role !== 'ADMIN' &&
             stage.steps.some(
@@ -742,34 +810,52 @@ export function PathwayBuilderEditor({
                 s.status === 'COMPLETED'
             );
           return (
-          <Card key={stageIdx} className="p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-200 pb-4">
-              <div className="flex items-center gap-3 flex-1">
-                <span className="w-8 h-8 rounded-md bg-surface-100 text-surface-700 border border-surface-200 font-semibold text-xs tabular-nums flex items-center justify-center shrink-0">
+          <Card key={stageIdx} className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={t('expandStageAria', { order: stageIdx + 1 })}
+                onClick={() =>
+                  setExpandedStages((prev) => ({ ...prev, [stageIdx]: !prev[stageIdx] }))
+                }
+                className="flex items-center gap-3 flex-1 min-h-10 text-left group"
+              >
+                <span
+                  className={`w-7 h-7 rounded-md font-semibold text-xs tabular-nums flex items-center justify-center shrink-0 border ${
+                    completedCount === stage.steps.length && stage.steps.length > 0
+                      ? 'bg-success-50 text-success-700 border-success-200'
+                      : hasActiveStep
+                      ? 'bg-primary-50 text-primary-700 border-primary-200'
+                      : 'bg-surface-100 text-surface-700 border-surface-200'
+                  }`}
+                >
                   {stageIdx + 1}
                 </span>
-                <div className="flex-1">
-                  <label className="text-xs font-medium text-surface-500 block mb-1">
-                    {t('stageNameLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    aria-label={t('stageNameAria', { order: stageIdx + 1 })}
-                    value={stage.stageName}
-                    onChange={(e) => updateStageName(stageIdx, e.target.value)}
-                    disabled={isClosed}
-                    className="w-full min-h-11 text-sm font-semibold text-surface-900 bg-white border border-surface-400 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                    placeholder={t('stageNamePlaceholder')}
-                  />
+                <div className="min-w-0 flex-1">
+                  <span className="text-sm font-semibold text-surface-900 group-hover:text-primary-700 transition-colors block truncate">
+                    {stage.stageName || t('stageFallback', { order: stageIdx + 1 })}
+                  </span>
+                  <span className="text-xs text-surface-500 tabular-nums">
+                    {t('completedProgress', {
+                      completed: completedCount,
+                      total: stage.steps.length,
+                    })}
+                  </span>
                 </div>
-              </div>
+                {isExpanded ? (
+                  <ChevronDown className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
+                )}
+              </button>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => moveStageUp(stageIdx)}
                   disabled={stageIdx === 0 || isClosed}
-                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
                   aria-label={t('moveUpAria', { order: stageIdx + 1 })}
                   title={t('moveUpTitle')}
                 >
@@ -779,7 +865,7 @@ export function PathwayBuilderEditor({
                   type="button"
                   onClick={() => moveStageDown(stageIdx)}
                   disabled={stageIdx === stages.length - 1 || isClosed}
-                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
                   aria-label={t('moveDownAria', { order: stageIdx + 1 })}
                   title={t('moveDownTitle')}
                 >
@@ -799,7 +885,7 @@ export function PathwayBuilderEditor({
                   <button
                     type="button"
                     onClick={() => removeStage(stageIdx)}
-                    className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                    className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                     aria-label={t('deleteStageAria', { order: stageIdx + 1 })}
                     title={t('deleteStageTitle')}
                   >
@@ -809,145 +895,250 @@ export function PathwayBuilderEditor({
               </div>
             </div>
 
-            <div className="space-y-3 relative border-s border-surface-200 ms-4 ps-4">
-              {stage.steps.map((step, stepIdx) => {
-                const isRestrictedRoleStep =
-                  role !== 'ADMIN' &&
-                  (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN');
-                const lockRestrictedFields = isClosed || isRestrictedRoleStep;
-                const lockCompletedRestricted =
-                  isClosed || (isRestrictedRoleStep && step.status === 'COMPLETED');
-                return (
-                <div
-                  key={step.id || stepIdx}
-                  className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-3 relative"
-                >
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                    <div className="md:col-span-5 space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('milestoneTitleLabel')}
-                      </label>
-                      <input
-                        type="text"
-                        aria-label={t('milestoneTitleAria', { order: stepIdx + 1 })}
-                        value={step.title}
-                        onChange={(e) => updateSubStep(stageIdx, stepIdx, 'title', e.target.value)}
-                        disabled={lockCompletedRestricted}
-                        className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                        placeholder={t('milestoneTitlePlaceholder')}
-                        required
-                      />
-                    </div>
-
-                    <div className="md:col-span-3">
-                      <Select
-                        label={t('categoryLabel')}
-                        ariaLabel={t('categoryAria', { order: stepIdx + 1 })}
-                        value={step.category}
-                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'category', val)}
-                        disabled={lockCompletedRestricted}
-                        options={CATEGORY_VALUES.map((val) => ({
-                          value: val,
-                          label: t(`categories.${val}`),
-                        }))}
-                      />
-                    </div>
-
-                    <div className="md:col-span-3">
-                      <Select
-                        label={t('statusLabel')}
-                        ariaLabel={t('statusAria', { order: stepIdx + 1 })}
-                        value={step.status}
-                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'status', val)}
-                        disabled={lockRestrictedFields}
-                        options={STEP_STATUS_VALUES.map((val) => ({
-                          value: val,
-                          label: t(`stepStatuses.${val}`),
-                        }))}
-                      />
-                    </div>
-
-                    <div className="md:col-span-1 flex items-center justify-end pt-4">
-                      {stage.steps.length > 1 && !lockCompletedRestricted && (
-                        <button
-                          type="button"
-                          onClick={() => removeSubStep(stageIdx, stepIdx)}
-                          aria-label={t('deleteMilestoneAria', {
-                            target: step.title || String(stepIdx + 1),
-                          })}
-                          title={t('deleteMilestoneTitle')}
-                          className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2 border-t border-surface-200">
-                    <div>
-                      <Select
-                        label={t('decisionLabel')}
-                        ariaLabel={t('decisionAria', { order: stepIdx + 1 })}
-                        value={step.decisionBranch || ''}
-                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'decisionBranch', val)}
-                        disabled={lockRestrictedFields}
-                        options={DECISION_BRANCH_PAIRS.map((b) => ({
-                          value: b.value,
-                          label: t(`decisionBranches.${b.key}`),
-                        }))}
-                      />
-                    </div>
-
-                    <div>
-                      <Select
-                        label={t('actionLabel')}
-                        ariaLabel={t('actionAria', { order: stepIdx + 1 })}
-                        value={step.actionType || ''}
-                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'actionType', val)}
-                        disabled={lockCompletedRestricted}
-                        options={ACTION_TYPE_PAIRS.map((a) => ({
-                          value: a.value,
-                          label: t(`actionTypes.${a.key}`),
-                        }))}
-                      />
-                    </div>
-
-                    <div>
-                      <Select
-                        label={t('roleLabel')}
-                        ariaLabel={t('roleAria', { order: stepIdx + 1 })}
-                        value={step.requiredRole || ''}
-                        onChange={(val) => updateSubStep(stageIdx, stepIdx, 'requiredRole', val)}
-                        disabled={lockCompletedRestricted}
-                        options={ROLE_OPTION_PAIRS.map((r) => ({
-                          value: r.value,
-                          label: t(`roles.${r.key}`),
-                        }))}
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-surface-600 block">
-                        {t('notesLabel')}
-                      </label>
-                      <input
-                        type="text"
-                        aria-label={t('notesAria', { order: stepIdx + 1 })}
-                        value={step.doctorNotes || ''}
-                        onChange={(e) =>
-                          updateSubStep(stageIdx, stepIdx, 'doctorNotes', e.target.value)
-                        }
-                        disabled={lockRestrictedFields}
-                        className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
-                        placeholder={t('notesPlaceholder')}
-                      />
-                    </div>
-                  </div>
+            {isExpanded && (
+              <div className="pt-3 border-t border-surface-200 space-y-3">
+                <div>
+                  <label className="text-xs font-medium text-surface-600 block mb-1">
+                    {t('stageNameLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    aria-label={t('stageNameAria', { order: stageIdx + 1 })}
+                    value={stage.stageName}
+                    onChange={(e) => updateStageName(stageIdx, e.target.value)}
+                    disabled={isClosed}
+                    className="w-full min-h-10 text-sm font-medium text-surface-900 bg-white border border-surface-300 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                    placeholder={t('stageNamePlaceholder')}
+                  />
                 </div>
-                );
-              })}
-            </div>
+
+                <div className="space-y-2.5 relative border-s border-surface-200 ms-3 ps-3.5">
+                  {stage.steps.map((step, stepIdx) => {
+                    const stepKey = `${stageIdx}-${stepIdx}`;
+                    const isEditingStep = editingStepKey === stepKey;
+                    const isRestrictedRoleStep =
+                      role !== 'ADMIN' &&
+                      (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN');
+                    const lockRestrictedFields = isClosed || isRestrictedRoleStep;
+                    const lockCompletedRestricted =
+                      isClosed || (isRestrictedRoleStep && step.status === 'COMPLETED');
+                    const statusVariant =
+                      step.status === 'COMPLETED'
+                        ? 'success'
+                        : step.status === 'ACTION_REQUIRED'
+                        ? 'danger'
+                        : step.status === 'IN_PROGRESS'
+                        ? 'info'
+                        : 'default';
+                    const roleKey =
+                      ROLE_OPTION_PAIRS.find((r) => r.value === (step.requiredRole || ''))?.key ||
+                      'ANY';
+
+                    if (!isEditingStep) {
+                      return (
+                        <div
+                          key={step.id || stepIdx}
+                          className="p-3 bg-surface-50/70 rounded-md border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-semibold text-surface-500 tabular-nums">
+                                {stageIdx + 1}.{stepIdx + 1}
+                              </span>
+                              <span className="text-sm font-medium text-surface-900">
+                                {step.title || t('subStepFallback', { order: stepIdx + 1 })}
+                              </span>
+                              <Badge variant={statusVariant} size="sm" dot>
+                                {t(`stepStatuses.${step.status}`)}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-surface-500">
+                              <span>{t(`categories.${step.category}`)}</span>
+                              <span>•</span>
+                              <span>{t(`roles.${roleKey}`)}</span>
+                              {step.doctorNotes && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-surface-600 truncate max-w-md">
+                                    {step.doctorNotes}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!isClosed && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setEditingStepKey(stepKey)}
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{t('editStepBtn')}</span>
+                              </Button>
+                            )}
+                            {stage.steps.length > 1 && !lockCompletedRestricted && (
+                              <button
+                                type="button"
+                                onClick={() => removeSubStep(stageIdx, stepIdx)}
+                                aria-label={t('deleteMilestoneAria', {
+                                  target: step.title || String(stepIdx + 1),
+                                })}
+                                title={t('deleteMilestoneTitle')}
+                                className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
+                              >
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                    <div
+                      key={step.id || stepIdx}
+                      className="p-4 bg-surface-50 rounded-md border border-primary-200 space-y-3 relative"
+                    >
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                        <div className="md:col-span-5 space-y-1">
+                          <label className="text-xs font-medium text-surface-600 block">
+                            {t('milestoneTitleLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            aria-label={t('milestoneTitleAria', { order: stepIdx + 1 })}
+                            value={step.title}
+                            onChange={(e) => updateSubStep(stageIdx, stepIdx, 'title', e.target.value)}
+                            disabled={lockCompletedRestricted}
+                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                            placeholder={t('milestoneTitlePlaceholder')}
+                            required
+                          />
+                        </div>
+
+                        <div className="md:col-span-3">
+                          <Select
+                            label={t('categoryLabel')}
+                            ariaLabel={t('categoryAria', { order: stepIdx + 1 })}
+                            value={step.category}
+                            onChange={(val) => updateSubStep(stageIdx, stepIdx, 'category', val)}
+                            disabled={lockCompletedRestricted}
+                            options={CATEGORY_VALUES.map((val) => ({
+                              value: val,
+                              label: t(`categories.${val}`),
+                            }))}
+                          />
+                        </div>
+
+                        <div className="md:col-span-3">
+                          <Select
+                            label={t('statusLabel')}
+                            ariaLabel={t('statusAria', { order: stepIdx + 1 })}
+                            value={step.status}
+                            onChange={(val) => updateSubStep(stageIdx, stepIdx, 'status', val)}
+                            disabled={lockRestrictedFields}
+                            options={STEP_STATUS_VALUES.map((val) => ({
+                              value: val,
+                              label: t(`stepStatuses.${val}`),
+                            }))}
+                          />
+                        </div>
+
+                        <div className="md:col-span-1 flex items-center justify-end gap-1 pt-4">
+                          <button
+                            type="button"
+                            onClick={() => setEditingStepKey(null)}
+                            className="inline-flex items-center justify-center w-10 h-10 text-primary-700 hover:bg-primary-50 rounded-md"
+                            title={t('doneStepBtn')}
+                            aria-label={t('doneStepBtn')}
+                          >
+                            <Check className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          {stage.steps.length > 1 && !lockCompletedRestricted && (
+                            <button
+                              type="button"
+                              onClick={() => removeSubStep(stageIdx, stepIdx)}
+                              aria-label={t('deleteMilestoneAria', {
+                                target: step.title || String(stepIdx + 1),
+                              })}
+                              title={t('deleteMilestoneTitle')}
+                              className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2 border-t border-surface-200">
+                        <div>
+                          <Select
+                            label={t('decisionLabel')}
+                            ariaLabel={t('decisionAria', { order: stepIdx + 1 })}
+                            value={step.decisionBranch || ''}
+                            onChange={(val) => updateSubStep(stageIdx, stepIdx, 'decisionBranch', val)}
+                            disabled={lockRestrictedFields}
+                            options={DECISION_BRANCH_PAIRS.map((b) => ({
+                              value: b.value,
+                              label: t(`decisionBranches.${b.key}`),
+                            }))}
+                          />
+                        </div>
+
+                        <div>
+                          <Select
+                            label={t('actionLabel')}
+                            ariaLabel={t('actionAria', { order: stepIdx + 1 })}
+                            value={step.actionType || ''}
+                            onChange={(val) => updateSubStep(stageIdx, stepIdx, 'actionType', val)}
+                            disabled={lockCompletedRestricted}
+                            options={ACTION_TYPE_PAIRS.map((a) => ({
+                              value: a.value,
+                              label: t(`actionTypes.${a.key}`),
+                            }))}
+                          />
+                        </div>
+
+                        <div>
+                          <Select
+                            label={t('roleLabel')}
+                            ariaLabel={t('roleAria', { order: stepIdx + 1 })}
+                            value={step.requiredRole || ''}
+                            onChange={(val) => updateSubStep(stageIdx, stepIdx, 'requiredRole', val)}
+                            disabled={lockCompletedRestricted}
+                            options={ROLE_OPTION_PAIRS.map((r) => ({
+                              value: r.value,
+                              label: t(`roles.${r.key}`),
+                            }))}
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-xs font-medium text-surface-600 block">
+                            {t('notesLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            aria-label={t('notesAria', { order: stepIdx + 1 })}
+                            value={step.doctorNotes || ''}
+                            onChange={(e) =>
+                              updateSubStep(stageIdx, stepIdx, 'doctorNotes', e.target.value)
+                            }
+                            disabled={lockRestrictedFields}
+                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                            placeholder={t('notesPlaceholder')}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </Card>
           );
         })}
@@ -1025,6 +1216,33 @@ export function PathwayBuilderEditor({
               confirmLabel={t('confirmRemoveStage.confirmLabel')}
               variant="danger"
               onConfirm={() => executeRemoveStage(pendingConfirm.stageIdx)}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'SAVE_PATHWAY') {
+          const details: ConfirmDialogDetail[] = [
+            {
+              label: t('confirmSave.stagesLabel'),
+              value: String(pendingConfirm.totalStages),
+            },
+            {
+              label: t('confirmSave.milestonesLabel'),
+              value: String(pendingConfirm.totalMilestones),
+            },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('confirmSave.title')}
+              message={t('confirmSave.message')}
+              details={details}
+              confirmLabel={t('confirmSave.confirmLabel')}
+              variant="primary"
+              loading={isSaving}
+              onConfirm={() => void executeSavePathway()}
               onCancel={() => setPendingConfirm(null)}
             />
           );

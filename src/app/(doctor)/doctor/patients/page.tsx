@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { toast } from '@/components/ui/Toast';
 import { translateApiError } from '@/lib/i18n/format';
 import {
@@ -22,6 +23,8 @@ import {
   Droplets,
   Plane,
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   X,
 } from 'lucide-react';
 
@@ -74,6 +77,7 @@ function normalizeList(items: unknown[] | undefined | null): string[] {
 
 export default function DoctorPatientsPage() {
   const t = useTranslations('portals.doctor.patients');
+  const tCommonActions = useTranslations('common.actions');
   const tErrors = useTranslations('errors');
   const tRef = useRef(t);
   const tErrorsRef = useRef(tErrors);
@@ -85,6 +89,7 @@ export default function DoctorPatientsPage() {
   const [patients, setPatients] = useState<DoctorPatient[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
 
   const loadPatients = useCallback(async (isCancelled?: () => boolean) => {
     try {
@@ -144,36 +149,33 @@ export default function DoctorPatientsPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">{t('title')}</h1>
-          <p className="text-sm text-surface-500 mt-0.5">
-            {t('subtitle')}
-          </p>
-        </div>
-
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-surface-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-          <input
-            type="text"
-            aria-label={t('searchAria')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            className="w-full min-h-11 ps-10 pe-10 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label={t('clearSearch')}
-              className="absolute end-0 top-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-surface-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              type="text"
+              aria-label={t('searchAria')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              className="w-full min-h-11 ps-10 pe-10 py-2 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('clearSearch')}
+                className="absolute end-0 top-0 w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {loading ? (
         <div className="flex items-center justify-center py-20">
@@ -187,20 +189,21 @@ export default function DoctorPatientsPage() {
           {searchQuery ? t('emptySearch') : t('emptyDefault')}
         </Card>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           {filteredPatients.map((patient) => {
             const allergies = normalizeList(patient.medicalProfile?.allergies);
             const chronicConditions = normalizeList(patient.medicalProfile?.chronicConditions);
             const medications = normalizeList(patient.medicalProfile?.medications);
             const surgeries = normalizeList(patient.medicalProfile?.surgeries);
             const activeCases = patient.cases ?? [];
+            const isHistoryExpanded = Boolean(expandedHistoryIds[patient.id]);
 
             return (
-              <Card key={patient.id} className="p-5 space-y-4 flex flex-col justify-between">
-                <div className="space-y-4">
+              <Card key={patient.id} className="p-5 space-y-3.5 flex flex-col justify-between">
+                <div className="space-y-3.5">
                   {/* Patient Header */}
                   <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-surface-200">
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="text-base font-semibold text-surface-900">
                         {patient.user.fullName}
                       </h2>
@@ -214,7 +217,7 @@ export default function DoctorPatientsPage() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <UrgencyBadge level={patient.urgencyLevel} />
                       {patient.bloodGroup && (
                         <Badge variant="info" size="sm">
@@ -224,70 +227,112 @@ export default function DoctorPatientsPage() {
                     </div>
                   </div>
 
-                  {/* Clinical Safety Alerts */}
-                  <div className="space-y-3 text-sm leading-relaxed">
-                    <div
-                      className={`p-3 rounded-md border ${
-                        allergies.length > 0
-                          ? 'bg-danger-50/70 border-danger-200 text-danger-900'
-                          : 'bg-surface-50 border-surface-200 text-surface-600'
-                      }`}
+                  {/* Critical Allergy Safety Strip (Always Visible) */}
+                  <div
+                    className={`px-3 py-2.5 rounded-md border flex flex-wrap items-center justify-between gap-2 ${
+                      allergies.length > 0
+                        ? 'bg-danger-50/70 border-danger-200 text-danger-900'
+                        : 'bg-surface-50 border-surface-200 text-surface-600'
+                    }`}
+                  >
+                    <span className="font-semibold inline-flex items-center gap-1.5 text-xs">
+                      <AlertTriangle
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {t('allergiesLabel')}
+                    </span>
+                    {allergies.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {allergies.map((allergy, idx) => (
+                          <span
+                            key={`${patient.id}-allergy-${idx}`}
+                            className="px-2 py-0.5 rounded bg-danger-100 text-danger-800 border border-danger-200 text-xs font-medium"
+                          >
+                            {allergy}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-surface-500">{t('noAllergies')}</span>
+                    )}
+                  </div>
+
+                  {/* Collapsible Medical History & Chronic Conditions Toggle */}
+                  <div className="rounded-md border border-surface-200 bg-surface-50/70 overflow-hidden">
+                    <button
+                      type="button"
+                      aria-expanded={isHistoryExpanded}
+                      onClick={() =>
+                        setExpandedHistoryIds((prev) => ({
+                          ...prev,
+                          [patient.id]: !isHistoryExpanded,
+                        }))
+                      }
+                      className="w-full min-h-10 px-3 py-2 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:bg-surface-100/80 transition-colors text-start"
                     >
-                      <p className="font-semibold flex items-center gap-1.5 mb-1.5 text-sm">
-                        <AlertTriangle
-                          className={`w-4 h-4 ${
-                            allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'
-                          }`}
-                        />
-                        {t('allergiesLabel')}
-                      </p>
-                      {allergies.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {allergies.map((allergy, idx) => (
-                            <span
-                              key={`${patient.id}-allergy-${idx}`}
-                              className="px-2.5 py-0.5 rounded-md bg-danger-100 text-danger-800 border border-danger-200 text-sm font-medium leading-relaxed"
-                            >
-                              {allergy}
-                            </span>
-                          ))}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <HeartPulse className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                          <span>{t('chronicLabel')}:</span>
+                          <strong className="text-surface-900">{chronicConditions.length}</strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Pill className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                          <span>{t('medicationsLabel')}:</span>
+                          <strong className="text-surface-900">{medications.length}</strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Scissors className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                          <span>{t('surgeriesLabel')}:</span>
+                          <strong className="text-surface-900">{surgeries.length}</strong>
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-primary-700 shrink-0">
+                        <span>{isHistoryExpanded ? tCommonActions('close') : tCommonActions('view')}</span>
+                        {isHistoryExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+
+                    {isHistoryExpanded && (
+                      <div className="p-3 border-t border-surface-200 bg-white grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                          <p className="font-semibold text-surface-700 flex items-center gap-1.5">
+                            <HeartPulse className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                            <span>{t('chronicLabel')}</span>
+                          </p>
+                          <p className={`leading-relaxed ${chronicConditions.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
+                            {chronicConditions.length > 0 ? chronicConditions.join(', ') : t('noneListed')}
+                          </p>
                         </div>
-                      ) : (
-                        <span className="text-sm text-surface-500">{t('noAllergies')}</span>
-                      )}
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
-                          <HeartPulse className="w-3.5 h-3.5 text-surface-500" />
-                          {t('chronicLabel')}
-                        </p>
-                        <p className={`text-sm leading-relaxed ${chronicConditions.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {chronicConditions.length > 0 ? chronicConditions.join(', ') : t('noneListed')}
-                        </p>
-                      </div>
+                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                          <p className="font-semibold text-surface-700 flex items-center gap-1.5">
+                            <Pill className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                            <span>{t('medicationsLabel')}</span>
+                          </p>
+                          <p className={`leading-relaxed ${medications.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
+                            {medications.length > 0 ? medications.join(', ') : t('noneListed')}
+                          </p>
+                        </div>
 
-                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
-                          <Pill className="w-3.5 h-3.5 text-surface-500" />
-                          {t('medicationsLabel')}
-                        </p>
-                        <p className={`text-sm leading-relaxed ${medications.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {medications.length > 0 ? medications.join(', ') : t('noneListed')}
-                        </p>
+                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                          <p className="font-semibold text-surface-700 flex items-center gap-1.5">
+                            <Scissors className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
+                            <span>{t('surgeriesLabel')}</span>
+                          </p>
+                          <p className={`leading-relaxed ${surgeries.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
+                            {surgeries.length > 0 ? surgeries.join(', ') : t('noneListed')}
+                          </p>
+                        </div>
                       </div>
-
-                      <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-surface-600 flex items-center gap-1.5 mb-1">
-                          <Scissors className="w-3.5 h-3.5 text-surface-500" />
-                          {t('surgeriesLabel')}
-                        </p>
-                        <p className={`text-sm leading-relaxed ${surgeries.length > 0 ? 'text-surface-800 font-medium' : 'text-surface-500'}`}>
-                          {surgeries.length > 0 ? surgeries.join(', ') : t('noneListed')}
-                        </p>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </div>
 

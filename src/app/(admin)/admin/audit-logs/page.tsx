@@ -45,12 +45,12 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
     return (
       <div className="text-xs space-y-1">
         {oldVal !== undefined && oldVal !== null && (
-          <div className="text-danger-700 bg-danger-50 px-2.5 py-1 rounded-md border border-danger-200 line-through">
+          <div className="text-danger-700 bg-danger-50 px-2.5 py-1 rounded-md border border-danger-200 line-through break-words">
             - {String(oldVal)}
           </div>
         )}
         {newVal !== undefined && newVal !== null && (
-          <div className="text-success-700 bg-success-50 px-2.5 py-1 rounded-md border border-success-200 font-medium">
+          <div className="text-success-700 bg-success-50 px-2.5 py-1 rounded-md border border-success-200 font-medium break-words">
             + {String(newVal)}
           </div>
         )}
@@ -80,7 +80,7 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
 
   return (
     <div className="border border-surface-200 rounded-md overflow-hidden text-xs bg-white divide-y divide-surface-200 w-full">
-      <div className="px-3 py-2 bg-surface-100 font-semibold text-surface-600 uppercase tracking-wide text-xs grid grid-cols-3 gap-4">
+      <div className="hidden sm:grid sm:grid-cols-3 gap-4 px-3 py-2 bg-surface-100 font-semibold text-surface-600 text-xs">
         <span>{t('diffField')}</span>
         <span>{t('diffBefore')}</span>
         <span>{t('diffAfter')}</span>
@@ -88,20 +88,22 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
       {changes.map((c) => {
         if (c.type === 'unchanged') return null;
         return (
-          <div key={c.key} className="px-3 py-2 grid grid-cols-3 gap-4 items-center">
-            <span className="font-mono font-medium text-surface-700">{c.key}</span>
-            <div className="min-w-0 break-all">
+          <div key={c.key} className="px-3 py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 items-start">
+            <span className="font-mono font-medium text-surface-800 break-words">{c.key}</span>
+            <div className="min-w-0 break-words">
+              <span className="sm:hidden text-[11px] font-medium text-surface-500 mr-1.5">{t('diffBefore')}:</span>
               {c.oldValue !== undefined ? (
-                <span className="px-1.5 py-0.5 rounded bg-danger-50 text-danger-700 border border-danger-200 line-through font-mono">
+                <span className="inline-block max-w-full break-words px-1.5 py-0.5 rounded bg-danger-50 text-danger-700 border border-danger-200 line-through font-mono">
                   {typeof c.oldValue === 'object' ? JSON.stringify(c.oldValue) : String(c.oldValue)}
                 </span>
               ) : (
                 <span className="text-surface-300">—</span>
               )}
             </div>
-            <div className="min-w-0 break-all">
+            <div className="min-w-0 break-words">
+              <span className="sm:hidden text-[11px] font-medium text-surface-500 mr-1.5">{t('diffAfter')}:</span>
               {c.newValue !== undefined ? (
-                <span className="px-1.5 py-0.5 rounded bg-success-50 text-success-700 border border-success-200 font-medium font-mono">
+                <span className="inline-block max-w-full break-words px-1.5 py-0.5 rounded bg-success-50 text-success-700 border border-success-200 font-medium font-mono">
                   {typeof c.newValue === 'object' ? JSON.stringify(c.newValue) : String(c.newValue)}
                 </span>
               ) : (

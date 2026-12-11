@@ -132,27 +132,26 @@ export default function ForgotPasswordPage() {
               className="text-center text-lg tracking-[0.4em] font-mono tabular-nums"
             />
 
-            <div className="relative">
-              <Input
-                label={t('newPasswordLabel')}
-                type={showPassword ? 'text' : 'password'}
-                placeholder={t('passwordPlaceholder')}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                autoComplete="new-password"
-                helperText={t('passwordHelper')}
-                className="pe-11"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute end-0 top-[26px] w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors"
-                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
-              </button>
-            </div>
+            <Input
+              label={t('newPasswordLabel')}
+              type={showPassword ? 'text' : 'password'}
+              placeholder={t('passwordPlaceholder')}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              autoComplete="new-password"
+              helperText={t('passwordHelper')}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors rounded-md"
+                  aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              }
+            />
 
             {error && (
               <div role="alert" className="bg-danger-50 border border-danger-200 rounded-md px-3.5 py-3 text-xs text-danger-800 animate-slide-down">
@@ -169,7 +168,7 @@ export default function ForgotPasswordPage() {
 
       {step === 'success' && (
         <div className="space-y-4">
-          <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-lg flex items-center justify-center text-success-700">
+          <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-md flex items-center justify-center text-success-700">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="space-y-1">
@@ -189,14 +188,16 @@ export default function ForgotPasswordPage() {
         </div>
       )}
 
-      <div className="pt-1 border-t border-surface-100">
-        <Link
-          href="/login"
-          className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> {t('backToLogin')}
-        </Link>
-      </div>
+      {step !== 'success' && (
+        <div className="pt-1 border-t border-surface-100">
+          <Link
+            href="/login"
+            className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> {t('backToLogin')}
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

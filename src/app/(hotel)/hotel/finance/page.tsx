@@ -229,7 +229,7 @@ export default function HotelFinancePage() {
         />
       </div>
 
-      <Card padding="none">
+      <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-surface-900">{t('ledgerTitle')}</h2>
@@ -247,40 +247,42 @@ export default function HotelFinancePage() {
               <TableRow hover={false}>
                 <TableHead>{t('colBooking')}</TableHead>
                 <TableHead>{t('colGuest')}</TableHead>
-                <TableHead>{t('colStayNights')}</TableHead>
                 <TableHead align="end">{t('colGrossTariff')}</TableHead>
-                <TableHead align="end">{t('colAfzalFee')}</TableHead>
                 <TableHead align="end">{t('colNetPayout')}</TableHead>
-                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colStatus')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {bookings.map((b) => (
                 <TableRow key={b.id}>
-                  <TableCell className="py-3.5">
-                    <p className="font-mono text-xs font-bold text-surface-900">{b.bookingNo}</p>
-                    <p className="text-xs text-surface-500">{b.roomType}</p>
+                  <TableCell className="py-3.5 space-y-0.5">
+                    <p className="font-mono text-xs font-semibold text-primary-700">{b.bookingNo}</p>
+                    <p className="text-xs text-surface-700 max-w-[200px] truncate" title={b.roomType}>
+                      {b.roomType}
+                    </p>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
+                      {formatLocalizedDate(b.checkOutDate, locale, 'short')} ·{' '}
+                      {t('nightsCount', { count: b.numNights })}
+                    </p>
                   </TableCell>
-                  <TableCell className="py-3.5">
+                  <TableCell className="py-3.5 space-y-0.5">
                     <p className="font-medium text-surface-900">{b.patient.user.fullName}</p>
                     <p className="text-xs text-surface-500">{b.patient.nationality}</p>
                   </TableCell>
-                  <TableCell numeric className="py-3.5 whitespace-nowrap">
-                    <p className="text-xs text-surface-800">
-                      {formatLocalizedDate(b.checkInDate, locale, 'short')} – {formatLocalizedDate(b.checkOutDate, locale, 'short')}
+                  <TableCell align="end" numeric className="py-3.5 space-y-0.5">
+                    <div className="font-semibold text-surface-900">
+                      <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
+                    </div>
+                    <p className="text-xs text-surface-500">
+                      {t('colAfzalFee')}:{' '}
+                      <PriceTag amountInINR={b.commissionAmountUsd} sourceCurrency="USD" size="xs" />
                     </p>
-                    <p className="text-xs text-surface-500">{t('nightsCount', { count: b.numNights })}</p>
                   </TableCell>
-                  <TableCell align="end" numeric className="py-3.5 whitespace-nowrap">
-                    <PriceTag amountInINR={b.totalAmountUsd} sourceCurrency="USD" size="sm" />
-                  </TableCell>
-                  <TableCell align="end" numeric className="py-3.5 whitespace-nowrap text-surface-600">
-                    <PriceTag amountInINR={b.commissionAmountUsd} sourceCurrency="USD" size="xs" />
-                  </TableCell>
-                  <TableCell align="end" numeric className="py-3.5 whitespace-nowrap text-primary-700 font-semibold">
+                  <TableCell align="end" numeric className="py-3.5 text-primary-700 font-semibold">
                     <PriceTag amountInINR={b.netPartnerPayoutUsd} sourceCurrency="USD" size="sm" />
                   </TableCell>
-                  <TableCell className="py-3.5 whitespace-nowrap">
+                  <TableCell align="end" className="py-3.5">
                     <StatusBadge status={b.status} size="sm" />
                   </TableCell>
                 </TableRow>
@@ -290,7 +292,7 @@ export default function HotelFinancePage() {
         )}
       </Card>
 
-      <Card padding="none">
+      <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
           <h2 className="text-base font-bold text-surface-900">{t('vouchersTitle')}</h2>
           <p className="text-xs text-surface-500">{t('vouchersSubtitle')}</p>
@@ -306,35 +308,43 @@ export default function HotelFinancePage() {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead>{t('colVoucherNo')}</TableHead>
-                <TableHead align="end">{t('colGrossInr')}</TableHead>
-                <TableHead align="end">{t('colCommission')}</TableHead>
-                <TableHead align="end">{t('colNetPayableInr')}</TableHead>
                 <TableHead>{t('colUtrRef')}</TableHead>
-                <TableHead>{t('colStatus')}</TableHead>
+                <TableHead align="end">{t('colGrossInr')}</TableHead>
+                <TableHead align="end">{t('colNetPayableInr')}</TableHead>
+                <TableHead align="end">{t('colStatus')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {settlements.map((s) => (
                 <TableRow key={s.id}>
-                  <TableCell className="py-3.5 font-mono text-xs font-bold text-surface-900">
-                    {s.settlementNumber}
+                  <TableCell className="py-3.5 space-y-0.5">
+                    <p className="font-mono text-xs font-semibold text-primary-700">
+                      {s.settlementNumber}
+                    </p>
+                    {s.paidAt && (
+                      <p className="text-xs text-surface-500 tabular-nums">
+                        {formatLocalizedDate(s.paidAt, locale, 'short')}
+                      </p>
+                    )}
                   </TableCell>
-                  <TableCell align="end" numeric className="py-3.5">
-                    <PriceTag amountInINR={s.grossAmount} sourceCurrency="INR" size="xs" />
+                  <TableCell className="py-3.5">
+                    <p className="font-mono text-xs text-surface-800">
+                      {s.paymentReference || t('pendingUtr')}
+                    </p>
                   </TableCell>
-                  <TableCell align="end" numeric className="py-3.5 text-surface-600">
-                    {s.commissionRate}% (<PriceTag amountInINR={s.commissionAmount} sourceCurrency="INR" size="xs" />)
+                  <TableCell align="end" numeric className="py-3.5 space-y-0.5">
+                    <div className="font-semibold text-surface-900">
+                      <PriceTag amountInINR={s.grossAmount} sourceCurrency="INR" size="sm" />
+                    </div>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {t('colCommission')} ({s.commissionRate}%):{' '}
+                      <PriceTag amountInINR={s.commissionAmount} sourceCurrency="INR" size="xs" />
+                    </p>
                   </TableCell>
                   <TableCell align="end" numeric className="py-3.5 font-semibold text-primary-700">
                     <PriceTag amountInINR={s.netPayable} sourceCurrency="INR" size="sm" />
                   </TableCell>
-                  <TableCell className="py-3.5">
-                    <p className="font-mono text-xs text-surface-800">{s.paymentReference || t('pendingUtr')}</p>
-                    {s.paidAt && (
-                      <p className="text-xs text-surface-500">{formatLocalizedDate(s.paidAt, locale, 'short')}</p>
-                    )}
-                  </TableCell>
-                  <TableCell className="py-3.5 whitespace-nowrap">
+                  <TableCell align="end" className="py-3.5">
                     <StatusBadge status={s.status} size="sm" />
                   </TableCell>
                 </TableRow>

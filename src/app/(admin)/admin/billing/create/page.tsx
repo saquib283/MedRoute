@@ -24,7 +24,6 @@ import {
   Plus,
   Trash2,
   Save,
-  ArrowLeft,
   Receipt,
   Calculator,
 } from 'lucide-react';
@@ -234,7 +233,7 @@ export default function CreateMasterInvoicePage() {
             hotelId: selectedHotelId || null,
             totalPackageCost: subtotal,
             currency,
-            procedureTitle: 'Comprehensive Surgical & Hospital Package',
+            procedureTitle: 'Inpatient Surgical & Hospital Care',
           }),
         });
 
@@ -284,26 +283,15 @@ export default function CreateMasterInvoicePage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-start gap-3">
-        <Link
-          href="/admin/billing"
-          aria-label={t('backAria')}
-          className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-md text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-        </Link>
-        <div className="flex-1 min-w-0">
-          <PageHeader
-            title={t('title')}
-            subtitle={t('subtitle')}
-            breadcrumbs={[
-              { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
-              { label: t('breadcrumbBilling'), href: '/admin/billing' },
-              { label: t('breadcrumbCreate') },
-            ]}
-          />
-        </div>
-      </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        breadcrumbs={[
+          { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
+          { label: t('breadcrumbBilling'), href: '/admin/billing' },
+          { label: t('breadcrumbCreate') },
+        ]}
+      />
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Top Configuration Grid */}
@@ -367,9 +355,9 @@ export default function CreateMasterInvoicePage() {
             </div>
 
             {/* Invoicing Mode Switch */}
-            <div className="p-4 bg-primary-50 rounded-lg border border-primary-200/80 flex items-center justify-between gap-4 text-xs">
+            <div className="p-4 bg-primary-50 rounded-md border border-primary-200/80 flex items-center justify-between gap-4 text-xs">
               <div className="space-y-0.5">
-                <span className="font-bold text-primary-950 block">{t('milestoneQuestion')}</span>
+                <span className="font-semibold text-primary-950 block">{t('milestoneQuestion')}</span>
                 <p className="text-primary-800 text-xs">
                   {t('milestoneDesc')}
                 </p>
@@ -383,14 +371,14 @@ export default function CreateMasterInvoicePage() {
                   onChange={(e) => setIsMilestoneMode(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-900"></div>
+                <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform transition-colors peer-checked:bg-primary-900"></div>
               </label>
             </div>
           </Card>
 
           {/* Live Commission Margins Widget */}
           <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-3 lg:col-span-1">
-            <h2 className="text-sm font-bold text-surface-900 flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-1.5">
               <Calculator className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('previewHeading')}
             </h2>
 
@@ -401,7 +389,7 @@ export default function CreateMasterInvoicePage() {
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
                 <span>{t('hospitalFee', { pct: hospitalRatePct })}</span>
-                <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
+                <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
                   +<PriceTag amountInINR={hospitalComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                 </span>
               </div>
@@ -416,7 +404,7 @@ export default function CreateMasterInvoicePage() {
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
                 <span>{t('hotelFee', { pct: hotelRatePct })}</span>
-                <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
+                <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
                   +<PriceTag amountInINR={hotelComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                 </span>
               </div>
@@ -424,7 +412,7 @@ export default function CreateMasterInvoicePage() {
               {logisticsGross > 0 && (
                 <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
                   <span>{t('logisticsFee')}</span>
-                  <span className="inline-flex items-center gap-0.5 font-mono font-semibold">
+                  <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
                     +<PriceTag amountInINR={logisticsComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                   </span>
                 </div>
@@ -432,13 +420,13 @@ export default function CreateMasterInvoicePage() {
 
               <div className="flex justify-between py-1 border-b border-surface-100">
                 <span className="text-surface-600">{t('facilitationFee')}</span>
-                <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-primary-800">
+                <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums text-primary-800">
                   +<PriceTag amountInINR={facilitationGross} sourceCurrency={currency} size="xs" className="text-primary-800" />
                 </span>
               </div>
 
-              <div className="p-3.5 bg-primary-50 border border-primary-200 text-primary-950 rounded-lg mt-3 space-y-1">
-                <span className="text-xs uppercase font-bold text-primary-700 block">{t('totalNetMargin')}</span>
+              <div className="p-3.5 bg-primary-50 border border-primary-200 text-primary-950 rounded-md mt-3 space-y-1">
+                <span className="text-xs font-semibold text-primary-700 block">{t('totalNetMargin')}</span>
                 <PriceTag
                   amountInINR={totalPlatformMargin}
                   sourceCurrency={currency}
@@ -454,7 +442,7 @@ export default function CreateMasterInvoicePage() {
         <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-100">
             <div>
-              <h2 className="text-base font-bold text-surface-900">{t('itemsHeading')}</h2>
+              <h2 className="text-base font-semibold text-surface-900">{t('itemsHeading')}</h2>
               <p className="text-xs text-surface-500">{t('itemsSubtitle')}</p>
             </div>
             <Button type="button" size="sm" variant="secondary" onClick={addLineItem}>
@@ -464,7 +452,7 @@ export default function CreateMasterInvoicePage() {
 
           <div className="space-y-3">
             {lineItems.map((item, idx) => (
-              <div key={idx} className="p-3 bg-surface-50 rounded-lg border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
+              <div key={idx} className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
                 <div className="md:col-span-5">
                   <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
                   <input
@@ -497,7 +485,7 @@ export default function CreateMasterInvoicePage() {
                     min="1"
                     value={item.quantity}
                     onChange={(e) => updateLineItem(idx, 'quantity', parseInt(e.target.value, 10) || 1)}
-                    className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 font-mono text-center"
+                    className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 tabular-nums text-center"
                     required
                   />
                 </div>
@@ -510,7 +498,7 @@ export default function CreateMasterInvoicePage() {
                     step="0.01"
                     value={item.unitPrice}
                     onChange={(e) => updateLineItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
-                    className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 font-mono font-semibold"
+                    className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 tabular-nums font-semibold"
                     required
                   />
                 </div>

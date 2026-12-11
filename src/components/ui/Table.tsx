@@ -18,7 +18,7 @@ interface TableProps extends React.HTMLAttributes<HTMLDivElement> {
 export function Table({
   children,
   className = '',
-  stackedOnMobile = false,
+  stackedOnMobile = true,
   caption,
   ...rest
 }: TableProps) {
@@ -103,7 +103,7 @@ export function TableHead({
   const alignClass =
     align === 'end' ? 'text-end' : align === 'center' ? 'text-center' : 'text-start';
   return (
-    <th scope={scope} className={`px-4 py-3 font-semibold ${alignClass} ${className}`} {...rest}>
+    <th scope={scope} className={`px-3.5 py-3 font-semibold align-middle ${alignClass} ${className}`} {...rest}>
       {children}
     </th>
   );
@@ -129,7 +129,7 @@ export function TableCell({
   return (
     <td
       data-label={dataLabel}
-      className={`px-4 py-3 text-surface-800 ${numeric ? 'tabular-nums' : ''} ${alignClass} ${className}`}
+      className={`px-3.5 py-3 text-surface-800 align-middle ${numeric ? 'tabular-nums' : ''} ${alignClass} ${className}`}
       {...rest}
     >
       {children}

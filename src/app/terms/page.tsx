@@ -16,9 +16,9 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Terms & Conditions — Afzal Healthcare (MediRoute India)',
+  title: 'Terms & Conditions | Afzal Healthcare (MediRoute India)',
   description:
-    'Terms of service and patient facilitation agreement for Afzal Healthcare / MediRoute India medical coordination services.',
+    'Terms of service and patient coordination agreement for Afzal Healthcare (MediRoute India) medical travel services.',
 };
 
 export default async function TermsPage() {
@@ -29,7 +29,7 @@ export default async function TermsPage() {
       <header className="sticky top-0 z-30 bg-white border-b border-surface-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 min-h-[44px]">
-            <Image src={logoImg} alt="Afzal Healthcare — MediRoute India" className="h-8 w-auto object-contain" priority />
+            <Image src={logoImg} alt="Afzal Healthcare (MediRoute India)" className="h-8 w-auto object-contain" priority />
           </Link>
           <div className="flex items-center gap-3">
             <LanguageSwitcher variant="compact" />
@@ -41,7 +41,7 @@ export default async function TermsPage() {
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors"
+              className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-md transition-colors"
             >
               {t('signIn')}
             </Link>
@@ -52,17 +52,17 @@ export default async function TermsPage() {
       {/* Document Header */}
       <section className="bg-white border-b border-surface-200 py-10 sm:py-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 text-surface-700 text-xs font-semibold border border-surface-200">
-            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t('effectiveDate')}</span>
-          </div>
           <h1 className="text-3xl font-bold text-surface-900 tracking-tight">
             {t('termsTitle')}
           </h1>
           <p className="text-sm sm:text-base text-surface-600 max-w-prose leading-relaxed">
             {t('termsSubtitle')}
           </p>
-          <p className="text-xs sm:text-sm text-primary-800 bg-primary-50 border border-primary-200 rounded-lg px-3.5 py-2.5 max-w-prose">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500">
+            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t('effectiveDate')}</span>
+          </p>
+          <p className="text-xs sm:text-sm text-primary-800 bg-primary-50 border border-primary-200 rounded-md px-3.5 py-2.5 max-w-prose">
             {t('effectiveNotice')}
           </p>
         </div>
@@ -70,15 +70,15 @@ export default async function TermsPage() {
 
       {/* Main Content */}
       <main id="main-content" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
-        {/* Healthcare Facilitation Disclaimer */}
+        {/* Medical Coordination Disclaimer */}
         <div className="p-5 bg-warning-50 border border-warning-300 rounded-lg flex items-start gap-3.5">
           <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1.5 max-w-prose">
-            <h2 className="text-sm font-bold text-warning-900 uppercase tracking-wide">
+            <h2 className="text-sm font-bold text-warning-900">
               Medical Disclaimer &amp; Nature of Services
             </h2>
             <p className="text-sm text-warning-800 leading-relaxed">
-              <strong>Afzal Healthcare (MediRoute India) is a healthcare facilitation and medical travel coordination platform.</strong> We are <strong>not</strong> a hospital, clinic, or medical practitioner and do not provide medical advice, diagnosis, or treatment. All clinical evaluations, procedures, and medical care are provided solely by independent licensed partner hospitals and physicians in India.
+              <strong>Afzal Healthcare (MediRoute India) is a medical travel and hospital coordination platform.</strong> We are <strong>not</strong> a hospital, clinic, or medical practitioner and do not provide medical advice, diagnosis, or treatment. All clinical evaluations, procedures, and medical care are provided solely by independent licensed partner hospitals and physicians in India.
             </p>
           </div>
         </div>
@@ -87,15 +87,15 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-7 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Building2 className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">1. Scope of Facilitation Services</h2>
+            <h2 className="text-lg font-bold text-surface-900">1. Scope of Medical Coordination Services</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
-              Afzal Healthcare (MediRoute India) connects international and domestic patients with accredited Indian healthcare institutions (JCI &amp; NABH accredited), specialist physicians, and ancillary support services. Our services encompass:
+              Afzal Healthcare (MediRoute India) connects international and domestic patients with accredited Indian healthcare institutions (JCI &amp; NABH accredited), specialist physicians, and clinical travel support services. Our services cover:
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-surface-700">
-              <li>Facilitating clinical reviews and pre-travel cost estimates with partner hospitals.</li>
-              <li>Assisting with official Hospital Visa Invitation Letters (VIL) required for Indian Medical Visas (MED &amp; MED-X).</li>
+              <li>Coordinating specialist clinical reviews and pre-travel treatment cost estimates with partner hospitals.</li>
+              <li>Preparing hospital requests for official Visa Invitation Letters (VIL) required for Indian Medical Visas (MED &amp; MED-X).</li>
               <li>Airport transfers, local transport bookings, and partner medical hotel accommodations.</li>
               <li>Appointment scheduling, language interpreter support, and post-discharge follow-up coordination.</li>
             </ul>
@@ -116,7 +116,7 @@ export default async function TermsPage() {
               <strong>Currency Conversions:</strong> Non-INR amounts displayed across our portals (USD, AED, SAR, NGN, GBP, EUR, etc.) are converted using real-time or cached foreign exchange rates. Official legal invoicing and hospital settlements are calculated in base Indian Rupees (INR) or agreed contractual currencies.
             </p>
             <p>
-              <strong>Facilitation &amp; Partner Agreements:</strong> In accordance with our commercial contracts, Afzal Healthcare may receive administrative facilitation fees or hospital coordination commissions from partner hospitals, hotels, and logistics vendors. These arrangements do not alter or inflate the hospital&apos;s standard package costs for international patients.
+              <strong>Hospital &amp; Partner Agreements:</strong> Under our commercial contracts, Afzal Healthcare may receive administrative service fees or hospital coordination commissions from partner hospitals, hotels, and logistics vendors. These arrangements do not alter or increase the hospital&apos;s standard package costs for international patients.
             </p>
           </div>
         </section>
@@ -191,16 +191,16 @@ export default async function TermsPage() {
               legal@afzalhealthcare.in
             </a>
           </p>
-          <div className="flex justify-center gap-4 pt-2">
-            <Link href="/privacy" className="text-primary-600 hover:underline py-2 px-1">
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <Link href="/privacy" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
               {t('privacyTitle')}
             </Link>
-            <span className="py-2">•</span>
-            <Link href="/inquiry" className="text-primary-600 hover:underline py-2 px-1">
+            <span aria-hidden="true">•</span>
+            <Link href="/inquiry" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
               {t('inquireTreatment')}
             </Link>
-            <span className="py-2">•</span>
-            <Link href="/login" className="text-primary-600 hover:underline py-2 px-1">
+            <span aria-hidden="true">•</span>
+            <Link href="/login" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
               {t('portalSignIn')}
             </Link>
           </div>

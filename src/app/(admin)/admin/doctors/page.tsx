@@ -59,6 +59,7 @@ type AccountMode = 'none' | 'link' | 'create';
 
 export default function AdminDoctorsPage() {
   const t = useTranslations('admin.doctors');
+  const tActions = useTranslations('common.actions');
   const tErrors = useTranslations('errors');
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -88,13 +89,14 @@ export default function AdminDoctorsPage() {
   });
   const [saving, setSaving] = useState(false);
 
-  // Deactivate confirmation
-  const [deactivateConfirm, setDeactivateConfirm] = useState<{ open: boolean; id: string; name: string }>({
+  // Deactivate / Reactivate confirmation
+  const [statusConfirm, setStatusConfirm] = useState<{ open: boolean; doctor: Doctor | null; nextActive: boolean }>({
     open: false,
-    id: '',
-    name: '',
+    doctor: null,
+    nextActive: false,
   });
   const [deactivating, setDeactivating] = useState(false);
+  const [confirmSaveDoctorOpen, setConfirmSaveDoctorOpen] = useState(false);
 
   const docNameId = useId();
   const qualId = useId();
@@ -176,8 +178,7 @@ export default function AdminDoctorsPage() {
     }));
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveDoctor = async () => {
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
@@ -219,22 +220,57 @@ export default function AdminDoctorsPage() {
       toast.error(t('errorOccurred'));
     } finally {
       setSaving(false);
+      setConfirmSaveDoctorOpen(false);
     }
   };
 
-  const handleDeactivate = async () => {
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editing && form.isActive !== editing.isActive) {
+      setConfirmSaveDoctorOpen(true);
+      return;
+    }
+    void executeSaveDoctor();
+  };
+
+  const handleToggleStatus = async () => {
+    const doc = statusConfirm.doctor;
+    if (!doc) return;
     setDeactivating(true);
     try {
-      const res = await fetch(`/api/v1/admin/doctors?id=${deactivateConfirm.id}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (!data.success) {
-        toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
-        return;
+      if (!statusConfirm.nextActive) {
+        const res = await fetch(`/api/v1/admin/doctors?id=${doc.id}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json();
+        if (!data.success) {
+          toast.error(translateApiError(data.error, tErrors, t('deactivateFailed')));
+          return;
+        }
+        toast.success(t('deactivatedSuccess'));
+      } else {
+        const res = await fetch('/api/v1/admin/doctors', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: doc.id,
+            fullName: doc.fullName,
+            hospitalId: doc.hospitalId || doc.hospital?.id,
+            specialisationId: doc.specialisationId || doc.specialisation?.id,
+            qualification: doc.qualification || undefined,
+            consultationFee: doc.consultationFee ?? undefined,
+            availableDays: Array.isArray(doc.availableDays) ? doc.availableDays : [],
+            isActive: true,
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
+          return;
+        }
+        toast.success(t('updatedSuccess'));
       }
-      toast.success(t('deactivatedSuccess'));
-      setDeactivateConfirm({ open: false, id: '', name: '' });
+      setStatusConfirm({ open: false, doctor: null, nextActive: false });
       fetchDoctors();
     } catch {
       toast.error(t('errorOccurred'));
@@ -324,11 +360,8 @@ export default function AdminDoctorsPage() {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead className="px-5">{t('thName')}</TableHead>
-                <TableHead className="px-5">{t('thPortalLogin')}</TableHead>
                 <TableHead className="px-5">{t('thHospital')}</TableHead>
-                <TableHead className="px-5">{t('thSpec')}</TableHead>
-                <TableHead className="px-5">{t('thFee')}</TableHead>
-                <TableHead className="px-5">{t('thAppts')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thFee')}</TableHead>
                 <TableHead className="px-5">{t('thStatus')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -336,7 +369,7 @@ export default function AdminDoctorsPage() {
             <TableBody>
               {doctors.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={8} align="center" className="px-5 py-12 text-surface-500">
+                  <TableCell colSpan={5} align="center" className="px-5 py-12 text-surface-500">
                     {t('empty')}
                   </TableCell>
                 </TableRow>
@@ -345,29 +378,33 @@ export default function AdminDoctorsPage() {
                   <TableRow key={d.id}>
                     <TableCell className="px-5 py-3.5">
                       <p className="font-medium text-surface-900">{formatDoctorDisplayName(d.fullName)}</p>
-                      <p className="text-xs text-surface-500">{d.qualification || '—'}</p>
+                      <p className="text-xs text-surface-500">
+                        {d.qualification || '—'} ·{' '}
+                        {d.user?.email ? (
+                          <span className="text-primary-700 font-medium">{d.user.email}</span>
+                        ) : (
+                          <span>{t('notLinked')}</span>
+                        )}
+                      </p>
                     </TableCell>
                     <TableCell className="px-5 py-3.5">
-                      {d.user?.email ? (
-                        <Badge variant="primary">{d.user.email}</Badge>
-                      ) : (
-                        <span className="text-xs text-surface-500">{t('notLinked')}</span>
-                      )}
+                      <p className="font-medium text-surface-800">{d.hospital.name}</p>
+                      <p className="text-xs text-surface-500">
+                        {d.hospital.city} · {d.specialisation.name}
+                      </p>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">
-                      {d.hospital.name}, {d.hospital.city}
+                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-600">
+                      <div>
+                        {d.consultationFee ? (
+                          <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
+                        ) : (
+                          '—'
+                        )}
+                      </div>
+                      <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
+                        {t('thAppts')}: {d._count.appointments}
+                      </span>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
-                      <Badge variant="default">{d.specialisation.name}</Badge>
-                    </TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600">
-                      {d.consultationFee ? (
-                        <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
-                      ) : (
-                        '—'
-                      )}
-                    </TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{d._count.appointments}</TableCell>
                     <TableCell className="px-5 py-3.5">
                       <Badge variant={d.isActive ? 'success' : 'danger'} dot>
                         {d.isActive ? t('statusActive') : t('statusInactive')}
@@ -378,14 +415,23 @@ export default function AdminDoctorsPage() {
                         <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
                           {t('editBtn')}
                         </Button>
-                        {d.isActive && (
+                        {d.isActive ? (
                           <Button
                             variant="ghost"
                             size="sm"
                             className="text-danger-600 hover:text-danger-700"
-                            onClick={() => setDeactivateConfirm({ open: true, id: d.id, name: d.fullName })}
+                            onClick={() => setStatusConfirm({ open: true, doctor: d, nextActive: false })}
                           >
                             {t('deactivateBtn')}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-primary-700 hover:text-primary-800"
+                            onClick={() => setStatusConfirm({ open: true, doctor: d, nextActive: true })}
+                          >
+                            {tActions('reactivate')}
                           </Button>
                         )}
                       </div>
@@ -400,7 +446,11 @@ export default function AdminDoctorsPage() {
 
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setConfirmSaveDoctorOpen(false);
+          setShowModal(false);
+        }}
+        preventClose={saving || confirmSaveDoctorOpen}
         title={editing ? t('editModalTitle') : t('addModalTitle')}
         maxWidth="lg"
       >
@@ -574,16 +624,44 @@ export default function AdminDoctorsPage() {
         </form>
       </Modal>
 
-      {/* Confirm Deactivation */}
+      {/* Confirm Deactivation / Reactivation */}
       <ConfirmDialog
-        open={deactivateConfirm.open}
-        title={t('deactivateConfirmTitle')}
-        message={t('deactivateConfirmMsg', { name: deactivateConfirm.name })}
-        confirmLabel={t('deactivateConfirmLabel')}
-        variant="danger"
+        open={statusConfirm.open}
+        title={statusConfirm.nextActive ? tActions('reactivate') : t('deactivateConfirmTitle')}
+        message={
+          statusConfirm.nextActive
+            ? t('subtitle')
+            : t('deactivateConfirmMsg', { name: statusConfirm.doctor?.fullName || '' })
+        }
+        details={
+          statusConfirm.doctor
+            ? [
+                { label: t('labelFullName'), value: formatDoctorDisplayName(statusConfirm.doctor.fullName) },
+                { label: t('labelHospital'), value: statusConfirm.doctor.hospital.name },
+                { label: t('thStatus'), value: statusConfirm.nextActive ? t('statusActive') : t('statusInactive') },
+              ]
+            : undefined
+        }
+        confirmLabel={statusConfirm.nextActive ? tActions('reactivate') : t('deactivateConfirmLabel')}
+        variant={statusConfirm.nextActive ? 'primary' : 'danger'}
         loading={deactivating}
-        onConfirm={handleDeactivate}
-        onCancel={() => setDeactivateConfirm({ open: false, id: '', name: '' })}
+        onConfirm={handleToggleStatus}
+        onCancel={() => setStatusConfirm({ open: false, doctor: null, nextActive: false })}
+      />
+
+      <ConfirmDialog
+        open={confirmSaveDoctorOpen && Boolean(editing)}
+        title={!form.isActive ? t('deactivateConfirmTitle') : t('editModalTitle')}
+        message={!form.isActive ? t('deactivateConfirmMsg', { name: form.fullName }) : t('subtitle')}
+        details={[
+          { label: t('labelFullName'), value: form.fullName },
+          { label: t('thStatus'), value: form.isActive ? t('statusActive') : t('statusInactive') },
+        ]}
+        confirmLabel={t('saveBtn')}
+        variant={!form.isActive ? 'danger' : 'warning'}
+        loading={saving}
+        onConfirm={() => void executeSaveDoctor()}
+        onCancel={() => setConfirmSaveDoctorOpen(false)}
       />
     </div>
   );

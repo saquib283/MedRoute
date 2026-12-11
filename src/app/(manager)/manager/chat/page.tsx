@@ -9,9 +9,10 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
-import { Search } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Search } from 'lucide-react';
 
 interface ChatThread {
   patientUserId: string;
@@ -33,6 +34,8 @@ interface Message {
 export default function ChatCenter() {
   const locale = useLocale();
   const t = useTranslations('portals.manager.chat');
+  const tCommonActions = useTranslations('common.actions');
+  const tPatientMessages = useTranslations('patient.messages');
   const tErrors = useTranslations('errors');
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [threadSearch, setThreadSearch] = useState('');
@@ -103,23 +106,33 @@ export default function ChatCenter() {
     }
   }, [messages]);
 
-  const handleSelectThread = async (t: ChatThread) => {
+  const handleSelectThread = async (threadItem: ChatThread) => {
     lastMessageIdRef.current = null;
-    setSelectedThread(t);
+    setSelectedThread(threadItem);
     setLoadingMessages(true);
     try {
-      const res = await fetch(`/api/v1/manager/chat?patientUserId=${t.patientUserId}`);
+      const res = await fetch(`/api/v1/manager/chat?patientUserId=${threadItem.patientUserId}`);
       if (res.ok) {
         const data = await res.json();
         setMessages(data.messages);
-        
+
         // Reset unread count locally
         setThreads((prev) =>
-          prev.map((thread) => (thread.patientUserId === t.patientUserId ? { ...thread, unreadCount: 0 } : thread))
+          prev.map((thread) =>
+            thread.patientUserId === threadItem.patientUserId
+              ? { ...thread, unreadCount: 0 }
+              : thread
+          )
+        );
+      } else {
+        const errData = await res.json().catch(() => null);
+        toast.error(
+          translateApiError(errData, tErrors, tPatientMessages('loadErrorFallback'))
         );
       }
     } catch (err) {
       console.error('Failed to load thread messages:', err);
+      toast.error(tPatientMessages('loadNetworkError'));
     } finally {
       setLoadingMessages(false);
     }
@@ -164,7 +177,7 @@ export default function ChatCenter() {
       }
     } catch (err) {
       console.error('Failed to send message:', err);
-      toast.error(t('networkError'));
+      toast.error(t('networkError'), t('sendFailedTitle'));
     } finally {
       setSending(false);
     }
@@ -194,19 +207,17 @@ export default function ChatCenter() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
-            {t('subtitle')}
-          </p>
-        </div>
-      </div>
+      <PageHeader title={t('title')} subtitle={t('subtitle')} />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 min-h-[480px] lg:h-[calc(100dvh-12rem)] items-stretch text-xs">
-        {/* Threads Side Panel */}
-        <Card padding="none" className="overflow-hidden flex flex-col md:col-span-1">
-          <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 space-y-2.5">
+      <div className="md:grid md:grid-cols-3 md:gap-6 h-[calc(100dvh-13rem)] min-h-[480px] items-stretch text-xs">
+        {/* Threads Side Panel — full width on < md when no conversation is open */}
+        <Card
+          padding="none"
+          className={`overflow-hidden flex-col md:col-span-1 h-full ${
+            selectedThread ? 'hidden md:flex' : 'flex'
+          }`}
+        >
+          <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 space-y-2.5 shrink-0">
             <h2 className="font-semibold text-surface-900 text-sm">{t('threadsHeading')}</h2>
             <div className="relative">
               <Search
@@ -233,7 +244,7 @@ export default function ChatCenter() {
                 <button
                   key={thread.patientUserId}
                   type="button"
-                  onClick={() => handleSelectThread(thread)}
+                  onClick={() => void handleSelectThread(thread)}
                   className={`w-full text-start p-4 cursor-pointer transition-colors flex justify-between items-start gap-3 hover:bg-surface-50 ${
                     selectedThread?.patientUserId === thread.patientUserId ? 'bg-primary-50/40' : ''
                   }`}
@@ -265,16 +276,29 @@ export default function ChatCenter() {
           </div>
         </Card>
 
-        {/* Message Feed Display */}
-        <Card padding="none" className="flex flex-col md:col-span-2 h-full overflow-hidden">
+        {/* Message Feed Display — full width on < md when a thread is selected */}
+        <Card
+          padding="none"
+          className={`flex-col md:col-span-2 h-full overflow-hidden ${
+            selectedThread ? 'flex' : 'hidden md:flex'
+          }`}
+        >
           {selectedThread ? (
             <div className="flex flex-col h-full overflow-hidden">
-              {/* Header */}
-              <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 shrink-0 flex items-center gap-3">
+              {/* Header with Mobile Back Button */}
+              <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 shrink-0 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedThread(null)}
+                  className="md:hidden inline-flex items-center gap-1.5 min-h-10 px-2.5 -ms-1.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-surface-700 text-xs font-medium transition-colors shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                  <span>{tCommonActions('back')}</span>
+                </button>
                 <div className="w-8 h-8 rounded-full bg-surface-100 text-surface-700 border border-surface-200 flex items-center justify-center font-semibold text-xs shrink-0">
                   {selectedThread.fullName.charAt(0)}
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <h2 className="font-semibold text-surface-900 text-sm truncate">{selectedThread.fullName}</h2>
                   <p className="text-xs text-surface-500 truncate">{selectedThread.email}</p>
                 </div>
@@ -296,7 +320,7 @@ export default function ChatCenter() {
                     return (
                       <div key={msg.id} className={`flex ${isSelf ? 'justify-end' : 'justify-start'}`}>
                         <div
-                          className={`max-w-[70%] p-3 rounded-lg border text-xs leading-relaxed ${
+                          className={`max-w-[82%] sm:max-w-[70%] p-3 rounded-md border text-xs leading-relaxed break-words ${
                             isSelf
                               ? 'bg-primary-600 text-white border-primary-700'
                               : 'bg-white text-surface-800 border-surface-200'
@@ -324,7 +348,7 @@ export default function ChatCenter() {
                   type="text"
                   aria-label={t('messageAria', { name: selectedThread.fullName })}
                   placeholder={t('messagePlaceholder', { name: selectedThread.fullName })}
-                  className="flex-1 min-h-11 px-3.5 py-2 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 text-xs"
+                  className="flex-1 min-w-0 min-h-11 px-3.5 py-2 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 text-xs"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   disabled={sending}
@@ -337,9 +361,7 @@ export default function ChatCenter() {
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full p-6 text-center">
-              <svg className="w-10 h-10 text-surface-500 mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
-              </svg>
+              <MessageSquare className="w-10 h-10 text-surface-500 mb-3" strokeWidth={1.5} aria-hidden="true" />
               <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noActiveTitle')}</h2>
               <p className="text-xs text-surface-500 max-w-xs mx-auto">
                 {t('noActiveSubtitle')}

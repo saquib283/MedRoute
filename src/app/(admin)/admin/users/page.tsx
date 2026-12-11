@@ -57,6 +57,7 @@ interface SourceCase {
 
 export default function AdminUsersPage() {
   const t = useTranslations('admin.users');
+  const tActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
@@ -90,8 +91,9 @@ export default function AdminUsersPage() {
   const [saving, setSaving] = useState(false);
 
   // Confirm dialog
-  const [confirmAction, setConfirmAction] = useState<{ open: boolean; userId: string; userName: string; action: 'deactivate' | 'delete' }>({ open: false, userId: '', userName: '', action: 'deactivate' });
+  const [confirmAction, setConfirmAction] = useState<{ open: boolean; userId: string; userName: string; action: 'deactivate' | 'reactivate' }>({ open: false, userId: '', userName: '', action: 'deactivate' });
   const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmEditUserOpen, setConfirmEditUserOpen] = useState(false);
 
   // Password reset
   const [pendingResetUser, setPendingResetUser] = useState<User | null>(null);
@@ -271,16 +273,7 @@ export default function AdminUsersPage() {
     setShowModal(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (formData.role === 'HOSPITAL' && !formData.hospitalId) {
-      toast.error(t('selectHospitalError'));
-      return;
-    }
-    if (formData.role === 'HOTEL' && !formData.hotelId) {
-      toast.error(t('selectHotelError'));
-      return;
-    }
+  const executeSaveUser = async () => {
     setSaving(true);
     try {
       if (editingUser) {
@@ -336,24 +329,53 @@ export default function AdminUsersPage() {
       toast.error(t('saveError'));
     } finally {
       setSaving(false);
+      setConfirmEditUserOpen(false);
     }
   };
 
-  const handleDeactivate = async () => {
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (formData.role === 'HOSPITAL' && !formData.hospitalId) {
+      toast.error(t('selectHospitalError'));
+      return;
+    }
+    if (formData.role === 'HOTEL' && !formData.hotelId) {
+      toast.error(t('selectHotelError'));
+      return;
+    }
+    if (
+      editingUser &&
+      (formData.role !== editingUser.role || formData.isActive !== editingUser.isActive)
+    ) {
+      setConfirmEditUserOpen(true);
+      return;
+    }
+    void executeSaveUser();
+  };
+
+  const handleToggleUserActive = async () => {
     setConfirmLoading(true);
+    const nextIsActive = confirmAction.action === 'reactivate';
     try {
       const res = await fetch('/api/v1/admin/users', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: confirmAction.userId, isActive: false }),
+        body: JSON.stringify({ id: confirmAction.userId, isActive: nextIsActive }),
       });
       const data = await res.json();
-      if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('deactivateFailed'))); return; }
-      toast.success(t('deactivatedSuccess', { name: confirmAction.userName }));
+      if (!data.success) {
+        toast.error(translateApiError(data.error, tErrors, nextIsActive ? t('updateFailed') : t('deactivateFailed')));
+        return;
+      }
+      toast.success(
+        nextIsActive
+          ? t('updatedSuccess')
+          : t('deactivatedSuccess', { name: confirmAction.userName })
+      );
       setConfirmAction({ open: false, userId: '', userName: '', action: 'deactivate' });
       fetchUsers(pagination.page);
     } catch {
-      toast.error(t('deactivateError'));
+      toast.error(nextIsActive ? t('saveError') : t('deactivateError'));
     } finally {
       setConfirmLoading(false);
     }
@@ -500,7 +522,6 @@ export default function AdminUsersPage() {
                 <TableHeader>
                   <TableRow hover={false}>
                     <TableHead className="px-5">{t('thName')}</TableHead>
-                    <TableHead className="px-5">{t('thEmail')}</TableHead>
                     <TableHead className="px-5">{t('thRole')}</TableHead>
                     <TableHead className="px-5">{t('thStatus')}</TableHead>
                     <TableHead className="px-5">{t('thJoined')}</TableHead>
@@ -510,13 +531,15 @@ export default function AdminUsersPage() {
                 <TableBody>
                   {users.length === 0 ? (
                     <TableRow hover={false}>
-                      <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('emptyUsers')}</TableCell>
+                      <TableCell colSpan={5} align="center" className="px-5 py-12 text-surface-500">{t('emptyUsers')}</TableCell>
                     </TableRow>
                   ) : (
                     users.map((u) => (
                       <TableRow key={u.id}>
-                        <TableCell className="px-5 py-3.5 font-medium text-surface-900">{u.fullName}</TableCell>
-                        <TableCell className="px-5 py-3.5 text-surface-600">{u.email}</TableCell>
+                        <TableCell className="px-5 py-3.5">
+                          <p className="font-medium text-surface-900">{u.fullName}</p>
+                          <p className="text-xs text-surface-500">{u.email}</p>
+                        </TableCell>
                         <TableCell className="px-5 py-3.5">
                           <div className="space-y-0.5">
                             <Badge variant={ROLE_COLORS[u.role] || 'default'}>{localizeEnumLabel(u.role, tEnums, 'role')}</Badge>
@@ -538,7 +561,7 @@ export default function AdminUsersPage() {
                               <>
                                 <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>{t('editBtn')}</Button>
                                 <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>{t('resetPwdBtn')}</Button>
-                                {u.isActive && (
+                                {u.isActive ? (
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -546,6 +569,15 @@ export default function AdminUsersPage() {
                                     onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'deactivate' })}
                                   >
                                     {t('deactivateBtn')}
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-primary-700 hover:text-primary-800"
+                                    onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'reactivate' })}
+                                  >
+                                    {tActions('reactivate')}
                                   </Button>
                                 )}
                               </>
@@ -684,7 +716,11 @@ export default function AdminUsersPage() {
       {/* Create/Edit Modal */}
       <Modal
         open={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          setConfirmEditUserOpen(false);
+          setShowModal(false);
+        }}
+        preventClose={saving || confirmEditUserOpen}
         title={editingUser ? t('editUserTitle') : t('createUserTitle')}
         maxWidth="md"
       >
@@ -795,16 +831,81 @@ export default function AdminUsersPage() {
         </form>
       </Modal>
 
-      {/* Deactivate Confirm */}
+      {/* Deactivate / Reactivate Confirm */}
       <ConfirmDialog
         open={confirmAction.open}
-        title={t('deactivateConfirmTitle')}
-        message={t('deactivateConfirmMsg', { name: confirmAction.userName })}
-        confirmLabel={t('deactivateConfirmBtn')}
-        variant="danger"
+        title={
+          confirmAction.action === 'reactivate'
+            ? tActions('reactivate')
+            : t('deactivateConfirmTitle')
+        }
+        message={
+          confirmAction.action === 'reactivate'
+            ? t('pageSubtitle')
+            : t('deactivateConfirmMsg', { name: confirmAction.userName })
+        }
+        details={[
+          { label: t('detailUserName'), value: confirmAction.userName },
+          {
+            label: t('thStatus'),
+            value:
+              confirmAction.action === 'reactivate'
+                ? t('statusActive')
+                : t('statusInactive'),
+          },
+        ]}
+        confirmLabel={
+          confirmAction.action === 'reactivate'
+            ? tActions('reactivate')
+            : t('deactivateConfirmBtn')
+        }
+        variant={confirmAction.action === 'reactivate' ? 'primary' : 'danger'}
         loading={confirmLoading}
-        onConfirm={handleDeactivate}
+        onConfirm={handleToggleUserActive}
         onCancel={() => setConfirmAction({ open: false, userId: '', userName: '', action: 'deactivate' })}
+      />
+
+      {/* Role / Status Change Confirm on Edit Modal */}
+      <ConfirmDialog
+        open={confirmEditUserOpen && Boolean(editingUser)}
+        title={
+          editingUser && !formData.isActive && editingUser.isActive
+            ? t('deactivateConfirmTitle')
+            : t('editUserTitle')
+        }
+        message={
+          editingUser && !formData.isActive && editingUser.isActive
+            ? t('deactivateConfirmMsg', { name: formData.fullName })
+            : t('pageSubtitle')
+        }
+        details={
+          editingUser
+            ? ([
+                { label: t('detailUserName'), value: formData.fullName },
+                { label: t('detailEmail'), value: formData.email },
+                {
+                  label: t('detailRole'),
+                  value:
+                    formData.role !== editingUser.role
+                      ? `${localizeEnumLabel(editingUser.role, tEnums, 'role')} → ${localizeEnumLabel(formData.role, tEnums, 'role')}`
+                      : localizeEnumLabel(formData.role, tEnums, 'role'),
+                },
+                {
+                  label: t('thStatus'),
+                  value: formData.isActive ? t('statusActive') : t('statusInactive'),
+                },
+              ] satisfies ConfirmDialogDetail[])
+            : undefined
+        }
+        confirmLabel={t('saveChangesBtn')}
+        variant={
+          editingUser && !formData.isActive && editingUser.isActive
+            ? 'danger'
+            : 'warning'
+        }
+        loading={saving}
+        onConfirm={() => void executeSaveUser()}
+        onCancel={() => setConfirmEditUserOpen(false)}
       />
 
       {/* Reset Password Confirm */}

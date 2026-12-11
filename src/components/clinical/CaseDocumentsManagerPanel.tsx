@@ -66,6 +66,7 @@ const DEFAULT_ISSUE_CATEGORY_VALUES = [
 
 type PendingDocConfirm =
   | { kind: 'APPROVE'; doc: CaseDocumentItem }
+  | { kind: 'REJECT'; doc: CaseDocumentItem; reason: string }
   | { kind: 'ISSUE'; category: string; notes: string; file: File | null };
 
 const REGULATORY_APPROVAL_CATEGORIES = new Set([
@@ -390,7 +391,7 @@ export function CaseDocumentsManagerPanel({
       {showIssueForm && (
         <form
           onSubmit={handleIssueSubmit}
-          className="p-4 rounded-lg bg-surface-50 border border-surface-200 space-y-3 text-xs"
+          className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3 text-xs"
         >
           <Select
             label={t('categoryLabel')}
@@ -505,7 +506,7 @@ export function CaseDocumentsManagerPanel({
           </Button>
         </div>
       ) : documents.length === 0 ? (
-        <div className="p-6 text-center rounded-lg bg-surface-50 border border-dashed border-surface-400 text-xs text-surface-500">
+        <div className="p-6 text-center rounded-md bg-surface-50 border border-dashed border-surface-300 text-xs text-surface-500">
           {t('empty')}
         </div>
       ) : (
@@ -518,7 +519,7 @@ export function CaseDocumentsManagerPanel({
             return (
               <div
                 key={doc.id}
-                className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 space-y-2.5"
+                className="p-3.5 rounded-md border border-surface-200 bg-surface-50/50 space-y-2.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -607,7 +608,14 @@ export function CaseDocumentsManagerPanel({
                             variant="danger"
                             isLoading={isVerifyingThis}
                             disabled={!rejectReason.trim() || isVerifyingThis}
-                            onClick={() => void handleVerify(doc.id, 'REJECTED', rejectReason)}
+                            onClick={() => {
+                              const trimmed = rejectReason.trim();
+                              if (!trimmed) {
+                                toast.error(t('toasts.reasonRequired'), t('toasts.reasonRequiredTitle'));
+                                return;
+                              }
+                              setPendingConfirm({ kind: 'REJECT', doc, reason: trimmed });
+                            }}
                           >
                             {t('confirmReject')}
                           </Button>
@@ -678,6 +686,36 @@ export function CaseDocumentsManagerPanel({
               variant={isRegulatory ? 'warning' : 'primary'}
               loading={verifyingDocId === doc.id}
               onConfirm={() => void handleVerify(doc.id, 'VERIFIED')}
+              onCancel={() => setPendingConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingConfirm.kind === 'REJECT') {
+          const doc = pendingConfirm.doc;
+          const docTypeLabel = localizeEnumLabel(doc.category, tEnums, 'label');
+          const details: ConfirmDialogDetail[] = [
+            { label: t('confirmApprove.docTypeLabel'), value: docTypeLabel },
+            { label: t('confirmApprove.fileLabel'), value: doc.fileName },
+            {
+              label: patientName
+                ? t('confirmApprove.patientCaseLabel')
+                : t('confirmApprove.caseRefLabel'),
+              value: patientName ? `${patientName} (${caseId})` : caseId,
+            },
+            { label: t('confirmRejectModal.reasonLabel'), value: pendingConfirm.reason },
+          ];
+
+          return (
+            <ConfirmDialog
+              open
+              title={t('confirmRejectModal.title', { docType: docTypeLabel })}
+              message={t('confirmRejectModal.message')}
+              details={details}
+              confirmLabel={t('confirmRejectModal.confirmLabel')}
+              variant="danger"
+              loading={verifyingDocId === doc.id}
+              onConfirm={() => void handleVerify(doc.id, 'REJECTED', pendingConfirm.reason)}
               onCancel={() => setPendingConfirm(null)}
             />
           );

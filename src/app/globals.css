@@ -262,6 +262,7 @@ body {
   font-size: 1rem;
   line-height: 1.5;
   min-height: 100vh;
+  overflow-x: clip;
   overflow-wrap: break-word;
   text-rendering: optimizeLegibility;
 }
@@ -441,12 +442,21 @@ textarea:focus-visible {
     text-align: end;
   }
 
+  .invoice-table-region tbody td:not([data-label]) {
+    justify-content: flex-start;
+    text-align: start;
+  }
+
   .invoice-table-region tbody td::before {
     content: attr(data-label);
     font-weight: 500;
     font-size: 0.75rem;
     color: var(--color-surface-500);
     text-align: start;
+  }
+
+  .invoice-table-region tbody td:not([data-label])::before {
+    display: none;
   }
 
   .invoice-table-region tfoot tr {

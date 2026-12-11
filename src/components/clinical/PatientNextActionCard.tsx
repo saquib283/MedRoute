@@ -484,7 +484,7 @@ export function PatientNextActionCard({
       >
         {treatmentPlan ? (
           <form onSubmit={handleAcceptTreatmentPlan} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-lg bg-surface-50 border border-surface-200 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm">
               <div>
                 <span className="text-xs font-medium text-surface-500 block">{t('partnerHospitalLabel')}</span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
@@ -512,7 +512,7 @@ export function PatientNextActionCard({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-lg border border-surface-200 bg-white">
+              <div className="p-3 rounded-md border border-surface-200 bg-white">
                 <span className="text-xs font-medium text-surface-500 block">
                   {t('hospitalStayLabel')}
                 </span>
@@ -520,7 +520,7 @@ export function PatientNextActionCard({
                   {t('nightsUnit', { count: treatmentPlan.hospitalLosDays })}
                 </span>
               </div>
-              <div className="p-3 rounded-lg border border-surface-200 bg-white">
+              <div className="p-3 rounded-md border border-surface-200 bg-white">
                 <span className="text-xs font-medium text-surface-500 block">
                   {t('recoveryStayLabel')}
                 </span>
@@ -528,7 +528,7 @@ export function PatientNextActionCard({
                   {t('nightsUnit', { count: treatmentPlan.recoveryStayDays })}
                 </span>
               </div>
-              <div className="p-3 rounded-lg border border-primary-200 bg-primary-50/60">
+              <div className="p-3 rounded-md border border-primary-200 bg-primary-50/60">
                 <span className="text-xs font-medium text-primary-800 block">
                   {t('allInEstimateLabel')}
                 </span>
@@ -560,7 +560,7 @@ export function PatientNextActionCard({
               (treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0)) && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 {treatmentPlan.inclusions && treatmentPlan.inclusions.length > 0 && (
-                  <div className="p-3 rounded-lg border border-surface-200 bg-white space-y-1.5">
+                  <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
                     <p className="font-medium text-surface-900">{t('packageInclusionsLabel')}</p>
                     <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.inclusions.map((item, idx) => (
@@ -571,7 +571,7 @@ export function PatientNextActionCard({
                 )}
 
                 {treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0 && (
-                  <div className="p-3 rounded-lg border border-surface-200 bg-white space-y-1.5">
+                  <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
                     <p className="font-medium text-surface-900">{t('exclusionsLabel')}</p>
                     <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.exclusions.map((item, idx) => (
@@ -772,7 +772,7 @@ export function PatientNextActionCard({
             required
           />
 
-          <div className="space-y-2 p-3.5 rounded-lg border border-surface-200 bg-surface-50">
+          <div className="space-y-2 p-3.5 rounded-md border border-surface-200 bg-surface-50">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="recovery-pain-scale" className="text-[13px] font-medium text-surface-700">
                 {t('painScaleLabel')}
@@ -809,7 +809,7 @@ export function PatientNextActionCard({
           {(woundStatus === 'DRAINAGE_FEVER' || painScore >= 9) && (
             <div
               role="alert"
-              className="p-3.5 rounded-lg bg-danger-50 border-2 border-danger-500 text-danger-900 space-y-2"
+              className="p-3.5 rounded-md bg-danger-50 border-2 border-danger-500 text-danger-900 space-y-2"
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />

@@ -1,5 +1,5 @@
 {
-  "brandName": "Afzal Healthcare — MediRoute India",
+  "brandName": "Afzal Healthcare · MediRoute India",
   "skipToMain": "Asosiy tarkibga oʻtish",
   "language": "Til",
   "changeLanguage": "Interfeys tilini oʻzgartirish",
@@ -8,6 +8,9 @@
   "searchCurrency": "Valyuta yoki belgi qidirish...",
   "viewingInCurrency": "{name} ({code}) valyutasida koʻrsatilmoqda",
   "signOut": "Chiqish",
+  "signingOut": "Chiqilmoqda...",
+  "signOutConfirmTitle": "Hisobingizdan chiqmoqchimisiz?",
+  "signOutConfirmMessage": "Sessiya yopilganda ushbu sahifadagi saqlanmagan maʼlumotlar yoʻqolishi mumkin.",
   "openMenu": "Navigatsiya menyusini ochish",
   "closeMenu": "Navigatsiya menyusini yopish",
   "navigationMenu": "{portal} navigatsiya menyusi",

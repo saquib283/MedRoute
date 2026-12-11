@@ -215,10 +215,9 @@ export default function EmailCampaignsPage() {
             <TableHeader>
               <TableRow hover={false}>
                 <TableHead className="px-5">{t('thCampaign')}</TableHead>
-                <TableHead className="px-5">{t('thTemplate')}</TableHead>
                 <TableHead className="px-5">{t('thAudience')}</TableHead>
                 <TableHead className="px-5">{t('thStatus')}</TableHead>
-                <TableHead className="px-5">{t('thSent')}</TableHead>
+                <TableHead align="end" className="px-5">{t('thSent')}</TableHead>
                 <TableHead className="px-5">{t('thDate')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -226,16 +225,18 @@ export default function EmailCampaignsPage() {
             <TableBody>
               {campaigns.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
                 </TableRow>
               ) : (
                 campaigns.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="px-5 py-3.5 font-medium text-surface-900">{c.name}</TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">{c.template.name}</TableCell>
+                    <TableCell className="px-5 py-3.5">
+                      <p className="font-medium text-surface-900">{c.name}</p>
+                      <p className="text-xs text-surface-500">{c.template.name}</p>
+                    </TableCell>
                     <TableCell className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></TableCell>
                     <TableCell className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600 font-medium">{c.sentCount}</TableCell>
+                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{c.sentCount}</TableCell>
                     <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">
                       {c.sentAt
                         ? formatLocalizedDate(c.sentAt, locale, 'dateTime')

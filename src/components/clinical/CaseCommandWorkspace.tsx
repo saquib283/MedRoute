@@ -34,8 +34,10 @@ import {
   translateApiError,
 } from '@/lib/i18n/format';
 import {
+  CASE_PHASE_GROUPS,
   CASE_STATUS_ORDER,
   FOLLOW_UP_MILESTONES,
+  getCasePhaseIndex,
 } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
@@ -52,9 +54,12 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Clock,
   Download,
@@ -62,7 +67,9 @@ import {
   FileCheck2,
   FileText,
   Hotel,
+  Pencil,
   Plane,
+  Plus,
   Receipt,
   ShieldAlert,
   ShieldCheck,
@@ -87,7 +94,14 @@ type FormHydrationScope = 'ALL' | 'TRIAGE' | 'PLAN' | 'FORMC' | 'NONE';
 
 type PendingCaseConfirmAction =
   | { kind: 'ASSIGN_TEAM' }
-  | { kind: 'SAVE_STATUS'; isClosing: boolean; isOverride: boolean; isRollback: boolean }
+  | {
+      kind: 'SAVE_STATUS';
+      isClosing: boolean;
+      isOverride: boolean;
+      isRollback: boolean;
+      isStatusChange: boolean;
+      isUrgencyChange: boolean;
+    }
   | {
       kind: 'PUBLISH_PLAN';
       parsedCost: number;
@@ -366,8 +380,14 @@ export function CaseCommandWorkspace({
   const [formCVisaExpiryInput, setFormCVisaExpiryInput] = useState('');
   const [isRecordingFormC, setIsRecordingFormC] = useState(false);
 
-  // Confirmation gate state
+  // Confirmation gate & progressive disclosure UI state
   const [pendingConfirm, setPendingConfirm] = useState<PendingCaseConfirmAction | null>(null);
+  const [isEditingTeam, setIsEditingTeam] = useState(false);
+  const [showStagePicker, setShowStagePicker] = useState(false);
+  const [showNotesEditor, setShowNotesEditor] = useState(false);
+  const [showEscalationInput, setShowEscalationInput] = useState(false);
+  const [isEditingPlan, setIsEditingPlan] = useState(false);
+  const [isEditingFormC, setIsEditingFormC] = useState(false);
 
   const hydrateFormsFromSnapshot = useCallback(
     (data: LifecycleSnapshotData, scope: FormHydrationScope = 'ALL') => {
@@ -522,6 +542,34 @@ export function CaseCommandWorkspace({
   const unpaidBillCount = snapshot?.unpaidBillCount ?? 0;
 
   const currentCaseStatus = snapshot?.case?.status ?? '';
+
+  const recommendedNextStatus = useMemo(() => {
+    const idx = CASE_STATUS_ORDER.indexOf(
+      currentCaseStatus as (typeof CASE_STATUS_ORDER)[number]
+    );
+    if (idx >= 0 && idx < CASE_STATUS_ORDER.length - 1) {
+      return CASE_STATUS_ORDER[idx + 1];
+    }
+    return null;
+  }, [currentCaseStatus]);
+
+  const rawGuardWithoutOverride = useMemo(() => {
+    if (!currentCaseStatus) return { ok: true as const };
+    return validateCaseStatusTransition({
+      currentStatus: currentCaseStatus,
+      nextStatus: targetStatus,
+      hasVerifiedPassport,
+      hasClearedFitToFly,
+      unpaidBillCount,
+      overrideReason: null,
+    });
+  }, [
+    currentCaseStatus,
+    targetStatus,
+    hasVerifiedPassport,
+    hasClearedFitToFly,
+    unpaidBillCount,
+  ]);
 
   const liveTransitionGuard = useMemo(() => {
     if (!currentCaseStatus) return { ok: true as const };
@@ -692,6 +740,7 @@ export function CaseCommandWorkspace({
       toast.success(t('toasts.assignSuccess'), t('toasts.assignSuccessTitle'));
       setAssignmentNotes('');
       setSelectedSpecialtyId('');
+      setIsEditingTeam(false);
       await fetchLifecycle({ silent: true, hydrateScope: 'TRIAGE' });
     } catch (err) {
       toast.error(
@@ -759,6 +808,8 @@ export function CaseCommandWorkspace({
         t('toasts.caseUpdatedTitle')
       );
       setOverrideReason('');
+      setShowStagePicker(false);
+      setShowNotesEditor(false);
       await fetchLifecycle({ silent: true, hydrateScope: 'TRIAGE' });
     } catch (err) {
       toast.error(
@@ -788,14 +839,21 @@ export function CaseCommandWorkspace({
     );
     const isRollback = currentIdx >= 0 && nextIdx >= 0 && nextIdx < currentIdx;
     const isOverride = Boolean(overrideReason.trim());
-    const isClosing = targetStatus === 'CLOSED';
+    const isClosing = targetStatus === 'CLOSED' && currentCaseStatus !== 'CLOSED';
+    const isStatusChange = targetStatus !== currentCaseStatus;
+    const isUrgencyChange =
+      isUrgent !== Boolean(snapshot.case.isUrgent) ||
+      (escalationNote.trim() !== (snapshot.case.escalationNote || '').trim() &&
+        Boolean(escalationNote.trim()));
 
-    if (isClosing || isOverride || isRollback) {
+    if (isClosing || isOverride || isRollback || isStatusChange || isUrgencyChange) {
       setPendingConfirm({
         kind: 'SAVE_STATUS',
         isClosing,
         isOverride,
         isRollback,
+        isStatusChange,
+        isUrgencyChange,
       });
       return;
     }
@@ -839,6 +897,7 @@ export function CaseCommandWorkspace({
       }
 
       toast.success(t('toasts.planPublished'), t('toasts.planPublishedTitle'));
+      setIsEditingPlan(false);
       await fetchLifecycle({ silent: true, hydrateScope: 'PLAN' });
     } catch (err) {
       toast.error(
@@ -913,6 +972,7 @@ export function CaseCommandWorkspace({
       }
 
       toast.success(t('toasts.formCRecorded'), t('toasts.formCRecordedTitle'));
+      setIsEditingFormC(false);
       await fetchLifecycle({ silent: true, hydrateScope: 'FORMC' });
     } catch (err) {
       toast.error(
@@ -990,6 +1050,12 @@ export function CaseCommandWorkspace({
 
   const accommodationsHref =
     role === 'ADMIN' ? '/admin/accommodations' : '/manager/accommodations';
+  const billingHref =
+    role === 'ADMIN' ? '/admin/billing' : `/manager/billing?caseId=${caseId}`;
+  const hasAssignedTeam = Boolean(snapshot.hospital && snapshot.primaryDoctor);
+  const hasPublishedPlan = Boolean(snapshot.treatmentPlan?.publishedAt);
+  const hasRecordedFormC = Boolean(snapshot.travelLogistics?.formCSubmittedAt);
+  const currentPhaseIdx = getCasePhaseIndex(currentCaseStatus);
 
   const confirmConfig = (() => {
     if (!pendingConfirm) return null;
@@ -1038,8 +1104,16 @@ export function CaseCommandWorkspace({
       const toLabel = localizeEnumLabel(targetStatus, tEnums, 'status');
       const details: ConfirmDialogDetail[] = [
         { label: t('confirm.caseRefLabel'), value: c.id },
-        { label: t('confirm.transitionLabel'), value: `${fromLabel} → ${toLabel}` },
       ];
+      if (pendingConfirm.isStatusChange) {
+        details.push({ label: t('confirm.transitionLabel'), value: `${fromLabel} → ${toLabel}` });
+      }
+      if (pendingConfirm.isUrgencyChange) {
+        details.push({
+          label: t('confirm.urgencyStatusLabel'),
+          value: isUrgent ? t('confirm.urgentActiveValue') : t('confirm.urgentNormalValue'),
+        });
+      }
       if (overrideReason.trim()) {
         details.push({ label: t('confirm.overrideReasonLabel'), value: overrideReason.trim() });
       }
@@ -1054,13 +1128,27 @@ export function CaseCommandWorkspace({
         ? t('confirm.closeTitle')
         : pendingConfirm.isRollback
         ? t('confirm.rollbackTitle')
-        : t('confirm.overrideTitle');
+        : pendingConfirm.isOverride
+        ? t('confirm.overrideTitle')
+        : pendingConfirm.isStatusChange
+        ? t('confirm.transitionTitle')
+        : t('confirm.urgentChangeTitle');
 
       const message = pendingConfirm.isClosing
         ? t('confirm.closeMessage')
         : pendingConfirm.isRollback
         ? t('confirm.rollbackMessage')
-        : t('confirm.overrideMessage');
+        : pendingConfirm.isOverride
+        ? t('confirm.overrideMessage')
+        : pendingConfirm.isStatusChange
+        ? t('confirm.transitionMessage')
+        : t('confirm.urgentChangeMessage');
+
+      const confirmVariant: 'danger' | 'warning' | 'primary' = pendingConfirm.isClosing
+        ? 'danger'
+        : pendingConfirm.isRollback || pendingConfirm.isOverride || (pendingConfirm.isUrgencyChange && isUrgent)
+        ? 'warning'
+        : 'primary';
 
       return {
         title,
@@ -1069,7 +1157,7 @@ export function CaseCommandWorkspace({
         confirmLabel: pendingConfirm.isClosing
           ? t('confirm.closeConfirmBtn')
           : t('confirm.saveStatusConfirmBtn'),
-        variant: (pendingConfirm.isClosing ? 'danger' : 'warning') as 'danger' | 'warning',
+        variant: confirmVariant,
         loading: isSavingStatus,
         onConfirm: () => void executeSaveCaseStatusAndNotes(),
       };
@@ -1196,7 +1284,7 @@ export function CaseCommandWorkspace({
               <span>{t('fullPathwayView')}</span>
             </Link>
             <Link
-              href={role === 'ADMIN' ? '/admin/billing' : '/manager/billing'}
+              href={billingHref}
               className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
             >
               <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1265,7 +1353,7 @@ export function CaseCommandWorkspace({
       <div
         role="tablist"
         aria-label={t('tablistAria')}
-        className="border-b border-surface-200 flex items-center gap-1 overflow-x-auto"
+        className="border-b border-surface-200 flex items-center gap-1 overflow-x-auto edge-fade-scroller no-scrollbar"
       >
         {WORKSPACE_TAB_ITEMS.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -1310,87 +1398,162 @@ export function CaseCommandWorkspace({
                   {t('triage.assignSubtitle')}
                 </p>
               </div>
+              {hasAssignedTeam && !isEditingTeam && !isClosed && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsEditingTeam(true)}
+                  className="shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('triage.reassignTeamBtn')}</span>
+                </Button>
+              )}
             </div>
 
-            <form onSubmit={handleAssignClinicalTeam} className="space-y-4">
-              <Select
-                label={t('triage.hospitalField')}
-                searchable
-                required
-                options={hospitalOptions}
-                value={selectedHospitalId}
-                onChange={(val) => {
-                  setSelectedHospitalId(val);
-                  const stillValid = (snapshot.availableDoctors || []).some(
-                    (d) => d.id === selectedDoctorId && d.hospitalId === val
-                  );
-                  if (!stillValid) setSelectedDoctorId('');
-                }}
-                placeholder={t('triage.hospitalPlaceholder')}
-                disabled={isClosed}
-              />
+            {hasAssignedTeam && !isEditingTeam ? (
+              <div className="space-y-3">
+                <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-medium text-surface-500 block">
+                        {t('triage.hospitalField')}
+                      </span>
+                      <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                        {snapshot.hospital?.name}
+                      </p>
+                      <p className="text-xs text-surface-600">
+                        {[snapshot.hospital?.city, snapshot.hospital?.accreditation]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                    </div>
+                    <Badge variant="success" size="sm" dot>
+                      {t('triage.assignedBadge')}
+                    </Badge>
+                  </div>
 
-              <Select
-                label={t('triage.doctorField')}
-                searchable
-                required
-                options={doctorOptions}
-                value={selectedDoctorId}
-                onChange={setSelectedDoctorId}
-                placeholder={
-                  selectedHospitalId
-                    ? t('triage.doctorPlaceholderHospital')
-                    : t('triage.doctorPlaceholderFirst')
-                }
-                helperText={
-                  selectedHospitalId && doctorOptions.length === 0
-                    ? t('triage.doctorHelperEmpty')
-                    : t('triage.doctorHelperFiltered')
-                }
-                disabled={isClosed || !selectedHospitalId}
-              />
-
-              <Select
-                label={t('triage.presetField')}
-                options={specialtyPresetOptions}
-                value={selectedSpecialtyId}
-                onChange={setSelectedSpecialtyId}
-                helperText={t('triage.presetHelper')}
-                disabled={isClosed}
-              />
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="triage-assignment-notes"
-                  className="block text-[13px] font-medium text-surface-700"
-                >
-                  {t('triage.handoffNotesField')}
-                </label>
-                <textarea
-                  id="triage-assignment-notes"
-                  rows={3}
-                  value={assignmentNotes}
-                  onChange={(e) => setAssignmentNotes(e.target.value)}
+                  <div className="pt-3 border-t border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('triage.doctorField')}
+                    </span>
+                    <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                      {snapshot.primaryDoctor
+                        ? formatDoctorDisplayName(snapshot.primaryDoctor.fullName)
+                        : t('unassigned')}
+                    </p>
+                    {snapshot.primaryDoctor && (
+                      <p className="text-xs text-surface-600">
+                        {[
+                          snapshot.primaryDoctor.specialisation?.name,
+                          snapshot.primaryDoctor.qualification,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleAssignClinicalTeam} className="space-y-4">
+                <Select
+                  label={t('triage.hospitalField')}
+                  searchable
+                  required
+                  options={hospitalOptions}
+                  value={selectedHospitalId}
+                  onChange={(val) => {
+                    setSelectedHospitalId(val);
+                    const stillValid = (snapshot.availableDoctors || []).some(
+                      (d) => d.id === selectedDoctorId && d.hospitalId === val
+                    );
+                    if (!stillValid) setSelectedDoctorId('');
+                  }}
+                  placeholder={t('triage.hospitalPlaceholder')}
                   disabled={isClosed}
-                  placeholder={t('triage.handoffNotesPlaceholder')}
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
                 />
-              </div>
 
-              <div className="pt-2 border-t border-surface-100 flex justify-end">
-                <Button
-                  type="submit"
-                  size="sm"
-                  isLoading={isAssigningTeam}
-                  disabled={isClosed || !selectedHospitalId || !selectedDoctorId}
-                >
-                  {isAssigningTeam ? t('triage.assigningBtn') : t('triage.assignBtn')}
-                </Button>
-              </div>
-            </form>
+                <Select
+                  label={t('triage.doctorField')}
+                  searchable
+                  required
+                  options={doctorOptions}
+                  value={selectedDoctorId}
+                  onChange={setSelectedDoctorId}
+                  placeholder={
+                    selectedHospitalId
+                      ? t('triage.doctorPlaceholderHospital')
+                      : t('triage.doctorPlaceholderFirst')
+                  }
+                  helperText={
+                    selectedHospitalId && doctorOptions.length === 0
+                      ? t('triage.doctorHelperEmpty')
+                      : t('triage.doctorHelperFiltered')
+                  }
+                  disabled={isClosed || !selectedHospitalId}
+                />
+
+                <Select
+                  label={t('triage.presetField')}
+                  options={specialtyPresetOptions}
+                  value={selectedSpecialtyId}
+                  onChange={setSelectedSpecialtyId}
+                  helperText={t('triage.presetHelper')}
+                  disabled={isClosed}
+                />
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="triage-assignment-notes"
+                    className="block text-[13px] font-medium text-surface-700"
+                  >
+                    {t('triage.handoffNotesField')}
+                  </label>
+                  <textarea
+                    id="triage-assignment-notes"
+                    rows={3}
+                    value={assignmentNotes}
+                    onChange={(e) => setAssignmentNotes(e.target.value)}
+                    disabled={isClosed}
+                    placeholder={t('triage.handoffNotesPlaceholder')}
+                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-surface-100 flex items-center justify-end gap-2">
+                  {hasAssignedTeam && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isAssigningTeam}
+                      onClick={() => {
+                        setSelectedHospitalId(c.hospitalId || '');
+                        setSelectedDoctorId(c.primaryDoctorId || '');
+                        setSelectedSpecialtyId('');
+                        setAssignmentNotes('');
+                        setIsEditingTeam(false);
+                      }}
+                    >
+                      {t('triage.cancelReassignBtn')}
+                    </Button>
+                  )}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    isLoading={isAssigningTeam}
+                    disabled={isClosed || !selectedHospitalId || !selectedDoctorId}
+                  >
+                    {isAssigningTeam ? t('triage.assigningBtn') : t('triage.assignBtn')}
+                  </Button>
+                </div>
+              </form>
+            )}
           </Card>
 
-          {/* Card 1B: Pipeline Status, Stage-Gate Guardrails & Escalation */}
+          {/* Card 1B: Pipeline Status, Contextual Stage Transition & Escalation */}
           <Card className="p-5 space-y-5">
             <div className="pb-3 border-b border-surface-200">
               <h2 className="text-sm sm:text-base font-semibold text-surface-900 flex items-center gap-2">
@@ -1403,25 +1566,25 @@ export function CaseCommandWorkspace({
             </div>
 
             {/* Readiness Gate Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-xs font-medium text-surface-600 block">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                <span className="text-xs font-medium text-surface-600 block truncate">
                   {t('triage.passportGateLabel')}
                 </span>
                 <Badge variant={hasVerifiedPassport ? 'success' : 'warning'} dot size="sm">
                   {hasVerifiedPassport ? t('triage.verified') : t('triage.unverified')}
                 </Badge>
               </div>
-              <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-xs font-medium text-surface-600 block">
+              <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                <span className="text-xs font-medium text-surface-600 block truncate">
                   {t('triage.ftfGateLabel')}
                 </span>
                 <Badge variant={hasClearedFitToFly ? 'success' : 'default'} dot size="sm">
                   {hasClearedFitToFly ? t('triage.cleared') : t('triage.pending')}
                 </Badge>
               </div>
-              <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-1">
-                <span className="text-xs font-medium text-surface-600 block">
+              <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                <span className="text-xs font-medium text-surface-600 block truncate">
                   {t('triage.billingGateLabel')}
                 </span>
                 <Badge
@@ -1437,22 +1600,130 @@ export function CaseCommandWorkspace({
             </div>
 
             <form onSubmit={handleSaveCaseStatusAndNotes} className="space-y-4">
-              <Select
-                label={t('triage.lifecycleStatusField')}
-                required
-                value={targetStatus}
-                onChange={setTargetStatus}
-                disabled={isClosed && role === 'MANAGER'}
-                helperText={
-                  isClosed && role === 'MANAGER'
-                    ? t('triage.closedLockedHelper')
-                    : undefined
-                }
-                options={CASE_STATUS_ORDER.map((s) => ({
-                  value: s,
-                  label: localizeEnumLabel(s, tEnums, 'status'),
-                }))}
-              />
+              {/* Contextual Stage Transition Box */}
+              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('triage.currentStageLabel')} · {t(`triage.phases.${CASE_PHASE_GROUPS[currentPhaseIdx].key}`)}
+                    </span>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <CaseStatusBadge status={currentCaseStatus} />
+                      {targetStatus !== currentCaseStatus && (
+                        <>
+                          <ArrowRight className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                          <CaseStatusBadge status={targetStatus} />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6-Phase Visual Progress Bar */}
+                <div className="grid grid-cols-6 gap-1" aria-hidden="true">
+                  {CASE_PHASE_GROUPS.map((phase, idx) => (
+                    <div
+                      key={phase.key}
+                      className={`h-1.5 rounded-full ${
+                        idx < currentPhaseIdx
+                          ? 'bg-primary-500'
+                          : idx === currentPhaseIdx
+                          ? 'bg-primary-700'
+                          : 'bg-surface-200'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                {/* Recommended Next Stage Quick Action */}
+                {recommendedNextStatus && !(isClosed && role === 'MANAGER') && (
+                  <div className="p-3 rounded-md bg-white border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <span className="text-xs font-medium text-surface-500 block">
+                        {t('triage.recommendedNextLabel')}
+                      </span>
+                      <span className="text-sm font-semibold text-surface-900">
+                        {localizeEnumLabel(recommendedNextStatus, tEnums, 'status')}
+                      </span>
+                    </div>
+                    {targetStatus === recommendedNextStatus ? (
+                      <Badge variant="info" size="sm" dot>
+                        {t('triage.nextStageSelectedBadge')}
+                      </Badge>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setTargetStatus(recommendedNextStatus)}
+                      >
+                        <span>
+                          {t('triage.selectNextStageBtn', {
+                            stage: localizeEnumLabel(recommendedNextStatus, tEnums, 'status'),
+                          })}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {isClosed && role === 'MANAGER' ? (
+                  <p className="text-xs text-surface-500">{t('triage.closedLockedHelper')}</p>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowStagePicker((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 min-h-10 text-xs font-medium text-primary-700 hover:text-primary-800"
+                    >
+                      {showStagePicker ? (
+                        <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {showStagePicker
+                          ? t('triage.hideStageListBtn')
+                          : t('triage.chooseOtherStageBtn')}
+                      </span>
+                    </button>
+
+                    {showStagePicker && (
+                      <div className="mt-2.5 space-y-3 pt-2.5 border-t border-surface-200">
+                        {CASE_PHASE_GROUPS.map((group) => (
+                          <div key={group.key} className="space-y-1.5">
+                            <span className="text-xs font-medium text-surface-500 block">
+                              {t(`triage.phases.${group.key}`)}
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {group.statuses.map((st) => {
+                                const isSelected = targetStatus === st;
+                                const isCurrent = currentCaseStatus === st;
+                                return (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    onClick={() => setTargetStatus(st)}
+                                    className={`min-h-9 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                                      isSelected
+                                        ? 'bg-primary-600 text-white border-primary-600'
+                                        : isCurrent
+                                        ? 'bg-primary-50 text-primary-800 border-primary-200'
+                                        : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-100'
+                                    }`}
+                                  >
+                                    {localizeEnumLabel(st, tEnums, 'status')}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {!liveTransitionGuard.ok && (
                 <div
@@ -1467,62 +1738,114 @@ export function CaseCommandWorkspace({
                 </div>
               )}
 
+              {/* Administrative Override Input — rendered ONLY when a guardrail or rollback/reopen requires it */}
+              {!(isClosed && role === 'MANAGER') &&
+                (!rawGuardWithoutOverride.ok ||
+                  Boolean(overrideReason.trim()) ||
+                  (isClosed && targetStatus !== 'CLOSED')) && (
+                  <Input
+                    label={t('triage.overrideField')}
+                    type="text"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder={t('triage.overridePlaceholder')}
+                    helperText={t('triage.overrideHelper')}
+                  />
+                )}
+
+              {/* Progressive Disclosure for Coordinator Assessment Notes */}
               <div className="space-y-1.5">
-                <label
-                  htmlFor="case-triage-notes"
-                  className="block text-[13px] font-medium text-surface-700"
-                >
-                  {t('triage.caseNotesField')}
-                </label>
-                <textarea
-                  id="case-triage-notes"
-                  rows={3}
-                  value={caseNotes}
-                  onChange={(e) => setCaseNotes(e.target.value)}
-                  placeholder={t('triage.caseNotesPlaceholder')}
-                  className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
-                />
+                {!showNotesEditor && caseNotes === (c.notes || '') ? (
+                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200 flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-xs font-medium text-surface-600 block">
+                        {t('triage.caseNotesField')}
+                      </span>
+                      {caseNotes.trim() ? (
+                        <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-line">
+                          {caseNotes}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-surface-500">{t('triage.caseNotesPlaceholder')}</p>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowNotesEditor(true)}
+                      className="shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{caseNotes.trim() ? t('triage.editNotesBtn') : t('triage.addNotesBtn')}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="case-triage-notes"
+                      className="block text-[13px] font-medium text-surface-700"
+                    >
+                      {t('triage.caseNotesField')}
+                    </label>
+                    <textarea
+                      id="case-triage-notes"
+                      rows={3}
+                      value={caseNotes}
+                      onChange={(e) => setCaseNotes(e.target.value)}
+                      placeholder={t('triage.caseNotesPlaceholder')}
+                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
-              <label className="flex items-center gap-2.5 min-h-11 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isUrgent}
-                  onChange={(e) => setIsUrgent(e.target.checked)}
-                  className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
-                />
-                <span className="text-sm font-medium text-surface-800">
-                  {t('triage.urgentCheckbox')}
-                </span>
-              </label>
+              {/* Clinical Urgency & On-Demand Escalation Note */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2.5 min-h-10 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isUrgent}
+                      onChange={(e) => setIsUrgent(e.target.checked)}
+                      className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
+                    />
+                    <span className="text-sm font-medium text-surface-800">
+                      {t('triage.urgentCheckbox')}
+                    </span>
+                  </label>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="case-escalation-note"
-                  className="block text-[13px] font-medium text-danger-700"
-                >
-                  {t('triage.escalationField')}
-                </label>
-                <textarea
-                  id="case-escalation-note"
-                  rows={2}
-                  value={escalationNote}
-                  onChange={(e) => setEscalationNote(e.target.value)}
-                  placeholder={t('triage.escalationPlaceholder')}
-                  className="w-full p-2.5 rounded-md border border-danger-200 bg-danger-50/40 text-sm leading-relaxed text-danger-900 placeholder:text-danger-700/60 focus:border-danger-400 focus:outline-none"
-                />
+                  {!isUrgent && !escalationNote.trim() && !showEscalationInput && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEscalationInput(true)}
+                      className="inline-flex items-center gap-1 min-h-10 text-xs font-medium text-surface-600 hover:text-danger-700"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('triage.addEscalationBtn')}</span>
+                    </button>
+                  )}
+                </div>
+
+                {(isUrgent || Boolean(escalationNote.trim()) || showEscalationInput) && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="case-escalation-note"
+                      className="block text-[13px] font-medium text-danger-700"
+                    >
+                      {t('triage.escalationField')}
+                    </label>
+                    <textarea
+                      id="case-escalation-note"
+                      rows={2}
+                      value={escalationNote}
+                      onChange={(e) => setEscalationNote(e.target.value)}
+                      placeholder={t('triage.escalationPlaceholder')}
+                      className="w-full p-2.5 rounded-md border border-danger-200 bg-danger-50/40 text-sm leading-relaxed text-danger-900 placeholder:text-danger-700/60 focus:border-danger-400 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
-
-              {!(isClosed && role === 'MANAGER') && (
-                <Input
-                  label={t('triage.overrideField')}
-                  type="text"
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  placeholder={t('triage.overridePlaceholder')}
-                  helperText={t('triage.overrideHelper')}
-                />
-              )}
 
               <div className="pt-2 border-t border-surface-100 flex justify-end">
                 <Button
@@ -1598,160 +1921,323 @@ export function CaseCommandWorkspace({
               </Badge>
             </Card>
 
-            {/* Structured Treatment Plan Form */}
-            <Card className="p-5 space-y-5">
-              <div className="pb-3 border-b border-surface-200">
-                <h2 className="text-sm sm:text-base font-semibold text-surface-900">
-                  {t('plan.formTitle')}
-                </h2>
-                <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
-                  {t('plan.formSubtitle')}
-                </p>
-              </div>
-
-              <form onSubmit={handlePublishTreatmentPlan} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label={t('plan.diagnosisField')}
-                    type="text"
-                    required
-                    placeholder={t('plan.diagnosisPlaceholder')}
-                    value={diagnosis}
-                    onChange={(e) => setDiagnosis(e.target.value)}
-                    disabled={isClosed}
-                  />
-                  <Input
-                    label={t('plan.procedureField')}
-                    type="text"
-                    required
-                    placeholder={t('plan.procedurePlaceholder')}
-                    value={procedureName}
-                    onChange={(e) => setProcedureName(e.target.value)}
-                    disabled={isClosed}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <Input
-                    label={t('plan.specialtyField')}
-                    type="text"
-                    placeholder={t('plan.specialtyPlaceholder')}
-                    value={planSpecialty}
-                    onChange={(e) => setPlanSpecialty(e.target.value)}
-                    disabled={isClosed}
-                  />
-                  <Input
-                    label={t('plan.hospitalLosField')}
-                    type="number"
-                    min={0}
-                    max={365}
-                    required
-                    value={hospitalLosDays}
-                    onChange={(e) => setHospitalLosDays(e.target.value)}
-                    disabled={isClosed}
-                    className="tabular-nums"
-                  />
-                  <Input
-                    label={t('plan.recoveryLosField')}
-                    type="number"
-                    min={0}
-                    max={365}
-                    required
-                    value={recoveryStayDays}
-                    onChange={(e) => setRecoveryStayDays(e.target.value)}
-                    disabled={isClosed}
-                    className="tabular-nums"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label={t('plan.costField')}
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    required
-                    placeholder={t('plan.costPlaceholder')}
-                    value={estimatedCostUsd}
-                    onChange={(e) => setEstimatedCostUsd(e.target.value)}
-                    disabled={isClosed}
-                    className="tabular-nums"
-                  />
-                  <Input
-                    label={t('plan.depositField')}
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    placeholder={t('plan.depositPlaceholder')}
-                    value={depositRequiredUsd}
-                    onChange={(e) => setDepositRequiredUsd(e.target.value)}
-                    disabled={isClosed}
-                    className="tabular-nums"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="plan-inclusions"
-                      className="block text-[13px] font-medium text-surface-700"
+            {/* Structured Treatment Plan Dossier (Read-First) or Editor */}
+            {hasPublishedPlan && !isEditingPlan && snapshot.treatmentPlan ? (
+              <Card className="p-5 space-y-5">
+                <div className="pb-3 border-b border-surface-200 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+                      {t('plan.publishedDossierTitle')}
+                    </h2>
+                    <p className="text-xs text-surface-500 mt-0.5">
+                      {snapshot.treatmentPlan.specialty || snapshot.primaryDoctor?.specialisation?.name || ''}
+                    </p>
+                  </div>
+                  {!isClosed && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setIsEditingPlan(true)}
                     >
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('plan.revisePlanBtn')}</span>
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.diagnosisField')}
+                    </span>
+                    <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                      {snapshot.treatmentPlan.diagnosis}
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.procedureField')}
+                    </span>
+                    <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                      {snapshot.treatmentPlan.procedureName}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.costField')}
+                    </span>
+                    <span className="text-base font-bold text-surface-900 mt-0.5 block">
+                      ${Number(snapshot.treatmentPlan.estimatedCostUsd || 0).toLocaleString(intlTag, {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.depositField')}
+                    </span>
+                    <span className="text-sm font-semibold text-surface-900 mt-0.5 block">
+                      {snapshot.treatmentPlan.depositRequiredUsd
+                        ? `$${Number(snapshot.treatmentPlan.depositRequiredUsd).toLocaleString(
+                            intlTag,
+                            { minimumFractionDigits: 2 }
+                          )}`
+                        : t('plan.noneListed')}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.hospitalLosField')}
+                    </span>
+                    <span className="text-sm font-semibold text-surface-900 mt-0.5 block">
+                      {t('plan.daysUnit', { count: snapshot.treatmentPlan.hospitalLosDays ?? 0 })}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
+                    <span className="text-xs font-medium text-surface-500 block">
+                      {t('plan.recoveryLosField')}
+                    </span>
+                    <span className="text-sm font-semibold text-surface-900 mt-0.5 block">
+                      {t('plan.daysUnit', { count: snapshot.treatmentPlan.recoveryStayDays ?? 0 })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  <div className="p-3.5 rounded-md border border-surface-200 bg-white space-y-2">
+                    <span className="text-xs font-semibold text-surface-700 block">
                       {t('plan.inclusionsField')}
-                    </label>
-                    <textarea
-                      id="plan-inclusions"
-                      rows={4}
-                      value={inclusionsText}
-                      onChange={(e) => setInclusionsText(e.target.value)}
-                      disabled={isClosed}
-                      placeholder={t('plan.inclusionsPlaceholder')}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                    />
+                    </span>
+                    {snapshot.treatmentPlan.inclusions &&
+                    snapshot.treatmentPlan.inclusions.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs text-surface-700">
+                        {snapshot.treatmentPlan.inclusions.map((inc, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>{inc}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-surface-500">{t('plan.noneListed')}</p>
+                    )}
                   </div>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="plan-exclusions"
-                      className="block text-[13px] font-medium text-surface-700"
-                    >
+
+                  <div className="p-3.5 rounded-md border border-surface-200 bg-white space-y-2">
+                    <span className="text-xs font-semibold text-surface-700 block">
                       {t('plan.exclusionsField')}
-                    </label>
-                    <textarea
-                      id="plan-exclusions"
-                      rows={4}
-                      value={exclusionsText}
-                      onChange={(e) => setExclusionsText(e.target.value)}
-                      disabled={isClosed}
-                      placeholder={t('plan.exclusionsPlaceholder')}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                    />
+                    </span>
+                    {snapshot.treatmentPlan.exclusions &&
+                    snapshot.treatmentPlan.exclusions.length > 0 ? (
+                      <ul className="space-y-1.5 text-xs text-surface-700">
+                        {snapshot.treatmentPlan.exclusions.map((exc, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <AlertCircle className="w-3.5 h-3.5 text-surface-400 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>{exc}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-surface-500">{t('plan.noneListed')}</p>
+                    )}
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="plan-doctor-opinion"
-                    className="block text-[13px] font-medium text-surface-700"
-                  >
-                    {t('plan.opinionField')}
-                  </label>
-                  <textarea
-                    id="plan-doctor-opinion"
-                    rows={3}
-                    value={doctorOpinionNotes}
-                    onChange={(e) => setDoctorOpinionNotes(e.target.value)}
-                    disabled={isClosed || role !== 'ADMIN'}
-                    placeholder={t('plan.opinionPlaceholder')}
-                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                  />
+                {snapshot.treatmentPlan.doctorOpinionNotes && (
+                  <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                    <span className="text-xs font-semibold text-surface-700 block">
+                      {t('plan.opinionField')}
+                    </span>
+                    <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-line">
+                      {snapshot.treatmentPlan.doctorOpinionNotes}
+                    </p>
+                  </div>
+                )}
+              </Card>
+            ) : (
+              <Card className="p-5 space-y-5">
+                <div className="pb-3 border-b border-surface-200">
+                  <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+                    {t('plan.formTitle')}
+                  </h2>
+                  <p className="text-sm font-normal text-surface-600 mt-1 leading-normal">
+                    {t('plan.formSubtitle')}
+                  </p>
                 </div>
 
-                <div className="pt-2 border-t border-surface-100 flex justify-end">
-                  <Button type="submit" size="sm" isLoading={isPublishingPlan} disabled={isClosed}>
-                    {isPublishingPlan ? t('plan.publishingBtn') : t('plan.publishBtn')}
-                  </Button>
-                </div>
-              </form>
-            </Card>
+                <form onSubmit={handlePublishTreatmentPlan} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label={t('plan.diagnosisField')}
+                      type="text"
+                      required
+                      placeholder={t('plan.diagnosisPlaceholder')}
+                      value={diagnosis}
+                      onChange={(e) => setDiagnosis(e.target.value)}
+                      disabled={isClosed}
+                    />
+                    <Input
+                      label={t('plan.procedureField')}
+                      type="text"
+                      required
+                      placeholder={t('plan.procedurePlaceholder')}
+                      value={procedureName}
+                      onChange={(e) => setProcedureName(e.target.value)}
+                      disabled={isClosed}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Input
+                      label={t('plan.specialtyField')}
+                      type="text"
+                      placeholder={t('plan.specialtyPlaceholder')}
+                      value={planSpecialty}
+                      onChange={(e) => setPlanSpecialty(e.target.value)}
+                      disabled={isClosed}
+                    />
+                    <Input
+                      label={t('plan.hospitalLosField')}
+                      type="number"
+                      min={0}
+                      max={365}
+                      required
+                      value={hospitalLosDays}
+                      onChange={(e) => setHospitalLosDays(e.target.value)}
+                      disabled={isClosed}
+                      className="tabular-nums"
+                    />
+                    <Input
+                      label={t('plan.recoveryLosField')}
+                      type="number"
+                      min={0}
+                      max={365}
+                      required
+                      value={recoveryStayDays}
+                      onChange={(e) => setRecoveryStayDays(e.target.value)}
+                      disabled={isClosed}
+                      className="tabular-nums"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label={t('plan.costField')}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      required
+                      placeholder={t('plan.costPlaceholder')}
+                      value={estimatedCostUsd}
+                      onChange={(e) => setEstimatedCostUsd(e.target.value)}
+                      disabled={isClosed}
+                      className="tabular-nums"
+                    />
+                    <Input
+                      label={t('plan.depositField')}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      placeholder={t('plan.depositPlaceholder')}
+                      value={depositRequiredUsd}
+                      onChange={(e) => setDepositRequiredUsd(e.target.value)}
+                      disabled={isClosed}
+                      className="tabular-nums"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan-inclusions"
+                        className="block text-[13px] font-medium text-surface-700"
+                      >
+                        {t('plan.inclusionsField')}
+                      </label>
+                      <textarea
+                        id="plan-inclusions"
+                        rows={4}
+                        value={inclusionsText}
+                        onChange={(e) => setInclusionsText(e.target.value)}
+                        disabled={isClosed}
+                        placeholder={t('plan.inclusionsPlaceholder')}
+                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan-exclusions"
+                        className="block text-[13px] font-medium text-surface-700"
+                      >
+                        {t('plan.exclusionsField')}
+                      </label>
+                      <textarea
+                        id="plan-exclusions"
+                        rows={4}
+                        value={exclusionsText}
+                        onChange={(e) => setExclusionsText(e.target.value)}
+                        disabled={isClosed}
+                        placeholder={t('plan.exclusionsPlaceholder')}
+                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      />
+                    </div>
+                  </div>
+
+                  {role === 'ADMIN' ? (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="plan-doctor-opinion"
+                        className="block text-[13px] font-medium text-surface-700"
+                      >
+                        {t('plan.opinionField')}
+                      </label>
+                      <textarea
+                        id="plan-doctor-opinion"
+                        rows={3}
+                        value={doctorOpinionNotes}
+                        onChange={(e) => setDoctorOpinionNotes(e.target.value)}
+                        disabled={isClosed}
+                        placeholder={t('plan.opinionPlaceholder')}
+                        className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
+                      />
+                    </div>
+                  ) : doctorOpinionNotes.trim() ? (
+                    <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                      <span className="text-xs font-semibold text-surface-700 block">
+                        {t('plan.opinionField')}
+                      </span>
+                      <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-line">
+                        {doctorOpinionNotes}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div className="pt-2 border-t border-surface-100 flex items-center justify-end gap-2">
+                    {hasPublishedPlan && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isPublishingPlan}
+                        onClick={() => {
+                          hydrateFormsFromSnapshot(snapshot, 'PLAN');
+                          setIsEditingPlan(false);
+                        }}
+                      >
+                        {t('plan.cancelReviseBtn')}
+                      </Button>
+                    )}
+                    <Button type="submit" size="sm" isLoading={isPublishingPlan} disabled={isClosed}>
+                      {isPublishingPlan ? t('plan.publishingBtn') : t('plan.publishBtn')}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            )}
           </div>
 
           {/* Right Column: Formal MedicalBill Quick-Link & Case Invoice Summary */}
@@ -1786,7 +2272,7 @@ export function CaseCommandWorkspace({
             </div>
 
             <Link
-              href={`/manager/billing?caseId=${caseId}`}
+              href={billingHref}
               className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
             >
               <Receipt className="w-4 h-4" aria-hidden="true" />
@@ -1847,38 +2333,101 @@ export function CaseCommandWorkspace({
               </div>
             </div>
 
-            <form onSubmit={handleRecordFormC} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <DatePicker
-                  label={t('visaTravel.submittedAtField')}
-                  includeTime
-                  value={formCSubmittedAtInput}
-                  onChange={(val) => setFormCSubmittedAtInput(val)}
-                  disabled={isClosed}
-                  helperText={t('visaTravel.submittedAtHelper')}
-                />
-                <Input
-                  label={t('visaTravel.frroRefField')}
-                  type="text"
-                  placeholder={t('visaTravel.frroRefPlaceholder')}
-                  value={frroNumberInput}
-                  onChange={(e) => setFrroNumberInput(e.target.value)}
-                  disabled={isClosed}
-                />
-                <DatePicker
-                  label={t('visaTravel.visaExpiryField')}
-                  value={formCVisaExpiryInput}
-                  onChange={(val) => setFormCVisaExpiryInput(val)}
-                  disabled={isClosed}
-                />
+            {hasRecordedFormC && !isEditingFormC ? (
+              <div className="p-3.5 rounded-md bg-success-50/70 border border-success-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-surface-800">
+                  <span>
+                    <strong className="font-medium text-surface-900">
+                      {t('visaTravel.submittedAtField')}:
+                    </strong>{' '}
+                    {formatLocalizedDate(
+                      snapshot.travelLogistics!.formCSubmittedAt!,
+                      locale,
+                      'dateTime'
+                    )}
+                  </span>
+                  {snapshot.travelLogistics?.frroNumber && (
+                    <span>
+                      <strong className="font-medium text-surface-900">
+                        {t('visaTravel.frroRefField')}:
+                      </strong>{' '}
+                      {snapshot.travelLogistics.frroNumber}
+                    </span>
+                  )}
+                  {snapshot.travelLogistics?.visaExpiryDate && (
+                    <span>
+                      <strong className="font-medium text-surface-900">
+                        {t('visaTravel.visaExpiryField')}:
+                      </strong>{' '}
+                      {formatLocalizedDate(
+                        snapshot.travelLogistics.visaExpiryDate,
+                        locale,
+                        'short'
+                      )}
+                    </span>
+                  )}
+                </div>
+                {!isClosed && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsEditingFormC(true)}
+                    className="shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('visaTravel.updateFilingBtn')}</span>
+                  </Button>
+                )}
               </div>
+            ) : (
+              <form onSubmit={handleRecordFormC} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <DatePicker
+                    label={t('visaTravel.submittedAtField')}
+                    includeTime
+                    value={formCSubmittedAtInput}
+                    onChange={(val) => setFormCSubmittedAtInput(val)}
+                    disabled={isClosed}
+                    helperText={t('visaTravel.submittedAtHelper')}
+                  />
+                  <Input
+                    label={t('visaTravel.frroRefField')}
+                    type="text"
+                    placeholder={t('visaTravel.frroRefPlaceholder')}
+                    value={frroNumberInput}
+                    onChange={(e) => setFrroNumberInput(e.target.value)}
+                    disabled={isClosed}
+                  />
+                  <DatePicker
+                    label={t('visaTravel.visaExpiryField')}
+                    value={formCVisaExpiryInput}
+                    onChange={(val) => setFormCVisaExpiryInput(val)}
+                    disabled={isClosed}
+                  />
+                </div>
 
-              <div className="pt-2 border-t border-surface-100 flex justify-end">
-                <Button type="submit" size="sm" isLoading={isRecordingFormC} disabled={isClosed}>
-                  {isRecordingFormC ? t('visaTravel.recordingBtn') : t('visaTravel.recordBtn')}
-                </Button>
-              </div>
-            </form>
+                <div className="pt-2 border-t border-surface-100 flex items-center justify-end gap-2">
+                  {hasRecordedFormC && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isRecordingFormC}
+                      onClick={() => {
+                        hydrateFormsFromSnapshot(snapshot, 'FORMC');
+                        setIsEditingFormC(false);
+                      }}
+                    >
+                      {t('visaTravel.cancelFilingEditBtn')}
+                    </Button>
+                  )}
+                  <Button type="submit" size="sm" isLoading={isRecordingFormC} disabled={isClosed}>
+                    {isRecordingFormC ? t('visaTravel.recordingBtn') : t('visaTravel.recordBtn')}
+                  </Button>
+                </div>
+              </form>
+            )}
           </Card>
 
           {/* MED-X Attendants, Flights & Airport Pickup Confirmation */}
@@ -2057,7 +2606,7 @@ export function CaseCommandWorkspace({
                     : t('discharge.unpaidMany', { count: unpaidBillCount })}
                 </Badge>
                 <Link
-                  href={`/manager/billing?caseId=${caseId}`}
+                  href={billingHref}
                   className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
                 >
                   <span>{t('discharge.openBillingDesk')}</span>

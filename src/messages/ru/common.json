@@ -1,5 +1,5 @@
 {
-  "brandName": "Afzal Healthcare — MediRoute India",
+  "brandName": "Afzal Healthcare · MediRoute India",
   "skipToMain": "Перейти к основному содержимому",
   "language": "Язык",
   "changeLanguage": "Сменить язык интерфейса",
@@ -8,6 +8,9 @@
   "searchCurrency": "Поиск валюты или символа...",
   "viewingInCurrency": "Валюта: {name} ({code})",
   "signOut": "Выйти",
+  "signingOut": "Выход...",
+  "signOutConfirmTitle": "Выйти из учётной записи?",
+  "signOutConfirmMessage": "Несохранённые данные на текущем экране будут потеряны при завершении сеанса.",
   "openMenu": "Открыть меню навигации",
   "closeMenu": "Закрыть меню навигации",
   "navigationMenu": "Меню: {portal}",

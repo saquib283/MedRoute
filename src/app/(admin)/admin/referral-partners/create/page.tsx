@@ -34,6 +34,7 @@ import { Select } from '@/components/ui/Select';
 import { PhoneInput, COUNTRY_CODES } from '@/components/ui/PhoneInput';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { translateApiError } from '@/lib/i18n/format';
@@ -118,6 +119,8 @@ export default function AdminCreateReferralPartnerPage() {
   const [errors, setErrors] = useState<Partial<Record<PartnerFieldErrorKey, string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
+  const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const hasChanges = useMemo(
     () =>
@@ -209,7 +212,7 @@ export default function AdminCreateReferralPartnerPage() {
     }
   };
 
-  const handleReset = () => {
+  const executeReset = () => {
     setName('');
     setCode('');
     setPartnerType('FACILITATOR_AGENCY');
@@ -222,9 +225,18 @@ export default function AdminCreateReferralPartnerPage() {
     setPhoneCountryCode(defaultDialCode);
     setPhoneNumber('');
     setErrors({});
+    setConfirmResetOpen(false);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleReset = () => {
+    if (isDirty) {
+      setConfirmResetOpen(true);
+      return;
+    }
+    executeReset();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     const trimmedName = name.trim();
@@ -233,24 +245,33 @@ export default function AdminCreateReferralPartnerPage() {
     const trimmedEmail = contactEmail.trim();
 
     const nextErrors: Partial<Record<PartnerFieldErrorKey, string>> = {};
-    if (trimmedName.length < 2) nextErrors.name = t('labelOrgName');
+    if (trimmedName.length < 2) nextErrors.name = tErrors('MISSING_REQUIRED_FIELD');
     if (trimmedCode.length < 3 || trimmedCode.length > 40 || !CODE_PATTERN.test(trimmedCode)) {
       nextErrors.code = t('codeHelper');
     }
-    if (trimmedCountry.length < 2) nextErrors.country = t('labelCountry');
-    if (!commissionValid) nextErrors.commissionPercent = t('labelCommissionPct');
+    if (trimmedCountry.length < 2) nextErrors.country = tErrors('MISSING_REQUIRED_FIELD');
+    if (!commissionValid) nextErrors.commissionPercent = tCreate('referralPartners.termsDesc');
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.contactEmail = t('labelContactEmail');
+      nextErrors.contactEmail = tErrors('VALIDATION_ERROR');
     }
     if (combinedPhone && !PHONE_PATTERN.test(combinedPhone)) {
-      nextErrors.contactPhone = t('labelContactPhone');
+      nextErrors.contactPhone = tErrors('VALIDATION_ERROR');
     }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
-      toast.error(t('saveFailed'));
+      toast.error(tErrors('VALIDATION_ERROR'));
       return;
     }
+
+    setConfirmCreateOpen(true);
+  };
+
+  const executeCreatePartner = async () => {
+    const trimmedName = name.trim();
+    const trimmedCode = code.trim().toUpperCase();
+    const trimmedCountry = country.trim();
+    const trimmedEmail = contactEmail.trim();
 
     setSubmitting(true);
     try {
@@ -287,6 +308,7 @@ export default function AdminCreateReferralPartnerPage() {
       toast.error(t('saveFailed'));
     } finally {
       setSubmitting(false);
+      setConfirmCreateOpen(false);
     }
   };
 
@@ -573,7 +595,7 @@ export default function AdminCreateReferralPartnerPage() {
               </Badge>
             </div>
 
-            <div className="p-4 rounded-lg border border-surface-200 bg-surface-50/70 space-y-3">
+            <div className="p-4 rounded-md border border-surface-200 bg-surface-50/70 space-y-3">
               <div className="space-y-1">
                 <p className="font-semibold text-surface-900 text-sm truncate">
                   {name.trim() || t('labelOrgName')}
@@ -648,6 +670,36 @@ export default function AdminCreateReferralPartnerPage() {
           </Card>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmCreateOpen}
+        title={t('createPartnerBtn')}
+        message={t('modalSubtitle')}
+        details={[
+          { label: t('detailPartnerName'), value: name.trim() },
+          {
+            label: t('detailOrgCode'),
+            value: `${getPartnerTypeLabel(partnerType)} · ${code.trim().toUpperCase()}`,
+          },
+          { label: t('labelCountry'), value: country.trim() },
+          { label: t('labelCommissionPct'), value: `${safeCommissionPct.toFixed(1)}%` },
+        ]}
+        confirmLabel={t('createPartnerBtn')}
+        variant="primary"
+        loading={submitting}
+        onConfirm={() => void executeCreatePartner()}
+        onCancel={() => setConfirmCreateOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title={tCreate('common.resetBtn')}
+        message={tCreate('common.unsavedWarning')}
+        confirmLabel={tCreate('common.resetBtn')}
+        variant="warning"
+        onConfirm={executeReset}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }
