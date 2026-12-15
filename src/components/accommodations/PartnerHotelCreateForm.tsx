@@ -103,8 +103,8 @@ function SectionHeader({
 
 export function PartnerHotelCreateForm() {
   const router = useRouter();
-  const t = useTranslations('accommodations.createPage');
-  const tAdmin = useTranslations('admin.shell');
+  const t = useTranslations('clinical.accommodations.createPage');
+  const tAdmin = useTranslations('admin.layout');
   const tProperty = useTranslations('portals.hotel.property');
   const tErrors = useTranslations('errors');
 

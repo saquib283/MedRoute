@@ -2,13 +2,13 @@
 
 /**
  * Afzal Healthcare — Partner Hotel e-FRRO Form 'C' Compliance Desk
- * Foreigner arrival registration within 24h under Foreigners Act (1946) & BoI e-FRRO rules.
+ * Foreigner arrival registration ledger within 24h under Foreigners Act (1946) & BoI e-FRRO rules.
  */
 
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   FileCheck2,
@@ -16,13 +16,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { StatCard } from '@/components/ui/StatCard';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
+import { Tabs } from '@/components/ui/Tabs';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Select } from '@/components/ui/Select';
-import { DatePicker } from '@/components/ui/DatePicker';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -60,20 +60,12 @@ interface FormCRecord {
   } | null;
 }
 
-interface EligibleBooking {
-  id: string;
-  bookingNo: string;
-  status: string;
-  checkInDate: string;
-  checkOutDate: string;
-  roomType: string;
-  numGuests: number;
-  patient: {
-    nationality: string;
-    user: { fullName: string };
-  };
-  _count: { formCRegistrations: number };
-}
+const FILTER_KEYS = [
+  'ALL',
+  'PENDING_SUBMISSION',
+  'SUBMITTED_TO_BOI',
+  'ACKNOWLEDGED',
+] as const;
 
 export default function HotelFormCPage() {
   const locale = useLocale();
@@ -85,38 +77,16 @@ export default function HotelFormCPage() {
 
   const [hotelName, setHotelName] = useState('');
   const [records, setRecords] = useState<FormCRecord[]>([]);
-  const [eligibleBookings, setEligibleBookings] = useState<EligibleBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  // New Form C Filing Modal
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedBookingId, setSelectedBookingId] = useState('');
-  const [guestFullName, setGuestFullName] = useState('');
-  const [nationality, setNationality] = useState('');
-  const [passportNumber, setPassportNumber] = useState('');
-  const [visaNumber, setVisaNumber] = useState('');
-  const [visaType, setVisaType] = useState('MEDICAL');
-  const [arrivalDate, setArrivalDate] = useState('');
-  const [departureDate, setDepartureDate] = useState('');
-  const [formCApplicationNumber, setFormCApplicationNumber] = useState('');
-  const [notes, setNotes] = useState('');
-  const [creating, setCreating] = useState(false);
-
-  // Submit / Update BoI App Number Modal
   const [submittingRecord, setSubmittingRecord] = useState<FormCRecord | null>(null);
   const [boiAppNo, setBoiAppNo] = useState('');
   const [boiNextStatus, setBoiNextStatus] = useState('SUBMITTED_TO_BOI');
   const [boiNotes, setBoiNotes] = useState('');
   const [updatingBoi, setUpdatingBoi] = useState(false);
-  const [pendingFormCConfirm, setPendingFormCConfirm] = useState<'CREATE' | 'UPDATE_BOI' | null>(null);
+  const [confirmUpdateOpen, setConfirmUpdateOpen] = useState(false);
 
-  const guestNameId = useId();
-  const nationalityId = useId();
-  const passportId = useId();
-  const visaNoId = useId();
-  const appNoId = useId();
-  const notesId = useId();
   const boiInputId = useId();
   const boiNotesId = useId();
 
@@ -130,7 +100,6 @@ export default function HotelFormCPage() {
           setHotelName(`${json.data.hotel.name}, ${json.data.hotel.city}`);
         }
         setRecords(json.data.records || []);
-        setEligibleBookings(json.data.eligibleBookings || []);
       } else {
         toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
       }
@@ -152,7 +121,6 @@ export default function HotelFormCPage() {
             setHotelName(`${json.data.hotel.name}, ${json.data.hotel.city}`);
           }
           setRecords(json.data.records || []);
-          setEligibleBookings(json.data.eligibleBookings || []);
         } else {
           toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
         }
@@ -168,104 +136,28 @@ export default function HotelFormCPage() {
     };
   }, [t, tErrors]);
 
-  const applyBookingPreset = (bookingId: string) => {
-    setSelectedBookingId(bookingId);
-    const match = eligibleBookings.find((b) => b.id === bookingId);
-    if (!match) return;
-    setGuestFullName(match.patient.user.fullName);
-    setNationality(match.patient.nationality);
-    setArrivalDate(match.checkInDate.slice(0, 16));
-    setDepartureDate(match.checkOutDate.slice(0, 10));
-    setVisaType(match._count.formCRegistrations > 0 ? 'MEDICAL_ATTENDANT' : 'MEDICAL');
-  };
-
-  const openCreateModal = () => {
-    const defaultBooking =
-      eligibleBookings.find((b) => b.status === 'CHECKED_IN' && b._count.formCRegistrations === 0) ||
-      eligibleBookings[0];
-
-    setPassportNumber('');
-    setVisaNumber('');
-    setFormCApplicationNumber('');
-    setNotes('');
-    if (defaultBooking) {
-      applyBookingPreset(defaultBooking.id);
-    } else {
-      setSelectedBookingId('');
-      setGuestFullName('');
-      setNationality('');
-      setVisaType('MEDICAL');
-      setArrivalDate(new Date().toISOString().slice(0, 16));
-      setDepartureDate('');
-    }
-    setShowCreateModal(true);
-  };
-
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedBookingId) {
-      toast.error(t('selectBookingError'));
-      return;
-    }
-    setPendingFormCConfirm('CREATE');
-  };
-
-  const executeCreateSubmit = async () => {
-    if (!selectedBookingId) return;
-    setCreating(true);
-    try {
-      const res = await fetch('/api/v1/hotel/form-c', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          bookingId: selectedBookingId,
-          guestFullName,
-          nationality,
-          passportNumber,
-          visaNumber,
-          visaType,
-          arrivalDate: new Date(arrivalDate).toISOString(),
-          departureDate: departureDate ? new Date(departureDate).toISOString() : undefined,
-          formCApplicationNumber: formCApplicationNumber.trim() || undefined,
-          notes: notes.trim() || undefined,
-        }),
-      });
-      const json = await res.json();
-      if (!json.success) {
-        toast.error(translateApiError(json.error, tErrors, t('createFailedToast')));
-        return;
-      }
-      toast.success(t('createSuccessToast'));
-      setShowCreateModal(false);
-      await fetchFormC();
-    } catch {
-      toast.error(t('createErrorToast'));
-    } finally {
-      setCreating(false);
-      setPendingFormCConfirm(null);
-    }
-  };
-
   const openSubmitModal = (record: FormCRecord) => {
     setSubmittingRecord(record);
     setBoiAppNo(record.formCApplicationNumber || '');
     setBoiNextStatus(
-      record.status === 'SUBMITTED_TO_BOI' ? 'ACKNOWLEDGED' : 'SUBMITTED_TO_BOI'
+      record.status === 'PENDING_SUBMISSION' ? 'SUBMITTED_TO_BOI' : 'ACKNOWLEDGED'
     );
     setBoiNotes(record.notes || '');
   };
 
-  const handleUpdateBoi = (e: React.FormEvent) => {
+  const handleConfirmUpdateBoi = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!submittingRecord || !boiAppNo.trim()) {
+    if (!submittingRecord) return;
+    if (!boiAppNo.trim()) {
       toast.error(t('boiRefRequiredError'));
       return;
     }
-    setPendingFormCConfirm('UPDATE_BOI');
+    setConfirmUpdateOpen(true);
   };
 
   const executeUpdateBoi = async () => {
     if (!submittingRecord) return;
+
     setUpdatingBoi(true);
     try {
       const res = await fetch('/api/v1/hotel/form-c', {
@@ -275,7 +167,7 @@ export default function HotelFormCPage() {
           id: submittingRecord.id,
           status: boiNextStatus,
           formCApplicationNumber: boiAppNo.trim(),
-          notes: boiNotes.trim(),
+          notes: boiNotes.trim() || undefined,
         }),
       });
       const json = await res.json();
@@ -284,187 +176,293 @@ export default function HotelFormCPage() {
         return;
       }
       toast.success(t('updateSuccessToast'));
+      setConfirmUpdateOpen(false);
       setSubmittingRecord(null);
       await fetchFormC();
     } catch {
       toast.error(t('updateNetworkToast'));
     } finally {
       setUpdatingBoi(false);
-      setPendingFormCConfirm(null);
     }
   };
 
-  const filteredRecords = records.filter(
-    (r) => statusFilter === 'ALL' || r.status === statusFilter
-  );
-  const pendingCount = records.filter((r) => r.status === 'PENDING_SUBMISSION').length;
-  const overdueCount = records.filter(
-    (r) => r.status === 'PENDING_SUBMISSION' && r.hoursRemaining < 0
-  ).length;
-  const compliantCount = records.filter(
-    (r) => r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED'
-  ).length;
+  const summary = useMemo(() => {
+    const pending = records.filter((r) => r.status === 'PENDING_SUBMISSION');
+    const overdue = pending.filter((r) => r.hoursRemaining < 0);
+    const compliant = records.filter(
+      (r) => r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED'
+    );
+    return {
+      total: records.length,
+      pendingCount: pending.length,
+      overdueCount: overdue.length,
+      compliantCount: compliant.length,
+    };
+  }, [records]);
+
+  const filteredRecords = useMemo(() => {
+    if (statusFilter === 'ALL') return records;
+    return records.filter((r) => r.status === statusFilter);
+  }, [records, statusFilter]);
+
+  const boiUpdateConfirmDetails: ConfirmDialogDetail[] = submittingRecord
+    ? [
+        {
+          label: t('detailGuestCase'),
+          value: `${submittingRecord.guestFullName} (${submittingRecord.nationality})`,
+        },
+        {
+          label: t('boiRefLabel').replace(' *', ''),
+          value: boiAppNo.trim(),
+        },
+        {
+          label: t('filingStageLabel'),
+          value:
+            boiNextStatus === 'ACKNOWLEDGED'
+              ? t('stageAcknowledged')
+              : t('stageSubmitted'),
+        },
+      ]
+    : [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t('title')}
-        subtitle={t('subtitle', { hotel: hotelName || tNav('roleBadge') })}
+        subtitle={t('subtitle', { hotel: hotelName || tNav('portalName') })}
         breadcrumbs={[
-          { label: tDash('breadcrumbDesk'), href: '/hotel/dashboard' },
+          { label: tNav('portalHomeLabel'), href: '/hotel/dashboard' },
           { label: t('breadcrumbFormC') },
         ]}
         actions={
-          <Button onClick={openCreateModal} disabled={eligibleBookings.length === 0}>
+          <Link
+            href="/hotel/form-c/create"
+            className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm font-medium transition-colors"
+          >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>{t('registerButton')}</span>
-          </Button>
+          </Link>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title={t('totalFilings')}
-          value={records.length}
-          subtitle={t('totalFilingsSub')}
-          icon={<FileCheck2 className="w-5 h-5" aria-hidden="true" />}
-        />
-        <StatCard
-          title={t('pendingSubmission')}
-          value={pendingCount}
-          subtitle={t('pendingSubmissionSub')}
-          icon={<Clock className="w-5 h-5" aria-hidden="true" />}
-          variant={pendingCount > 0 ? 'warning' : 'default'}
-        />
-        <StatCard
-          title={t('overdue')}
-          value={overdueCount}
-          subtitle={t('overdueSub')}
-          icon={<AlertTriangle className="w-5 h-5" aria-hidden="true" />}
-          variant={overdueCount > 0 ? 'danger' : 'default'}
-        />
-        <StatCard
-          title={t('compliant')}
-          value={compliantCount}
-          subtitle={t('compliantSub')}
-          icon={<ShieldCheck className="w-5 h-5" aria-hidden="true" />}
-          variant="success"
-        />
+      {/* Unified Compliance Metric Strip */}
+      <div className="bg-surface-200 border border-surface-200 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden">
+        <div className="bg-white px-5 py-3.5">
+          <p className="text-xs font-medium text-surface-500">{t('totalFilings')}</p>
+          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+            {summary.total}
+          </p>
+          <p className="text-xs text-surface-500 mt-0.5">{t('totalFilingsSub')}</p>
+        </div>
+        <div className="bg-white px-5 py-3.5">
+          <p className="text-xs font-medium text-surface-500">{t('pendingSubmission')}</p>
+          <p className="text-2xl font-semibold text-warning-700 mt-1 tabular-nums">
+            {summary.pendingCount}
+          </p>
+          <p className="text-xs text-surface-500 mt-0.5">{t('pendingSubmissionSub')}</p>
+        </div>
+        <div className="bg-white px-5 py-3.5">
+          <p className="text-xs font-medium text-surface-500">{t('overdue')}</p>
+          <p
+            className={`text-2xl font-semibold mt-1 tabular-nums ${
+              summary.overdueCount > 0 ? 'text-danger-700' : 'text-surface-900'
+            }`}
+          >
+            {summary.overdueCount}
+          </p>
+          <p className="text-xs text-surface-500 mt-0.5">{t('overdueSub')}</p>
+        </div>
+        <div className="bg-white px-5 py-3.5">
+          <p className="text-xs font-medium text-surface-500">{t('compliant')}</p>
+          <p className="text-2xl font-semibold text-success-700 mt-1 tabular-nums">
+            {summary.compliantCount}
+          </p>
+          <p className="text-xs text-surface-500 mt-0.5">{t('compliantSub')}</p>
+        </div>
       </div>
 
-      <Card padding="sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-xs text-surface-600 leading-relaxed max-w-2xl">
-            {t('encryptionNoticeBefore')}
-            <span className="font-semibold text-surface-800">{t('medLabel')}</span>
-            {t('encryptionNoticeMiddle')}
-            <span className="font-semibold text-surface-800">{t('medXLabel')}</span>
-            {t('encryptionNoticeAfter')}
-          </p>
-          <Select
-            label={t('filterLabel')}
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: 'ALL', label: t('filterOptions.ALL') },
-              { value: 'PENDING_SUBMISSION', label: t('filterOptions.PENDING_SUBMISSION') },
-              { value: 'SUBMITTED_TO_BOI', label: t('filterOptions.SUBMITTED_TO_BOI') },
-              { value: 'ACKNOWLEDGED', label: t('filterOptions.ACKNOWLEDGED') },
-            ]}
-            className="sm:w-56 shrink-0"
-          />
-        </div>
-      </Card>
+      {/* Separated Statutory Encryption & MED/MED-X Callout */}
+      <div className="px-4 py-3 rounded-lg bg-surface-50 border border-surface-200 flex items-start gap-3">
+        <ShieldCheck className="w-5 h-5 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
+        <p className="text-xs text-surface-700 leading-relaxed">
+          {t('encryptionNoticeBefore')}
+          <strong className="text-surface-900">{t('medLabel')}</strong>
+          {t('encryptionNoticeMiddle')}
+          <strong className="text-surface-900">{t('medXLabel')}</strong>
+          {t('encryptionNoticeAfter')}
+        </p>
+      </div>
 
-      <Card padding="none" className="overflow-hidden">
+      {/* Filter Tabs & Ledger Table */}
+      <Card padding="none" className="border-surface-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-surface-200 flex flex-wrap items-center justify-between gap-3">
+          <Tabs
+            variant="pills"
+            activeTab={statusFilter}
+            onChange={setStatusFilter}
+            tabs={FILTER_KEYS.map((key) => ({
+              id: key,
+              label: t(`filterOptions.${key}`),
+            }))}
+          />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {summary.overdueCount > 0 && (
+              <Badge variant="danger" dot>
+                {t('queueOverduePill', { count: summary.overdueCount })}
+              </Badge>
+            )}
+            <Badge variant="success" dot>
+              {t('queueCompliantPill', { count: summary.compliantCount })}
+            </Badge>
+          </div>
+        </div>
+
         {loading ? (
-          <div className="p-8 space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-14 bg-surface-150 rounded animate-pulse" />
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((row) => (
+              <div key={row} className="h-14 bg-surface-150 rounded animate-pulse" />
             ))}
           </div>
         ) : filteredRecords.length === 0 ? (
-          <EmptyState
-            icon={<CheckCircle2 className="w-6 h-6" aria-hidden="true" />}
-            title={t('emptyTitle')}
-            description={t('emptyDesc')}
-          />
+          <div className="p-6">
+            <EmptyState
+              icon={<FileCheck2 className="w-7 h-7" />}
+              title={t('emptyTitle')}
+              description={t('emptyDesc')}
+              action={
+                <Link
+                  href="/hotel/form-c/create"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-primary-600 hover:bg-primary-700 text-white rounded-md text-sm font-medium transition-colors"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>{t('registerButton')}</span>
+                </Link>
+              }
+            />
+          </div>
         ) : (
           <Table>
             <TableHeader>
-              <TableRow hover={false}>
+              <TableRow>
                 <TableHead>{t('colGuestVisa')}</TableHead>
+                <TableHead>{t('colReservation')}</TableHead>
                 <TableHead>{t('colPassportVisa')}</TableHead>
                 <TableHead>{t('colWindow')}</TableHead>
                 <TableHead>{t('colBoiApp')}</TableHead>
+                <TableHead>{t('colStatus')}</TableHead>
                 <TableHead align="end">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredRecords.map((rec) => {
+                const isOverdue = rec.status === 'PENDING_SUBMISSION' && rec.hoursRemaining < 0;
                 const isPending = rec.status === 'PENDING_SUBMISSION';
-                const isOverdue = isPending && rec.hoursRemaining < 0;
 
                 return (
-                  <TableRow key={rec.id} className="align-top">
-                    <TableCell className="py-3.5 space-y-0.5">
-                      <p className="font-semibold text-surface-900">{rec.guestFullName}</p>
-                      <p className="text-xs text-surface-600">
-                        {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
-                      </p>
-                      <p className="text-xs text-surface-500 pt-0.5">
-                        <span className="font-mono font-medium text-primary-700">
-                          {rec.booking?.bookingNo || t('linkedCase')}
-                        </span>
-                        {rec.booking?.roomType ? ` · ${rec.booking.roomType}` : ''}
-                      </p>
-                    </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-0.5">
-                      <p className="font-mono text-xs font-semibold text-surface-900">{rec.passportNumber}</p>
-                      <p className="font-mono text-xs text-surface-500">{rec.visaNumber}</p>
-                    </TableCell>
-                    <TableCell numeric className="py-3.5 space-y-1">
-                      <p className="text-xs text-surface-700 tabular-nums">
-                        {t('deadlinePrefix', { date: formatLocalizedDate(rec.deadline, locale, 'dateTime') })}
-                      </p>
-                      {isPending ? (
-                        <Badge variant={isOverdue ? 'danger' : 'warning'} dot>
-                          {isOverdue
-                            ? t('overdueBy', { hours: Math.abs(rec.hoursRemaining) })
-                            : t('hoursRemaining', { hours: rec.hoursRemaining })}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-surface-500 tabular-nums block">
-                          {t('filedPrefix', {
-                            date: rec.submittedAt ? formatLocalizedDate(rec.submittedAt, locale, 'dateTime') : '—',
-                          })}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="py-3.5 space-y-1">
+                  <TableRow key={rec.id}>
+                    <TableCell dataLabel={t('colGuestVisa')} className="py-4">
                       <div>
-                        <StatusBadge status={rec.status} size="sm" />
+                        <p className="font-semibold text-surface-900">{rec.guestFullName}</p>
+                        <p className="text-xs text-surface-500 mt-0.5">
+                          {rec.nationality} · {localizeEnumLabel(rec.visaType, tEnums, 'label')}
+                        </p>
                       </div>
-                      <p className="font-mono text-xs font-medium text-surface-800">
-                        {rec.formCApplicationNumber || t('pendingBoiRef')}
-                      </p>
-                      {rec.submittedBy && (
-                        <p className="text-xs text-surface-500 truncate max-w-40">{rec.submittedBy}</p>
-                      )}
                     </TableCell>
-                    <TableCell align="end" className="py-3.5">
+                    <TableCell dataLabel={t('colReservation')} className="py-4">
+                      <div>
+                        {rec.booking ? (
+                          <>
+                            <p className="font-mono text-xs font-semibold text-surface-900 tabular-nums">
+                              {rec.booking.bookingNo}
+                            </p>
+                            <p className="text-xs text-surface-500 mt-0.5">{rec.booking.roomType}</p>
+                          </>
+                        ) : (
+                          <span className="text-xs text-surface-500">{t('linkedCase')}</span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('colPassportVisa')} className="py-4 font-mono text-xs tabular-nums">
+                      <div>
+                        <p className="text-surface-900">{rec.passportNumber}</p>
+                        <p className="text-surface-500 mt-0.5">{rec.visaNumber}</p>
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('colWindow')} className="py-4">
+                      <div>
+                        {isPending ? (
+                          <div className="space-y-1">
+                            <Badge variant={isOverdue ? 'danger' : 'warning'} dot>
+                              {isOverdue
+                                ? t('hoursOverdueBadge', {
+                                    hours: Math.abs(rec.hoursRemaining),
+                                  })
+                                : tDash('hoursLeft', { hours: rec.hoursRemaining })}
+                            </Badge>
+                            <p className="text-xs text-surface-500 tabular-nums">
+                              {t('deadlinePrefix', {
+                                date: formatLocalizedDate(rec.deadline, locale, 'dateTime'),
+                              })}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-xs text-success-700 font-medium tabular-nums">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>
+                              {rec.submittedAt
+                                ? t('filedPrefix', {
+                                    date: formatLocalizedDate(rec.submittedAt, locale),
+                                  })
+                                : t('slaWithinWindow')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('colBoiApp')} className="py-4">
+                      <div>
+                        <p className="font-mono text-xs font-medium text-surface-900">
+                          {rec.formCApplicationNumber || (
+                            <span className="text-surface-500 font-sans">
+                              {t('pendingBoiRef')}
+                            </span>
+                          )}
+                        </p>
+                        {rec.submittedBy && (
+                          <p className="text-xs text-surface-500 mt-0.5 truncate max-w-44">
+                            {rec.submittedBy}
+                          </p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('colStatus')} className="py-4">
+                      <StatusBadge status={rec.status} size="sm" />
+                    </TableCell>
+                    <TableCell dataLabel={t('colActions')} align="end" className="py-4">
                       {rec.status === 'PENDING_SUBMISSION' && (
-                        <Button size="sm" onClick={() => openSubmitModal(rec)} className="whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          onClick={() => openSubmitModal(rec)}
+                          className="whitespace-nowrap"
+                        >
                           {t('recordBoiBtn')}
                         </Button>
                       )}
                       {rec.status === 'SUBMITTED_TO_BOI' && (
-                        <Button size="sm" variant="secondary" onClick={() => openSubmitModal(rec)} className="whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openSubmitModal(rec)}
+                          className="whitespace-nowrap"
+                        >
                           {t('markAcknowledgedBtn')}
                         </Button>
                       )}
                       {rec.status === 'ACKNOWLEDGED' && (
-                        <span className="text-xs font-medium text-success-700">{t('archivedLabel')}</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-success-700">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          {t('archivedLabel')}
+                        </span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -476,300 +474,88 @@ export default function HotelFormCPage() {
       </Card>
 
       <Modal
-        open={showCreateModal}
-        onClose={() => {
-          setPendingFormCConfirm(null);
-          setShowCreateModal(false);
-        }}
-        preventClose={creating || pendingFormCConfirm === 'CREATE'}
-        title={t('createModalTitle')}
-        subtitle={t('createModalSubtitle')}
-        maxWidth="lg"
-      >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <Select
-            label={t('selectBookingLabel')}
-            value={selectedBookingId}
-            onChange={applyBookingPreset}
-            options={eligibleBookings.map((b) => ({
-              value: b.id,
-              label: `${b.bookingNo} — ${b.patient.user.fullName} (${b.patient.nationality})`,
-            }))}
-            required
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={guestNameId} className="block text-xs font-medium text-surface-700">
-                {t('guestNameLabel')}
-              </label>
-              <input
-                id={guestNameId}
-                type="text"
-                required
-                value={guestFullName}
-                onChange={(e) => setGuestFullName(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={nationalityId} className="block text-xs font-medium text-surface-700">
-                {t('nationalityLabel')}
-              </label>
-              <input
-                id={nationalityId}
-                type="text"
-                required
-                value={nationality}
-                onChange={(e) => setNationality(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor={passportId} className="block text-xs font-medium text-surface-700">
-                {t('passportNoLabel')}
-              </label>
-              <input
-                id={passportId}
-                type="text"
-                required
-                placeholder={t('passportPlaceholder')}
-                value={passportNumber}
-                onChange={(e) => setPassportNumber(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={visaNoId} className="block text-xs font-medium text-surface-700">
-                {t('visaNoLabel')}
-              </label>
-              <input
-                id={visaNoId}
-                type="text"
-                required
-                placeholder={t('visaNoPlaceholder')}
-                value={visaNumber}
-                onChange={(e) => setVisaNumber(e.target.value)}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-              />
-            </div>
-            <Select
-              label={t('visaCategoryLabel')}
-              value={visaType}
-              onChange={setVisaType}
-              options={[
-                { value: 'MEDICAL', label: localizeEnumLabel('MEDICAL', tEnums, 'label') },
-                { value: 'MEDICAL_ATTENDANT', label: localizeEnumLabel('MEDICAL_ATTENDANT', tEnums, 'label') },
-                { value: 'E_MEDICAL', label: localizeEnumLabel('E_MEDICAL', tEnums, 'label') },
-              ]}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <DatePicker
-              label={t('checkInTimestampLabel')}
-              required
-              includeTime
-              value={arrivalDate}
-              onChange={(val) => setArrivalDate(val)}
-            />
-            <DatePicker
-              label={t('departureDateLabel')}
-              value={departureDate}
-              onChange={(val) => setDepartureDate(val)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor={appNoId} className="block text-xs font-medium text-surface-700">
-              {t('appNumberLabel')}
-            </label>
-            <input
-              id={appNoId}
-              type="text"
-              placeholder={t('appNumberPlaceholder')}
-              value={formCApplicationNumber}
-              onChange={(e) => setFormCApplicationNumber(e.target.value)}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor={notesId} className="block text-xs font-medium text-surface-700">
-              {t('frontDeskRemarksLabel')}
-            </label>
-            <textarea
-              id={notesId}
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
-              {t('cancelBtn')}
-            </Button>
-            <Button type="submit" isLoading={creating}>
-              {t('saveRecordBtn')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
         open={Boolean(submittingRecord)}
         onClose={() => {
-          setPendingFormCConfirm(null);
+          setConfirmUpdateOpen(false);
           setSubmittingRecord(null);
         }}
-        preventClose={updatingBoi || pendingFormCConfirm === 'UPDATE_BOI'}
         title={t('updateModalTitle')}
-        subtitle={
-          submittingRecord
-            ? `${submittingRecord.guestFullName} · ${submittingRecord.nationality}`
-            : undefined
-        }
+        maxWidth="sm"
       >
-        <form onSubmit={handleUpdateBoi} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor={boiInputId} className="block text-xs font-medium text-surface-700">
-              {t('boiRefLabel')}
-            </label>
-            <input
+        {submittingRecord && (
+          <form onSubmit={handleConfirmUpdateBoi} className="space-y-4">
+            <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs space-y-1">
+              <p className="font-semibold text-surface-900">{submittingRecord.guestFullName}</p>
+              <p className="text-surface-600 font-mono">
+                {submittingRecord.nationality} · {t('detailPassport')} {submittingRecord.passportNumber}
+              </p>
+            </div>
+
+            <Input
               id={boiInputId}
-              type="text"
-              required
+              label={t('boiRefLabel')}
               placeholder={t('boiRefPlaceholder')}
               value={boiAppNo}
               onChange={(e) => setBoiAppNo(e.target.value)}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="font-mono"
+              required
             />
-          </div>
-          <Select
-            label={t('filingStageLabel')}
-            value={boiNextStatus}
-            onChange={setBoiNextStatus}
-            options={[
-              { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
-              { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
-            ]}
-          />
-          <div className="space-y-1.5">
-            <label htmlFor={boiNotesId} className="block text-xs font-medium text-surface-700">
-              {t('auditNoteLabel')}
-            </label>
-            <textarea
-              id={boiNotesId}
-              rows={2}
-              value={boiNotes}
-              onChange={(e) => setBoiNotes(e.target.value)}
-              className="w-full px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+
+            <Select
+              label={t('filingStageLabel')}
+              value={boiNextStatus}
+              onChange={setBoiNextStatus}
+              options={[
+                { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
+                { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
+              ]}
             />
-          </div>
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setSubmittingRecord(null)}>
-              {t('cancelBtn')}
-            </Button>
-            <Button type="submit" isLoading={updatingBoi}>
-              {t('confirmFilingBtn')}
-            </Button>
-          </div>
-        </form>
+
+            <div>
+              <label
+                htmlFor={boiNotesId}
+                className="block text-[13px] font-medium text-surface-700 mb-1.5"
+              >
+                {t('auditNoteLabel')}
+              </label>
+              <textarea
+                id={boiNotesId}
+                rows={2}
+                value={boiNotes}
+                onChange={(e) => setBoiNotes(e.target.value)}
+                className="w-full p-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setSubmittingRecord(null)}
+              >
+                {t('cancelBtn')}
+              </Button>
+              <Button type="submit" isLoading={updatingBoi}>
+                {t('confirmFilingBtn')}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
-      {(() => {
-        if (!pendingFormCConfirm) {
-          return (
-            <ConfirmDialog
-              open={false}
-              title=""
-              message=""
-              onConfirm={() => {}}
-              onCancel={() => setPendingFormCConfirm(null)}
-            />
-          );
-        }
-
-        if (pendingFormCConfirm === 'CREATE') {
-          const matchedBooking = eligibleBookings.find(
-            (b) => b.id === selectedBookingId
-          );
-          return (
-            <ConfirmDialog
-              open
-              title={t('confirmCreateTitle')}
-              message={t('confirmCreateMsg')}
-              details={[
-                {
-                  label: t('detailGuestCase'),
-                  value: matchedBooking
-                    ? `${guestFullName.trim()} (${nationality.trim()}) · ${matchedBooking.bookingNo}`
-                    : `${guestFullName.trim()} (${nationality.trim()})`,
-                },
-                {
-                  label: t('detailPassport'),
-                  value: `${passportNumber.trim()} · ${t('detailVisaPrefix', { no: visaNumber.trim() })}`,
-                },
-                {
-                  label: t('detailRef'),
-                  value: formCApplicationNumber.trim()
-                    ? t('boiAppPrefix', { no: formCApplicationNumber.trim() })
-                    : t('pendingBoiRef'),
-                },
-              ] satisfies ConfirmDialogDetail[]}
-              confirmLabel={t('confirmCreateBtn')}
-              variant="warning"
-              loading={creating}
-              onConfirm={() => void executeCreateSubmit()}
-              onCancel={() => {
-                if (!creating) setPendingFormCConfirm(null);
-              }}
-            />
-          );
-        }
-
-        if (!submittingRecord) return null;
-
-        return (
-          <ConfirmDialog
-            open
-            title={t('confirmUpdateTitle')}
-            message={t('confirmUpdateMsg')}
-            details={[
-              {
-                label: t('detailGuestCase'),
-                value: `${submittingRecord.guestFullName} · ${
-                  submittingRecord.booking?.bookingNo ||
-                  submittingRecord.id.slice(-8)
-                }`,
-              },
-              {
-                label: t('detailPassport'),
-                value: submittingRecord.passportNumber,
-              },
-              {
-                label: t('detailRef'),
-                value: `${boiAppNo.trim()} · ${
-                  localizeEnumLabel(boiNextStatus, tEnums, 'status')
-                }`,
-              },
-            ] satisfies ConfirmDialogDetail[]}
-            confirmLabel={t('confirmUpdateBtn')}
-            variant="warning"
-            loading={updatingBoi}
-            onConfirm={() => void executeUpdateBoi()}
-            onCancel={() => {
-              if (!updatingBoi) setPendingFormCConfirm(null);
-            }}
-          />
-        );
-      })()}
+      <ConfirmDialog
+        open={confirmUpdateOpen}
+        onCancel={() => {
+          if (!updatingBoi) setConfirmUpdateOpen(false);
+        }}
+        onConfirm={executeUpdateBoi}
+        title={t('confirmUpdateTitle')}
+        message={t('confirmUpdateMsg')}
+        confirmLabel={t('confirmUpdateBtn')}
+        variant="warning"
+        loading={updatingBoi}
+        details={boiUpdateConfirmDetails}
+      />
     </div>
   );
 }

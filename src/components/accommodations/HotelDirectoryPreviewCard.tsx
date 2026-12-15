@@ -29,6 +29,7 @@ interface HotelDirectoryPreviewCardProps {
   coverImageUrl?: string;
   description: string;
   isActive: boolean;
+  showCommissionBadge?: boolean;
 }
 
 const PRESET_SET = new Set<string>(PRESET_HOTEL_AMENITIES);
@@ -46,8 +47,9 @@ export function HotelDirectoryPreviewCard({
   coverImageUrl,
   description,
   isActive,
+  showCommissionBadge = true,
 }: HotelDirectoryPreviewCardProps) {
-  const t = useTranslations('accommodations.createPage');
+  const t = useTranslations('clinical.accommodations.createPage');
   const tProperty = useTranslations('portals.hotel.property');
 
   const safeCover = sanitizeHotelImageUrl(coverImageUrl) || DEFAULT_HOTEL_COVER_IMAGE;
@@ -83,9 +85,11 @@ export function HotelDirectoryPreviewCard({
             <span>{formattedStars}</span>
           </div>
 
-          <div className="absolute bottom-3 start-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
-            {t('previewFeeBadge', { percent: formattedFee })}
-          </div>
+          {showCommissionBadge && (
+            <div className="absolute bottom-3 start-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
+              {t('previewFeeBadge', { percent: formattedFee })}
+            </div>
+          )}
 
           {!isActive && (
             <div className="absolute top-3 start-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">

@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
@@ -13,8 +14,8 @@ import {
   Building2,
   FileCheck2,
   LayoutDashboard,
+  Plus,
   Receipt,
-  Star,
 } from 'lucide-react';
 import { PortalShell, type PortalNavSection } from '@/components/PortalShell';
 import { GlobalAlertBanner } from '@/components/ui/GlobalAlertBanner';
@@ -233,10 +234,13 @@ export default function HotelLayout({ children }: { children: React.ReactNode })
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         hotelSummary ? (
-          <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700 max-w-60 truncate">
-            <Star className="w-3.5 h-3.5 text-warning-600 fill-warning-500 shrink-0" aria-hidden="true" />
-            <span className="truncate">{hotelSummary.name}</span>
-          </div>
+          <Link
+            href="/hotel/form-c/create"
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{tNav('quickRegisterFormC')}</span>
+          </Link>
         ) : null
       }
       onSignOut={handleSignOut}

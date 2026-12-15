@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T17:02:00.000Z",
+  "title": "Design System: Afzal Healthcare · MediRoute India",
+  "extensions": {
+    "colorMeta": {
+      "clinical-teal": {
+        "role": "primary",
+        "displayName": "Clinical Teal",
+        "canonical": "#146c62",
+        "tonalRamp": ["#061c1a", "#0b2e2b", "#104641", "#115750", "#146c62", "#1f8a7e", "#84cfc5", "#f2fbf9"]
+      },
+      "slate-canvas": {
+        "role": "neutral",
+        "displayName": "Cool Slate",
+        "canonical": "#f8fafc",
+        "tonalRamp": ["#020617", "#0f172a", "#1e293b", "#334155", "#526075", "#cbd5e1", "#e2e8f0", "#f8fafc"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles and metric callouts inside PageHeader and shift counters."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headers, dispatch queue headings, and Stay Pass titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Standard operational copy, care coordinator details, and table rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels, table headers, badges, and statutory timestamps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-2xs",
+        "value": "0 1px 1px rgba(15, 23, 42, 0.03)",
+        "purpose": "Subtle resting separation on card containers and buttons."
+      },
+      {
+        "name": "shadow-xs",
+        "value": "0 1px 2px rgba(15, 23, 42, 0.04)",
+        "purpose": "Selected pill tabs and inline utility controls."
+      },
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03)",
+        "purpose": "Floating select and datepicker popovers."
+      },
+      {
+        "name": "shadow-md",
+        "value": "0 4px 12px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04)",
+        "purpose": "Native modal and statutory confirmation dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quart",
+        "value": "cubic-bezier(0.25, 1, 0.5, 1)",
+        "purpose": "Restrained UI state transitions respecting prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary clinical action button with 44px touch height and 6px radius.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Check In</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 6px; border: 1px solid rgba(17, 87, 80, 0.2); background: var(--color-primary-600, #146c62); color: #ffffff; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, transform 0.15s ease-out; } .ds-btn-primary:hover { background: var(--color-primary-700, #115750); } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-primary-600, #146c62); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary white surface button for non-destructive workspace actions.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Refresh</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--color-surface-400, #8492a6); background: #ffffff; color: var(--color-surface-700, #334155); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, border-color 0.15s ease-out; } .ds-btn-secondary:hover { background: var(--color-surface-100, #f1f5f9); border-color: var(--color-surface-600, #475569); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-primary-600, #146c62); outline-offset: 2px; }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Accessible form input with hairline slate border and teal focus state.",
+      "html": "<label class=\"ds-input-wrap\"><span class=\"ds-input-label\">Passport Number *</span><input class=\"ds-input\" type=\"text\" placeholder=\"e.g. A12345678\" /></label>",
+      "css": ".ds-input-wrap { display: grid; gap: 6px; font-family: inherit; } .ds-input-label { font-size: 13px; font-weight: 500; color: var(--color-surface-700, #334155); } .ds-input { min-height: 44px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--color-surface-400, #8492a6); background: #ffffff; color: var(--color-surface-900, #0f172a); font-size: 14px; } .ds-input:focus { outline: none; border-color: var(--color-primary-600, #146c62); }"
+    },
+    {
+      "name": "Filter Pill Tab",
+      "kind": "chip",
+      "description": "44px pill filter control with numeric badge count.",
+      "html": "<button class=\"ds-pill ds-pill-active\" type=\"button\">Form 'C' <span class=\"ds-pill-badge\">3</span></button>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--color-surface-200, #e2e8f0); background: #ffffff; color: var(--color-surface-600, #475569); font-size: 14px; font-weight: 600; cursor: pointer; } .ds-pill:hover { background: var(--color-surface-100, #f1f5f9); color: var(--color-surface-900, #0f172a); } .ds-pill-active { background: var(--color-primary-600, #146c62); border-color: var(--color-primary-600, #146c62); color: #ffffff; } .ds-pill-badge { padding: 2px 8px; border-radius: 9999px; background: var(--color-primary-800, #104641); font-size: 12px; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Guest Stay Pass Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Sticky front-desk pass grouping guest arrival dates, coordinator link, and Form 'C' state.",
+      "html": "<section class=\"ds-pass\"><header class=\"ds-pass-head\"><div class=\"ds-pass-meta\"><span class=\"ds-pass-code\">HB-2026-041</span><span class=\"ds-pass-sla\">Overdue 4.2h</span></div><h3 class=\"ds-pass-name\">Dilshod Karimov</h3></header><div class=\"ds-pass-body\"><span>Assigned Coordinator: Priya Nair</span><a class=\"ds-pass-tel\" href=\"tel:+919811122334\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z\"/></svg>+91 98111 22334</a></div></section>",
+      "css": ".ds-pass { border: 1px solid var(--color-surface-200, #e2e8f0); border-radius: 8px; background: #ffffff; overflow: hidden; } .ds-pass-head { padding: 16px 20px; background: var(--color-surface-50, #f8fafc); border-bottom: 1px solid var(--color-surface-200, #e2e8f0); } .ds-pass-meta { display: flex; align-items: center; gap: 8px; } .ds-pass-code { font-family: monospace; font-size: 12px; font-weight: 600; color: var(--color-surface-600, #475569); } .ds-pass-sla { padding: 2px 8px; border-radius: 6px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; font-size: 12px; font-weight: 500; } .ds-pass-name { margin: 6px 0 0; font-size: 18px; font-weight: 600; color: var(--color-surface-900, #0f172a); } .ds-pass-body { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--color-surface-700, #334155); } .ds-pass-tel { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--color-surface-200, #e2e8f0); color: var(--color-surface-800, #1e293b); text-decoration: none; font-weight: 500; } .ds-pass-tel:hover { background: var(--color-surface-50, #f8fafc); color: var(--color-primary-700, #115750); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clinical Ledger & Concierge Desk",
+    "overview": "Afzal Healthcare's portal interfaces are designed for high-trust operational clarity during international medical travel coordination. Pages prioritize crisp scannable hierarchy, daytime legibility on cool slate fields (surface-50) and pure white card sheets, and quiet restraint rather than decorative marketing flair. Dense operational states—statutory 24-hour Bureau of Immigration deadlines, multi-currency financial ledgers, and arrival queues—rely on semantic color discipline and hairline grids rather than oversized drop shadows or stacked alert banners.",
+    "keyCharacteristics": [
+      "Hairline-divided white sheets (border-surface-200, 8px radius) resting calmly over a low-glare slate ground (#f8fafc).",
+      "Restrained clinical-teal (#146c62) reserved exclusively for primary actions, active navigation states, and key focus indicators.",
+      "Monospace tabular numerals (tabular-nums) for booking codes, passport masks, SLA hour countdowns, and multi-currency USD/INR figures.",
+      "Accessible minimum 44px interactive height across buttons, form fields, filter tabs, and action links."
+    ],
+    "rules": [
+      {
+        "name": "The Semantic Restraint Rule",
+        "body": "Danger (#dc2626 / #fef2f2), warning (#92400e / #fffbeb), and success (#166534 / #f0fdf4) tones belong strictly to live compliance states, SLA countdowns, and destructive confirmation controls—never to passive decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Ledger Rule",
+        "body": "Financial totals, SLA countdown hours, booking IDs, and date windows must apply tabular-nums (and font-mono for reference IDs) so vertical columns align cleanly under rapid desk scanning.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-First Rule",
+        "body": "Separate adjacent panels, table rows, and summary metrics with 1px borders or 1px grid gaps (gap-px bg-surface-200) rather than floating nested cards with shadows.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do meet 44px minimum interactive target heights (min-h-[44px]) across buttons, links, filter tabs, and gallery actions.",
+      "Do pass dataLabel and wrap multi-line <TableCell> content in a single wrapper container so container-query mobile table stacking renders cleanly under 580px.",
+      "Do use logical CSS directional properties (start-, end-, ms-, me-, ps-, pe-, text-start, text-end) across all portal views.",
+      "Do gate irreversible or statutory transitions (hotel check-in starting the 24h BoI clock, checkout, cancellations, Form 'C' archival) behind <ConfirmDialog>."
+    ],
+    "donts": [
+      "Don't mix USD commercial stay totals and INR bank settlement vouchers inside the same unlabelled summary row.",
+      "Don't render vertical accent stripes down the side of rounded cards or nest bordered cards repeatedly inside list items.",
+      "Don't trap long multi-section legal/operational workflows (such as FRRO Form 'C' registration) inside small modal dialogs when a dedicated /create route can provide clear section structure and checklists.",
+      "Don't surface restricted clinical ePHI (diagnoses, treating hospital notes, direct patient contact details) in partner hotel UI payloads outside assigned Care Coordinator contacts."
+    ]
+  }
+}
