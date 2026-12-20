@@ -38,8 +38,7 @@ jobs:
       DATABASE_URL: mysql://root:root@127.0.0.1:3306/medroute_test
       JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars-long
       JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars-long
-      ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
-      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://neutara.tech' }}
+      ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
       NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS: 'false'
 
     steps:
@@ -73,6 +72,8 @@ jobs:
         run: npm test -- --passWithNoTests
 
       - name: Build production bundle
+        env:
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://neutara.tech' }}
         run: npm run build
 
       - name: Package release archive
