@@ -24,7 +24,7 @@ LOG_DIR="${SITE_BASE}/logs"
 BACKUPS_DIR="${SITE_BASE}/backups"
 PM2_APP_NAME="${PM2_APP_NAME:-medroute}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
-APP_PORT="${APP_PORT:-3000}"
+REQUESTED_APP_PORT="${APP_PORT:-}"
 
 # Load CloudPanel NVM environment if installed
 if [[ -s "${HOME}/.nvm/nvm.sh" ]]; then
@@ -76,7 +76,7 @@ set -a
 source "${ENV_FILE}"
 set +a
 
-APP_PORT="${APP_PORT:-${PORT:-3000}}"
+APP_PORT="${REQUESTED_APP_PORT:-${PORT:-${APP_PORT:-3000}}}"
 export APP_CURRENT_DIR="${CURRENT_LINK}"
 export APP_LOG_DIR="${LOG_DIR}"
 export APP_PORT

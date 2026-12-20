@@ -154,7 +154,7 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
-          APP_PORT: ${{ vars.APP_PORT || '3000' }}
+          APP_PORT: ${{ vars.APP_PORT || '' }}
           PM2_APP_NAME: ${{ vars.PM2_APP_NAME || 'medroute' }}
           RELEASE_ID: ${{ github.run_number }}-${{ github.sha }}
         run: |
