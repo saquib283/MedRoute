@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         role: user.role,
         email: user.email,
+        fullName: user.fullName,
       }),
       signRefreshToken({
         userId: user.id,

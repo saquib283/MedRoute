@@ -87,10 +87,12 @@ export default function HotelFormCCreatePage() {
 
   const applyBookingPreset = useCallback((booking: EligibleBooking | undefined) => {
     if (!booking) return;
+    const now = new Date();
+    const localArrival = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     setSelectedBookingId(booking.id);
     setGuestFullName(booking.patient?.user?.fullName || '');
     setNationality(booking.patient?.nationality || '');
-    setArrivalDate(new Date().toISOString().slice(0, 16));
+    setArrivalDate(localArrival);
     setDepartureDate(new Date(booking.checkOutDate).toISOString().slice(0, 10));
   }, []);
 

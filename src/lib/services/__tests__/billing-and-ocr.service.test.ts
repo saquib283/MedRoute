@@ -163,6 +163,7 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
         clinicalStep: {
           updateMany: stepUpdateMany,
         },
+        auditLog: mockedPrisma.auditLog,
       })
     );
 

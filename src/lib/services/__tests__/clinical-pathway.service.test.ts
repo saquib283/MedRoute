@@ -195,6 +195,7 @@ describe('Task 2: Clinical Pathway Service & Multi-Role Authorization', () => {
           }),
         },
         case: { update: jest.fn() },
+        auditLog: mockedPrisma.auditLog,
       })
     );
 

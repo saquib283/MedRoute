@@ -44,8 +44,10 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search') || '';
     const category = searchParams.get('category') || '';
     const locale = searchParams.get('locale') || '';
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const rawPage = parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 20;
 
     const where: Record<string, unknown> = { isActive: true };
     if (search) {
@@ -98,7 +100,7 @@ export async function POST(request: NextRequest) {
     // Check unique name
     const existing = await prisma.emailTemplate.findUnique({ where: { name: result.data.name } });
     if (existing) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'A template with this name already exists', 409);
+      return apiError(ERROR_CODES.CONFLICT, 'A template with this name already exists', 409);
     }
 
     const template = await prisma.emailTemplate.create({

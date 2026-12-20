@@ -22,6 +22,7 @@ import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/Confirm
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 import {
   Lock,
   FileCheck2,
@@ -63,6 +64,7 @@ interface FormCRecord {
   arrivalDate: string;
   deadline: string;
   status: string;
+  submittedAt?: string | null;
   remainingHours: number;
   isOverdue: boolean;
   urgency: string;
@@ -79,6 +81,8 @@ interface TransplantRecord {
   approvalStatus: string;
   form21EmbassyNocUrl?: string;
   form11JointApplicationUrl?: string;
+  dnaTissueTypingReportUrl?: string;
+  notarizedAffidavitUrl?: string;
   committeeNocNumber?: string;
   case?: { patient?: { nationality: string; user?: { fullName: string } } };
 }
@@ -109,6 +113,7 @@ interface FemaItem {
   foreignCurrency: string;
   foreignAmount: number;
   inrRealizedAmount: number;
+  isLutExportCovered?: boolean;
   realizedAt: string;
   invoice?: { invoiceNumber: string };
 }
@@ -140,6 +145,7 @@ export default function ComprehensiveComplianceHub() {
 
   // Consents State
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
+  const [consentsTotalCount, setConsentsTotalCount] = useState<number>(0);
   const [loadingConsents, setLoadingConsents] = useState(false);
 
   // Form C State
@@ -164,7 +170,14 @@ export default function ComprehensiveComplianceHub() {
       setLoadingConsents(true);
       const res = await fetch('/api/v1/admin/compliance/consents');
       const d = await res.json();
-      if (d.success) setConsents(d.data.consents);
+      if (d.success) {
+        setConsents(d.data.consents || []);
+        setConsentsTotalCount(
+          typeof d.data.totalCount === 'number'
+            ? d.data.totalCount
+            : (d.data.consents || []).length
+        );
+      }
     } catch {
       toast.error(t('loadConsentsFailed'));
     } finally {
@@ -245,6 +258,7 @@ export default function ComprehensiveComplianceHub() {
   const [pendingAckGrievance, setPendingAckGrievance] =
     useState<GrievanceItem | null>(null);
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
+  const [escalatingId, setEscalatingId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -316,6 +330,28 @@ export default function ComprehensiveComplianceHub() {
     } finally {
       setAcknowledgingId(null);
       setPendingAckGrievance(null);
+    }
+  };
+
+  const handleEscalateGrievance = async (id: string) => {
+    setEscalatingId(id);
+    try {
+      const res = await fetch('/api/v1/compliance/grievances', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'ESCALATED_TO_NABH' }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        toast.success(localizeEnumLabel('ESCALATED_TO_NABH', tEnums, 'label'));
+        fetchGrievances();
+      } else {
+        toast.error(translateApiError(d.error, tErrors, t('resolveFailed')));
+      }
+    } catch {
+      toast.error(t('resolveFailed'));
+    } finally {
+      setEscalatingId(null);
     }
   };
 
@@ -463,8 +499,14 @@ export default function ComprehensiveComplianceHub() {
   }, [femaList, normalizedSearch]);
 
   const complianceTabs = useMemo(() => {
-    const overdueFormC = formCRecords.filter((r) => r.isOverdue && r.status === 'PENDING_SUBMISSION').length;
-    const pendingFormC = formCRecords.filter((r) => r.status === 'PENDING_SUBMISSION').length;
+    const overdueFormC = formCRecords.filter(
+      (r) =>
+        r.status === 'OVERDUE' ||
+        (r.isOverdue && r.status === 'PENDING_SUBMISSION')
+    ).length;
+    const pendingFormC = formCRecords.filter(
+      (r) => r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE'
+    ).length;
     const unresolvedGrievances = grievances.filter((g) => g.status !== 'RESOLVED').length;
 
     return [
@@ -487,7 +529,7 @@ export default function ComprehensiveComplianceHub() {
         id: 'consents',
         label: t('tabConsents'),
         icon: <FileCheck2 className="w-4 h-4" aria-hidden="true" />,
-        countText: String(consents.length),
+        countText: String(consentsTotalCount || consents.length),
         tone: 'neutral' as const,
       },
       {
@@ -528,6 +570,7 @@ export default function ComprehensiveComplianceHub() {
   }, [
     verificationReport,
     consents.length,
+    consentsTotalCount,
     formCRecords,
     transplants.length,
     grievances,
@@ -678,6 +721,45 @@ export default function ComprehensiveComplianceHub() {
                       </span>
                     </div>
                   </div>
+
+                  {!verificationReport.isValid && verificationReport.tamperedLogs?.length > 0 && (
+                    <div className="mt-3 rounded-md border border-danger-300 bg-white overflow-hidden">
+                      <div className="px-4 py-2 bg-danger-100/70 border-b border-danger-200 text-xs font-semibold text-danger-900">
+                        {t('tamperingDetected')} ({verificationReport.tamperedLogs.length})
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead className="bg-surface-50 text-surface-600 border-b border-surface-200">
+                            <tr>
+                              <th className="px-3 py-2 text-start font-medium">ID</th>
+                              <th className="px-3 py-2 text-start font-medium">{t('detailAction')}</th>
+                              <th className="px-3 py-2 text-start font-medium">{t('thTimestampIp')}</th>
+                              <th className="px-3 py-2 text-start font-medium">{t('thShaDigest')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-surface-100">
+                            {verificationReport.tamperedLogs.map((log) => (
+                              <tr key={log.id}>
+                                <td className="px-3 py-2 font-mono text-surface-800 whitespace-nowrap">{log.id.slice(-10)}</td>
+                                <td className="px-3 py-2 font-medium text-danger-800 whitespace-nowrap">{log.action}</td>
+                                <td className="px-3 py-2 text-surface-600 tabular-nums whitespace-nowrap">
+                                  {formatLocalizedDate(log.createdAt, locale, 'short')}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-surface-600">
+                                  <span className="block truncate max-w-[260px]" title={log.expectedHash}>
+                                    exp: {log.expectedHash.slice(0, 14)}…
+                                  </span>
+                                  <span className="block truncate max-w-[260px] text-danger-700" title={log.actualHash}>
+                                    got: {log.actualHash.slice(0, 14)}…
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="p-8 text-center bg-surface-50 rounded-md border border-surface-200 text-surface-600 space-y-2">
@@ -694,11 +776,18 @@ export default function ComprehensiveComplianceHub() {
       {activeTab === 'consents' && (
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
-            <div className="px-5 py-4 border-b border-surface-200">
-              <h3 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h3>
-              <p className="text-xs text-surface-600 mt-0.5">
-                {t('consentsDesc')}
-              </p>
+            <div className="px-5 py-4 border-b border-surface-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h3>
+                <p className="text-xs text-surface-600 mt-0.5">
+                  {t('consentsDesc')}
+                </p>
+              </div>
+              {consentsTotalCount > consents.length && (
+                <span className="text-xs font-medium text-warning-900 bg-warning-50 border border-warning-200 px-2.5 py-1 rounded-md tabular-nums">
+                  {consents.length} / {consentsTotalCount}
+                </span>
+              )}
             </div>
 
             {loadingConsents ? (
@@ -809,17 +898,24 @@ export default function ComprehensiveComplianceHub() {
                       </TableCell>
                       <TableCell className="px-5 py-3.5">
                         {r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED' ? (
-                          <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> {t('filedInTime')}
-                          </span>
+                          r.submittedAt &&
+                          new Date(r.submittedAt).getTime() > new Date(r.deadline).getTime() ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded bg-danger-100 text-danger-800">
+                              <AlertTriangle className="w-3.5 h-3.5" /> {t('overdueLabel')}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> {t('filedInTime')}
+                            </span>
+                          )
                         ) : (
                           <span className={`inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded ${
-                            r.urgency === 'OVERDUE' ? 'bg-danger-100 text-danger-800' :
+                            r.status === 'OVERDUE' || r.urgency === 'OVERDUE' ? 'bg-danger-100 text-danger-800' :
                             r.urgency === 'CRITICAL_URGENT' ? 'bg-warning-100 text-warning-900' :
                             'bg-primary-50 text-primary-800'
                           }`}>
                             <Clock className="w-3 h-3" />
-                            {r.isOverdue ? t('overdueLabel') : t('hoursRemaining', { hours: r.remainingHours })}
+                            {r.status === 'OVERDUE' || r.isOverdue ? t('overdueLabel') : t('hoursRemaining', { hours: r.remainingHours })}
                           </span>
                         )}
                         <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
@@ -842,7 +938,7 @@ export default function ComprehensiveComplianceHub() {
                               {t('openCaseBtn')}
                             </Link>
                           )}
-                          {r.status === 'PENDING_SUBMISSION' && (
+                          {(r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE') && (
                             <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-10">
                               {t('recordBoiRefBtn')}
                             </Button>
@@ -911,6 +1007,48 @@ export default function ComprehensiveComplianceHub() {
                             <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {t('form21Pending')}
                           </span>
                         )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          {tx.form21EmbassyNocUrl && isSafeHttpUrl(tx.form21EmbassyNocUrl) && (
+                            <a
+                              href={tx.form21EmbassyNocUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                            >
+                              Form 21 <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          )}
+                          {tx.form11JointApplicationUrl && isSafeHttpUrl(tx.form11JointApplicationUrl) && (
+                            <a
+                              href={tx.form11JointApplicationUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                            >
+                              Form 11 <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          )}
+                          {tx.dnaTissueTypingReportUrl && isSafeHttpUrl(tx.dnaTissueTypingReportUrl) && (
+                            <a
+                              href={tx.dnaTissueTypingReportUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                            >
+                              DNA <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          )}
+                          {tx.notarizedAffidavitUrl && isSafeHttpUrl(tx.notarizedAffidavitUrl) && (
+                            <a
+                              href={tx.notarizedAffidavitUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                            >
+                              Affidavit <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                            </a>
+                          )}
+                        </div>
                         <span className={`block text-xs mt-0.5 ${tx.committeeNocNumber ? 'font-mono text-surface-700' : 'text-surface-500'}`}>
                           {tx.committeeNocNumber || t('awaitingCommittee')}
                         </span>
@@ -994,25 +1132,36 @@ export default function ComprehensiveComplianceHub() {
                         <span className="block text-xs text-surface-500 truncate max-w-xs">{g.description}</span>
                       </TableCell>
                       <TableCell className="px-5 py-3.5">
-                        {!g.acknowledgedAt ? (
-                          <span className="text-warning-700 font-semibold text-xs block tabular-nums">
-                            {g.ackRemainingHours > 0 ? t('ackSlaHours', { hours: g.ackRemainingHours }) : t('ackSlaBreached')}
+                        {g.status === 'RESOLVED' ? (
+                          <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            {g.resolvedAt
+                              ? formatLocalizedDate(g.resolvedAt, locale, 'short')
+                              : localizeEnumLabel('RESOLVED', tEnums, 'status')}
                           </span>
                         ) : (
-                          <span className="text-success-700 font-semibold text-xs block">
-                            {t('acknowledgedLabel')}
-                          </span>
+                          <>
+                            {!g.acknowledgedAt ? (
+                              <span className="text-warning-700 font-semibold text-xs block tabular-nums">
+                                {g.ackRemainingHours > 0 ? t('ackSlaHours', { hours: g.ackRemainingHours }) : t('ackSlaBreached')}
+                              </span>
+                            ) : (
+                              <span className="text-success-700 font-semibold text-xs block">
+                                {t('acknowledgedLabel')}
+                              </span>
+                            )}
+                            <span className="text-xs text-surface-600 tabular-nums">
+                              {g.resRemainingHours > 0 ? t('resSlaHours', { hours: g.resRemainingHours }) : t('resSlaBreached')}
+                            </span>
+                          </>
                         )}
-                        <span className="text-xs text-surface-600 tabular-nums">
-                          {g.resRemainingHours > 0 ? t('resSlaHours', { hours: g.resRemainingHours }) : t('resSlaBreached')}
-                        </span>
                       </TableCell>
                       <TableCell className="px-5 py-3.5">
                         <StatusBadge status={g.status} />
                       </TableCell>
                       <TableCell align="end" className="px-5 py-3.5">
                         <div className="inline-flex items-center justify-end gap-2">
-                          {!g.acknowledgedAt && (
+                          {!g.acknowledgedAt && g.status !== 'RESOLVED' && (
                             <Button
                               size="sm"
                               variant="secondary"
@@ -1021,6 +1170,17 @@ export default function ComprehensiveComplianceHub() {
                               className="min-h-10"
                             >
                               {t('acknowledgeBtn')}
+                            </Button>
+                          )}
+                          {g.status !== 'RESOLVED' && g.status !== 'ESCALATED_TO_NABH' && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              isLoading={escalatingId === g.id}
+                              onClick={() => void handleEscalateGrievance(g.id)}
+                              className="min-h-10 text-danger-700 border-danger-200 hover:bg-danger-50"
+                            >
+                              {localizeEnumLabel('ESCALATED_TO_NABH', tEnums, 'label')}
                             </Button>
                           )}
                           {g.status !== 'RESOLVED' && (
@@ -1089,9 +1249,15 @@ export default function ComprehensiveComplianceHub() {
                         <PriceTag amountInINR={Number(f.inrRealizedAmount)} size="sm" />
                       </TableCell>
                       <TableCell className="px-5 py-3.5">
-                        <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200 whitespace-nowrap">
-                          <CheckCircle2 className="w-3 h-3" /> {t('zeroRatedLut')}
-                        </span>
+                        {f.isLutExportCovered === false ? (
+                          <span className="inline-flex items-center gap-1 text-surface-700 font-semibold text-xs px-2 py-0.5 rounded bg-surface-100 border border-surface-200 whitespace-nowrap">
+                            Non-LUT
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200 whitespace-nowrap">
+                            <CheckCircle2 className="w-3 h-3" /> {t('zeroRatedLut')}
+                          </span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

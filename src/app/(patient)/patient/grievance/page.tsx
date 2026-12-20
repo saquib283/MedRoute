@@ -51,6 +51,7 @@ export default function PatientGrievancePage() {
   const tErrors = useTranslations('errors');
 
   const [grievances, setGrievances] = useState<GrievanceItem[]>([]);
+  const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [confirmHighSeverityOpen, setConfirmHighSeverityOpen] = useState(false);
@@ -66,10 +67,22 @@ export default function PatientGrievancePage() {
   const fetchGrievances = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/v1/compliance/grievances');
+      const [res, casesRes] = await Promise.all([
+        fetch('/api/v1/compliance/grievances'),
+        fetch('/api/v1/patient/cases').catch(() => null),
+      ]);
       const d = await res.json();
       if (d.success && d.data?.grievances) {
         setGrievances(d.data.grievances);
+      }
+      if (casesRes && casesRes.ok) {
+        const casesJson = await casesRes.json().catch(() => null);
+        const list = Array.isArray(casesJson?.data?.cases) ? casesJson.data.cases : [];
+        const active =
+          (list as Array<{ id: string; status?: string }>).find((c) => c.status !== 'CLOSED') ||
+          (list as Array<{ id: string }>)[0] ||
+          null;
+        setActiveCaseId(active ? active.id : null);
       }
     } catch {
       toast.error(t('fetchError'));
@@ -89,6 +102,7 @@ export default function PatientGrievancePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(activeCaseId ? { caseId: activeCaseId } : {}),
           category,
           severity,
           subject,

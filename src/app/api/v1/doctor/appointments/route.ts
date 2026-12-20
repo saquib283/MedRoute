@@ -118,10 +118,29 @@ export async function PUT(request: NextRequest) {
     // Verify appointment belongs to this doctor
     const existing = await prisma.appointment.findFirst({
       where: { id: appointmentId, doctorId: doctorProfile.id },
+      include: {
+        case: { select: { status: true } },
+      },
     });
 
     if (!existing) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Appointment not found or not assigned to you', 404);
+    }
+
+    if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        `Cannot modify a ${existing.status} appointment`,
+        400
+      );
+    }
+
+    if (existing.case?.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot update an appointment on a closed case',
+        400
+      );
     }
 
     const updated = await prisma.appointment.update({

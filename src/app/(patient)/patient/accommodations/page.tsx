@@ -55,6 +55,7 @@ interface Hotel {
 
 interface Booking {
   id: string;
+  hotelId?: string;
   bookingNo: string;
   checkInDate: string;
   checkOutDate: string;
@@ -64,6 +65,7 @@ interface Booking {
   status: string;
   specialRequests?: string;
   hotel: {
+    id?: string;
     name: string;
     city: string;
     address: string;
@@ -113,6 +115,7 @@ export default function PatientAccommodationsPage() {
 
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
+  const [activeCaseId, setActiveCaseId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedHotel, setSelectedHotel] = useState<Hotel | null>(null);
@@ -134,22 +137,30 @@ export default function PatientAccommodationsPage() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [hotelsRes, bookingsRes] = await Promise.all([
+      const [hotelsRes, bookingsRes, casesRes] = await Promise.all([
         fetch('/api/v1/accommodations'),
         fetch('/api/v1/accommodations/bookings'),
+        fetch('/api/v1/patient/cases'),
       ]);
 
       if (!hotelsRes.ok && !bookingsRes.ok) {
         throw new Error('Unable to load partner hotels right now.');
       }
 
-      const [hotelsData, bookingsData] = await Promise.all([
+      const [hotelsData, bookingsData, casesData] = await Promise.all([
         hotelsRes.json(),
         bookingsRes.json(),
+        casesRes.ok ? casesRes.json() : Promise.resolve({ success: false }),
       ]);
 
       if (hotelsData.success) setHotels(hotelsData.data.hotels || []);
       if (bookingsData.success) setMyBookings(bookingsData.data.bookings || []);
+      if (casesData?.success && Array.isArray(casesData.data?.cases)) {
+        const activeCase = casesData.data.cases.find(
+          (c: { id?: string; status?: string }) => c.id && c.status !== 'CLOSED'
+        );
+        setActiveCaseId(activeCase?.id || '');
+      }
     } catch (err) {
       console.error('Failed to load accommodations marketplace', err);
       const msg = t('loadError');
@@ -167,11 +178,11 @@ export default function PatientAccommodationsPage() {
     return () => clearTimeout(timer);
   }, [fetchData]);
 
-  const hotelContactByName = useMemo(() => {
+  const hotelContactById = useMemo(() => {
     const map = new Map<string, string>();
     hotels.forEach((h) => {
-      if (h.name && h.contactPhone) {
-        map.set(h.name, h.contactPhone);
+      if (h.id && h.contactPhone) {
+        map.set(h.id, h.contactPhone);
       }
     });
     return map;
@@ -205,6 +216,7 @@ export default function PatientAccommodationsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hotelId: selectedHotel.id,
+          ...(activeCaseId ? { caseId: activeCaseId } : {}),
           checkInDate,
           checkOutDate,
           roomType,
@@ -330,7 +342,16 @@ export default function PatientAccommodationsPage() {
             {myBookings.map((b) => {
               const canCancel = b.status === 'PENDING' || b.status === 'CONFIRMED';
               const isCancelled = b.status === 'CANCELLED';
-              const frontDeskPhone = b.hotel?.name ? hotelContactByName.get(b.hotel.name) : undefined;
+              const targetHotelId = b.hotel?.id || b.hotelId;
+              const frontDeskPhone = targetHotelId ? hotelContactById.get(targetHotelId) : undefined;
+              const statusVariant =
+                b.status === 'CANCELLED'
+                  ? 'danger'
+                  : b.status === 'PENDING'
+                    ? 'warning'
+                    : b.status === 'CHECKED_IN'
+                      ? 'info'
+                      : 'success';
 
               return (
                 <Card
@@ -341,7 +362,7 @@ export default function PatientAccommodationsPage() {
                     <span className="font-mono px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium tabular-nums">
                       {b.bookingNo}
                     </span>
-                    <Badge variant={isCancelled ? 'danger' : 'success'} dot>
+                    <Badge variant={statusVariant} dot>
                       {localizeEnumLabel(b.status, tEnums, 'status')}
                     </Badge>
                   </div>

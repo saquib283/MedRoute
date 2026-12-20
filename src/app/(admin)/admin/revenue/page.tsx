@@ -17,7 +17,6 @@ import { Tabs } from '@/components/ui/Tabs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
-import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   DollarSign, TrendingUp, Building2, Hotel, Receipt,
   PieChart, BarChart3, ArrowUpRight, CreditCard
@@ -53,7 +52,7 @@ export default function RevenueDashboardPage() {
   const [revenueByHospital, setRevenueByHospital] = useState<HospitalRevenue[]>([]);
   const [invoiceStats, setInvoiceStats] = useState<InvoiceStatusCount[]>([]);
   const [caseStats, setCaseStats] = useState<{ total: number; active: number }>({ total: 0, active: 0 });
-  const { format } = useCurrency();
+  const [reportingCurrency, setReportingCurrency] = useState('INR');
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +63,7 @@ export default function RevenueDashboardPage() {
       .then(r => r.json())
       .then(d => {
         if (!cancelled && d.success) {
+          setReportingCurrency(d.data.reportingCurrency || 'INR');
           setSummary(d.data.summary);
           setRevenueByHospital(d.data.revenueByHospital);
           setInvoiceStats(d.data.invoiceStatusDistribution);
@@ -118,26 +118,26 @@ export default function RevenueDashboardPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               title={t('statTotalRevenue')}
-              value={format(summary.totalRevenue, 'INR')}
+              value={<PriceTag amountInINR={summary.totalRevenue} sourceCurrency={reportingCurrency} size="inherit" />}
               subtitle={t('statCommissionSub')}
               icon={<TrendingUp className="w-5 h-5" aria-hidden="true" />}
               variant="success"
             />
             <StatCard
               title={t('statTotalBilled')}
-              value={format(summary.totalBilled, 'INR')}
+              value={<PriceTag amountInINR={summary.totalBilled} sourceCurrency={reportingCurrency} size="inherit" />}
               subtitle={t('statCasesSub', { count: caseStats.total })}
               icon={<Receipt className="w-5 h-5" aria-hidden="true" />}
               variant="primary"
             />
             <StatCard
               title={t('statTotalCollected')}
-              value={format(summary.totalPaid, 'INR')}
+              value={<PriceTag amountInINR={summary.totalPaid} sourceCurrency={reportingCurrency} size="inherit" />}
               icon={<CreditCard className="w-5 h-5" aria-hidden="true" />}
             />
             <StatCard
               title={t('statOutstanding')}
-              value={format(summary.totalOutstanding, 'INR')}
+              value={<PriceTag amountInINR={summary.totalOutstanding} sourceCurrency={reportingCurrency} size="inherit" />}
               subtitle={t('statActiveSub', { count: caseStats.active })}
               icon={<DollarSign className="w-5 h-5" aria-hidden="true" />}
               variant={summary.totalOutstanding > 0 ? 'warning' : 'default'}
@@ -165,7 +165,7 @@ export default function RevenueDashboardPage() {
                         <span className="flex items-center gap-2 text-surface-700 font-medium">
                           {item.icon} {item.label}
                         </span>
-                        <PriceTag amountInINR={item.value} size="sm" />
+                        <PriceTag amountInINR={item.value} sourceCurrency={reportingCurrency} size="sm" />
                       </div>
                       <div className="w-full bg-surface-100 rounded-full h-2">
                         <div
@@ -223,8 +223,8 @@ export default function RevenueDashboardPage() {
                   {revenueByHospital.map((h, idx) => (
                     <TableRow key={idx}>
                       <TableCell className="font-semibold text-surface-900">{h.name}</TableCell>
-                      <TableCell align="end" className="text-surface-700"><PriceTag amountInINR={h.billed} size="xs" /></TableCell>
-                      <TableCell align="end" className="font-bold text-success-700"><PriceTag amountInINR={h.commission} size="xs" className="text-success-700" /></TableCell>
+                      <TableCell align="end" className="text-surface-700"><PriceTag amountInINR={h.billed} sourceCurrency={reportingCurrency} size="xs" /></TableCell>
+                      <TableCell align="end" className="font-bold text-success-700"><PriceTag amountInINR={h.commission} sourceCurrency={reportingCurrency} size="xs" className="text-success-700" /></TableCell>
                       <TableCell align="end" numeric className="text-surface-500">{h.billed > 0 ? `${(h.commission / h.billed * 100).toFixed(1)}%` : '—'}</TableCell>
                     </TableRow>
                   ))}

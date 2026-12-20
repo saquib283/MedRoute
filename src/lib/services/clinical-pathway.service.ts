@@ -368,7 +368,7 @@ export async function replaceCasePathway(
       };
     }
 
-    const [verifiedPassportCount, unpaidBillCount, ftfFallback] = await Promise.all([
+    const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
       prisma.document?.count
         ? prisma.document.count({
             where: {
@@ -383,6 +383,14 @@ export async function replaceCasePathway(
             where: {
               caseId: params.caseId,
               status: { notIn: ['PAID', 'CANCELLED'] },
+            },
+          })
+        : Promise.resolve(0),
+      prisma.invoice?.count
+        ? prisma.invoice.count({
+            where: {
+              caseId: params.caseId,
+              status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
             },
           })
         : Promise.resolve(0),
@@ -404,7 +412,8 @@ export async function replaceCasePathway(
       hasVerifiedPassport: verifiedPassportCount > 0,
       hasClearedFitToFly,
       unpaidBillCount,
-      overrideReason: validatedOverrideReason ?? null,
+      unpaidInvoicesCount,
+      overrideReason: params.actor.role === 'ADMIN' ? validatedOverrideReason ?? null : null,
     });
 
     if (!guard.ok) {
@@ -604,11 +613,17 @@ export async function updateSinglePathwayStep(
     };
   }
 
-  if (params.actor.role === 'MANAGER' && step.requiredRole === 'DOCTOR') {
+  if (
+    params.actor.role === 'MANAGER' &&
+    (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN')
+  ) {
     return {
       ok: false,
       code: ERROR_CODES.FORBIDDEN,
-      message: 'Only the treating doctor or admin can sign off a doctor-required milestone',
+      message:
+        step.requiredRole === 'ADMIN'
+          ? 'Only administrators can sign off an admin-required milestone'
+          : 'Only the treating doctor or admin can sign off a doctor-required milestone',
       status: 403,
     };
   }

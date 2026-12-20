@@ -24,6 +24,7 @@ import {
   getDefaultStayDates,
   previewHotelStayCost,
 } from '@/lib/validation/booking-helpers';
+import { sanitizeHotelImageUrl } from '@/lib/validation/hotel-form';
 import {
   ArrowLeft,
   Star,
@@ -208,7 +209,9 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const images = Array.isArray(hotel.images) ? hotel.images : [];
+  const images = (Array.isArray(hotel.images) ? hotel.images : [])
+    .map((imgUrl) => sanitizeHotelImageUrl(imgUrl))
+    .filter((imgUrl): imgUrl is string => Boolean(imgUrl));
   const amenities = Array.isArray(hotel.amenities) ? hotel.amenities : [];
 
   return (

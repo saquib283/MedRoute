@@ -1,5 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
 import { z } from 'zod';
 
 const createDischargeSchema = z.object({
@@ -26,11 +29,12 @@ const createDischargeSchema = z.object({
   fitToTravelDate: z.string().optional(),
 });
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || userRole !== 'DOCTOR') {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'DOCTOR') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -71,11 +75,12 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || (userRole !== 'DOCTOR' && userRole !== 'ADMIN')) {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    const { userId, role: userRole } = authUser!;
+    if (userRole !== 'DOCTOR' && userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -83,6 +88,28 @@ export async function POST(request: Request) {
     const parsed = createDischargeSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
+    }
+
+    const d = parsed.data;
+    const admissionDate = new Date(d.admissionDate);
+    const dischargeDate = new Date(d.dischargeDate);
+    if (Number.isNaN(admissionDate.getTime()) || Number.isNaN(dischargeDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid admission or discharge date' }, { status: 400 });
+    }
+    if (dischargeDate.getTime() < admissionDate.getTime()) {
+      return NextResponse.json(
+        { error: 'Discharge date cannot be earlier than admission date' },
+        { status: 400 }
+      );
+    }
+
+    const nextReviewDate = d.nextReviewDate ? new Date(d.nextReviewDate) : undefined;
+    if (nextReviewDate && Number.isNaN(nextReviewDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid next review date' }, { status: 400 });
+    }
+    const fitToTravelDate = d.fitToTravelDate ? new Date(d.fitToTravelDate) : undefined;
+    if (fitToTravelDate && Number.isNaN(fitToTravelDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid fit-to-travel date' }, { status: 400 });
     }
 
     let doctorId: string;
@@ -99,10 +126,10 @@ export async function POST(request: Request) {
       if (!doctorId) return NextResponse.json({ error: 'doctorId required for admin' }, { status: 400 });
     }
 
-    const d = parsed.data;
     const caseRecord = await prisma.case.findUnique({
       where: { id: d.caseId },
       include: {
+        fitToFlyClearance: { select: { isCleared: true } },
         appointments: {
           where: { doctorId, status: { not: 'CANCELLED' } },
           select: { id: true },
@@ -111,6 +138,12 @@ export async function POST(request: Request) {
     });
     if (!caseRecord) {
       return NextResponse.json({ error: 'Case not found' }, { status: 404 });
+    }
+    if (caseRecord.status === 'CLOSED') {
+      return NextResponse.json(
+        { error: 'Cannot create a discharge summary for a closed case' },
+        { status: 400 }
+      );
     }
     if (
       userRole === 'DOCTOR' &&
@@ -124,8 +157,8 @@ export async function POST(request: Request) {
       data: {
         caseId: d.caseId,
         doctorId,
-        admissionDate: new Date(d.admissionDate),
-        dischargeDate: new Date(d.dischargeDate),
+        admissionDate,
+        dischargeDate,
         diagnosis: d.diagnosis,
         procedurePerformed: d.procedurePerformed,
         findings: d.findings,
@@ -135,20 +168,78 @@ export async function POST(request: Request) {
         activityRestrictions: d.activityRestrictions,
         woundCareInstructions: d.woundCareInstructions,
         warningSignsToWatch: d.warningSignsToWatch || [],
-        nextReviewDate: d.nextReviewDate ? new Date(d.nextReviewDate) : undefined,
+        nextReviewDate,
         followUpInstructions: d.followUpInstructions,
         fitToTravel: d.fitToTravel,
-        fitToTravelDate: d.fitToTravelDate ? new Date(d.fitToTravelDate) : undefined,
+        fitToTravelDate,
       },
     });
 
-    // Update case to POST_TREATMENT if currently IN_TREATMENT
+    // Update case to POST_TREATMENT if currently IN_TREATMENT and stage-gate passes
+    let transitionedToPostTreatment = false;
     if (caseRecord.status === 'IN_TREATMENT') {
-      await prisma.case.update({
-        where: { id: d.caseId },
-        data: { status: 'POST_TREATMENT' },
+      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount] = await Promise.all([
+        prisma.document?.count
+          ? prisma.document.count({
+              where: {
+                patientId: caseRecord.patientId,
+                category: 'PASSPORT',
+                verificationStatus: 'VERIFIED',
+              },
+            })
+          : Promise.resolve(0),
+        prisma.medicalBill?.count
+          ? prisma.medicalBill.count({
+              where: {
+                caseId: d.caseId,
+                status: { notIn: ['PAID', 'CANCELLED'] },
+              },
+            })
+          : Promise.resolve(0),
+        prisma.invoice?.count
+          ? prisma.invoice.count({
+              where: {
+                caseId: d.caseId,
+                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
+              },
+            })
+          : Promise.resolve(0),
+      ]);
+
+      const transitionCheck = validateCaseStatusTransition({
+        currentStatus: caseRecord.status,
+        nextStatus: 'POST_TREATMENT',
+        hasVerifiedPassport: verifiedPassportCount > 0,
+        hasClearedFitToFly: Boolean(caseRecord.fitToFlyClearance?.isCleared === true),
+        unpaidBillCount,
+        unpaidInvoicesCount,
       });
+
+      if (transitionCheck.ok) {
+        await prisma.case.update({
+          where: { id: d.caseId },
+          data: { status: 'POST_TREATMENT' },
+        });
+        transitionedToPostTreatment = true;
+      }
     }
+
+    await createAuditLog({
+      actorId: userId,
+      action: AUDIT_ACTIONS.ISSUE_DOCUMENT,
+      entityType: 'DischargeSummary',
+      entityId: summary.id,
+      newValue: {
+        caseId: d.caseId,
+        doctorId,
+        conditionAtDischarge: d.conditionAtDischarge,
+        admissionDate: admissionDate.toISOString(),
+        dischargeDate: dischargeDate.toISOString(),
+        transitionedToPostTreatment,
+      },
+      ipAddress: getClientIP(request),
+      route: '/api/v1/doctor/discharge',
+    });
 
     return NextResponse.json({ success: true, data: { dischargeSummary: summary } }, { status: 201 });
   } catch (err) {

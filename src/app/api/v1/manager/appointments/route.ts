@@ -106,7 +106,15 @@ export async function GET(request: NextRequest) {
           orderBy: { fullName: 'asc' },
         }),
         prisma.patient.findMany({
-          where: userRole === 'ADMIN' ? {} : { assignedManagerId: userId },
+          where:
+            userRole === 'ADMIN'
+              ? {}
+              : {
+                  OR: [
+                    { assignedManagerId: userId },
+                    { cases: { some: { managerId: userId } } },
+                  ],
+                },
           select: {
             id: true,
             user: {
@@ -115,7 +123,16 @@ export async function GET(request: NextRequest) {
               },
             },
             cases: {
-              where: { status: { not: 'CLOSED' } },
+              where:
+                userRole === 'ADMIN'
+                  ? { status: { not: 'CLOSED' } }
+                  : {
+                      status: { not: 'CLOSED' },
+                      OR: [
+                        { managerId: userId },
+                        { patient: { assignedManagerId: userId } },
+                      ],
+                    },
               select: {
                 id: true,
                 status: true,
@@ -134,7 +151,10 @@ export async function GET(request: NextRequest) {
           ? {}
           : {
               case: {
-                managerId: userId,
+                OR: [
+                  { managerId: userId },
+                  { patient: { assignedManagerId: userId } },
+                ],
               },
             },
       include: {
@@ -159,6 +179,7 @@ export async function GET(request: NextRequest) {
         },
         hospital: {
           select: {
+            id: true,
             name: true,
             city: true,
           },
@@ -207,9 +228,16 @@ export async function POST(request: NextRequest) {
     // Verify manager controls this case
     const caseRecord = await prisma.case.findUnique({
       where: { id: caseId },
+      include: { patient: { select: { assignedManagerId: true } } },
     });
 
-    if (!caseRecord || (userRole === 'MANAGER' && caseRecord.managerId !== userId)) {
+    const isAuthorizedForCase =
+      Boolean(caseRecord) &&
+      (userRole === 'ADMIN' ||
+        caseRecord!.managerId === userId ||
+        caseRecord!.patient?.assignedManagerId === userId);
+
+    if (!caseRecord || !isAuthorizedForCase) {
       return NextResponse.json({ error: 'Case not found or unauthorized' }, { status: 404 });
     }
 
@@ -298,11 +326,21 @@ export async function PUT(request: NextRequest) {
     const appointmentRecord = await prisma.appointment.findUnique({
       where: { id: appointmentId },
       include: {
-        case: true,
+        case: {
+          include: {
+            patient: { select: { assignedManagerId: true } },
+          },
+        },
       },
     });
 
-    if (!appointmentRecord || (userRole === 'MANAGER' && appointmentRecord.case.managerId !== userId)) {
+    const isAuthorizedForAppointment =
+      Boolean(appointmentRecord) &&
+      (userRole === 'ADMIN' ||
+        appointmentRecord!.case.managerId === userId ||
+        appointmentRecord!.case.patient?.assignedManagerId === userId);
+
+    if (!appointmentRecord || !isAuthorizedForAppointment) {
       return NextResponse.json({ error: 'Appointment not found or unauthorized' }, { status: 404 });
     }
 

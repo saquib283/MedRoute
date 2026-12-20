@@ -238,13 +238,10 @@ export async function PUT(request: NextRequest) {
           : null
         : undefined;
 
-    const normalizedOverrideReason =
-      overrideReason?.trim() ||
-      (normalizedEscalation !== undefined ? normalizedEscalation : null) ||
-      null;
+    const normalizedOverrideReason = overrideReason?.trim() || null;
 
     if (restUpdateData.status !== undefined && restUpdateData.status !== existing.status) {
-      const [verifiedPassportCount, unpaidBillCount, ftfFallback] = await Promise.all([
+      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
         prisma.document?.count
           ? prisma.document.count({
               where: {
@@ -259,6 +256,14 @@ export async function PUT(request: NextRequest) {
               where: {
                 caseId: id,
                 status: { notIn: ['PAID', 'CANCELLED'] },
+              },
+            })
+          : Promise.resolve(0),
+        prisma.invoice?.count
+          ? prisma.invoice.count({
+              where: {
+                caseId: id,
+                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
               },
             })
           : Promise.resolve(0),
@@ -280,6 +285,7 @@ export async function PUT(request: NextRequest) {
         hasVerifiedPassport: verifiedPassportCount > 0,
         hasClearedFitToFly,
         unpaidBillCount,
+        unpaidInvoicesCount,
         overrideReason: normalizedOverrideReason,
       });
 

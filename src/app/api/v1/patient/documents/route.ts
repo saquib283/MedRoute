@@ -140,7 +140,13 @@ export async function DELETE(request: NextRequest) {
     const document = await prisma.document.findUnique({
       where: { id },
       include: {
-        patient: true,
+        patient: {
+          include: {
+            cases: {
+              select: { managerId: true },
+            },
+          },
+        },
       },
     });
 
@@ -164,7 +170,10 @@ export async function DELETE(request: NextRequest) {
         );
       }
     } else if (authUser!.role === 'MANAGER') {
-      if (document.patient.assignedManagerId !== authUser!.userId) {
+      const isAuthorizedManager =
+        document.patient.assignedManagerId === authUser!.userId ||
+        document.patient.cases.some((c) => c.managerId === authUser!.userId);
+      if (!isAuthorizedManager) {
         return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
       }
       if (

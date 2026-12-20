@@ -1,6 +1,6 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -26,8 +26,18 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category');
 
     const where: Record<string, unknown> = {};
-    if (status) where.status = status as GrievanceStatus;
-    if (category) where.category = category as GrievanceCategory;
+    if (status) {
+      if (!VALID_GRIEVANCE_STATUSES.has(status)) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance status filter', 400);
+      }
+      where.status = status as GrievanceStatus;
+    }
+    if (category) {
+      if (!VALID_GRIEVANCE_CATEGORIES.has(category)) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance category filter', 400);
+      }
+      where.category = category as GrievanceCategory;
+    }
 
     if (authUser!.role === 'PATIENT') {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
@@ -97,8 +107,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { caseId, category, severity = 'MEDIUM', subject, description } = body;
 
-    if (!category || !subject || !description) {
+    const trimmedSubject = typeof subject === 'string' ? subject.trim() : '';
+    const trimmedDescription = typeof description === 'string' ? description.trim() : '';
+
+    if (!category || !trimmedSubject || !trimmedDescription) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'category, subject, and description are required', 400);
+    }
+    if (trimmedSubject.length > 200) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'subject must be at most 200 characters', 400);
+    }
+    if (trimmedDescription.length > 5000) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'description must be at most 5000 characters', 400);
     }
     if (!VALID_GRIEVANCE_CATEGORIES.has(String(category))) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance category', 400);
@@ -125,18 +144,24 @@ export async function POST(request: NextRequest) {
     if (!targetPatient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
     }
-    if (authUser!.role === 'MANAGER' && targetPatient.assignedManagerId !== authUser!.userId) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only file grievances for your assigned patients', 403);
-    }
 
+    let targetCase: { id: string; patientId: string; managerId: string | null } | null = null;
     if (caseId) {
-      const targetCase = await prisma.case.findUnique({
+      targetCase = await prisma.case.findUnique({
         where: { id: caseId },
-        select: { id: true, patientId: true },
+        select: { id: true, patientId: true, managerId: true },
       });
       if (!targetCase || targetCase.patientId !== patientId) {
         return apiError(ERROR_CODES.FORBIDDEN, 'caseId does not belong to the patient', 403);
       }
+    }
+
+    if (
+      authUser!.role === 'MANAGER' &&
+      targetPatient.assignedManagerId !== authUser!.userId &&
+      targetCase?.managerId !== authUser!.userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'You can only file grievances for your assigned patients', 403);
     }
 
     const ticketNumber = generateVerificationCode('MR-GRV');
@@ -152,15 +177,15 @@ export async function POST(request: NextRequest) {
         caseId: caseId || null,
         category: category as GrievanceCategory,
         severity: severity as GrievanceSeverity,
-        subject,
-        description,
+        subject: trimmedSubject,
+        description: trimmedDescription,
         status: 'SUBMITTED',
         slaAcknowledgeDeadline,
         slaResolutionDeadline,
       },
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'GRIEVANCE_SUBMITTED',
       entityType: 'GrievanceRecord',
@@ -169,8 +194,10 @@ export async function POST(request: NextRequest) {
         ticketNumber,
         category,
         severity,
-        subject,
+        subject: trimmedSubject,
       },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/grievances',
     });
 
@@ -230,13 +257,41 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    const trimmedResolutionNotes =
+      typeof resolutionNotes === 'string' ? resolutionNotes.trim() : '';
+
+    if (trimmedResolutionNotes.length > 5000) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'resolutionNotes must be at most 5000 characters', 400);
+    }
+
+    if (existing.status === 'RESOLVED' && actionType === 'ACKNOWLEDGE') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Resolved grievances cannot be reverted via acknowledgement',
+        400
+      );
+    }
+
+    if (status === 'RESOLVED' && !trimmedResolutionNotes) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'resolutionNotes are required when resolving a grievance',
+        400
+      );
+    }
+
     const updateData: Record<string, unknown> = {};
 
     // Acknowledge Action (within 48h SLA)
-    if (actionType === 'ACKNOWLEDGE' || (!existing.acknowledgedAt && status === 'UNDER_INVESTIGATION')) {
-      updateData.acknowledgedAt = new Date();
-      updateData.acknowledgedBy = authUser!.email;
-      updateData.status = 'UNDER_INVESTIGATION';
+    if (
+      (actionType === 'ACKNOWLEDGE' && existing.status !== 'RESOLVED') ||
+      (!existing.acknowledgedAt && status === 'UNDER_INVESTIGATION')
+    ) {
+      updateData.acknowledgedAt = existing.acknowledgedAt ?? new Date();
+      updateData.acknowledgedBy = existing.acknowledgedBy ?? authUser!.email;
+      if (existing.status !== 'ESCALATED_TO_NABH') {
+        updateData.status = 'UNDER_INVESTIGATION';
+      }
     }
 
     // Resolve Action (within 7-day SLA)
@@ -244,10 +299,10 @@ export async function PUT(request: NextRequest) {
       updateData.status = 'RESOLVED';
       updateData.resolvedAt = new Date();
       updateData.resolvedBy = authUser!.email;
-      if (resolutionNotes) updateData.resolutionNotes = resolutionNotes;
+      updateData.resolutionNotes = trimmedResolutionNotes;
     } else if (status) {
       updateData.status = status;
-      if (resolutionNotes) updateData.resolutionNotes = resolutionNotes;
+      if (trimmedResolutionNotes) updateData.resolutionNotes = trimmedResolutionNotes;
     }
 
     const updated = await prisma.grievanceRecord.update({
@@ -255,13 +310,15 @@ export async function PUT(request: NextRequest) {
       data: updateData,
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'GRIEVANCE_UPDATED',
       entityType: 'GrievanceRecord',
       entityId: updated.id,
       oldValue: { status: existing.status },
       newValue: { status: updated.status, resolutionNotes: updated.resolutionNotes },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/grievances',
     });
 

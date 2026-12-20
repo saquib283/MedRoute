@@ -1,10 +1,14 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getClientIP } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
-import { generateVerificationCode } from '@/lib/legal/crypto-proof';
+import { computeSha256, generateVerificationCode } from '@/lib/legal/crypto-proof';
 import { encrypt } from '@/lib/auth/crypto';
+import { maskPassportNumber } from '@/lib/services/phi.service';
+import { generateClinicalCertificatePdf } from '@/lib/services/clinical-certificate.service';
+import { removeStoredFile, saveGeneratedBuffer } from '@/lib/services/document-storage.service';
 import {
   resolveScopedHospitalContext,
   sanitizeVisaAssistanceForHospital,
@@ -107,12 +111,13 @@ export async function POST(request: NextRequest) {
       where: { id: caseId },
       select: {
         id: true,
+        patientId: true,
         status: true,
         hospitalId: true,
         patient: {
           select: {
             nationality: true,
-            user: { select: { fullName: true } },
+            user: { select: { fullName: true, email: true } },
           },
         },
         hospitalQuotes: {
@@ -153,6 +158,75 @@ export async function POST(request: NextRequest) {
     const now = new Date();
     const estimatedDeparture = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
     const verificationCode = generateVerificationCode('MR-VIL');
+    const cleanPassport = String(patientPassportNo).trim();
+    const cleanEmbassy = String(embassyLocation).trim();
+    const cleanAttendantName = attendantName ? String(attendantName).trim() : '';
+    const cleanAttendantPassport = attendantPassportNo ? String(attendantPassportNo).trim() : '';
+
+    let invitationLetterUrl = `/visa-letters/VIL-${verificationCode}.pdf`;
+    let generatedStorageKey: string | null = null;
+
+    if (caseId && caseRecord.patientId && prisma.document?.create && prisma.document?.update) {
+      try {
+        const bodyLines: string[] = [
+          `Verification Code: ${verificationCode}`,
+          `Hospital: ${context.hospital.name}${context.hospital.accreditation ? ` (${context.hospital.accreditation})` : ''}${context.hospital.city ? ` - ${context.hospital.city}` : ''}`,
+          `Consular Mission / Embassy: ${cleanEmbassy}`,
+          `Patient Passport No: ${cleanPassport}`,
+          `Proposed Procedure: ${String(procedureName).trim()}`,
+          `Estimated Treatment Window: ${durationDays} day(s) (Valid until ${estimatedDeparture.toISOString().slice(0, 10)})`,
+        ];
+        if (doctorName && String(doctorName).trim()) {
+          bodyLines.push(`Attending Specialist: ${String(doctorName).trim()}`);
+        }
+        if (cleanAttendantName) {
+          bodyLines.push(
+            `MED-X Medical Attendant: ${cleanAttendantName}${cleanAttendantPassport ? ` | Passport: ${cleanAttendantPassport}` : ''}`
+          );
+        }
+
+        const pdfBuffer = await generateClinicalCertificatePdf({
+          title: 'Official Visa Invitation Letter (VIL)',
+          category: 'VISA_INVITATION_LETTER',
+          patientName: caseRecord.patient.user.fullName,
+          nationality: caseRecord.patient.nationality,
+          caseId,
+          issuedByName: context.hospital.name,
+          issuedByRole: 'Partner Hospital IPS Desk',
+          issuedAt: now,
+          bodyLines,
+        });
+        const savedPdf = await saveGeneratedBuffer(pdfBuffer, 'vil', '.pdf');
+        generatedStorageKey = savedPdf.storageKey;
+
+        const createdDoc = await prisma.document.create({
+          data: {
+            patientId: caseRecord.patientId,
+            uploadedBy: authUser.userId,
+            category: 'VISA_INVITATION_LETTER',
+            fileUrl: '',
+            storageKey: savedPdf.storageKey,
+            fileName: `visa_invitation_letter_${verificationCode}.pdf`,
+            fileSize: savedPdf.fileSize,
+            mimeType: 'application/pdf',
+            verificationStatus: 'ISSUED_BY_HOSPITAL',
+            verifiedBy: authUser.userId,
+            verificationNotes: `Issued by ${context.hospital.name} for ${cleanEmbassy} (${verificationCode})`,
+            verifiedAt: now,
+          },
+        });
+        invitationLetterUrl = `/api/v1/documents/${createdDoc.id}/download`;
+        await prisma.document.update({
+          where: { id: createdDoc.id },
+          data: { fileUrl: invitationLetterUrl },
+        });
+      } catch (pdfErr) {
+        if (generatedStorageKey) {
+          await removeStoredFile(generatedStorageKey);
+        }
+        console.error('Failed to persist Hospital VIL PDF; falling back to virtual URL:', pdfErr);
+      }
+    }
 
     const visaRecord = await prisma.visaAssistance.create({
       data: {
@@ -161,18 +235,18 @@ export async function POST(request: NextRequest) {
         status: 'GENERATED',
         patientFullName: caseRecord.patient.user.fullName,
         nationality: caseRecord.patient.nationality,
-        passportNumber: encrypt(String(patientPassportNo).trim()),
+        passportNumber: encrypt(cleanPassport),
         treatmentDescription: procedureName,
-        invitationLetterUrl: `/visa-letters/VIL-${verificationCode}.pdf`,
-        notes: String(embassyLocation).trim(),
+        invitationLetterUrl,
+        notes: cleanEmbassy,
         estimatedArrival: now,
         estimatedDeparture,
-        attendantCount: attendantName ? 1 : 0,
-        attendantDetails: attendantName
+        attendantCount: cleanAttendantName ? 1 : 0,
+        attendantDetails: cleanAttendantName
           ? [
               {
-                name: String(attendantName).trim(),
-                passport: attendantPassportNo ? encrypt(String(attendantPassportNo).trim()) : '',
+                name: cleanAttendantName,
+                passport: cleanAttendantPassport ? encrypt(cleanAttendantPassport) : '',
               },
             ]
           : undefined,
@@ -207,6 +281,50 @@ export async function POST(request: NextRequest) {
         hospital: { select: { name: true, city: true } },
       },
     });
+
+    if (caseRecord.patientId && prisma.legalConsent?.create) {
+      const maskedPatPassport = maskPassportNumber(cleanPassport);
+      const statement =
+        `Official Visa Invitation Letter (${verificationCode}) issued by ${context.hospital.name} ` +
+        `for ${caseRecord.patient.user.fullName} (Nationality: ${caseRecord.patient.nationality}, Passport: ${maskedPatPassport}) ` +
+        `regarding procedure "${String(procedureName).trim()}" for ${cleanEmbassy}. ` +
+        `Estimated duration: ${durationDays} day(s). Issued on: ${now.toUTCString()}.`;
+      const documentHash = computeSha256({
+        verificationCode,
+        visaRecordId: visaRecord.id,
+        caseId,
+        hospitalId,
+        procedureName: String(procedureName).trim(),
+        embassyLocation: cleanEmbassy,
+        durationDays,
+        signedAt: now.toISOString(),
+      });
+      await prisma.legalConsent.create({
+        data: {
+          verificationCode,
+          consentType: 'VISA_LETTER_REQUEST',
+          caseId,
+          patientId: caseRecord.patientId,
+          entityType: 'VisaAssistance',
+          entityId: visaRecord.id,
+          documentHash,
+          signerFullName: context.hospital.name,
+          signerEmail: authUser.email || context.hospital.contactEmail || '',
+          signerRole: authUser.role,
+          statement,
+          metadata: {
+            hospitalName: context.hospital.name,
+            embassyLocation: cleanEmbassy,
+            procedureName: String(procedureName).trim(),
+            durationDays,
+            validUntil: estimatedDeparture.toISOString().slice(0, 10),
+            invitationLetterUrl,
+          },
+          ipAddress: getClientIP(request),
+          signedAt: now,
+        },
+      });
+    }
 
     void createAuditLog({
       actorId: authUser.userId,

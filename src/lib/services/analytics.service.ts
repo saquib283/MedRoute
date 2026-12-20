@@ -7,6 +7,10 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import {
+  convertCurrencyAmount,
+  loadExchangeRates,
+} from '@/lib/services/billing.service';
+import {
   computeLeadsCrmAnalytics,
   type LeadsFunnelAnalyticsPayload,
 } from '@/lib/services/leads-conversion.service';
@@ -67,6 +71,7 @@ export interface PlatformAnalyticsPayload {
     avgDurationDays: number;
   };
   revenueEstimates: {
+    reportingCurrency: string;
     completedAppointments: number;
     avgCommissionRate: number;
     activeCommissionOverrides: number;
@@ -75,6 +80,13 @@ export interface PlatformAnalyticsPayload {
       totalCollected: number;
       totalOutstanding: number;
       estimatedHospitalCommission: number;
+    };
+    invoiceTotals?: {
+      reportingCurrency: string;
+      totalInvoiced: number;
+      totalCollected: number;
+      totalOutstanding: number;
+      totalPlatformCommission: number;
     };
     accommodations: {
       activeBookings: number;
@@ -265,7 +277,6 @@ export async function computePlatformAnalytics(
   const closedCasesData = await prisma.case.findMany({
     where: { status: 'CLOSED' },
     select: { createdAt: true, lastUpdatedAt: true },
-    take: 100,
     orderBy: { lastUpdatedAt: 'desc' },
   });
 
@@ -309,6 +320,7 @@ export async function computePlatformAnalytics(
         hospitalId: true,
         totalAmount: true,
         paidAmount: true,
+        currency: true,
         status: true,
         createdAt: true,
       },
@@ -398,6 +410,9 @@ export async function computePlatformAnalytics(
         hospitals.length
       : 0;
 
+  const REPORTING_CURRENCY = 'USD';
+  const fxRates = await loadExchangeRates();
+
   let totalInvoiced = 0;
   let totalCollected = 0;
   let totalOutstanding = 0;
@@ -405,8 +420,19 @@ export async function computePlatformAnalytics(
 
   for (const bill of medicalBills) {
     if (bill.status === 'CANCELLED') continue;
-    const total = Number(bill.totalAmount);
-    const paid = Number(bill.paidAmount);
+    const sourceCurrency = bill.currency || REPORTING_CURRENCY;
+    const total = convertCurrencyAmount(
+      Number(bill.totalAmount),
+      sourceCurrency,
+      REPORTING_CURRENCY,
+      fxRates
+    );
+    const paid = convertCurrencyAmount(
+      Number(bill.paidAmount),
+      sourceCurrency,
+      REPORTING_CURRENCY,
+      fxRates
+    );
     totalInvoiced += total;
     totalCollected += paid;
     totalOutstanding += Math.max(0, total - paid);
@@ -420,6 +446,44 @@ export async function computePlatformAnalytics(
       );
       estimatedHospitalCommission += total * (rate / 100);
     }
+  }
+
+  let invoiceTotals: PlatformAnalyticsPayload['revenueEstimates']['invoiceTotals'];
+  if (typeof prisma?.invoice?.findMany === 'function') {
+    const invoices = await prisma.invoice.findMany({
+      where: { status: { not: 'CANCELLED' } },
+      select: {
+        totalAmount: true,
+        paidAmount: true,
+        balanceDue: true,
+        currency: true,
+        commissionAmount: true,
+        hotelCommissionAmount: true,
+        facilitationFeeAmount: true,
+      },
+    });
+    let invInvoiced = 0;
+    let invCollected = 0;
+    let invOutstanding = 0;
+    let invPlatformComm = 0;
+    for (const inv of invoices) {
+      const src = inv.currency || 'INR';
+      invInvoiced += convertCurrencyAmount(Number(inv.totalAmount), src, REPORTING_CURRENCY, fxRates);
+      invCollected += convertCurrencyAmount(Number(inv.paidAmount), src, REPORTING_CURRENCY, fxRates);
+      invOutstanding += convertCurrencyAmount(Number(inv.balanceDue), src, REPORTING_CURRENCY, fxRates);
+      const rawComm =
+        Number(inv.commissionAmount || 0) +
+        Number(inv.hotelCommissionAmount || 0) +
+        Number(inv.facilitationFeeAmount || 0);
+      invPlatformComm += convertCurrencyAmount(rawComm, src, REPORTING_CURRENCY, fxRates);
+    }
+    invoiceTotals = {
+      reportingCurrency: REPORTING_CURRENCY,
+      totalInvoiced: roundCurrency(invInvoiced),
+      totalCollected: roundCurrency(invCollected),
+      totalOutstanding: roundCurrency(invOutstanding),
+      totalPlatformCommission: roundCurrency(invPlatformComm),
+    };
   }
 
   const activeHotelBookings = hotelBookings.filter((b) => b.status !== 'CANCELLED');
@@ -455,6 +519,7 @@ export async function computePlatformAnalytics(
       avgDurationDays,
     },
     revenueEstimates: {
+      reportingCurrency: REPORTING_CURRENCY,
       completedAppointments,
       avgCommissionRate: roundCurrency(avgCommission),
       activeCommissionOverrides,
@@ -464,6 +529,7 @@ export async function computePlatformAnalytics(
         totalOutstanding: roundCurrency(totalOutstanding),
         estimatedHospitalCommission: roundCurrency(estimatedHospitalCommission),
       },
+      ...(invoiceTotals ? { invoiceTotals } : {}),
       accommodations: {
         activeBookings: activeHotelBookings.length,
         grossRevenueUsd: roundCurrency(grossRevenueUsd),

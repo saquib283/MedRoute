@@ -199,6 +199,7 @@ export default function PartnerAccommodationsWorkspace({
   const [editingHotel, setEditingHotel] = useState<Hotel | null>(null);
   const [isSavingHotel, setIsSavingHotel] = useState(false);
   const [togglingHotelId, setTogglingHotelId] = useState<string | null>(null);
+  const [defaultCommissionPercent, setDefaultCommissionPercent] = useState('15');
   const [formData, setFormData] = useState(EMPTY_HOTEL_FORM);
 
   // Booking Lifecycle / Edit State
@@ -259,6 +260,35 @@ export default function PartnerAccommodationsWorkspace({
     return () => clearTimeout(timer);
   }, [fetchData, isAdmin, showInactive]);
 
+  const isEditingHotelRef = useRef(false);
+  useEffect(() => {
+    isEditingHotelRef.current = Boolean(editingHotel);
+  }, [editingHotel]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    fetch('/api/v1/admin/settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active) return;
+        const rate = json?.data?.settings?.defaultCommissionRate;
+        if (typeof rate === 'number' && Number.isFinite(rate)) {
+          const feeStr = String(rate);
+          setDefaultCommissionPercent(feeStr);
+          setFormData((prev) =>
+            isEditingHotelRef.current ? prev : { ...prev, commissionPercent: feeStr }
+          );
+        }
+      })
+      .catch(() => {
+        // Graceful fallback to '15'
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
+
   const openEditModal = (hotel: Hotel) => {
     const amenitiesList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
     const imagesList = Array.isArray(hotel.images) ? hotel.images : [];
@@ -270,7 +300,7 @@ export default function PartnerAccommodationsWorkspace({
       distanceKm: String(hotel.distanceKm ?? 1.5),
       starRating: String(hotel.starRating ?? 4.5),
       nightlyRateUsd: String(hotel.nightlyRateUsd ?? 110),
-      commissionPercent: String(hotel.commissionPercent ?? 15),
+      commissionPercent: String(hotel.commissionPercent ?? defaultCommissionPercent),
       amenitiesInput: amenitiesList.join(', '),
       imageUrlsInput: imagesList.join('\n'),
       description: hotel.description || '',
@@ -1061,7 +1091,7 @@ export default function PartnerAccommodationsWorkspace({
                 id={hotelStarsId}
                 type="number"
                 step="0.1"
-                min="0"
+                min="1"
                 max="5"
                 value={formData.starRating}
                 onChange={(e) => setFormData({ ...formData, starRating: e.target.value })}
@@ -1342,7 +1372,7 @@ export default function PartnerAccommodationsWorkspace({
           const { hotel } = pendingConfirm;
           const prevRate = Number(hotel.nightlyRateUsd);
           const nextRate = Number(formData.nightlyRateUsd);
-          const prevFee = Number(hotel.commissionPercent ?? 15);
+          const prevFee = Number(hotel.commissionPercent ?? defaultCommissionPercent);
           const nextFee = Number(formData.commissionPercent);
           const commercialsChanged = prevRate !== nextRate || prevFee !== nextFee;
 

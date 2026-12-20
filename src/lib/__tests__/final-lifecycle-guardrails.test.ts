@@ -246,6 +246,7 @@ describe('Final Lifecycle Review Fix Pass Regressions', () => {
       fn({
         clinicalStep: { deleteMany: jest.fn(), create: jest.fn() },
         case: { update: jest.fn() },
+        auditLog: mockedPrisma.auditLog,
       })
     );
 
@@ -256,7 +257,8 @@ describe('Final Lifecycle Review Fix Pass Regressions', () => {
       actor: { userId: 'mgr-1', role: 'MANAGER' },
     });
     expect(allowedTransition.ok).toBe(true);
-    expect(mockedPrisma.$transaction).toHaveBeenCalledTimes(1);
+    // 1 tx for pathway replacement + 1 serialized tx for chained audit log
+    expect(mockedPrisma.$transaction).toHaveBeenCalledTimes(2);
   });
 
   it('resolveRoadmapStepActionState returns WAITING_ON_HOSPITAL on ISSUE_PROFORMA when no plan and no unpaid bills exist before completion', () => {
@@ -347,9 +349,27 @@ describe('Final Lifecycle Review Fix Pass Regressions', () => {
       status: 'FIT_TO_FLY_CLEARED',
     });
 
+    // Missing 5-point IATA safety checklist must be rejected with 400 when clearing Fit-to-Fly
+    const missingChecklistRes = await upsertCaseFitToFly({
+      caseId: 'case-reg-1',
+      isCleared: true,
+      actor: { userId: 'doc-u-1', role: 'DOCTOR' },
+    });
+    expect(missingChecklistRes.ok).toBe(false);
+    if (!missingChecklistRes.ok) {
+      expect(missingChecklistRes.status).toBe(400);
+    }
+
     const anchorRes = await upsertCaseFitToFly({
       caseId: 'case-reg-1',
       isCleared: true,
+      checklist: {
+        woundStable: true,
+        noTrappedGasRisk: true,
+        cardioRespiratoryStable: true,
+        hemoglobinCleared: true,
+        dvtProphylaxisPlan: true,
+      },
       actor: { userId: 'doc-u-1', role: 'DOCTOR' },
     });
 

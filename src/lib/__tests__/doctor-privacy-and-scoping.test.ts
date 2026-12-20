@@ -307,6 +307,7 @@ describe('Doctor Portal Privacy, Commercial Isolation & Scope Restrictions', () 
       headers: {
         'x-user-id': 'doc-u-1',
         'x-user-role': 'DOCTOR',
+        'x-user-email': 'doc@hospital.in',
       },
     });
     const dischargeRes = await getDoctorDischarge(dischargeReq);

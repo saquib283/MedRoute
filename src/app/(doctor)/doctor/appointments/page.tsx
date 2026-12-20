@@ -290,7 +290,11 @@ export default function DoctorAppointmentsPage() {
         <div className="space-y-4">
           {filteredAppointments.map((appt) => {
             const targetCaseId = appt.case?.id || appt.caseId;
-            const isEditingNotes = editingNotesId === appt.id;
+            const isLocked =
+              appt.status === 'COMPLETED' ||
+              appt.status === 'CANCELLED' ||
+              appt.case?.status === 'CLOSED';
+            const isEditingNotes = !isLocked && editingNotesId === appt.id;
             const isSaving = updatingId === appt.id;
             const dualTz = formatConsultationScheduleDualTz(appt.scheduledAt, intlTag, istSuffix);
             const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
@@ -375,11 +379,11 @@ export default function DoctorAppointmentsPage() {
                         value={appt.status}
                         placeholder={localizeEnumLabel(appt.status, tEnums, 'status')}
                         onChange={(newStatus) => {
-                          if (newStatus === appt.status) return;
+                          if (isLocked || newStatus === appt.status) return;
                           setPendingStatusChange({ appt, newStatus });
                         }}
                         options={statusOptions}
-                        disabled={isSaving || appt.status === 'CANCELLED'}
+                        disabled={isSaving || isLocked}
                       />
                     </div>
 
@@ -387,7 +391,9 @@ export default function DoctorAppointmentsPage() {
                       type="button"
                       size="sm"
                       variant="secondary"
+                      disabled={isSaving || isLocked}
                       onClick={() => {
+                        if (isLocked) return;
                         if (isEditingNotes) {
                           setEditingNotesId(null);
                           setNotesDraft('');
@@ -470,16 +476,12 @@ export default function DoctorAppointmentsPage() {
       <ConfirmDialog
         open={Boolean(pendingStatusChange)}
         title={
-          pendingStatusChange?.newStatus === 'CANCELLED'
-            ? t('cancelModal.title')
-            : pendingStatusChange?.newStatus === 'COMPLETED'
+          pendingStatusChange?.newStatus === 'COMPLETED'
             ? t('confirmStatus.completedTitle')
             : t('confirmStatus.changeTitle')
         }
         message={
-          pendingStatusChange?.newStatus === 'CANCELLED'
-            ? t('cancelModal.subtitle')
-            : pendingStatusChange?.newStatus === 'COMPLETED'
+          pendingStatusChange?.newStatus === 'COMPLETED'
             ? t('confirmStatus.completedMessage')
             : t('confirmStatus.changeMessage')
         }
@@ -515,19 +517,13 @@ export default function DoctorAppointmentsPage() {
         }
         confirmLabel={
           pendingStatusChange
-            ? pendingStatusChange.newStatus === 'CANCELLED'
-              ? t('cancelModal.confirmBtn')
-              : t('confirmStatus.confirmPrefix', {
-                  status: localizeEnumLabel(pendingStatusChange.newStatus, tEnums, 'status'),
-                })
+            ? t('confirmStatus.confirmPrefix', {
+                status: localizeEnumLabel(pendingStatusChange.newStatus, tEnums, 'status'),
+              })
             : t('confirmStatus.updateFallback')
         }
         variant={
-          pendingStatusChange?.newStatus === 'CANCELLED'
-            ? 'danger'
-            : pendingStatusChange?.newStatus === 'COMPLETED'
-            ? 'primary'
-            : 'warning'
+          pendingStatusChange?.newStatus === 'COMPLETED' ? 'primary' : 'warning'
         }
         loading={
           Boolean(pendingStatusChange) &&

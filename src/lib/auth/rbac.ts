@@ -139,8 +139,9 @@ export const PUBLIC_ROUTES = [
   '/terms',
   '/privacy',
   '/verify',
+  '/api/health',
   '/api/v1/public',
-  '/api/v1/currency',
+  '/api/v1/currency/detect',
   '/api/v1/legal/verify',
   '/api/v1/auth/login',
   '/api/v1/auth/register',
@@ -179,7 +180,7 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
  */
 export function canAccessRoute(role: UserRole, pathname: string): boolean {
   for (const [prefix, allowedRoles] of Object.entries(ROUTE_ROLES)) {
-    if (pathname.startsWith(prefix)) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
       return allowedRoles.includes(role);
     }
   }

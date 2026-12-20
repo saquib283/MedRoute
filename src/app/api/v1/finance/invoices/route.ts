@@ -1,4 +1,5 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
@@ -6,7 +7,36 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { generateVerificationCode } from '@/lib/legal/crypto-proof';
 import { calculateSplitBreakdown, createPartnerSettlements } from '@/lib/finance/commission-engine';
-import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
+import {
+  convertCurrencyAmount,
+  loadExchangeRates,
+  roundCurrencyAmount,
+  sanitizeInvoiceForViewer,
+  syncCaseInvoiceTotals,
+} from '@/lib/services/billing.service';
+
+const createMasterInvoiceSchema = z.object({
+  caseId: z.string().trim().min(1, 'caseId is required'),
+  hospitalId: z.string().trim().nullable().optional(),
+  hotelId: z.string().trim().nullable().optional(),
+  invoiceType: z
+    .enum(['TREATMENT', 'ACCOMMODATION', 'LOGISTICS', 'FACILITATION_FEE'])
+    .default('TREATMENT'),
+  currency: z.string().trim().min(3).max(10).default('USD').transform((c) => c.toUpperCase()),
+  lineItems: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1, 'Line item description is required').max(500),
+        quantity: z.coerce.number().int().positive('Line item quantity must be at least 1').default(1),
+        unitPrice: z.coerce.number().positive('Line item unitPrice must be greater than zero'),
+        category: z.string().trim().max(64).optional(),
+      })
+    )
+    .min(1, 'At least one line item is required'),
+  notes: z.string().trim().max(5000).nullable().optional(),
+  dueDate: z.string().trim().nullable().optional(),
+  milestoneName: z.string().trim().max(250).nullable().optional(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -63,10 +93,43 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const totalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-    const totalPaid = invoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0);
-    const totalOutstanding = invoices.reduce((sum, inv) => sum + Number(inv.balanceDue), 0);
-    const totalCommission = invoices.reduce((sum, inv) => sum + Number(inv.commissionAmount || 0), 0);
+    const REPORTING_CURRENCY = 'INR';
+    const fxRates = await loadExchangeRates();
+    const activeInvoices = invoices.filter((inv) => inv.status !== 'CANCELLED');
+
+    const totalBilled = roundCurrencyAmount(
+      activeInvoices.reduce(
+        (sum, inv) =>
+          sum + convertCurrencyAmount(Number(inv.totalAmount), inv.currency || REPORTING_CURRENCY, REPORTING_CURRENCY, fxRates),
+        0
+      )
+    );
+    const totalPaid = roundCurrencyAmount(
+      activeInvoices.reduce(
+        (sum, inv) =>
+          sum + convertCurrencyAmount(Number(inv.paidAmount), inv.currency || REPORTING_CURRENCY, REPORTING_CURRENCY, fxRates),
+        0
+      )
+    );
+    const totalOutstanding = roundCurrencyAmount(
+      activeInvoices.reduce(
+        (sum, inv) =>
+          sum + convertCurrencyAmount(Number(inv.balanceDue), inv.currency || REPORTING_CURRENCY, REPORTING_CURRENCY, fxRates),
+        0
+      )
+    );
+    const totalCommission = roundCurrencyAmount(
+      activeInvoices.reduce((sum, inv) => {
+        const rawPlatformCommission =
+          Number(inv.commissionAmount || 0) +
+          Number(inv.hotelCommissionAmount || 0) +
+          Number(inv.facilitationFeeAmount || 0);
+        return (
+          sum +
+          convertCurrencyAmount(rawPlatformCommission, inv.currency || REPORTING_CURRENCY, REPORTING_CURRENCY, fxRates)
+        );
+      }, 0)
+    );
 
     const visibleInvoices = invoices.map((inv) =>
       sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
@@ -75,6 +138,7 @@ export async function GET(request: NextRequest) {
     return apiSuccess({
       invoices: visibleInvoices,
       summary: {
+        reportingCurrency: REPORTING_CURRENCY,
         totalInvoices: visibleInvoices.length,
         totalBilled,
         totalPaid,
@@ -97,21 +161,35 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Coordinator access required', 403);
     }
 
-    const body = await request.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+
+    const parsed = createMasterInvoiceSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return apiError(ERROR_CODES.BAD_REQUEST, parsed.error.issues[0]?.message || 'Invalid invoice payload', 400);
+    }
+
     const {
       caseId,
       hospitalId,
       hotelId,
-      invoiceType = 'TREATMENT',
-      currency = 'USD',
-      lineItems = [],
+      invoiceType,
+      currency,
+      lineItems,
       notes,
       dueDate,
       milestoneName,
-    } = body;
+    } = parsed.data;
 
-    if (!caseId || lineItems.length === 0) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'caseId and at least one line item are required', 400);
+    const normalizedHospitalId = hospitalId || null;
+    const normalizedHotelId = hotelId || null;
+
+    if (dueDate && Number.isNaN(new Date(dueDate).getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid invoice dueDate', 400);
     }
 
     const patientCase = await prisma.case.findUnique({
@@ -136,21 +214,49 @@ export async function POST(request: NextRequest) {
     if (authUser!.role === 'MANAGER' && patientCase.status === 'CLOSED') {
       return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot create invoice on a closed case', 400);
     }
-    if (dueDate && Number.isNaN(new Date(dueDate).getTime())) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid invoice dueDate', 400);
+
+    if (normalizedHospitalId) {
+      const hospital = await prisma.hospital.findUnique({
+        where: { id: normalizedHospitalId },
+        select: { id: true },
+      });
+      if (!hospital) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Hospital not found', 400);
+      }
+    }
+    if (normalizedHotelId) {
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: normalizedHotelId },
+        select: { id: true },
+      });
+      if (!hotel) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Hotel not found', 400);
+      }
     }
 
-    const subtotal = lineItems.reduce(
-      (sum: number, item: { unitPrice: number; quantity: number }) =>
-        sum + Math.max(0, Number(item.unitPrice) || 0) * Math.max(1, Number(item.quantity) || 1),
-      0
+    const processedLineItems = lineItems.map((item, idx) => ({
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      totalPrice: roundCurrencyAmount(item.unitPrice * item.quantity),
+      category: item.category || 'PROCEDURE',
+      sortOrder: idx,
+    }));
+
+    const subtotal = roundCurrencyAmount(
+      processedLineItems.reduce((sum, item) => sum + item.totalPrice, 0)
     );
     if (!Number.isFinite(subtotal) || subtotal <= 0) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invoice total must be greater than zero', 400);
     }
 
     // Run dynamic commission engine calculation
-    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hotelId, currency);
+    const breakdown = await calculateSplitBreakdown(
+      processedLineItems,
+      normalizedHospitalId,
+      normalizedHotelId,
+      currency
+    );
 
     const invoiceNumber = generateVerificationCode('MR-INV');
     const now = new Date();
@@ -158,7 +264,7 @@ export async function POST(request: NextRequest) {
     const invoice = await prisma.invoice.create({
       data: {
         caseId,
-        hospitalId: hospitalId || null,
+        hospitalId: normalizedHospitalId,
         invoiceNumber,
         invoiceType,
         status: 'SENT',
@@ -178,14 +284,7 @@ export async function POST(request: NextRequest) {
         issuedAt: now,
         createdBy: authUser!.userId,
         lineItems: {
-          create: lineItems.map((item: { description: string; quantity: number; unitPrice: number; category: string }, idx: number) => ({
-            description: item.description,
-            quantity: item.quantity || 1,
-            unitPrice: item.unitPrice,
-            totalPrice: Number(item.unitPrice) * (item.quantity || 1),
-            category: item.category || 'PROCEDURE',
-            sortOrder: idx,
-          })),
+          create: processedLineItems,
         },
       },
       include: {
@@ -193,6 +292,8 @@ export async function POST(request: NextRequest) {
         hospital: { select: { name: true } },
       },
     });
+
+    await syncCaseInvoiceTotals(prisma, caseId);
 
     // Create partner settlement vouchers
     const settlements = await createPartnerSettlements(invoice.id, breakdown);

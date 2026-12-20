@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   FileCheck2,
@@ -49,7 +50,6 @@ interface FormCRecord {
   status: string;
   formCApplicationNumber: string | null;
   submittedAt: string | null;
-  submittedBy: string | null;
   notes: string | null;
   hoursRemaining: number;
   booking?: {
@@ -63,6 +63,7 @@ interface FormCRecord {
 const FILTER_KEYS = [
   'ALL',
   'PENDING_SUBMISSION',
+  'OVERDUE',
   'SUBMITTED_TO_BOI',
   'ACKNOWLEDGED',
 ] as const;
@@ -140,7 +141,9 @@ export default function HotelFormCPage() {
     setSubmittingRecord(record);
     setBoiAppNo(record.formCApplicationNumber || '');
     setBoiNextStatus(
-      record.status === 'PENDING_SUBMISSION' ? 'SUBMITTED_TO_BOI' : 'ACKNOWLEDGED'
+      record.status === 'PENDING_SUBMISSION' || record.status === 'OVERDUE'
+        ? 'SUBMITTED_TO_BOI'
+        : 'ACKNOWLEDGED'
     );
     setBoiNotes(record.notes || '');
   };
@@ -187,8 +190,10 @@ export default function HotelFormCPage() {
   };
 
   const summary = useMemo(() => {
-    const pending = records.filter((r) => r.status === 'PENDING_SUBMISSION');
-    const overdue = pending.filter((r) => r.hoursRemaining < 0);
+    const pending = records.filter(
+      (r) => r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE'
+    );
+    const overdue = pending.filter((r) => r.status === 'OVERDUE' || r.hoursRemaining < 0);
     const compliant = records.filter(
       (r) => r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED'
     );
@@ -202,6 +207,11 @@ export default function HotelFormCPage() {
 
   const filteredRecords = useMemo(() => {
     if (statusFilter === 'ALL') return records;
+    if (statusFilter === 'OVERDUE') {
+      return records.filter(
+        (r) => r.status === 'OVERDUE' || (r.status === 'PENDING_SUBMISSION' && r.hoursRemaining < 0)
+      );
+    }
     return records.filter((r) => r.status === statusFilter);
   }, [records, statusFilter]);
 
@@ -302,7 +312,10 @@ export default function HotelFormCPage() {
             onChange={setStatusFilter}
             tabs={FILTER_KEYS.map((key) => ({
               id: key,
-              label: t(`filterOptions.${key}`),
+              label:
+                key === 'OVERDUE'
+                  ? localizeEnumLabel('OVERDUE', tEnums, 'status')
+                  : t(`filterOptions.${key}`),
             }))}
           />
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -355,8 +368,16 @@ export default function HotelFormCPage() {
             </TableHeader>
             <TableBody>
               {filteredRecords.map((rec) => {
-                const isOverdue = rec.status === 'PENDING_SUBMISSION' && rec.hoursRemaining < 0;
-                const isPending = rec.status === 'PENDING_SUBMISSION';
+                const isPending =
+                  rec.status === 'PENDING_SUBMISSION' || rec.status === 'OVERDUE';
+                const isOverdue =
+                  rec.status === 'OVERDUE' ||
+                  (rec.status === 'PENDING_SUBMISSION' && rec.hoursRemaining < 0);
+                const submittedLate = Boolean(
+                  !isPending &&
+                    rec.submittedAt &&
+                    new Date(rec.submittedAt).getTime() > new Date(rec.deadline).getTime()
+                );
 
                 return (
                   <TableRow key={rec.id}>
@@ -405,6 +426,22 @@ export default function HotelFormCPage() {
                               })}
                             </p>
                           </div>
+                        ) : submittedLate ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5 text-xs text-danger-700 font-medium tabular-nums">
+                              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span>
+                                {rec.submittedAt
+                                  ? t('filedPrefix', {
+                                      date: formatLocalizedDate(rec.submittedAt, locale),
+                                    })
+                                  : t('overdue')}
+                              </span>
+                            </div>
+                            <Badge variant="danger" dot>
+                              {localizeEnumLabel('OVERDUE', tEnums, 'status')}
+                            </Badge>
+                          </div>
                         ) : (
                           <div className="flex items-center gap-1.5 text-xs text-success-700 font-medium tabular-nums">
                             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -428,18 +465,13 @@ export default function HotelFormCPage() {
                             </span>
                           )}
                         </p>
-                        {rec.submittedBy && (
-                          <p className="text-xs text-surface-500 mt-0.5 truncate max-w-44">
-                            {rec.submittedBy}
-                          </p>
-                        )}
                       </div>
                     </TableCell>
                     <TableCell dataLabel={t('colStatus')} className="py-4">
                       <StatusBadge status={rec.status} size="sm" />
                     </TableCell>
                     <TableCell dataLabel={t('colActions')} align="end" className="py-4">
-                      {rec.status === 'PENDING_SUBMISSION' && (
+                      {(rec.status === 'PENDING_SUBMISSION' || rec.status === 'OVERDUE') && (
                         <Button
                           size="sm"
                           onClick={() => openSubmitModal(rec)}

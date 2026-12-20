@@ -975,60 +975,23 @@ export async function importLeadsFromCsvRows(
   };
 }
 
-/**
- * List Leads & pipeline KPIs scoped to actor role:
- * - ADMIN sees all leads
- * - MANAGER sees leads assigned to self OR unassigned (assignedManagerId: null)
- */
-export async function listLeadsForActor(
-  query: LeadListQuery,
-  actor: LeadActor
-): Promise<
-  LeadServiceResult<{
-    leads: ReturnType<typeof enrichLeadForStaff>[];
-    kpis: {
-      newUnclaimed: number;
-      slaAttention: number;
-      followUpsDue: number;
-      hotCount: number;
-      quoteSharedCount: number;
-      convertedCount: number;
-    };
-    meta: { page: number; limit: number; total: number };
-  }>
-> {
-  if (!isStaffActor(actor)) {
-    return {
-      ok: false,
-      code: ERROR_CODES.FORBIDDEN,
-      message: 'Only coordinators and administrators can view leads',
-      status: 403,
-    };
-  }
-
-  const filterCheck = validateLeadEnumFilters(query);
-  if (!filterCheck.ok) {
-    return filterCheck;
-  }
-
-  const rawPage = Number.isFinite(query.page) ? Math.floor(Number(query.page)) : 1;
-  const rawLimit = Number.isFinite(query.limit) ? Math.floor(Number(query.limit)) : 20;
-  const page = Math.max(1, rawPage);
-  const limit = Math.min(100, Math.max(1, rawLimit));
-  const now = new Date();
+function buildLeadFilterClauses(
+  query: Pick<
+    LeadListQuery,
+    | 'status'
+    | 'source'
+    | 'temperature'
+    | 'specialtyInterest'
+    | 'referralPartnerId'
+    | 'assignedManagerId'
+    | 'followUpsDue'
+    | 'slaState'
+    | 'search'
+  >,
+  now: Date
+): Prisma.LeadWhereInput[] {
   const soonCutoff = new Date(now.getTime() + 15 * 60 * 1000);
-
-  const scopeWhere: Prisma.LeadWhereInput =
-    actor.role === 'MANAGER'
-      ? {
-          OR: [{ assignedManagerId: actor.userId }, { assignedManagerId: null }],
-        }
-      : {};
-
   const andClauses: Prisma.LeadWhereInput[] = [];
-  if (Object.keys(scopeWhere).length > 0) {
-    andClauses.push(scopeWhere);
-  }
 
   if (query.status) {
     andClauses.push({ status: query.status as LeadStatus });
@@ -1090,6 +1053,65 @@ export async function listLeadsForActor(
       ],
     });
   }
+
+  return andClauses;
+}
+
+/**
+ * List Leads & pipeline KPIs scoped to actor role:
+ * - ADMIN sees all leads
+ * - MANAGER sees leads assigned to self OR unassigned (assignedManagerId: null)
+ */
+export async function listLeadsForActor(
+  query: LeadListQuery,
+  actor: LeadActor
+): Promise<
+  LeadServiceResult<{
+    leads: ReturnType<typeof enrichLeadForStaff>[];
+    kpis: {
+      newUnclaimed: number;
+      slaAttention: number;
+      followUpsDue: number;
+      hotCount: number;
+      quoteSharedCount: number;
+      convertedCount: number;
+    };
+    meta: { page: number; limit: number; total: number };
+  }>
+> {
+  if (!isStaffActor(actor)) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'Only coordinators and administrators can view leads',
+      status: 403,
+    };
+  }
+
+  const filterCheck = validateLeadEnumFilters(query);
+  if (!filterCheck.ok) {
+    return filterCheck;
+  }
+
+  const rawPage = Number.isFinite(query.page) ? Math.floor(Number(query.page)) : 1;
+  const rawLimit = Number.isFinite(query.limit) ? Math.floor(Number(query.limit)) : 20;
+  const page = Math.max(1, rawPage);
+  const limit = Math.min(100, Math.max(1, rawLimit));
+  const now = new Date();
+  const soonCutoff = new Date(now.getTime() + 15 * 60 * 1000);
+
+  const scopeWhere: Prisma.LeadWhereInput =
+    actor.role === 'MANAGER'
+      ? {
+          OR: [{ assignedManagerId: actor.userId }, { assignedManagerId: null }],
+        }
+      : {};
+
+  const andClauses: Prisma.LeadWhereInput[] = [];
+  if (Object.keys(scopeWhere).length > 0) {
+    andClauses.push(scopeWhere);
+  }
+  andClauses.push(...buildLeadFilterClauses(query, now));
 
   const where: Prisma.LeadWhereInput = andClauses.length > 0 ? { AND: andClauses } : {};
 
@@ -2070,7 +2092,11 @@ export async function exportLeadsCsvForAdmin(
     status?: string;
     source?: string;
     temperature?: string;
+    specialtyInterest?: string;
+    assignedManagerId?: string;
     referralPartnerId?: string;
+    slaState?: string;
+    search?: string;
   },
   actor: LeadActor
 ): Promise<LeadServiceResult<{ csv: string; count: number }>> {
@@ -2088,12 +2114,8 @@ export async function exportLeadsCsvForAdmin(
     return filterCheck;
   }
 
-  const where: Prisma.LeadWhereInput = {
-    ...(query.status ? { status: query.status as LeadStatus } : {}),
-    ...(query.source ? { source: query.source as LeadSource } : {}),
-    ...(query.temperature ? { temperature: query.temperature as LeadTemperature } : {}),
-    ...(query.referralPartnerId ? { referralPartnerId: query.referralPartnerId } : {}),
-  };
+  const andClauses = buildLeadFilterClauses(query, new Date());
+  const where: Prisma.LeadWhereInput = andClauses.length > 0 ? { AND: andClauses } : {};
 
   const leads = await prisma.lead.findMany({
     where,

@@ -38,7 +38,10 @@ export async function GET(request: NextRequest) {
     const ratesMap: Record<string, number> = {};
     for (const record of ratesFromDb) {
       const rateNum = Number(record.rate);
-      const markup = Number(record.markupPercent) || globalMarkup || 0;
+      const markup =
+        record.markupPercent !== null && record.markupPercent !== undefined
+          ? Number(record.markupPercent)
+          : globalMarkup || 0;
       const adjustedRate = markup > 0 ? rateNum * (1 + markup / 100) : rateNum;
       ratesMap[record.toCurrency] = adjustedRate;
     }
@@ -91,7 +94,10 @@ export async function POST(request: NextRequest) {
     const userRole = request.headers.get('x-user-role');
     const userId = request.headers.get('x-user-id');
 
-    if (!userId || userRole !== 'ADMIN') {
+    if (!userId) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+    if (userRole !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized. Admin access required.' }, { status: 403 });
     }
 
@@ -129,7 +135,7 @@ export async function POST(request: NextRequest) {
           inverseRate: manualRate ? 1 / parseFloat(manualRate) : 1,
           source: 'MANUAL_OVERRIDE',
           isLocked: Boolean(isLocked),
-          markupPercent: markupPercent ? parseFloat(markupPercent) : 0,
+          markupPercent: markupPercent !== undefined && markupPercent !== null ? parseFloat(markupPercent) : 0,
         },
       });
 

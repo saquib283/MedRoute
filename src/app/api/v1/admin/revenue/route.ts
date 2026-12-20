@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import {
+  convertCurrencyAmount,
+  loadExchangeRates,
+  roundCurrencyAmount,
+} from '@/lib/services/billing.service';
 
 export async function GET(request: Request) {
   try {
@@ -37,7 +42,10 @@ export async function GET(request: Request) {
       },
     });
 
-    // Aggregate totals
+    const REPORTING_CURRENCY = 'INR';
+    const fxRates = await loadExchangeRates();
+
+    // Aggregate totals normalized to INR
     let totalRevenue = 0;
     let totalBilled = 0;
     let totalPaid = 0;
@@ -50,13 +58,18 @@ export async function GET(request: Request) {
     const revenueByHospital: Record<string, { name: string; commission: number; billed: number }> = {};
 
     for (const inv of invoices) {
-      totalBilled += Number(inv.totalAmount);
-      totalPaid += Number(inv.paidAmount);
-      totalOutstanding += Number(inv.balanceDue);
+      const srcCurrency = inv.currency || REPORTING_CURRENCY;
+      const totalAmtInr = convertCurrencyAmount(Number(inv.totalAmount), srcCurrency, REPORTING_CURRENCY, fxRates);
+      const paidAmtInr = convertCurrencyAmount(Number(inv.paidAmount), srcCurrency, REPORTING_CURRENCY, fxRates);
+      const balanceDueInr = convertCurrencyAmount(Number(inv.balanceDue), srcCurrency, REPORTING_CURRENCY, fxRates);
 
-      const hospComm = Number(inv.commissionAmount) || 0;
-      const htlComm = Number(inv.hotelCommissionAmount) || 0;
-      const facFee = Number(inv.facilitationFeeAmount) || 0;
+      totalBilled += totalAmtInr;
+      totalPaid += paidAmtInr;
+      totalOutstanding += balanceDueInr;
+
+      const hospComm = convertCurrencyAmount(Number(inv.commissionAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
+      const htlComm = convertCurrencyAmount(Number(inv.hotelCommissionAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
+      const facFee = convertCurrencyAmount(Number(inv.facilitationFeeAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
 
       if (inv.invoiceType === 'TREATMENT') {
         hospitalCommission += hospComm;
@@ -69,17 +82,17 @@ export async function GET(request: Request) {
           revenueByHospital[hId] = { name: hName, commission: 0, billed: 0 };
         }
         revenueByHospital[hId].commission += hospComm;
-        revenueByHospital[hId].billed += Number(inv.totalAmount);
+        revenueByHospital[hId].billed += totalAmtInr;
       } else if (inv.invoiceType === 'ACCOMMODATION') {
         const amt = htlComm || hospComm;
         hotelCommission += amt;
         totalRevenue += amt;
       } else if (inv.invoiceType === 'FACILITATION_FEE') {
-        const amt = facFee || Number(inv.totalAmount);
+        const amt = facFee || totalAmtInr;
         facilitationRevenue += amt;
         totalRevenue += amt;
       } else if (inv.invoiceType === 'LOGISTICS') {
-        const amt = Number(inv.totalAmount);
+        const amt = totalAmtInr;
         logisticsRevenue += amt;
         totalRevenue += amt;
       } else {
@@ -101,18 +114,25 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       data: {
+        reportingCurrency: REPORTING_CURRENCY,
         summary: {
-          totalRevenue,
-          totalBilled,
-          totalPaid,
-          totalOutstanding,
-          hospitalCommission,
-          hotelCommission,
-          facilitationRevenue,
-          logisticsRevenue,
+          totalRevenue: roundCurrencyAmount(totalRevenue),
+          totalBilled: roundCurrencyAmount(totalBilled),
+          totalPaid: roundCurrencyAmount(totalPaid),
+          totalOutstanding: roundCurrencyAmount(totalOutstanding),
+          hospitalCommission: roundCurrencyAmount(hospitalCommission),
+          hotelCommission: roundCurrencyAmount(hotelCommission),
+          facilitationRevenue: roundCurrencyAmount(facilitationRevenue),
+          logisticsRevenue: roundCurrencyAmount(logisticsRevenue),
         },
         cases: { total: totalCases, active: activeCases },
-        revenueByHospital: Object.values(revenueByHospital).sort((a, b) => b.commission - a.commission),
+        revenueByHospital: Object.values(revenueByHospital)
+          .map((h) => ({
+            name: h.name,
+            commission: roundCurrencyAmount(h.commission),
+            billed: roundCurrencyAmount(h.billed),
+          }))
+          .sort((a, b) => b.commission - a.commission),
         invoiceStatusDistribution: statusCounts.map(s => ({ status: s.status, count: s._count })),
         period,
       },

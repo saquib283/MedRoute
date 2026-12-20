@@ -1,0 +1,175 @@
+name: CI/CD — Build & Deploy to CloudPanel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  ci:
+    name: Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: medroute_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/medroute_test
+      JWT_ACCESS_SECRET: test-access-secret-minimum-32-chars-long
+      JWT_REFRESH_SECRET: test-refresh-secret-minimum-32-chars-long
+      ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://neutara.tech' }}
+      NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS: 'false'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run database migrations (test DB)
+        run: npx prisma migrate deploy
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+
+      - name: Test
+        run: npm test -- --passWithNoTests
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Package release archive
+        run: |
+          rm -rf .next/cache
+          tar -czf medroute-release.tar.gz \
+            .next \
+            public \
+            prisma \
+            src/data \
+            src/i18n \
+            src/messages \
+            scripts \
+            package.json \
+            package-lock.json \
+            next.config.ts \
+            ecosystem.config.cjs \
+            tsconfig.json
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: medroute-release
+          path: medroute-release.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to CloudPanel VPS
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout deploy script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/deploy-cloudpanel.sh
+
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: medroute-release
+
+      - name: Validate deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [[ -z "${VPS_HOST}" || -z "${VPS_USER}" || -z "${VPS_SSH_KEY}" ]]; then
+            echo "ERROR: Missing required GitHub Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY" >&2
+            echo "Configure them in GitHub Repo -> Settings -> Secrets and variables -> Actions." >&2
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [[ -n "${VPS_SSH_KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${VPS_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${VPS_PORT}" -H "${VPS_HOST}" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload archive & deploy atomically
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          APP_PORT: ${{ vars.APP_PORT || '3000' }}
+          PM2_APP_NAME: ${{ vars.PM2_APP_NAME || 'medroute' }}
+          RELEASE_ID: ${{ github.run_number }}-${{ github.sha }}
+        run: |
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT} -o StrictHostKeyChecking=yes"
+          REMOTE_TMP="/home/${VPS_USER}/tmp"
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "mkdir -p '${REMOTE_TMP}'"
+          scp -i ~/.ssh/id_deploy -P "${VPS_PORT}" -o StrictHostKeyChecking=yes \
+            medroute-release.tar.gz scripts/deploy-cloudpanel.sh \
+            "${VPS_USER}@${VPS_HOST}:${REMOTE_TMP}/"
+          ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" \
+            "APP_PORT='${APP_PORT}' PM2_APP_NAME='${PM2_APP_NAME}' bash '${REMOTE_TMP}/deploy-cloudpanel.sh' '${REMOTE_TMP}/medroute-release.tar.gz' '${RELEASE_ID}' && rm -f '${REMOTE_TMP}/medroute-release.tar.gz' '${REMOTE_TMP}/deploy-cloudpanel.sh'"
+
+      - name: Verify public HTTPS health endpoint
+        env:
+          HEALTH_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://neutara.tech' }}/api/health
+        run: |
+          echo "Checking ${HEALTH_URL}"
+          curl -fsS --max-time 10 --retry 3 --retry-delay 3 "${HEALTH_URL}"
+          echo ""

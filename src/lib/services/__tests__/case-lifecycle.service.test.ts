@@ -860,7 +860,8 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
       });
 
       expect(assignSpecialtyRes.ok).toBe(true);
-      expect(mockedPrisma.$transaction).toHaveBeenCalledTimes(1);
+      // 1 tx for specialty pathway replacement + 1 serialized tx for chained audit log
+      expect(mockedPrisma.$transaction).toHaveBeenCalledTimes(2);
       if (assignSpecialtyRes.ok) {
         const returnedSteps = (
           assignSpecialtyRes.data.case as {

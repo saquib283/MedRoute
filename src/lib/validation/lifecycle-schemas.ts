@@ -837,6 +837,7 @@ export interface ValidateCaseStatusTransitionParams {
   hasVerifiedPassport: boolean;
   hasClearedFitToFly: boolean;
   unpaidBillCount: number;
+  unpaidInvoicesCount?: number;
   overrideReason?: string | null;
 }
 
@@ -901,11 +902,20 @@ export function validateCaseStatusTransition(
   }
 
   if (params.nextStatus === 'CLOSED') {
+    const unpaidInvoicesCount = params.unpaidInvoicesCount ?? 0;
     if (params.unpaidBillCount > 0 && !hasOverride) {
       return {
         ok: false,
         message:
           'Cannot close case while unpaid hospital bills remain unsettled without an explicit override reason',
+      };
+    }
+
+    if (unpaidInvoicesCount > 0 && !hasOverride) {
+      return {
+        ok: false,
+        message:
+          'Cannot close case while unpaid invoices remain unsettled without an explicit override reason',
       };
     }
 

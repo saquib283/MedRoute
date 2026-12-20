@@ -186,6 +186,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const windowStart = new Date(scheduledDate.getTime() - 30 * 60 * 1000);
+    const windowEnd = new Date(scheduledDate.getTime() + 30 * 60 * 1000);
+    const conflictingAppointment = await prisma.appointment.findFirst({
+      where: {
+        status: { not: 'CANCELLED' },
+        scheduledAt: { gt: windowStart, lt: windowEnd },
+        OR: [{ doctorId }, { patientId: patient.id }],
+      },
+      select: { id: true, doctorId: true, patientId: true },
+    });
+    if (conflictingAppointment) {
+      return apiError(
+        ERROR_CODES.SLOT_UNAVAILABLE,
+        conflictingAppointment.doctorId === doctorId
+          ? 'Doctor already has an appointment within 30 minutes of this time'
+          : 'You already have an appointment within 30 minutes of this time',
+        409
+      );
+    }
+
     // Create the appointment record
     const appointment = await prisma.appointment.create({
       data: {
@@ -206,6 +226,29 @@ export async function POST(request: NextRequest) {
         hospital: { select: { name: true } },
       },
     });
+
+    const recipientIds = Array.from(
+      new Set(
+        [caseRecord.managerId || patient.assignedManagerId, doctor.userId].filter(
+          (id): id is string => Boolean(id && id !== authUser!.userId)
+        )
+      )
+    );
+    if (recipientIds.length > 0) {
+      try {
+        await prisma.notification.createMany({
+          data: recipientIds.map((recipientId) => ({
+            userId: recipientId,
+            channel: 'IN_APP',
+            title: 'New Appointment Requested',
+            body: `A ${appointmentType.replace(/_/g, ' ').toLowerCase()} was booked for ${scheduledDate.toISOString()}.`,
+            triggerEvent: 'APPOINTMENT_BOOKED',
+          })),
+        });
+      } catch {
+        // Non-fatal: notification failure must not break appointment booking
+      }
+    }
 
     return apiSuccess({ appointment });
   } catch (err) {
@@ -236,6 +279,10 @@ export async function PUT(request: NextRequest) {
 
     const appointment = await prisma.appointment.findUnique({
       where: { id: appointmentId },
+      include: {
+        case: { select: { managerId: true } },
+        doctor: { select: { userId: true } },
+      },
     });
 
     if (!appointment || appointment.patientId !== patient.id) {
@@ -257,6 +304,29 @@ export async function PUT(request: NextRequest) {
         cancellationReason,
       },
     });
+
+    const recipientIds = Array.from(
+      new Set(
+        [appointment.case?.managerId || patient.assignedManagerId, appointment.doctor?.userId].filter(
+          (id): id is string => Boolean(id && id !== authUser!.userId)
+        )
+      )
+    );
+    if (recipientIds.length > 0) {
+      try {
+        await prisma.notification.createMany({
+          data: recipientIds.map((recipientId) => ({
+            userId: recipientId,
+            channel: 'IN_APP',
+            title: 'Appointment Cancelled by Patient',
+            body: `Appointment scheduled for ${appointment.scheduledAt.toISOString()} was cancelled. Reason: ${cancellationReason}`,
+            triggerEvent: 'APPOINTMENT_CANCELLED',
+          })),
+        });
+      } catch {
+        // Non-fatal: notification failure must not break appointment cancellation
+      }
+    }
 
     return apiSuccess({ appointment: updated });
   } catch (err) {

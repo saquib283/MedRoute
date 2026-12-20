@@ -1,8 +1,10 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { syncCaseInvoiceTotals } from '@/lib/services/billing.service';
 import { z } from 'zod';
 
 const recordPaymentSchema = z.object({
@@ -25,37 +27,16 @@ export async function POST(
     }
 
     const { id: invoiceId } = await params;
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+
     const parsed = recordPaymentSchema.safeParse(body);
     if (!parsed.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, parsed.error.issues[0].message, 400);
-    }
-
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: invoiceId },
-      include: {
-        case: {
-          select: {
-            managerId: true,
-            patient: { select: { assignedManagerId: true } },
-          },
-        },
-      },
-    });
-    if (!invoice) {
-      return apiError(ERROR_CODES.NOT_FOUND, 'Invoice not found', 404);
-    }
-
-    if (
-      authUser!.role === 'MANAGER' &&
-      invoice.case.managerId !== authUser!.userId &&
-      invoice.case.patient?.assignedManagerId !== authUser!.userId
-    ) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only record payments for assigned cases', 403);
-    }
-
-    if (['PAID', 'CANCELLED', 'REFUNDED'].includes(invoice.status)) {
-      return apiError(ERROR_CODES.BAD_REQUEST, `Cannot record payment on ${invoice.status} invoice`, 400);
     }
 
     const { amount, paymentMethod, referenceNo, paidAt, notes } = parsed.data;
@@ -64,13 +45,70 @@ export async function POST(
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid payment date', 400);
     }
 
-    const balanceDue = Number(invoice.balanceDue);
-    if (amount > balanceDue + 0.01) {
-      return apiError(ERROR_CODES.BAD_REQUEST, `Payment exceeds balance due (${balanceDue.toFixed(2)})`, 400);
-    }
+    const txResult = await prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({
+        where: { id: invoiceId },
+        include: {
+          case: {
+            select: {
+              status: true,
+              managerId: true,
+              patient: { select: { assignedManagerId: true } },
+            },
+          },
+        },
+      });
+      if (!invoice) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.NOT_FOUND,
+          message: 'Invoice not found',
+          status: 404,
+        };
+      }
 
-    const appliedAmount = Math.min(amount, balanceDue);
-    const payment = await prisma.$transaction(async (tx) => {
+      if (
+        authUser!.role === 'MANAGER' &&
+        invoice.case.managerId !== authUser!.userId &&
+        invoice.case.patient?.assignedManagerId !== authUser!.userId
+      ) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'You can only record payments for assigned cases',
+          status: 403,
+        };
+      }
+
+      if (invoice.case.status === 'CLOSED') {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.CASE_ALREADY_CLOSED,
+          message: 'Cannot record payment on a closed case',
+          status: 400,
+        };
+      }
+
+      if (['PAID', 'CANCELLED', 'REFUNDED'].includes(invoice.status)) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Cannot record payment on ${invoice.status} invoice`,
+          status: 400,
+        };
+      }
+
+      const balanceDue = Number(invoice.balanceDue);
+      if (amount > balanceDue + 0.01) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Payment exceeds balance due (${balanceDue.toFixed(2)})`,
+          status: 400,
+        };
+      }
+
+      const appliedAmount = Math.min(amount, balanceDue);
       const created = await tx.payment.create({
         data: {
           invoiceId,
@@ -96,24 +134,39 @@ export async function POST(
         },
       });
 
-      const allInvoices = await tx.invoice.findMany({
-        where: { caseId: invoice.caseId, status: { not: 'CANCELLED' } },
-      });
-      const totalBilled = allInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-      const totalPaid = allInvoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0);
+      await syncCaseInvoiceTotals(tx, invoice.caseId);
 
-      await tx.case.update({
-        where: { id: invoice.caseId },
-        data: {
-          totalBilledAmount: totalBilled,
-          totalPaidAmount: totalPaid,
-        },
-      });
-
-      return created;
+      return {
+        ok: true as const,
+        payment: created,
+        appliedAmount,
+        newStatus,
+        previousStatus: invoice.status,
+      };
     });
 
-    return apiSuccess({ payment }, undefined, 201);
+    if (!txResult.ok) {
+      return apiError(txResult.code, txResult.message, txResult.status);
+    }
+
+    void createAuditLog({
+      actorId: authUser!.userId,
+      action: AUDIT_ACTIONS.SETTLE_BILL,
+      entityType: 'Invoice',
+      entityId: invoiceId,
+      oldValue: { status: txResult.previousStatus },
+      newValue: {
+        status: txResult.newStatus,
+        paymentId: txResult.payment.id,
+        amount: txResult.appliedAmount,
+        paymentMethod,
+        referenceNo: referenceNo ?? null,
+      },
+      ipAddress: getClientIP(request),
+      route: `/api/v1/manager/invoices/${invoiceId}/payments`,
+    });
+
+    return apiSuccess({ payment: txResult.payment }, undefined, 201);
   } catch (err) {
     console.error('Failed to record payment:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to record payment', 500);

@@ -10,7 +10,31 @@ import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt';
 import { totpVerifySchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { setAuthCookies } from '@/lib/api/auth-helper';
+import { setAuthCookies, getClientIP } from '@/lib/api/auth-helper';
+
+const TWO_FA_RATE_WINDOW_MS = 15 * 60 * 1000;
+const TWO_FA_MAX_ATTEMPTS = 20;
+const twoFaAttempts = new Map<string, number[]>();
+
+function checkTwoFaRateLimit(key: string): number | null {
+  const now = Date.now();
+  const cutoff = now - TWO_FA_RATE_WINDOW_MS;
+  if (twoFaAttempts.size > 2000) {
+    for (const [k, ts] of twoFaAttempts.entries()) {
+      const fresh = ts.filter((t) => t > cutoff);
+      if (fresh.length === 0) twoFaAttempts.delete(k);
+      else twoFaAttempts.set(k, fresh);
+    }
+  }
+  const recent = (twoFaAttempts.get(key) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= TWO_FA_MAX_ATTEMPTS) {
+    twoFaAttempts.set(key, recent);
+    return Math.max(1, Math.ceil((recent[0] + TWO_FA_RATE_WINDOW_MS - now) / 1000));
+  }
+  recent.push(now);
+  twoFaAttempts.set(key, recent);
+  return null;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,6 +49,18 @@ export async function POST(request: NextRequest) {
 
     if (!tempSessionId) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Temp session ID is required', 400);
+    }
+
+    const rateKey = `${getClientIP(request)}:${tempSessionId}`;
+    const retryAfterSec = checkTwoFaRateLimit(rateKey);
+    if (retryAfterSec !== null) {
+      const res = apiError(
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+        'Too many verification attempts. Please try again later.',
+        429
+      );
+      res.headers.set('Retry-After', String(retryAfterSec));
+      return res;
     }
 
     const result = totpVerifySchema.safeParse({ code });
@@ -82,10 +118,14 @@ export async function POST(request: NextRequest) {
 
     // Atomically revoke the temp session, enable 2FA, and issue a 7-day refresh token
     const refreshTokenRecord = await prisma.$transaction(async (tx) => {
-      await tx.refreshToken.update({
-        where: { id: tempSession.id },
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: tempSession.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+
+      if (revoked.count !== 1) {
+        return null;
+      }
 
       await tx.user.update({
         where: { id: tempSession.userId },
@@ -100,6 +140,14 @@ export async function POST(request: NextRequest) {
         },
       });
     });
+
+    if (!refreshTokenRecord) {
+      return apiError(
+        ERROR_CODES.TOKEN_EXPIRED,
+        '2FA session already used or expired. Please login again.',
+        401
+      );
+    }
 
     const [accessToken, refreshToken] = await Promise.all([
       signAccessToken({

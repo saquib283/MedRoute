@@ -19,7 +19,7 @@ import { z } from 'zod';
 const createCampaignSchema = z.object({
   name: z.string().min(1).max(200),
   templateId: z.string().min(1),
-  targetRole: z.enum(['ALL', 'PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'LEADS_ACTIVE']),
+  targetRole: z.enum(['ALL', 'PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL', 'LEADS_ACTIVE']),
   scheduledAt: z.string().optional().nullable(),
 });
 
@@ -44,8 +44,10 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || '';
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const rawPage = parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 20;
 
     const where: Record<string, unknown> = {};
     if (status) {

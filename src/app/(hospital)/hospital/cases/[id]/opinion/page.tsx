@@ -43,6 +43,26 @@ import {
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 
+function formatProfileItem(item: unknown): string {
+  if (typeof item === 'string') return item;
+  if (item && typeof item === 'object') {
+    const obj = item as Record<string, unknown>;
+    const name = obj.name || obj.title || obj.condition || '';
+    const extra = [obj.dosage, obj.frequency, obj.date, obj.notes]
+      .filter((v) => typeof v === 'string' && v.trim())
+      .join(' • ');
+    if (name && extra) return `${String(name)} (${extra})`;
+    if (name) return String(name);
+    return JSON.stringify(item);
+  }
+  return String(item ?? '');
+}
+
+function normalizeProfileList(items: unknown[] | undefined | null): string[] {
+  if (!Array.isArray(items)) return [];
+  return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
+}
+
 interface CaseItem {
   id: string;
   status: string;
@@ -55,9 +75,9 @@ interface CaseItem {
     user: { fullName: string };
     medicalProfile?: {
       diagnosisSummary?: string;
-      allergies?: string[];
-      medications?: string[];
-      currentMedications?: string[];
+      allergies?: unknown[];
+      medications?: unknown[];
+      currentMedications?: unknown[];
     } | null;
     documents?: {
       id: string;
@@ -115,8 +135,8 @@ export default function HospitalCaseOpinionPage({
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('portals.hospital.cases');
-  const tCreate = useTranslations('createPages.hospitalOpinion');
-  const tCommon = useTranslations('createPages.common');
+  const tCreate = useTranslations('portals.createPages.hospitalOpinion');
+  const tCommon = useTranslations('portals.createPages.common');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
 
@@ -297,7 +317,7 @@ export default function HospitalCaseOpinionPage({
 
   const handleSubmitQuote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!caseItem) return;
+    if (!caseItem || caseItem.status === 'CLOSED') return;
 
     const nextErrors: FieldErrors = {};
     if (!title.trim()) nextErrors.title = t('validationRequired');
@@ -421,13 +441,16 @@ export default function HospitalCaseOpinionPage({
     );
   }
 
-  const allergiesList = caseItem.patient.medicalProfile?.allergies?.length
-    ? caseItem.patient.medicalProfile.allergies.join(', ')
+  const allergiesItems = normalizeProfileList(caseItem.patient.medicalProfile?.allergies);
+  const allergiesList = allergiesItems.length
+    ? allergiesItems.join(', ')
     : t('noneReported');
   const medsSource = caseItem.patient.medicalProfile?.medications?.length
     ? caseItem.patient.medicalProfile.medications
     : caseItem.patient.medicalProfile?.currentMedications;
-  const medsList = medsSource?.length ? medsSource.join(', ') : t('noneReported');
+  const medsItems = normalizeProfileList(medsSource);
+  const medsList = medsItems.length ? medsItems.join(', ') : t('noneReported');
+  const isClosedCase = caseItem.status === 'CLOSED';
 
   const checklistItems = [
     {
@@ -932,7 +955,7 @@ export default function HospitalCaseOpinionPage({
               fullWidth
               size="lg"
               isLoading={submittingQuote}
-              disabled={submittingQuote}
+              disabled={submittingQuote || isClosedCase}
             >
               <Send className="w-4 h-4" aria-hidden="true" />
               <span>{t('submitQuoteBtn')}</span>

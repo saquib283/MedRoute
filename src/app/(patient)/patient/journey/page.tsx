@@ -45,6 +45,7 @@ export default function PatientJourneyPage() {
   const { format, convert } = useCurrency();
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<JourneyTabId>('timeline');
+  const [cases, setCases] = useState<JourneyCase[]>([]);
   const [activeCase, setActiveCase] = useState<JourneyCase | null>(null);
 
   const tabs = useMemo(
@@ -62,7 +63,8 @@ export default function PatientJourneyPage() {
     fetch('/api/v1/patient/journey')
       .then(r => r.json())
       .then(d => {
-        if (d.success && d.data.cases) {
+        if (d.success && Array.isArray(d.data?.cases)) {
+          setCases(d.data.cases);
           if (d.data.cases.length > 0) setActiveCase(d.data.cases[0]);
         }
       })
@@ -112,8 +114,13 @@ export default function PatientJourneyPage() {
         // Refresh journey
         const res2 = await fetch('/api/v1/patient/journey');
         const d2 = await res2.json();
-        if (d2.success) {
-          if (d2.data.cases.length > 0) setActiveCase(d2.data.cases[0]);
+        if (d2.success && Array.isArray(d2.data?.cases)) {
+          setCases(d2.data.cases);
+          const refreshed =
+            d2.data.cases.find((c: JourneyCase) => c.id === activeCase?.id) ||
+            d2.data.cases[0] ||
+            null;
+          setActiveCase(refreshed);
         }
       } else {
         toast.error(translateApiError(d.error, tErrors, t('planActionFailed')));
@@ -157,9 +164,13 @@ export default function PatientJourneyPage() {
     0
   );
 
-  const primaryPlanCost = activeCase.treatmentPlans?.[0]?.totalEstimatedCost;
+  const resolvePlanCurrency = (plan: JourneyCase | null | undefined) =>
+    plan?.currency || activeCase.invoices?.[0]?.currency || 'INR';
+
+  const primaryPlan = activeCase.treatmentPlans?.[0];
+  const primaryPlanCost = primaryPlan?.totalEstimatedCost;
   const formattedEstimate = primaryPlanCost
-    ? format(primaryPlanCost)
+    ? format(primaryPlanCost, undefined, { sourceCurrency: resolvePlanCurrency(primaryPlan) })
     : activeCase.totalEstimatedCost
     ? format(activeCase.totalEstimatedCost, undefined, { sourceCurrency: 'USD' })
     : '—';
@@ -182,6 +193,24 @@ export default function PatientJourneyPage() {
         subtitle={headerSubtitleParts.length > 0 ? headerSubtitleParts.join(' · ') : t('defaultSubtitle')}
         actions={
           <div className="flex items-center gap-2.5 flex-wrap">
+            {cases.length > 1 && (
+              <select
+                aria-label={t('title')}
+                value={activeCase.id}
+                onChange={(e) => {
+                  const chosen = cases.find((c: JourneyCase) => c.id === e.target.value);
+                  if (chosen) setActiveCase(chosen);
+                }}
+                className="min-h-11 px-3 py-1.5 rounded-md border border-surface-300 bg-white text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+              >
+                {cases.map((c: JourneyCase) => (
+                  <option key={c.id} value={c.id}>
+                    #{c.id.slice(0, 8)} · {c.hospital?.name ? `${c.hospital.name} · ` : ''}
+                    {localizeEnumLabel(c.status, tEnums, 'status')}
+                  </option>
+                ))}
+              </select>
+            )}
             <StatusBadge status={activeCase.status} size="md" />
             {activeCase.manager?.fullName && (
               <Link
@@ -244,7 +273,9 @@ export default function PatientJourneyPage() {
                   description={t('treatmentTab.pendingDesc')}
                 />
               ) : (
-                activeCase.treatmentPlans.map((plan: JourneyCase) => (
+                activeCase.treatmentPlans.map((plan: JourneyCase) => {
+                  const planCurrency = resolvePlanCurrency(plan);
+                  return (
                   <Card key={plan.id} className="p-6 bg-white border border-surface-200 space-y-4">
                     <div className="flex items-start justify-between">
                       <div>
@@ -258,7 +289,7 @@ export default function PatientJourneyPage() {
                       <div className="flex items-center gap-3">
                         <StatusBadge status={plan.status} size="md" />
                         {plan.totalEstimatedCost && (
-                          <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700 font-bold" />
+                          <PriceTag amountInINR={plan.totalEstimatedCost} sourceCurrency={planCurrency} size="xl" showOriginalINR className="text-primary-700 font-bold" />
                         )}
                       </div>
                     </div>
@@ -281,7 +312,7 @@ export default function PatientJourneyPage() {
                               <TableCell className="text-surface-600">{item.hospital?.name || '—'}</TableCell>
                               <TableCell className="text-surface-600">{item.doctor?.fullName ? formatDoctorDisplayName(item.doctor.fullName) : '—'}</TableCell>
                               <TableCell align="end" numeric className="font-bold">
-                                <PriceTag amountInINR={item.totalCost} size="sm" />
+                                <PriceTag amountInINR={item.totalCost} sourceCurrency={planCurrency} size="sm" />
                               </TableCell>
                             </TableRow>
                           ))}
@@ -292,7 +323,7 @@ export default function PatientJourneyPage() {
                               {t('treatmentTab.totalEstimatedCost')}
                             </TableCell>
                             <TableCell align="end" numeric>
-                              <PriceTag amountInINR={plan.totalEstimatedCost} size="xl" showOriginalINR className="text-primary-700" />
+                              <PriceTag amountInINR={plan.totalEstimatedCost} sourceCurrency={planCurrency} size="xl" showOriginalINR className="text-primary-700" />
                             </TableCell>
                           </TableRow>
                         </TableFooter>
@@ -331,7 +362,8 @@ export default function PatientJourneyPage() {
                       </div>
                     )}
                   </Card>
-                ))
+                  );
+                })
               )}
 
               {/* Verified Digital Proof Receipt Banner */}
@@ -382,7 +414,7 @@ export default function PatientJourneyPage() {
                       </p>
                       <div className="text-surface-600 flex items-center gap-1.5 flex-wrap">
                         <span>{t('treatmentTab.totalEstimatedCostLabel')}</span>
-                        <PriceTag amountInINR={signingPlan.totalEstimatedCost} size="sm" showOriginalINR className="text-primary-700" />
+                        <PriceTag amountInINR={signingPlan.totalEstimatedCost} sourceCurrency={resolvePlanCurrency(signingPlan)} size="sm" showOriginalINR className="text-primary-700" />
                       </div>
                     </div>
 

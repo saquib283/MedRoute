@@ -9,7 +9,101 @@ import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import { BASE_CURRENCY, DEFAULT_EXCHANGE_RATES } from '@/lib/currency/currencies';
 import type { ServiceResult } from '@/lib/services/clinical-pathway.service';
+
+export function roundCurrencyAmount(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Load exchange rates (1 INR = X target) from DB ExchangeRate table,
+ * falling back to DEFAULT_EXCHANGE_RATES when unavailable or unmocked.
+ */
+export async function loadExchangeRates(): Promise<Record<string, number>> {
+  const rates: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, [BASE_CURRENCY]: 1 };
+  try {
+    if (typeof prisma?.exchangeRate?.findMany === 'function') {
+      const dbRates = await prisma.exchangeRate.findMany({
+        select: { toCurrency: true, rate: true },
+      });
+      if (Array.isArray(dbRates)) {
+        for (const row of dbRates) {
+          const code = row.toCurrency?.toUpperCase();
+          const numRate = Number(row.rate);
+          if (code && Number.isFinite(numRate) && numRate > 0) {
+            rates[code] = numRate;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[FX] Falling back to DEFAULT_EXCHANGE_RATES:', err);
+  }
+  return rates;
+}
+
+/**
+ * Convert an amount between currencies using an INR-pivoted rates map (1 INR = X target).
+ */
+export function convertCurrencyAmount(
+  amount: number,
+  fromCurrency: string | null | undefined,
+  toCurrency: string,
+  rates: Record<string, number> = DEFAULT_EXCHANGE_RATES
+): number {
+  if (!Number.isFinite(amount) || amount === 0) return 0;
+  const from = (fromCurrency || BASE_CURRENCY).toUpperCase();
+  const to = (toCurrency || BASE_CURRENCY).toUpperCase();
+  if (from === to) return amount;
+
+  const fromRate =
+    from === BASE_CURRENCY ? 1 : rates[from] || DEFAULT_EXCHANGE_RATES[from] || 1;
+  const toRate =
+    to === BASE_CURRENCY ? 1 : rates[to] || DEFAULT_EXCHANGE_RATES[to] || 1;
+
+  const amountInInr = fromRate > 0 ? amount / fromRate : amount;
+  return amountInInr * toRate;
+}
+
+/**
+ * Recompute and persist Case.totalBilledAmount and Case.totalPaidAmount from non-cancelled invoices.
+ */
+export async function syncCaseInvoiceTotals(
+  client: {
+    invoice: {
+      findMany: (args: Prisma.InvoiceFindManyArgs) => Promise<Array<{ totalAmount: Prisma.Decimal | number; paidAmount: Prisma.Decimal | number }>>;
+    };
+    case: {
+      update: (args: Prisma.CaseUpdateArgs) => Promise<unknown>;
+    };
+  },
+  caseId: string
+): Promise<void> {
+  if (
+    typeof client?.invoice?.findMany !== 'function' ||
+    typeof client?.case?.update !== 'function'
+  ) {
+    return;
+  }
+  const caseInvoices = await client.invoice.findMany({
+    where: { caseId, status: { not: 'CANCELLED' } },
+    select: { totalAmount: true, paidAmount: true },
+  });
+  const totalBilled = roundCurrencyAmount(
+    caseInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0)
+  );
+  const totalPaid = roundCurrencyAmount(
+    caseInvoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0)
+  );
+  await client.case.update({
+    where: { id: caseId },
+    data: {
+      totalBilledAmount: totalBilled,
+      totalPaidAmount: totalPaid,
+    },
+  });
+}
 
 export const BILL_STATUSES = [
   'PENDING',

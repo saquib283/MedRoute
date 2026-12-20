@@ -6,6 +6,11 @@
 import type { CaseStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { encrypt } from '@/lib/auth/crypto';
+import {
+  computeSha256,
+  generateTreatmentPlanConsentStatement,
+  generateVerificationCode,
+} from '@/lib/legal/crypto-proof';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
 import {
@@ -117,6 +122,7 @@ export interface CaseLifecycleSnapshot {
   documents: unknown[];
   medicalBills: unknown[];
   hotelBookings: unknown[];
+  hospitalQuotes?: unknown[];
   availableHospitals?: unknown[];
   availableDoctors?: unknown[];
   nextActions: PatientNextActionItem[];
@@ -211,9 +217,11 @@ async function fetchCaseSupportingContext(
   unpaidBillCount: number;
   medicalBills: unknown[];
   hotelBookings: unknown[];
+  hospitalQuotes?: unknown[];
 }> {
   const isDoctor = actorRole === 'DOCTOR';
-  const [documents, unpaidBillCount, medicalBills, hotelBookings] = await Promise.all([
+  const canViewQuotes = actorRole === 'ADMIN' || actorRole === 'MANAGER';
+  const [documents, unpaidBillCount, medicalBills, hotelBookings, hospitalQuotes] = await Promise.all([
     prisma.document?.findMany
       ? prisma.document.findMany({
           where: { patientId },
@@ -269,6 +277,38 @@ async function fetchCaseSupportingContext(
           orderBy: { createdAt: 'desc' },
         })
       : Promise.resolve([]),
+    canViewQuotes && prisma.hospitalQuote?.findMany
+      ? prisma.hospitalQuote.findMany({
+          where: { caseId },
+          select: {
+            id: true,
+            caseId: true,
+            hospitalId: true,
+            doctorId: true,
+            title: true,
+            description: true,
+            estimatedStayDays: true,
+            icuDays: true,
+            roomCategory: true,
+            estimatedCost: true,
+            currency: true,
+            inclusions: true,
+            exclusions: true,
+            status: true,
+            validUntil: true,
+            createdAt: true,
+            hospital: { select: { id: true, name: true, city: true } },
+            doctor: {
+              select: {
+                id: true,
+                fullName: true,
+                specialisation: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : Promise.resolve(undefined),
   ]);
 
   const rawDocs = Array.isArray(documents)
@@ -283,6 +323,7 @@ async function fetchCaseSupportingContext(
     unpaidBillCount: !isDoctor && typeof unpaidBillCount === 'number' ? unpaidBillCount : 0,
     medicalBills: !isDoctor && Array.isArray(medicalBills) ? medicalBills : [],
     hotelBookings: !isDoctor && Array.isArray(hotelBookings) ? hotelBookings : [],
+    ...(canViewQuotes ? { hospitalQuotes: Array.isArray(hospitalQuotes) ? hospitalQuotes : [] } : {}),
   };
 }
 
@@ -344,7 +385,9 @@ async function buildLifecycleSnapshotFromCase(
   }
 ): Promise<CaseLifecycleSnapshot> {
   const isDoctorViewer = overrides?.actorRole === 'DOCTOR';
-  const { documents, unpaidBillCount, medicalBills, hotelBookings } =
+  const canViewQuotes =
+    overrides?.actorRole === 'ADMIN' || overrides?.actorRole === 'MANAGER';
+  const { documents, unpaidBillCount, medicalBills, hotelBookings, hospitalQuotes } =
     await fetchCaseSupportingContext(targetCase.id, targetCase.patientId, overrides?.actorRole);
 
   const effectiveStatus = overrides?.status ?? targetCase.status;
@@ -445,6 +488,7 @@ async function buildLifecycleSnapshotFromCase(
     documents,
     medicalBills,
     hotelBookings,
+    ...(canViewQuotes && hospitalQuotes !== undefined ? { hospitalQuotes } : {}),
     ...(overrides?.availableHospitals !== undefined
       ? { availableHospitals: overrides.availableHospitals }
       : {}),
@@ -703,6 +747,7 @@ export async function assignCaseClinicalTeam(params: {
   await dispatchLifecycleNotifications(notifications);
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     status: nextStatus,
     hospitalId: hospital.id,
     primaryDoctorId: doctor.id,
@@ -998,9 +1043,22 @@ export async function acceptCaseTreatmentPlan(params: {
     };
   }
 
+  const hasPublishedAt = Boolean(existingPlan.publishedAt);
+  const hasPositiveCost = Number(existingPlan.estimatedCostUsd ?? 0) > 0;
+  if (!hasPublishedAt && !hasPositiveCost) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: 'Treatment plan must be published with a cost estimate before acceptance',
+      status: 400,
+    };
+  }
+
   const now = new Date();
   const consentAcceptedAt = now.toISOString();
   const signerFullName = parsed.data.signerFullName || null;
+  const effectiveSignerName =
+    signerFullName || access.targetCase.patient.user?.fullName || 'Patient';
   const updatedPlan: TreatmentPlanPayload = {
     ...existingPlan,
     consentAcceptedAt,
@@ -1022,8 +1080,60 @@ export async function acceptCaseTreatmentPlan(params: {
     data: {
       treatmentPlan: updatedPlan as unknown as Prisma.InputJsonValue,
       status: nextStatus,
+      ...(hasPositiveCost ? { totalEstimatedCost: Number(existingPlan.estimatedCostUsd) } : {}),
     },
   });
+
+  let verificationCode: string | null = null;
+  if (prisma.legalConsent?.create) {
+    verificationCode = generateVerificationCode('MR-PROOF');
+    const currency = updatedPlan.currency || 'USD';
+    const estimatedCost = Number(updatedPlan.estimatedCostUsd ?? 0);
+    const statement = generateTreatmentPlanConsentStatement({
+      signerFullName: effectiveSignerName,
+      planTitle: updatedPlan.procedureName,
+      totalEstimatedCost: estimatedCost,
+      currency,
+      hospitalName: access.targetCase.hospital?.name,
+    });
+    const documentHash = computeSha256({
+      caseId: params.caseId,
+      diagnosis: updatedPlan.diagnosis,
+      procedureName: updatedPlan.procedureName,
+      estimatedCostUsd: estimatedCost,
+      currency,
+      hospitalLosDays: updatedPlan.hospitalLosDays,
+      recoveryStayDays: updatedPlan.recoveryStayDays,
+      signerFullName: effectiveSignerName,
+      signedAt: consentAcceptedAt,
+    });
+
+    await prisma.legalConsent.create({
+      data: {
+        verificationCode,
+        consentType: 'TREATMENT_PLAN_ACCEPTANCE',
+        caseId: params.caseId,
+        patientId: access.targetCase.patientId,
+        entityType: 'CaseTreatmentPlan',
+        entityId: params.caseId,
+        documentHash,
+        signerFullName: effectiveSignerName,
+        signerEmail: access.targetCase.patient.user?.email || '',
+        signerRole: 'PATIENT',
+        statement,
+        metadata: {
+          diagnosis: updatedPlan.diagnosis,
+          procedureName: updatedPlan.procedureName,
+          estimatedCostUsd: estimatedCost,
+          currency,
+          hospitalLosDays: updatedPlan.hospitalLosDays,
+          recoveryStayDays: updatedPlan.recoveryStayDays,
+        },
+        ipAddress: params.actor.ipAddress || null,
+        signedAt: now,
+      },
+    });
+  }
 
   if (prisma.clinicalStep?.updateMany) {
     await prisma.clinicalStep.updateMany({
@@ -1079,6 +1189,7 @@ export async function acceptCaseTreatmentPlan(params: {
       status: nextStatus,
       consentAcceptedAt,
       signerFullName,
+      ...(verificationCode ? { verificationCode } : {}),
       patientNotes: parsed.data.patientNotes?.trim() || null,
     },
     ipAddress: params.actor.ipAddress,
@@ -1114,6 +1225,7 @@ export async function acceptCaseTreatmentPlan(params: {
   await dispatchLifecycleNotifications(notifications);
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     status: nextStatus,
     clinicalSteps: freshClinicalSteps,
     treatmentPlan: updatedPlan,
@@ -1377,6 +1489,7 @@ export async function updateCaseTravelLogistics(params: {
   }
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     clinicalSteps: freshClinicalSteps,
     rawTravelLogistics: mergedLogistics,
     ...(updatedPassportExpiry !== undefined ? { passportExpiry: updatedPassportExpiry } : {}),
@@ -1449,6 +1562,23 @@ export async function recordCaseFormC(params: {
     },
   });
 
+  if (prisma.formCRegistration?.updateMany) {
+    await prisma.formCRegistration.updateMany({
+      where: {
+        caseId: params.caseId,
+        bookingId: { not: null },
+        status: { in: ['PENDING_SUBMISSION', 'OVERDUE', 'SUBMITTED_TO_BOI'] },
+      },
+      data: {
+        status: 'SUBMITTED_TO_BOI',
+        submittedAt: new Date(submittedIso),
+        ...(parsed.data.frroNumber !== undefined
+          ? { formCApplicationNumber: parsed.data.frroNumber || null }
+          : {}),
+      },
+    });
+  }
+
   if (prisma.clinicalStep?.updateMany) {
     await prisma.clinicalStep.updateMany({
       where: {
@@ -1511,6 +1641,7 @@ export async function recordCaseFormC(params: {
   }
 
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
+    actorRole: params.actor.role,
     clinicalSteps: freshClinicalSteps,
     rawTravelLogistics: mergedLogistics,
   });

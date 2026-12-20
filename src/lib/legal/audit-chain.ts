@@ -44,69 +44,118 @@ export function computeAuditEntryHash(params: {
     entityType: params.entityType,
     entityId: params.entityId,
     timestamp: new Date(params.timestamp).toISOString(),
-    oldValue: params.oldValue ?? null,
-    newValue: params.newValue ?? null,
+    oldValue: params.oldValue === undefined ? null : params.oldValue,
+    newValue: params.newValue === undefined ? null : params.newValue,
     previousHash: params.previousHash || GENESIS_HASH,
   };
 
   return computeSha256(payload);
 }
 
-/**
- * Creates a cryptographically chained audit log entry in the database.
- */
-export async function createChainedAuditLog(params: ChainedAuditLogParams): Promise<void> {
-  try {
-    // 1. Fetch latest log to retrieve previous hash (fallback safely if mocked in unit tests)
-    const latestLog =
-      typeof prisma.auditLog?.findFirst === 'function'
-        ? await prisma.auditLog.findFirst({
-            orderBy: { createdAt: 'desc' },
-            select: { id: true, hash: true },
-          })
-        : null;
+const MAX_CHAIN_RETRIES = 3;
+let auditChainQueue: Promise<void> = Promise.resolve();
 
-    const entryId = crypto.randomUUID();
-    const previousHash = latestLog?.hash || GENESIS_HASH;
-    const now = new Date();
+function isRetryableTxError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === 'P2034';
+}
 
-    // 2. Compute SHA-256 digest using deterministic entry ID so verifyAuditChainIntegrity matches
-    const hash = computeAuditEntryHash({
+async function appendChainedAuditEntry(
+  tx: Pick<typeof prisma, 'auditLog'>,
+  params: ChainedAuditLogParams
+): Promise<void> {
+  // 1. Fetch latest log to retrieve previous hash (fallback safely if mocked in unit tests)
+  const latestLog =
+    typeof tx.auditLog?.findFirst === 'function'
+      ? await tx.auditLog.findFirst({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, hash: true, createdAt: true },
+        })
+      : null;
+
+  const entryId = crypto.randomUUID();
+  const previousHash = latestLog?.hash || GENESIS_HASH;
+  const nowMs = Date.now();
+  const latestMs = latestLog?.createdAt ? new Date(latestLog.createdAt).getTime() : 0;
+  const now = new Date(Math.max(nowMs, latestMs + 1));
+
+  // 2. Compute SHA-256 digest using deterministic entry ID so verifyAuditChainIntegrity matches
+  const hash = computeAuditEntryHash({
+    id: entryId,
+    actorId: params.actorId,
+    action: params.action,
+    entityType: params.entityType,
+    entityId: params.entityId,
+    timestamp: now,
+    oldValue: params.oldValue,
+    newValue: params.newValue,
+    previousHash,
+  });
+
+  // 3. Persist chained audit log (preserve falsy JSON values like 0, false, and "")
+  await tx.auditLog.create({
+    data: {
       id: entryId,
       actorId: params.actorId,
       action: params.action,
       entityType: params.entityType,
       entityId: params.entityId,
-      timestamp: now,
-      oldValue: params.oldValue,
-      newValue: params.newValue,
+      oldValue:
+        params.oldValue !== undefined && params.oldValue !== null
+          ? (params.oldValue as object)
+          : undefined,
+      newValue:
+        params.newValue !== undefined && params.newValue !== null
+          ? (params.newValue as object)
+          : undefined,
+      ipAddress: params.ipAddress ?? null,
+      userAgent: params.userAgent ?? null,
+      requestMethod: params.requestMethod ?? null,
+      route: params.route ?? null,
+      status: params.status ?? 'SUCCESS',
+      hash,
       previousHash,
-    });
+      createdAt: now,
+    },
+  });
+}
 
-    // 3. Persist chained audit log
-    await prisma.auditLog.create({
-      data: {
-        id: entryId,
-        actorId: params.actorId,
-        action: params.action,
-        entityType: params.entityType,
-        entityId: params.entityId,
-        oldValue: params.oldValue ? (params.oldValue as object) : undefined,
-        newValue: params.newValue ? (params.newValue as object) : undefined,
-        ipAddress: params.ipAddress ?? null,
-        userAgent: params.userAgent ?? null,
-        requestMethod: params.requestMethod ?? null,
-        route: params.route ?? null,
-        status: params.status ?? 'SUCCESS',
-        hash,
-        previousHash,
-        createdAt: now,
-      },
-    });
-  } catch (err) {
-    // Do not break the caller transaction if logging fails, but log to error stream
-    console.error('[AuditChain] Failed to create chained audit log:', err);
-  }
+/**
+ * Creates a cryptographically chained audit log entry in the database.
+ */
+export async function createChainedAuditLog(params: ChainedAuditLogParams): Promise<void> {
+  const run = async () => {
+    try {
+      for (let attempt = 1; attempt <= MAX_CHAIN_RETRIES; attempt++) {
+        try {
+          if (typeof prisma.$transaction === 'function') {
+            await prisma.$transaction(
+              async (tx) => {
+                await appendChainedAuditEntry(tx, params);
+              },
+              { isolationLevel: 'Serializable' }
+            );
+          } else {
+            await appendChainedAuditEntry(prisma, params);
+          }
+          return;
+        } catch (err) {
+          if (attempt < MAX_CHAIN_RETRIES && isRetryableTxError(err)) {
+            await new Promise((resolve) => setTimeout(resolve, 15 * attempt));
+            continue;
+          }
+          throw err;
+        }
+      }
+    } catch (err) {
+      // Do not break the caller transaction if logging fails, but log to error stream
+      console.error('[AuditChain] Failed to create chained audit log:', err);
+    }
+  };
+
+  const pending = auditChainQueue.then(run, run);
+  auditChainQueue = pending.catch(() => {});
+  await pending;
 }
 
 /**
@@ -122,7 +171,7 @@ export async function verifyAuditChainIntegrity(): Promise<{
   verifiedAt: string;
 }> {
   const logs = await prisma.auditLog.findMany({
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
 
   if (logs.length === 0) {
@@ -143,9 +192,26 @@ export async function verifyAuditChainIntegrity(): Promise<{
   for (let i = 0; i < logs.length; i++) {
     const log = logs[i];
 
-    // For legacy logs created prior to hash chaining, skip verification if null
+    // Treat rows with missing/null hash as tampered
     if (!log.hash) {
-      unbroken++;
+      const expectedHash = computeAuditEntryHash({
+        id: log.id,
+        actorId: log.actorId,
+        action: log.action,
+        entityType: log.entityType,
+        entityId: log.entityId,
+        timestamp: log.createdAt,
+        oldValue: log.oldValue,
+        newValue: log.newValue,
+        previousHash: log.previousHash,
+      });
+      tampered.push({
+        id: log.id,
+        action: log.action,
+        expectedHash,
+        actualHash: 'NULL',
+        createdAt: log.createdAt.toISOString(),
+      });
       continue;
     }
 

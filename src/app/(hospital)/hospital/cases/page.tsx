@@ -31,6 +31,26 @@ import {
   ChevronDown,
 } from 'lucide-react';
 
+function formatProfileItem(item: unknown): string {
+  if (typeof item === 'string') return item;
+  if (item && typeof item === 'object') {
+    const obj = item as Record<string, unknown>;
+    const name = obj.name || obj.title || obj.condition || '';
+    const extra = [obj.dosage, obj.frequency, obj.date, obj.notes]
+      .filter((v) => typeof v === 'string' && v.trim())
+      .join(' • ');
+    if (name && extra) return `${String(name)} (${extra})`;
+    if (name) return String(name);
+    return JSON.stringify(item);
+  }
+  return String(item ?? '');
+}
+
+function normalizeProfileList(items: unknown[] | undefined | null): string[] {
+  if (!Array.isArray(items)) return [];
+  return items.map(formatProfileItem).filter((v) => v.trim().length > 0);
+}
+
 interface CaseItem {
   id: string;
   status: string;
@@ -43,9 +63,9 @@ interface CaseItem {
     user: { fullName: string };
     medicalProfile?: {
       diagnosisSummary?: string;
-      allergies?: string[];
-      medications?: string[];
-      currentMedications?: string[];
+      allergies?: unknown[];
+      medications?: unknown[];
+      currentMedications?: unknown[];
     } | null;
     documents?: {
       id: string;
@@ -184,13 +204,16 @@ export default function HospitalCasesPage() {
             const latestQuote = c.hospitalQuotes[0];
             const isExpanded = Boolean(expandedCaseIds[c.id]);
             const docCount = c.patient.documents?.length ?? 0;
-            const allergiesList = c.patient.medicalProfile?.allergies?.length
-              ? c.patient.medicalProfile.allergies.join(', ')
+            const allergiesItems = normalizeProfileList(c.patient.medicalProfile?.allergies);
+            const allergiesList = allergiesItems.length
+              ? allergiesItems.join(', ')
               : t('noneReported');
             const medsSource = c.patient.medicalProfile?.medications?.length
               ? c.patient.medicalProfile.medications
               : c.patient.medicalProfile?.currentMedications;
-            const medsList = medsSource?.length ? medsSource.join(', ') : t('noneReported');
+            const medsItems = normalizeProfileList(medsSource);
+            const medsList = medsItems.length ? medsItems.join(', ') : t('noneReported');
+            const isClosedCase = c.status === 'CLOSED';
 
             return (
               <Card key={c.id} className="space-y-3.5">
@@ -256,7 +279,12 @@ export default function HospitalCasesPage() {
                       />
                     </button>
 
-                    {hasQuote ? (
+                    {isClosedCase ? (
+                      <Button type="button" variant="secondary" size="sm" disabled>
+                        <PlusCircle className="w-4 h-4" aria-hidden="true" />
+                        <span>{hasQuote ? t('submitUpdatedQuoteBtn') : t('submitOpinionQuoteBtn')}</span>
+                      </Button>
+                    ) : hasQuote ? (
                       <Button
                         type="button"
                         variant="secondary"

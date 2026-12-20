@@ -1292,11 +1292,7 @@ export async function upsertCaseFitToFly(
     };
   }
 
-  if (
-    parsed.data.isCleared === true &&
-    params.checklist !== undefined &&
-    params.checklist !== null
-  ) {
+  if (parsed.data.isCleared === true) {
     const safetyCheck = validateFitToFlySafetyChecklist(true, parsed.data.checklist);
     if (!safetyCheck.ok) {
       return {

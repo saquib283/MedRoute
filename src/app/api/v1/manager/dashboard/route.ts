@@ -31,25 +31,46 @@ export async function GET(request: NextRequest) {
           };
     const canQueryLeads = typeof prisma?.lead?.count === 'function';
 
+    const isAdmin = userRole === 'ADMIN';
+    const patientScope = isAdmin
+      ? {}
+      : {
+          OR: [
+            { assignedManagerId: manager.id },
+            { cases: { some: { managerId: manager.id } } },
+          ],
+        };
+    const caseScope = isAdmin
+      ? {}
+      : {
+          OR: [
+            { managerId: manager.id },
+            { patient: { assignedManagerId: manager.id } },
+          ],
+        };
+
     const [totalPatients, activeCases, upcomingAppointments, openLeads, slaBreachedLeads] =
       await Promise.all([
         prisma.patient.count({
-          where: { assignedManagerId: manager.id },
+          where: patientScope,
         }),
         prisma.case.count({
           where: {
-            managerId: manager.id,
+            ...caseScope,
             status: { not: 'CLOSED' },
           },
         }),
         prisma.appointment.count({
-          where: {
-            case: {
-              managerId: manager.id,
-            },
-            scheduledAt: { gte: now },
-            status: { not: 'CANCELLED' },
-          },
+          where: isAdmin
+            ? {
+                scheduledAt: { gte: now },
+                status: { not: 'CANCELLED' },
+              }
+            : {
+                case: caseScope,
+                scheduledAt: { gte: now },
+                status: { not: 'CANCELLED' },
+              },
         }),
         canQueryLeads
           ? prisma.lead.count({

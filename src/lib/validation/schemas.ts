@@ -58,6 +58,7 @@ export const registerSchema = z.object({
   }),
   primaryLanguage: z.string().optional(),
   medicalCondition: z.string().max(2000).optional(),
+  inquiryRef: z.string().trim().max(64).optional(),
 });
 
 export const loginSchema = z.object({

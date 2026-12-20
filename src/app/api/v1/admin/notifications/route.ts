@@ -16,7 +16,7 @@ const broadcastSchema = z.object({
   title: z.string().min(1),
   body: z.string().min(1),
   channel: z.enum(['IN_APP', 'EMAIL', 'SMS']).default('IN_APP'),
-  targetRole: z.enum(['ALL', 'PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR']),
+  targetRole: z.enum(['ALL', 'PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']),
 });
 
 export async function GET(request: NextRequest) {
@@ -28,8 +28,10 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '30', 10);
+    const rawPage = parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = parseInt(searchParams.get('limit') || '30', 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 30;
     const targetUserId = searchParams.get('userId') || '';
 
     const where: Record<string, unknown> = {};

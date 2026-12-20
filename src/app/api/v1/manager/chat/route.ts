@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      return NextResponse.json({ messages });
+      return NextResponse.json({ messages, currentUserId: userId });
     }
 
     // Scenario B: Get list of active chat threads
@@ -131,7 +131,7 @@ export async function GET(request: NextRequest) {
       return new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime();
     });
 
-    return NextResponse.json({ threads });
+    return NextResponse.json({ threads, currentUserId: userId });
   } catch (err) {
     console.error('Failed to load chat threads:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

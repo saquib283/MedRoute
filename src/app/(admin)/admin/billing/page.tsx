@@ -45,6 +45,8 @@ interface InvoiceItem {
   case?: { patient?: { nationality: string; user?: { fullName: string } } };
   hospital?: { name: string };
   commissionAmount: number | null;
+  hotelCommissionAmount?: number | null;
+  facilitationFeeAmount?: number | null;
 }
 
 interface CommissionRuleItem {
@@ -92,7 +94,7 @@ export default function AdminBillingMasterPage() {
   // Invoices State
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
-  const [invoiceSummary, setInvoiceSummary] = useState<{ totalBilled: number; totalPaid: number; totalOutstanding: number; totalCommission: number } | null>(null);
+  const [invoiceSummary, setInvoiceSummary] = useState<{ reportingCurrency?: string; totalBilled: number; totalPaid: number; totalOutstanding: number; totalCommission: number } | null>(null);
 
   // Commission Rules State
   const [rules, setRules] = useState<CommissionRuleItem[]>([]);
@@ -227,6 +229,28 @@ export default function AdminBillingMasterPage() {
     }
   };
 
+  const handleApproveSettlement = async (id: string) => {
+    setProcessingSettlement(true);
+    try {
+      const res = await fetch('/api/v1/finance/settlements', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: 'APPROVED' }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        toast.success(localizeEnumLabel('APPROVED', tEnums, 'status'));
+        fetchSettlements();
+      } else {
+        toast.error(translateApiError(d.error, tErrors, t('settlementFailed')));
+      }
+    } catch {
+      toast.error(t('settlementFailed'));
+    } finally {
+      setProcessingSettlement(false);
+    }
+  };
+
   const handleProcessSettlement = (id: string) => {
     setSettlementModalId(id);
     setUtrReference('');
@@ -268,6 +292,7 @@ export default function AdminBillingMasterPage() {
   };
 
   const selectedSettlement = settlements.find((s) => s.id === settlementModalId) ?? null;
+  const summaryCurrency = invoiceSummary?.reportingCurrency || 'INR';
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -287,18 +312,18 @@ export default function AdminBillingMasterPage() {
             <span className="text-xs font-medium text-surface-500 block">{t('summaryBilledTitle')}</span>
             <PriceTag
               amountInINR={invoiceSummary.totalBilled}
-              sourceCurrency={invoices[0]?.currency || 'USD'}
+              sourceCurrency={summaryCurrency}
               size="2xl"
               showCode
             />
-            <span className="text-xs text-surface-500 block">{t('summaryBilledSub', { currency: invoices[0]?.currency || 'USD' })}</span>
+            <span className="text-xs text-surface-500 block">{t('summaryBilledSub', { currency: summaryCurrency })}</span>
           </Card>
 
           <Card padding="md" className="space-y-1">
             <span className="text-xs font-medium text-surface-500 block">{t('summaryCommissionTitle')}</span>
             <PriceTag
               amountInINR={invoiceSummary.totalCommission}
-              sourceCurrency={invoices[0]?.currency || 'USD'}
+              sourceCurrency={summaryCurrency}
               size="2xl"
               showCode
               className="text-primary-800"
@@ -310,7 +335,7 @@ export default function AdminBillingMasterPage() {
             <span className="text-xs font-medium text-surface-500 block">{t('summaryCollectedTitle')}</span>
             <PriceTag
               amountInINR={invoiceSummary.totalPaid}
-              sourceCurrency={invoices[0]?.currency || 'USD'}
+              sourceCurrency={summaryCurrency}
               size="2xl"
               showCode
               className="text-success-700"
@@ -322,7 +347,7 @@ export default function AdminBillingMasterPage() {
             <span className="text-xs font-medium text-surface-500 block">{t('summaryOutstandingTitle')}</span>
             <PriceTag
               amountInINR={invoiceSummary.totalOutstanding}
-              sourceCurrency={invoices[0]?.currency || 'USD'}
+              sourceCurrency={summaryCurrency}
               size="2xl"
               showCode
               className="text-warning-700"
@@ -409,7 +434,11 @@ export default function AdminBillingMasterPage() {
                       </TableCell>
                       <TableCell numeric className="px-5 py-3.5">
                         <PriceTag
-                          amountInINR={Number(inv.commissionAmount || 0)}
+                          amountInINR={
+                            Number(inv.commissionAmount || 0) +
+                            Number(inv.hotelCommissionAmount || 0) +
+                            Number(inv.facilitationFeeAmount || 0)
+                          }
                           sourceCurrency={inv.currency || 'USD'}
                           size="sm"
                           showCode
@@ -547,9 +576,15 @@ export default function AdminBillingMasterPage() {
                       </TableCell>
                       <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-primary-700">{r.ratePercent}%</TableCell>
                       <TableCell className="px-5 py-3.5">
-                        <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
-                          {t('ruleActive')}
-                        </span>
+                        {r.isActive ? (
+                          <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
+                            {t('ruleActive')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-surface-600 font-semibold text-xs px-2 py-0.5 rounded bg-surface-100 border border-surface-300">
+                            {localizeEnumLabel('INACTIVE', tEnums, 'status')}
+                          </span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -634,7 +669,17 @@ export default function AdminBillingMasterPage() {
                           )}
                         </TableCell>
                         <TableCell align="end" className="px-5 py-3.5">
-                          {s.status !== 'PROCESSED' && (
+                          {(s.status === 'PENDING' || s.status === 'DISPUTED') && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={processingSettlement}
+                              onClick={() => void handleApproveSettlement(s.id)}
+                            >
+                              {localizeEnumLabel('APPROVED', tEnums, 'status')}
+                            </Button>
+                          )}
+                          {s.status === 'APPROVED' && (
                             <Button size="sm" onClick={() => handleProcessSettlement(s.id)}>
                               {t('recordUtrBtn')}
                             </Button>

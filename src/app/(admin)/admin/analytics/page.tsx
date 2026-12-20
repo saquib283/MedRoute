@@ -78,6 +78,7 @@ interface AnalyticsData {
     avgDurationDays: number;
   };
   revenueEstimates: {
+    reportingCurrency?: string;
     completedAppointments: number;
     avgCommissionRate: number;
     activeCommissionOverrides: number;
@@ -86,6 +87,13 @@ interface AnalyticsData {
       totalCollected: number;
       totalOutstanding: number;
       estimatedHospitalCommission: number;
+    };
+    invoiceTotals?: {
+      reportingCurrency: string;
+      totalInvoiced: number;
+      totalCollected: number;
+      totalOutstanding: number;
+      totalPlatformCommission: number;
     };
     accommodations: {
       activeBookings: number;
@@ -195,6 +203,7 @@ export default function AnalyticsPage() {
 
   const p = data.platformTotals;
   const rev = data.revenueEstimates;
+  const billingSourceCurrency = rev.reportingCurrency || 'USD';
   const funnel = data.leadsFunnel;
   const maxStageCount = funnel ? Math.max(...funnel.stageCounts.map((s) => s.count), 1) : 1;
   const maxSourceCount = funnel ? Math.max(...funnel.sourceBreakdown.map((s) => s.count), 1) : 1;
@@ -507,7 +516,7 @@ export default function AnalyticsPage() {
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalInvoiced}
-                  sourceCurrency="USD"
+                  sourceCurrency={billingSourceCurrency}
                   size="inherit"
                 />
               </p>
@@ -519,7 +528,7 @@ export default function AnalyticsPage() {
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalCollected}
-                  sourceCurrency="USD"
+                  sourceCurrency={billingSourceCurrency}
                   size="inherit"
                   className="text-success-800"
                 />
@@ -534,7 +543,7 @@ export default function AnalyticsPage() {
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-warning-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalOutstanding}
-                  sourceCurrency="USD"
+                  sourceCurrency={billingSourceCurrency}
                   size="inherit"
                   className="text-warning-800"
                 />
@@ -547,7 +556,7 @@ export default function AnalyticsPage() {
               <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.estimatedHospitalCommission}
-                  sourceCurrency="USD"
+                  sourceCurrency={billingSourceCurrency}
                   size="inherit"
                   className="text-primary-800"
                 />

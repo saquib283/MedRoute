@@ -147,7 +147,7 @@ export function GuestStayPassCard({
                   {formatLocalizedDate(booking.checkOutDate, locale)}
                 </p>
                 <p className="text-xs text-surface-600 mt-0.5 tabular-nums">
-                  {t('nightsLabel', { nights: booking.nights })} ·{' '}
+                  {t('nightsLabel', { nights: booking.numNights ?? booking.nights ?? 0 })} ·{' '}
                   {t('guestsAndCheckout', {
                     guests: booking.numGuests,
                     date: formatLocalizedDate(booking.checkOutDate, locale),

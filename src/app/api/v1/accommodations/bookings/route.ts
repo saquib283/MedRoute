@@ -4,10 +4,12 @@
  * POST /api/v1/accommodations/bookings — Create hotel booking & calculate commission earnings
  */
 
+import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { calculateHotelStayNights } from '@/lib/validation/booking-helpers';
@@ -15,6 +17,10 @@ import {
   sanitizeBookingForViewer,
   updateHotelBooking,
 } from '@/lib/services/accommodations.service';
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -133,25 +139,44 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify optional case ownership
-    let caseRecord: { id: string; patientId: string; managerId: string | null } | null = null;
+    let caseRecord: {
+      id: string;
+      status: string;
+      patientId: string;
+      managerId: string | null;
+    } | null = null;
     if (caseId) {
       caseRecord = await prisma.case.findUnique({
         where: { id: caseId },
-        select: { id: true, patientId: true, managerId: true },
+        select: { id: true, status: true, patientId: true, managerId: true },
       });
       if (!caseRecord) {
         return apiError(ERROR_CODES.FORBIDDEN, 'Invalid case for patient', 403);
       }
+      if (caseRecord.status === 'CLOSED') {
+        return apiError(
+          ERROR_CODES.CASE_ALREADY_CLOSED,
+          'Cannot create hotel bookings for a closed case',
+          400
+        );
+      }
     }
 
-    // Find Patient
+    // Find Patient (derive from caseRecord when ADMIN/MANAGER passes caseId without patientId)
     let patient;
-    if (
-      (authUser.role === 'MANAGER' || authUser.role === 'ADMIN') &&
-      typeof bodyPatientId === 'string' &&
-      bodyPatientId
-    ) {
-      patient = await prisma.patient.findUnique({ where: { id: bodyPatientId } });
+    if (authUser.role === 'MANAGER' || authUser.role === 'ADMIN') {
+      const targetPatientId =
+        typeof bodyPatientId === 'string' && bodyPatientId.trim()
+          ? bodyPatientId.trim()
+          : caseRecord?.patientId || '';
+      if (!targetPatientId) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'patientId or caseId is required when booking on behalf of a patient',
+          400
+        );
+      }
+      patient = await prisma.patient.findUnique({ where: { id: targetPatientId } });
       if (!patient) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Patient profile not found', 404);
       }
@@ -209,32 +234,91 @@ export async function POST(request: NextRequest) {
 
     // Calculate Price & Partner Commission Cut ($ USD)
     const nightlyPrice = Number(hotel.nightlyRateUsd);
-    const totalAmountUsd = nightlyPrice * numNights;
+    const totalAmountUsd = round2(nightlyPrice * numNights);
     const commissionPercent = Number(hotel.commissionPercent) / 100;
-    const commissionAmountUsd = totalAmountUsd * commissionPercent;
+    const commissionAmountUsd = round2(totalAmountUsd * commissionPercent);
 
-    const bookingNo = `HTL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const year = new Date().getFullYear();
+    let booking = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const bookingNo = `HTL-${year}-${crypto.randomInt(100000, 999999)}`;
+      try {
+        booking = await prisma.hotelBooking.create({
+          data: {
+            bookingNo,
+            patientId: patient.id,
+            hotelId: hotel.id,
+            caseId: caseRecord?.id || null,
+            checkInDate: start,
+            checkOutDate: end,
+            roomType: roomType || 'Deluxe Medical Suite',
+            numGuests: parsedGuests,
+            numNights,
+            totalAmountUsd,
+            commissionAmountUsd,
+            status: 'CONFIRMED',
+            specialRequests: specialRequests || '',
+          },
+          include: {
+            hotel: true,
+          },
+        });
+        break;
+      } catch (createErr) {
+        const code = (createErr as { code?: string })?.code;
+        if (code !== 'P2002' || attempt === 4) {
+          throw createErr;
+        }
+      }
+    }
 
-    const booking = await prisma.hotelBooking.create({
-      data: {
-        bookingNo,
-        patientId: patient.id,
+    if (!booking) {
+      return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to generate unique booking number', 500);
+    }
+
+    await createAuditLog({
+      actorId: authUser.userId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'HotelBooking',
+      entityId: booking.id,
+      newValue: {
+        bookingNo: booking.bookingNo,
         hotelId: hotel.id,
-        caseId: caseId || null,
-        checkInDate: start,
-        checkOutDate: end,
-        roomType: roomType || 'Deluxe Medical Suite',
-        numGuests: parsedGuests,
+        caseId: booking.caseId,
         numNights,
         totalAmountUsd,
-        commissionAmountUsd,
-        status: 'CONFIRMED',
-        specialRequests: specialRequests || '',
+        status: booking.status,
       },
-      include: {
-        hotel: true,
-      },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
+      route: '/api/v1/accommodations/bookings',
     });
+
+    if (typeof prisma.notification?.createMany === 'function') {
+      const recipientIds = new Set<string>();
+      if (patient.userId && patient.userId !== authUser.userId) {
+        recipientIds.add(patient.userId);
+      }
+      const managerUserId = caseRecord?.managerId || patient.assignedManagerId;
+      if (managerUserId && managerUserId !== authUser.userId) {
+        recipientIds.add(managerUserId);
+      }
+      if (recipientIds.size > 0) {
+        try {
+          await prisma.notification.createMany({
+            data: Array.from(recipientIds).map((userId) => ({
+              userId,
+              channel: 'IN_APP',
+              title: `Hotel Reservation ${booking.bookingNo} Confirmed`,
+              body: `${hotel.name} reservation ${booking.bookingNo} has been confirmed for ${numNights} night(s).`,
+              triggerEvent: 'HOTEL_BOOKING_CREATED',
+            })),
+          });
+        } catch (notifyErr) {
+          console.warn('[Hotel Booking Create Notification Error]', notifyErr);
+        }
+      }
+    }
 
     return apiSuccess({
       booking: sanitizeBookingForViewer(

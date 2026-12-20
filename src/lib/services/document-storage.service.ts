@@ -316,6 +316,11 @@ export async function streamDocumentById(
               managerId: true,
               hospitalId: true,
               primaryDoctor: { select: { userId: true, isActive: true } },
+              hospitalQuotes: { select: { hospitalId: true } },
+              treatmentPlans: {
+                select: { items: { select: { hospitalId: true } } },
+              },
+              visaAssistances: { select: { hospitalId: true } },
             },
           },
           appointments: {
@@ -337,7 +342,14 @@ export async function streamDocumentById(
   const caseHospitalIds = Array.from(
     new Set(
       [
-        ...document.patient.cases.map((c) => c.hospitalId),
+        ...document.patient.cases.flatMap((c) => [
+          c.hospitalId,
+          ...(c.hospitalQuotes ?? []).map((q) => q.hospitalId),
+          ...(c.treatmentPlans ?? []).flatMap((tp) =>
+            (tp.items ?? []).map((item) => item.hospitalId)
+          ),
+          ...(c.visaAssistances ?? []).map((v) => v.hospitalId),
+        ]),
         ...document.patient.appointments.map((a) => a.hospitalId),
       ].filter((id): id is string => Boolean(id))
     )

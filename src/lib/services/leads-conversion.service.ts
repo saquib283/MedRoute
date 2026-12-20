@@ -231,7 +231,7 @@ export async function convertLeadToPatientCase(
       };
     }
 
-    const hospitalId =
+    let hospitalId =
       data.hospitalId !== undefined ? data.hospitalId : (lead.targetHospitalId ?? null);
     const primaryDoctorId =
       data.primaryDoctorId !== undefined ? data.primaryDoctorId : (lead.targetDoctorId ?? null);
@@ -266,13 +266,39 @@ export async function convertLeadToPatientCase(
           status: 400,
         };
       }
-      if (hospitalId && doctor.hospitalId !== hospitalId) {
-        return {
-          ok: false,
-          code: ERROR_CODES.BAD_REQUEST,
-          message: 'Primary doctor does not belong to the selected hospital',
-          status: 400,
-        };
+      if (hospitalId) {
+        if (doctor.hospitalId !== hospitalId) {
+          return {
+            ok: false,
+            code: ERROR_CODES.BAD_REQUEST,
+            message: 'Primary doctor does not belong to the selected hospital',
+            status: 400,
+          };
+        }
+      } else {
+        if (!doctor.hospitalId) {
+          return {
+            ok: false,
+            code: ERROR_CODES.BAD_REQUEST,
+            message: 'Primary doctor is not assigned to a hospital',
+            status: 400,
+          };
+        }
+        if (typeof tx.hospital?.findUnique === 'function') {
+          const docHospital = await tx.hospital.findUnique({
+            where: { id: doctor.hospitalId },
+            select: { id: true, isActive: true },
+          });
+          if (!docHospital || !docHospital.isActive) {
+            return {
+              ok: false,
+              code: ERROR_CODES.BAD_REQUEST,
+              message: 'Primary doctor hospital not found or inactive',
+              status: 400,
+            };
+          }
+        }
+        hospitalId = doctor.hospitalId;
       }
       doctorUserId = doctor.userId ?? null;
     }

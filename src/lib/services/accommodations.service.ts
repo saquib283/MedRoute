@@ -226,7 +226,7 @@ const updatePartnerHotelSchema = z.object({
   address: z.string().trim().min(1, 'Address cannot be empty').max(500).optional(),
   nearHospitalId: optionalNullableString(120),
   distanceKm: optionalNumberInRange('distanceKm', { min: 0, max: 500 }),
-  starRating: optionalNumberInRange('starRating', { min: 0, max: 5 }),
+  starRating: optionalNumberInRange('starRating', { min: 1, max: 5 }),
   nightlyRateUsd: optionalNumberInRange('nightlyRateUsd', { gt: 0 }),
   commissionPercent: optionalNumberInRange('commissionPercent', { min: 0, max: 100 }),
   amenities: z.array(z.string().trim().min(1)).optional(),

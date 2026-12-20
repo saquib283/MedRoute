@@ -1,12 +1,20 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { FormCStatus } from '@prisma/client';
-import { encrypt } from '@/lib/auth/crypto';
+import { decrypt, encrypt } from '@/lib/auth/crypto';
 import { maskPassportNumber } from '@/lib/services/phi.service';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
+
+const VALID_FORM_C_STATUSES = new Set<string>(Object.values(FormCStatus));
+const ALLOWED_FORM_C_TRANSITIONS: Record<string, ReadonlySet<string>> = {
+  PENDING_SUBMISSION: new Set(['PENDING_SUBMISSION', 'OVERDUE', 'SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+  OVERDUE: new Set(['OVERDUE', 'SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+  SUBMITTED_TO_BOI: new Set(['SUBMITTED_TO_BOI', 'ACKNOWLEDGED']),
+};
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,7 +31,12 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
     if (caseId) where.caseId = caseId;
-    if (status) where.status = status as FormCStatus;
+    if (status) {
+      if (!VALID_FORM_C_STATUSES.has(status)) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status filter', 400);
+      }
+      where.status = status as FormCStatus;
+    }
 
     if (authUser!.role === 'PATIENT') {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
@@ -64,7 +77,9 @@ export async function GET(request: NextRequest) {
       const deadlineTime = new Date(r.deadline).getTime();
       const remainingMs = deadlineTime - now;
       const remainingHours = Math.round(remainingMs / (1000 * 60 * 60) * 10) / 10;
-      const isOverdue = remainingMs < 0 && r.status === 'PENDING_SUBMISSION';
+      const isOverdue =
+        r.status === 'OVERDUE' ||
+        (remainingMs < 0 && r.status === 'PENDING_SUBMISSION');
 
       return {
         ...r,
@@ -111,10 +126,20 @@ export async function POST(request: NextRequest) {
       arrivalDate,
       departureDate,
       formCApplicationNumber,
+      acknowledgementDocUrl,
       notes,
     } = body;
 
-    const effectiveHotelId = bodyHotelId || null;
+    let effectiveHotelId: string | null =
+      typeof bodyHotelId === 'string' && bodyHotelId.trim() ? bodyHotelId.trim() : null;
+    const trimmedDocUrl =
+      typeof acknowledgementDocUrl === 'string' ? acknowledgementDocUrl.trim() : '';
+    const trimmedAppNo =
+      typeof formCApplicationNumber === 'string' ? formCApplicationNumber.trim() : '';
+
+    if (trimmedDocUrl && !isSafeHttpUrl(trimmedDocUrl)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'acknowledgementDocUrl must use http:// or https://', 400);
+    }
 
     if (!caseId || !hotelName || !guestFullName || !nationality || !passportNumber || !visaNumber || !arrivalDate) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required Form C guest fields', 400);
@@ -142,13 +167,80 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only register Form C for your assigned cases', 403);
     }
 
+    if (bookingId) {
+      const booking = await prisma.hotelBooking.findUnique({
+        where: { id: bookingId },
+        select: { id: true, hotelId: true, caseId: true, patientId: true },
+      });
+      if (!booking) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Referenced hotel booking not found', 404);
+      }
+      if (booking.patientId !== patientCase.patientId) {
+        return apiError(ERROR_CODES.FORBIDDEN, 'Hotel booking does not belong to this patient', 403);
+      }
+      if (booking.caseId && booking.caseId !== caseId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Hotel booking is linked to a different case', 400);
+      }
+      if (effectiveHotelId && booking.hotelId !== effectiveHotelId) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId does not match the referenced hotel booking', 400);
+      }
+      effectiveHotelId = booking.hotelId;
+    } else if (effectiveHotelId) {
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: effectiveHotelId },
+        select: { id: true },
+      });
+      if (!hotel) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Referenced hotel not found', 404);
+      }
+    }
+
     const arrival = new Date(arrivalDate);
     if (Number.isNaN(arrival.getTime())) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid arrivalDate', 400);
     }
+
+    let departure: Date | null = null;
+    if (departureDate) {
+      const parsedDep = new Date(departureDate);
+      if (Number.isNaN(parsedDep.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid departureDate', 400);
+      }
+      if (parsedDep.getTime() < arrival.getTime()) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'departureDate cannot be earlier than arrivalDate', 400);
+      }
+      departure = parsedDep;
+    }
+
+    const trimmedPassport = String(passportNumber).trim();
+    if (bookingId && typeof prisma.formCRegistration?.findMany === 'function') {
+      const normalizedPassport = trimmedPassport.toUpperCase();
+      const existingOpen = (await prisma.formCRegistration.findMany({
+        where: {
+          bookingId,
+          status: { in: ['PENDING_SUBMISSION', 'OVERDUE'] },
+        },
+        select: { id: true, passportNumber: true },
+      })) ?? [];
+      const hasDuplicate = existingOpen.some((row) => {
+        try {
+          return decrypt(row.passportNumber).trim().toUpperCase() === normalizedPassport;
+        } catch {
+          return row.passportNumber.trim().toUpperCase() === normalizedPassport;
+        }
+      });
+      if (hasDuplicate) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'An open Form C filing already exists for this booking and passport',
+          409
+        );
+      }
+    }
+
     // Statutory BoI rule: Must be filed within 24 hours of arrival
     const deadline = new Date(arrival.getTime() + 24 * 60 * 60 * 1000);
-    const initialStatus: FormCStatus = formCApplicationNumber ? 'SUBMITTED_TO_BOI' : 'PENDING_SUBMISSION';
+    const initialStatus: FormCStatus = trimmedAppNo ? 'SUBMITTED_TO_BOI' : 'PENDING_SUBMISSION';
 
     const record = await prisma.formCRegistration.create({
       data: {
@@ -159,21 +251,22 @@ export async function POST(request: NextRequest) {
         hotelName,
         guestFullName,
         nationality,
-        passportNumber: encrypt(String(passportNumber).trim()),
+        passportNumber: encrypt(trimmedPassport),
         visaNumber,
         visaType,
         arrivalDate: arrival,
-        departureDate: departureDate ? new Date(departureDate) : null,
+        departureDate: departure,
         deadline,
         status: initialStatus,
-        formCApplicationNumber: formCApplicationNumber || null,
-        submittedAt: formCApplicationNumber ? new Date() : null,
-        submittedBy: formCApplicationNumber ? authUser!.email : null,
+        formCApplicationNumber: trimmedAppNo || null,
+        acknowledgementDocUrl: trimmedDocUrl || null,
+        submittedAt: trimmedAppNo ? new Date() : null,
+        submittedBy: trimmedAppNo ? authUser!.email : null,
         notes: notes || null,
       },
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'FORM_C_CREATED',
       entityType: 'FormCRegistration',
@@ -184,6 +277,8 @@ export async function POST(request: NextRequest) {
         deadline: deadline.toISOString(),
         status: initialStatus,
       },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/form-c',
     });
 
@@ -236,13 +331,58 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only update Form C records for your assigned cases', 403);
     }
 
+    const trimmedStatus = typeof status === 'string' ? status.trim() : '';
+    const trimmedAppNo =
+      typeof formCApplicationNumber === 'string' ? formCApplicationNumber.trim() : '';
+    const trimmedDocUrl =
+      typeof acknowledgementDocUrl === 'string' ? acknowledgementDocUrl.trim() : '';
+
+    if (trimmedStatus && !VALID_FORM_C_STATUSES.has(trimmedStatus)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status value', 400);
+    }
+    if (trimmedDocUrl && !isSafeHttpUrl(trimmedDocUrl)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'acknowledgementDocUrl must use http:// or https://', 400);
+    }
+
+    if (existing.status === 'ACKNOWLEDGED') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Acknowledged Form C filings are archived and cannot be modified',
+        400
+      );
+    }
+
+    if (trimmedStatus) {
+      const allowedNext = ALLOWED_FORM_C_TRANSITIONS[existing.status];
+      if (allowedNext && !allowedNext.has(trimmedStatus)) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          `Cannot revert Form C filing from ${existing.status} to ${trimmedStatus}`,
+          403
+        );
+      }
+    }
+
+    const effectiveNextStatus = (trimmedStatus || existing.status) as FormCStatus;
+    if (
+      (effectiveNextStatus === 'SUBMITTED_TO_BOI' || effectiveNextStatus === 'ACKNOWLEDGED') &&
+      !trimmedAppNo &&
+      !existing.formCApplicationNumber
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'BoI Form C application number is required before marking as submitted',
+        400
+      );
+    }
+
     const updateData: Record<string, unknown> = {};
-    if (status) updateData.status = status;
-    if (formCApplicationNumber) updateData.formCApplicationNumber = formCApplicationNumber;
-    if (acknowledgementDocUrl) updateData.acknowledgementDocUrl = acknowledgementDocUrl;
+    if (trimmedStatus) updateData.status = trimmedStatus;
+    if (trimmedAppNo) updateData.formCApplicationNumber = trimmedAppNo;
+    if (trimmedDocUrl) updateData.acknowledgementDocUrl = trimmedDocUrl;
     if (notes !== undefined) updateData.notes = notes;
 
-    if (status === 'SUBMITTED_TO_BOI' || status === 'ACKNOWLEDGED') {
+    if (trimmedStatus === 'SUBMITTED_TO_BOI' || trimmedStatus === 'ACKNOWLEDGED') {
       updateData.submittedAt = existing.submittedAt || new Date();
       updateData.submittedBy = authUser!.email;
     }
@@ -252,13 +392,15 @@ export async function PUT(request: NextRequest) {
       data: updateData,
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'FORM_C_UPDATED',
       entityType: 'FormCRegistration',
       entityId: updated.id,
       oldValue: { status: existing.status },
       newValue: { status: updated.status, formCAppNo: updated.formCApplicationNumber },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/form-c',
     });
 

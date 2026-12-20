@@ -92,6 +92,8 @@ export default function PatientDashboard() {
   const t = useTranslations('patient.dashboard');
   const tEnums = useTranslations('enums');
   const { fullName } = usePatientSession();
+  const [cases, setCases] = useState<CaseRecord[]>([]);
+  const [selectedCaseId, setSelectedCaseId] = useState<string>('');
   const [activeCase, setActiveCase] = useState<CaseRecord | null>(null);
   const [lifecycleSnapshot, setLifecycleSnapshot] =
     useState<LifecycleSnapshotResponse | null>(null);
@@ -124,11 +126,22 @@ export default function PatientDashboard() {
         docRes.json(),
       ]);
 
-      const primaryCase: CaseRecord | null =
-        casesData.success && casesData.data?.cases?.length > 0
-          ? casesData.data.cases[0]
-          : null;
-      setActiveCase(primaryCase);
+      const allCases: CaseRecord[] =
+        casesData.success && Array.isArray(casesData.data?.cases)
+          ? (casesData.data.cases as CaseRecord[])
+          : [];
+      setCases(allCases);
+      const primaryCase: CaseRecord | null = allCases.length > 0 ? allCases[0] : null;
+      setSelectedCaseId((prev) =>
+        prev && allCases.some((c) => c.id === prev) ? prev : primaryCase?.id || ''
+      );
+      setActiveCase((prev) => {
+        const chosen =
+          prev && allCases.some((c) => c.id === prev.id)
+            ? allCases.find((c) => c.id === prev.id) || primaryCase
+            : primaryCase;
+        return chosen;
+      });
 
       if (appData.success && Array.isArray(appData.data?.appointments)) {
         const upcoming = appData.data.appointments.filter(
@@ -146,8 +159,12 @@ export default function PatientDashboard() {
       }
 
       if (primaryCase?.id) {
+        const initialId =
+          selectedCaseId && allCases.some((c) => c.id === selectedCaseId)
+            ? selectedCaseId
+            : primaryCase.id;
         try {
-          const lifecycleRes = await fetch(`/api/v1/cases/${primaryCase.id}/lifecycle`);
+          const lifecycleRes = await fetch(`/api/v1/cases/${initialId}/lifecycle`);
           if (lifecycleRes.ok) {
             const lifecycleJson = await lifecycleRes.json();
             if (lifecycleJson.success && lifecycleJson.data) {
@@ -168,7 +185,29 @@ export default function PatientDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [selectedCaseId]);
+
+  const handleSelectCase = useCallback(
+    async (nextCaseId: string) => {
+      setSelectedCaseId(nextCaseId);
+      const found = cases.find((c) => c.id === nextCaseId) || null;
+      setActiveCase(found);
+      setLifecycleSnapshot(null);
+      if (!found) return;
+      try {
+        const lifecycleRes = await fetch(`/api/v1/cases/${found.id}/lifecycle`);
+        if (lifecycleRes.ok) {
+          const lifecycleJson = await lifecycleRes.json();
+          if (lifecycleJson.success && lifecycleJson.data) {
+            setLifecycleSnapshot(lifecycleJson.data as LifecycleSnapshotResponse);
+          }
+        }
+      } catch (lifecycleErr) {
+        console.error('Failed to fetch selected case lifecycle snapshot', lifecycleErr);
+      }
+    },
+    [cases]
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -288,6 +327,29 @@ export default function PatientDashboard() {
           <p className="text-sm text-surface-500 mt-1 leading-relaxed">
             {t('subtitle')}
           </p>
+          {cases.length > 1 && (
+            <div className="mt-3 flex items-center gap-2">
+              <label
+                htmlFor="patient-dashboard-case-selector"
+                className="text-xs font-medium text-surface-600"
+              >
+                {t('currentStageLabel')}
+              </label>
+              <select
+                id="patient-dashboard-case-selector"
+                value={selectedCaseId}
+                onChange={(e) => void handleSelectCase(e.target.value)}
+                className="min-h-10 px-3 py-1.5 rounded-md border border-surface-300 bg-white text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
+              >
+                {cases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    #{c.id.slice(0, 8)} · {c.hospital?.name ? `${c.hospital.name} · ` : ''}
+                    {localizeEnumLabel(c.status, tEnums, 'status')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="bg-white border border-surface-200 rounded-lg px-4 py-3 shadow-2xs shrink-0 sm:min-w-[270px]">

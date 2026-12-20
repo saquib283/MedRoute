@@ -75,12 +75,14 @@ export async function getActiveCommissionRule(
       }
     }
 
-    // 2. Check for global category default rule
+    // 2. Check for global category default rule (respecting optional date window)
     const defaultRule = await prisma.commissionRule.findFirst({
       where: {
         category,
         partnerId: null,
         isActive: true,
+        OR: [{ startDate: null }, { startDate: { lte: now } }],
+        AND: [{ OR: [{ endDate: null }, { endDate: { gte: now } }] }],
       },
     });
 
@@ -91,7 +93,53 @@ export async function getActiveCommissionRule(
       };
     }
 
-    // 3. Fallback defaults if no rule in DB
+    // 3. For hospital surgical items without a matching CommissionRule, honor
+    //    active CommissionOverride -> Hospital.commissionRate -> SystemConfig.defaultCommissionRate
+    if (category === 'HOSPITAL_SURGICAL') {
+      if (partnerId) {
+        if (typeof prisma.commissionOverride?.findFirst === 'function') {
+          const activeOverride = await prisma.commissionOverride.findFirst({
+            where: {
+              hospitalId: partnerId,
+              startDate: { lte: now },
+              endDate: { gte: now },
+            },
+            orderBy: [{ createdAt: 'desc' }, { startDate: 'desc' }],
+            select: { rate: true },
+          });
+          if (activeOverride) {
+            return { ratePercent: Number(activeOverride.rate), flatFee: 0 };
+          }
+        }
+
+        if (typeof prisma.hospital?.findUnique === 'function') {
+          const hospital = await prisma.hospital.findUnique({
+            where: { id: partnerId },
+            select: { commissionRate: true },
+          });
+          if (
+            hospital?.commissionRate !== null &&
+            hospital?.commissionRate !== undefined &&
+            Number.isFinite(Number(hospital.commissionRate))
+          ) {
+            return { ratePercent: Number(hospital.commissionRate), flatFee: 0 };
+          }
+        }
+      }
+
+      if (typeof prisma.systemConfig?.findUnique === 'function') {
+        const defaultConfig = await prisma.systemConfig.findUnique({
+          where: { key: 'defaultCommissionRate' },
+          select: { value: true },
+        });
+        const configuredRate = defaultConfig ? Number.parseFloat(defaultConfig.value) : NaN;
+        if (Number.isFinite(configuredRate) && configuredRate >= 0 && configuredRate <= 100) {
+          return { ratePercent: configuredRate, flatFee: 0 };
+        }
+      }
+    }
+
+    // 4. Fallback defaults if no rule or hospital/config override in DB
     switch (category) {
       case 'HOSPITAL_SURGICAL':
         return { ratePercent: 12.5, flatFee: 0 };

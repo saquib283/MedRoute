@@ -207,7 +207,11 @@ export default function VerificationPage({
         ) : (
           <div className="space-y-6">
             {/* Verification Banner Card */}
-            <Card className="bg-white border border-success-500 p-6 sm:p-8 rounded-lg shadow-sm space-y-6">
+            <Card
+              className={`bg-white border p-6 sm:p-8 rounded-lg shadow-sm space-y-6 ${
+                data.isValid ? 'border-success-500' : 'border-danger-500'
+              }`}
+            >
               {/* Certificate Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
                 <div className="space-y-1.5">
@@ -215,10 +219,17 @@ export default function VerificationPage({
                     <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
                       {tVerify('certificateTitle')}
                     </h1>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
-                      <span>{tVerify('verifiedBadge')}</span>
-                    </span>
+                    {data.isValid ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-success-600" aria-hidden="true" />
+                        <span>{tVerify('verifiedBadge')}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-danger-50 text-danger-700 text-xs font-semibold border border-danger-200">
+                        <AlertCircle className="w-3.5 h-3.5 text-danger-600" aria-hidden="true" />
+                        <span>{tVerify('failedHeading')}</span>
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-surface-500">
                     {tVerify('legalNotice')}
@@ -229,11 +240,28 @@ export default function VerificationPage({
                   <span className="text-xs font-medium text-surface-500 block">
                     {tVerify('verificationCodeLabel')}
                   </span>
-                  <span className="text-base font-mono font-bold text-primary-700 tabular-nums">
+                  <span
+                    className={`text-base font-mono font-bold tabular-nums ${
+                      data.isValid ? 'text-primary-700' : 'text-danger-700'
+                    }`}
+                  >
                     {data.verificationCode}
                   </span>
                 </div>
               </div>
+
+              {!data.isValid && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3.5 rounded-md bg-danger-50 border border-danger-200 text-danger-800 text-xs sm:text-sm"
+                >
+                  <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">{tVerify('failedHeading')}</p>
+                    <p className="text-danger-700 mt-0.5 font-mono text-xs">{data.status}</p>
+                  </div>
+                </div>
+              )}
 
               {/* Certificate Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-surface-50 p-4 rounded-md border border-surface-200">
@@ -286,18 +314,33 @@ export default function VerificationPage({
               </div>
 
               {/* Cryptographic SHA-256 Digest */}
-              <div className="space-y-1.5 p-3.5 bg-surface-900 text-surface-100 rounded-md text-xs">
+              <div
+                className={`space-y-1.5 p-3.5 text-surface-100 rounded-md text-xs ${
+                  data.isValid ? 'bg-surface-900' : 'bg-danger-900 border border-danger-700'
+                }`}
+              >
                 <div className="flex items-center justify-between text-surface-300">
                   <div className="flex items-center gap-1.5 font-semibold">
-                    <Hash className="w-3.5 h-3.5 text-primary-300" aria-hidden="true" />
+                    <Hash
+                      className={`w-3.5 h-3.5 ${data.isValid ? 'text-primary-300' : 'text-danger-300'}`}
+                      aria-hidden="true"
+                    />
                     <span>{tVerify('digestHeading')}</span>
                   </div>
-                  <span className="text-xs text-success-300 font-semibold">
-                    {tVerify('tamperEvident')}
+                  <span
+                    className={`text-xs font-semibold ${
+                      data.isValid ? 'text-success-300' : 'text-danger-300'
+                    }`}
+                  >
+                    {data.isValid ? tVerify('tamperEvident') : data.status}
                   </span>
                 </div>
-                <p className="font-mono text-xs text-primary-200 break-all select-all pt-1">
-                  {data.documentHash}
+                <p
+                  className={`font-mono text-xs break-all select-all pt-1 ${
+                    data.isValid ? 'text-primary-200' : 'text-danger-200'
+                  }`}
+                >
+                  {data.documentHash || '—'}
                 </p>
               </div>
 

@@ -25,11 +25,12 @@ interface LedgerBooking {
   status: string;
   checkInDate: string;
   checkOutDate: string;
-  nights: number;
+  numNights?: number;
+  nights?: number;
   roomType: string;
   totalAmountUsd: number;
   commissionAmountUsd: number;
-  netPayoutUsd: number;
+  netPartnerPayoutUsd?: number;
   patient: {
     nationality: string;
     user: { fullName: string };
@@ -38,15 +39,15 @@ interface LedgerBooking {
 
 interface SettlementRow {
   id: string;
-  settlementNo: string;
-  invoiceRef: string;
-  grossAmountInr: number;
+  settlementNumber: string;
+  invoiceRef?: string | null;
+  grossAmount: number;
   commissionRate: number;
-  commissionAmountInr: number;
-  netPayableInr: number;
+  commissionAmount: number;
+  netPayable: number;
   status: string;
-  paymentMethod: string | null;
-  utrNumber: string | null;
+  paymentMethod?: string | null;
+  paymentReference: string | null;
   paidAt: string | null;
 }
 
@@ -137,11 +138,11 @@ export default function HotelFinancePage() {
       escapeCsvCell(b.roomType),
       escapeCsvCell(new Date(b.checkInDate).toISOString().slice(0, 10)),
       escapeCsvCell(new Date(b.checkOutDate).toISOString().slice(0, 10)),
-      escapeCsvCell(b.nights),
+      escapeCsvCell(b.numNights ?? b.nights ?? 0),
       escapeCsvCell(b.status),
-      escapeCsvCell(b.totalAmountUsd.toFixed(2)),
-      escapeCsvCell(b.commissionAmountUsd.toFixed(2)),
-      escapeCsvCell(b.netPayoutUsd.toFixed(2)),
+      escapeCsvCell((b.totalAmountUsd ?? 0).toFixed(2)),
+      escapeCsvCell((b.commissionAmountUsd ?? 0).toFixed(2)),
+      escapeCsvCell((b.netPartnerPayoutUsd ?? 0).toFixed(2)),
     ]);
     const csv = `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n')}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -351,7 +352,7 @@ export default function HotelFinancePage() {
                             {formatLocalizedDate(b.checkOutDate, locale)}
                           </p>
                           <p className="text-surface-500 mt-0.5">
-                            {t('nightsCount', { count: b.nights })}
+                            {t('nightsCount', { count: b.numNights ?? b.nights ?? 0 })}
                           </p>
                         </div>
                       </TableCell>
@@ -370,7 +371,7 @@ export default function HotelFinancePage() {
                         />
                       </TableCell>
                       <TableCell dataLabel={t('colNetPayout')} align="end" className="py-3.5 font-semibold text-success-700">
-                        <PriceTag amountInINR={b.netPayoutUsd} sourceCurrency="USD" size="sm" />
+                        <PriceTag amountInINR={b.netPartnerPayoutUsd ?? 0} sourceCurrency="USD" size="sm" />
                       </TableCell>
                       <TableCell dataLabel={t('colStatus')} className="py-3.5">
                         <StatusBadge status={b.status} size="sm" />
@@ -407,14 +408,14 @@ export default function HotelFinancePage() {
                   {settlements.map((s) => (
                     <TableRow key={s.id}>
                       <TableCell dataLabel={t('colVoucherNo')} className="py-3.5 font-mono text-xs font-semibold text-surface-900 tabular-nums">
-                        {s.settlementNo}
+                        {s.settlementNumber}
                       </TableCell>
                       <TableCell dataLabel={t('colInvoiceRef')} className="py-3.5 font-mono text-xs text-surface-600 tabular-nums">
-                        {s.invoiceRef}
+                        {s.invoiceRef || '—'}
                       </TableCell>
                       <TableCell dataLabel={t('colGrossInr')} align="end" className="py-3.5">
                         <PriceTag
-                          amountInINR={s.grossAmountInr}
+                          amountInINR={s.grossAmount}
                           sourceCurrency="INR"
                           size="sm"
                         />
@@ -423,7 +424,7 @@ export default function HotelFinancePage() {
                         <span>
                           {s.commissionRate}% (
                           <PriceTag
-                            amountInINR={s.commissionAmountInr}
+                            amountInINR={s.commissionAmount}
                             sourceCurrency="INR"
                             size="sm"
                           />
@@ -432,16 +433,16 @@ export default function HotelFinancePage() {
                       </TableCell>
                       <TableCell dataLabel={t('colNetPayableInr')} align="end" className="py-3.5 font-semibold text-success-700">
                         <PriceTag
-                          amountInINR={s.netPayableInr}
+                          amountInINR={s.netPayable}
                           sourceCurrency="INR"
                           size="sm"
                         />
                       </TableCell>
                       <TableCell dataLabel={t('colUtrRef')} className="py-3.5 text-xs text-surface-600">
-                        {s.utrNumber ? (
-                          <span className="font-mono text-surface-900">{s.utrNumber}</span>
+                        {s.paymentReference ? (
+                          <span className="font-mono text-surface-900">{s.paymentReference}</span>
                         ) : (
-                          <span>{s.paymentMethod || t('pendingUtr')}</span>
+                          <span>{s.paymentMethod || '—'}</span>
                         )}
                       </TableCell>
                       <TableCell dataLabel={t('colStatus')} className="py-3.5">

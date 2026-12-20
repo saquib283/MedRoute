@@ -161,17 +161,8 @@ export default function ManagerLayout({
     if (pathname.startsWith('/manager/leads/create')) {
       return t('layout.breadcrumbs.createLead');
     }
-    if (pathname.startsWith('/manager/leads/') && pathname.endsWith('/convert')) {
-      return t('layout.breadcrumbs.convertLead');
-    }
     if (pathname.startsWith('/manager/leads/')) {
       return t('layout.breadcrumbs.leadDossier');
-    }
-    if (pathname.startsWith('/manager/appointments/create')) {
-      return t('layout.breadcrumbs.createAppointment');
-    }
-    if (pathname.startsWith('/manager/billing/create')) {
-      return t('layout.breadcrumbs.createBill');
     }
     return undefined;
   }, [pathname, t]);
@@ -197,7 +188,7 @@ export default function ManagerLayout({
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         <Link
-          href="/manager/appointments/create"
+          href="/manager/appointments?book=1"
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
         >
           <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

@@ -170,7 +170,10 @@ export function VisaAndTravelConciergeCard({
   const [pendingRemoveAttendantIdx, setPendingRemoveAttendantIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    setIsEditing(!hasSavedLogistics);
+    const timer = setTimeout(() => {
+      setIsEditing(!hasSavedLogistics);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [caseId, hasSavedLogistics]);
 
   useEffect(() => {

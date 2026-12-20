@@ -585,7 +585,7 @@ export function PartnerHotelCreateForm() {
         title={t('title')}
         subtitle={t('subtitle')}
         breadcrumbs={[
-          { label: t('breadcrumbAdmin'), href: '/admin' },
+          { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
           { label: t('breadcrumbDirectory'), href: '/admin/accommodations' },
           { label: tAdmin('breadcrumbs.createAccommodation') },
         ]}

@@ -10,6 +10,12 @@ function canonicalize(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.map(canonicalize);
   if (typeof value === 'object') {
+    if (typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+      const jsonValue = (value as { toJSON: () => unknown }).toJSON();
+      if (jsonValue !== value) {
+        return canonicalize(jsonValue);
+      }
+    }
     const obj = value as Record<string, unknown>;
     const sorted: Record<string, unknown> = {};
     for (const key of Object.keys(obj).sort()) {
@@ -43,11 +49,11 @@ export function computeSha256(data: unknown): string {
 
 /**
  * Generates a verifiable proof receipt code
- * Format: MR-PROOF-YYYY-XXXXX (e.g. MR-PROOF-2026-K9X4M)
+ * Format: MR-PROOF-YYYY-XXXXXXXXXXXXXXXX (e.g. MR-PROOF-2026-A1B2C3D4E5F60718)
  */
 export function generateVerificationCode(prefix = 'MR-PROOF'): string {
   const year = new Date().getFullYear();
-  const randomChars = crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 5);
+  const randomChars = crypto.randomBytes(8).toString('hex').toUpperCase();
   return `${prefix}-${year}-${randomChars}`;
 }
 

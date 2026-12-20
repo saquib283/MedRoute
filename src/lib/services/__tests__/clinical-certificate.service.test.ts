@@ -351,9 +351,28 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
       status: 'FIT_TO_FLY_CLEARED',
     });
 
+    // Clearing Fit-to-Fly without the 5-point checklist is rejected with 400
+    const missingChecklistRes = await upsertCaseFitToFly({
+      caseId: 'case-1',
+      isCleared: true,
+      restrictions: 'Wheelchair assistance at airport; cabin pressurization standard.',
+      actor: { userId: 'doc-u-1', role: 'DOCTOR' },
+    });
+    expect(missingChecklistRes.ok).toBe(false);
+    if (!missingChecklistRes.ok) {
+      expect(missingChecklistRes.status).toBe(400);
+    }
+
     const docRes = await upsertCaseFitToFly({
       caseId: 'case-1',
       isCleared: true,
+      checklist: {
+        woundStable: true,
+        noTrappedGasRisk: true,
+        cardioRespiratoryStable: true,
+        hemoglobinCleared: true,
+        dvtProphylaxisPlan: true,
+      },
       restrictions: 'Wheelchair assistance at airport; cabin pressurization standard.',
       actor: { userId: 'doc-u-1', role: 'DOCTOR' },
     });

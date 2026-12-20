@@ -995,6 +995,8 @@
     "milestoneQuestion": "3 bosqichli boʻlib toʻlash yaratilsinmi?",
     "milestoneDesc": "Meʼyoriy muddatlar bilan 20% Avans, 50% Qabul va 30% Chiqarish hisob-fakturalarini avtomatik yaratadi.",
     "milestoneAria": "3 bosqichli boʻlib toʻlash yaratish",
+    "labelProcedureTitle": "Muolaja / Paket nomi",
+    "placeholderProcedureTitle": "masalan: Kardiojarrohlik va tiklanish paketi",
     "previewHeading": "Daromad taqsimotini jonli koʻrish",
     "hospitalGross": "Shifoxona yalpi ({currency})",
     "hospitalFee": "→ Shifoxona platforma toʻlovi ({pct}%)",

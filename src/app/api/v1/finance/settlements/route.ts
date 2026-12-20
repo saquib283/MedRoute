@@ -1,10 +1,25 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { SettlementStatus } from '@prisma/client';
+
+const ALLOWED_SETTLEMENT_TRANSITIONS: Record<SettlementStatus, SettlementStatus[]> = {
+  PENDING: ['APPROVED', 'DISPUTED'],
+  APPROVED: ['PROCESSED', 'DISPUTED'],
+  DISPUTED: ['APPROVED', 'PENDING'],
+  PROCESSED: [],
+};
+
+const updateSettlementSchema = z.object({
+  id: z.string().trim().min(1, 'Settlement id is required'),
+  status: z.enum(['PENDING', 'APPROVED', 'PROCESSED', 'DISPUTED']),
+  paymentReference: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(5000).nullable().optional(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -72,22 +87,42 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required to manage partner settlements', 403);
     }
 
-    const body = await request.json();
-    const { id, status, paymentReference, notes } = body;
-
-    if (!id || !status) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Settlement id and status are required', 400);
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
     }
 
-    const validStatuses: SettlementStatus[] = ['PENDING', 'APPROVED', 'PROCESSED', 'DISPUTED'];
-    if (!validStatuses.includes(status as SettlementStatus)) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid settlement status', 400);
+    const parsed = updateSettlementSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return apiError(ERROR_CODES.BAD_REQUEST, parsed.error.issues[0]?.message || 'Invalid settlement update', 400);
     }
+
+    const { id, status, paymentReference, notes } = parsed.data;
 
     const existing = await prisma.partnerSettlement.findUnique({
       where: { id },
     });
     if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Settlement record not found', 404);
+
+    const allowedNext = ALLOWED_SETTLEMENT_TRANSITIONS[existing.status] ?? [];
+    if (status === existing.status || !allowedNext.includes(status)) {
+      return apiError(
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        `Invalid settlement status transition from ${existing.status} to ${status}`,
+        400
+      );
+    }
+
+    const effectiveReference = paymentReference || existing.paymentReference?.trim() || '';
+    if (status === 'PROCESSED' && !effectiveReference) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'paymentReference is required before marking a settlement as PROCESSED',
+        400
+      );
+    }
 
     const updateData: Record<string, unknown> = {
       status,

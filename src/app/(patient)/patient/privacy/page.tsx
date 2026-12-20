@@ -69,9 +69,9 @@ export default function PatientPrivacyPage() {
         const list = Array.isArray(grvJson?.data?.grievances) ? grvJson.data.grievances : [];
         const matched = new Set<string>();
         for (const g of list as Array<{ subject?: string; description?: string; status?: string }>) {
-          if (g.status === 'CLOSED') continue;
+          if (g.status === 'RESOLVED') continue;
           const haystack = `${g.subject || ''} ${g.description || ''}`;
-          const codeMatches = haystack.match(/MR-PROOF-[A-Z0-9-]+/g);
+          const codeMatches = haystack.match(/(?:MR-PROOF|MR-RCPT)-[A-Z0-9-]+/g);
           if (codeMatches) {
             codeMatches.forEach((code) => matched.add(code));
           }

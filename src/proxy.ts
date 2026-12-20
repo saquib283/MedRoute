@@ -17,6 +17,45 @@ import {
 import { checkMaintenanceActive } from '@/lib/services/system-settings.service';
 import type { UserRole } from '@prisma/client';
 
+function stripUserHeaders(headers: Headers): Headers {
+  const cleanHeaders = new Headers(headers);
+  cleanHeaders.delete('x-user-id');
+  cleanHeaders.delete('x-user-role');
+  cleanHeaders.delete('x-user-email');
+  cleanHeaders.delete('x-user-hospital-id');
+  cleanHeaders.delete('x-user-hotel-id');
+  cleanHeaders.delete('x-user-full-name');
+  return cleanHeaders;
+}
+
+function attachUserHeaders(
+  headers: Headers,
+  payload: Awaited<ReturnType<typeof verifyAccessToken>>
+): void {
+  headers.set('x-user-id', payload.userId);
+  headers.set('x-user-role', payload.role);
+  headers.set('x-user-email', payload.email);
+  if (payload.hospitalId) {
+    headers.set('x-user-hospital-id', payload.hospitalId as string);
+  }
+  if (payload.hotelId) {
+    headers.set('x-user-hotel-id', payload.hotelId as string);
+  }
+  if (payload.fullName) {
+    headers.set('x-user-full-name', payload.fullName as string);
+  }
+}
+
+function extractToken(request: NextRequest): string | undefined {
+  const cookieToken = request.cookies.get('access_token')?.value;
+  if (cookieToken) return cookieToken;
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && /^Bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^Bearer\s+/i, '').trim() || undefined;
+  }
+  return undefined;
+}
+
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -25,15 +64,33 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Hybrid public route: allow unauthenticated locale read/write,
+  // but attach verified x-user-* headers when a valid JWT is present.
+  if (pathname === '/api/v1/auth/locale') {
+    const cleanHeaders = stripUserHeaders(request.headers);
+    const token = extractToken(request);
+    if (token) {
+      try {
+        const payload = await verifyAccessToken(token);
+        attachUserHeaders(cleanHeaders, payload);
+      } catch {
+        // Ignore invalid/expired token and continue as unauthenticated
+      }
+    }
+    return NextResponse.next({ request: { headers: cleanHeaders } });
+  }
+
+  // Public read access for exchange rates (mutations require JWT auth + ADMIN role in handler)
+  const isPublicCurrencyRatesRead =
+    (pathname === '/api/v1/currency/rates' || pathname.startsWith('/api/v1/currency/rates/')) &&
+    (request.method === 'GET' || request.method === 'HEAD');
+
   // Allow public routes (strip any client-spoofed internal auth headers first)
-  if (PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(route + '/'))) {
-    const cleanHeaders = new Headers(request.headers);
-    cleanHeaders.delete('x-user-id');
-    cleanHeaders.delete('x-user-role');
-    cleanHeaders.delete('x-user-email');
-    cleanHeaders.delete('x-user-hospital-id');
-    cleanHeaders.delete('x-user-hotel-id');
-    cleanHeaders.delete('x-user-full-name');
+  if (
+    isPublicCurrencyRatesRead ||
+    PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(route + '/'))
+  ) {
+    const cleanHeaders = stripUserHeaders(request.headers);
     return NextResponse.next({ request: { headers: cleanHeaders } });
   }
 
@@ -45,10 +102,7 @@ export default async function proxy(request: NextRequest) {
   // ─── Extract and verify JWT ───────────────────────────────────
 
   // Extract JWT (HttpOnly cookie first for browser requests, fallback header for API clients)
-  const cookieToken = request.cookies.get('access_token')?.value;
-  const authHeader = request.headers.get('authorization');
-  const token = cookieToken || authHeader?.replace('Bearer ', '');
-
+  const token = extractToken(request);
 
   if (!token) {
     // API routes return 401, page routes redirect to login
@@ -72,8 +126,12 @@ export default async function proxy(request: NextRequest) {
     const role = payload.role as UserRole;
 
     // Check if the route requires a specific role
-    const isProtectedRoute = Object.keys(ROUTE_ROLES).some((prefix) =>
-      pathname.startsWith(prefix) || pathname.startsWith(`/api/v1${prefix}`)
+    const isProtectedRoute = Object.keys(ROUTE_ROLES).some(
+      (prefix) =>
+        pathname === prefix ||
+        pathname.startsWith(`${prefix}/`) ||
+        pathname === `/api/v1${prefix}` ||
+        pathname.startsWith(`/api/v1${prefix}/`)
     );
 
     if (isProtectedRoute) {
@@ -127,22 +185,8 @@ export default async function proxy(request: NextRequest) {
 
     // ─── Inject user info into request headers ──────────────────
 
-    const requestHeaders = new Headers(request.headers);
-    requestHeaders.delete('x-user-hospital-id');
-    requestHeaders.delete('x-user-hotel-id');
-    requestHeaders.delete('x-user-full-name');
-    requestHeaders.set('x-user-id', payload.userId);
-    requestHeaders.set('x-user-role', payload.role);
-    requestHeaders.set('x-user-email', payload.email);
-    if (payload.hospitalId) {
-      requestHeaders.set('x-user-hospital-id', payload.hospitalId as string);
-    }
-    if (payload.hotelId) {
-      requestHeaders.set('x-user-hotel-id', payload.hotelId as string);
-    }
-    if (payload.fullName) {
-      requestHeaders.set('x-user-full-name', payload.fullName as string);
-    }
+    const requestHeaders = stripUserHeaders(request.headers);
+    attachUserHeaders(requestHeaders, payload);
 
     return NextResponse.next({
       request: {

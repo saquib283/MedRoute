@@ -29,6 +29,7 @@ export interface OnboardPatientInput {
   urgencyLevel?: UrgencyLevel;
   assignedManagerId?: string | null;
   initialCaseNotes?: string;
+  inquiryRef?: string;
 }
 
 export interface OnboardPatientMeta {
@@ -128,8 +129,64 @@ export async function onboardPatient(
   const encryptedPassport = trimmedPassport.length > 0 ? encrypt(trimmedPassport) : '';
   const urgencyLevel: UrgencyLevel = input.urgencyLevel || 'ROUTINE';
   const dobDate = new Date(input.dob);
+  const normalizedInquiryRef = input.inquiryRef?.trim() || '';
 
   return prisma.$transaction(async (tx) => {
+    let matchedLead: {
+      id: string;
+      referenceNo: string;
+      status: string;
+      assignedManagerId: string | null;
+      convertedPatientId: string | null;
+      convertedCaseId: string | null;
+      firstRespondedAt: Date | null;
+      referralPartnerId: string | null;
+    } | null = null;
+
+    if (normalizedInquiryRef && typeof tx.lead?.findUnique === 'function') {
+      const candidate = await tx.lead.findUnique({
+        where: { referenceNo: normalizedInquiryRef },
+        select: {
+          id: true,
+          referenceNo: true,
+          status: true,
+          assignedManagerId: true,
+          convertedPatientId: true,
+          convertedCaseId: true,
+          firstRespondedAt: true,
+          referralPartnerId: true,
+        },
+      });
+      if (
+        candidate &&
+        candidate.status !== 'CONVERTED' &&
+        candidate.status !== 'LOST' &&
+        !candidate.convertedCaseId &&
+        !candidate.convertedPatientId
+      ) {
+        matchedLead = candidate;
+      }
+    }
+
+    let effectiveManagerId = resolvedManagerId;
+    if (
+      input.assignedManagerId === undefined &&
+      matchedLead?.assignedManagerId &&
+      matchedLead.assignedManagerId !== effectiveManagerId
+    ) {
+      let canUseLeadManager = true;
+      if (typeof tx.user?.findUnique === 'function') {
+        const leadMgr = await tx.user.findUnique({
+          where: { id: matchedLead.assignedManagerId, role: 'MANAGER', isActive: true },
+          select: { id: true, role: true, isActive: true },
+        });
+        canUseLeadManager = Boolean(leadMgr && leadMgr.role === 'MANAGER' && leadMgr.isActive);
+      }
+      if (canUseLeadManager) {
+        effectiveManagerId = matchedLead.assignedManagerId;
+      }
+    }
+
     const user = await tx.user.create({
       data: {
         email: normalizedEmail,
@@ -162,7 +219,7 @@ export async function onboardPatient(
         primaryLanguage: input.primaryLanguage?.trim() || null,
         medicalCondition: input.medicalCondition?.trim() || null,
         urgencyLevel,
-        assignedManagerId: resolvedManagerId,
+        assignedManagerId: effectiveManagerId,
       },
     });
 
@@ -175,7 +232,10 @@ export async function onboardPatient(
     const initialCase = await tx.case.create({
       data: {
         patientId: patient.id,
-        managerId: resolvedManagerId,
+        managerId: effectiveManagerId,
+        ...(matchedLead?.referralPartnerId
+          ? { referralPartnerId: matchedLead.referralPartnerId }
+          : {}),
         status: 'INQUIRY_RECEIVED',
         isUrgent: urgencyLevel === 'URGENT',
         notes:
@@ -212,18 +272,58 @@ export async function onboardPatient(
         newValue: {
           userId: user.id,
           email: user.email,
-          assignedManagerId: resolvedManagerId,
+          assignedManagerId: effectiveManagerId,
           initialCaseId: initialCase.id,
         },
         ipAddress: meta?.ipAddress ?? null,
       },
     });
 
-    if (resolvedManagerId) {
+    if (matchedLead && typeof tx.lead?.updateMany === 'function') {
+      const linkedAt = new Date();
+      const claimedLead = await tx.lead.updateMany({
+        where: {
+          id: matchedLead.id,
+          status: { notIn: ['CONVERTED', 'LOST'] },
+          convertedCaseId: null,
+          convertedPatientId: null,
+        },
+        data: {
+          status: 'CONVERTED',
+          convertedPatientId: patient.id,
+          convertedCaseId: initialCase.id,
+          convertedAt: linkedAt,
+          ...(matchedLead.firstRespondedAt ? {} : { firstRespondedAt: linkedAt }),
+          ...(!matchedLead.assignedManagerId && effectiveManagerId
+            ? { assignedManagerId: effectiveManagerId }
+            : {}),
+        },
+      });
+
+      if (claimedLead.count === 1 && typeof tx.leadActivity?.create === 'function') {
+        await tx.leadActivity.create({
+          data: {
+            leadId: matchedLead.id,
+            actorId: meta?.actorId || user.id,
+            activityType: 'CONVERSION',
+            summary: `Self-registered via inquiry handoff (Patient & Case #${initialCase.id.slice(0, 8)})`,
+            details: {
+              mode: 'SELF_REGISTER_HANDOFF',
+              referenceNo: matchedLead.referenceNo,
+              patientId: patient.id,
+              caseId: initialCase.id,
+            },
+            completedAt: linkedAt,
+          },
+        });
+      }
+    }
+
+    if (effectiveManagerId) {
       await tx.notification.createMany({
         data: [
           {
-            userId: resolvedManagerId,
+            userId: effectiveManagerId,
             channel: 'IN_APP',
             title: 'New Patient Assigned',
             body: `${user.fullName} has been onboarded and assigned to you (Case #${initialCase.id.substring(0, 8)}).`,

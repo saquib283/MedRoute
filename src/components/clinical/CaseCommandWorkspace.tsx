@@ -18,6 +18,8 @@ import { useTranslations, useLocale } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { PriceTag } from '@/components/ui/PriceTag';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -212,6 +214,22 @@ interface CaseRecord {
   fitToFlyClearance?: FitToFlyRecord | null;
 }
 
+interface HospitalQuoteSummary {
+  id: string;
+  title: string;
+  description?: string | null;
+  estimatedStayDays: number;
+  icuDays?: number;
+  roomCategory?: string | null;
+  estimatedCost: number | string;
+  currency: string;
+  status: string;
+  validUntil?: string | null;
+  createdAt: string;
+  hospital?: { id: string; name: string; city: string } | null;
+  doctor?: { id: string; fullName: string; specialisation?: { name: string } | null } | null;
+}
+
 interface LifecycleSnapshotData {
   case: CaseRecord;
   hospital: HospitalDirectoryItem | null;
@@ -224,6 +242,7 @@ interface LifecycleSnapshotData {
   documents: CaseDocumentSummary[];
   medicalBills: MedicalBillSummary[];
   hotelBookings: HotelBookingSummary[];
+  hospitalQuotes?: HospitalQuoteSummary[];
   availableHospitals?: HospitalDirectoryItem[];
   availableDoctors?: DoctorDirectoryItem[];
 }
@@ -585,7 +604,7 @@ export function CaseCommandWorkspace({
       hasVerifiedPassport,
       hasClearedFitToFly,
       unpaidBillCount,
-      overrideReason: overrideReason.trim() || escalationNote.trim() || null,
+      overrideReason: role === 'ADMIN' ? overrideReason.trim() || null : null,
     });
     if (rawResult.ok) return rawResult;
     const translatedKey = GUARDRAIL_MSG_TO_KEY[rawResult.message];
@@ -601,7 +620,6 @@ export function CaseCommandWorkspace({
     hasClearedFitToFly,
     unpaidBillCount,
     overrideReason,
-    escalationNote,
     t,
   ]);
 
@@ -783,7 +801,6 @@ export function CaseCommandWorkspace({
               notes: caseNotes,
               isUrgent,
               escalationNote: escalationNote.trim() || null,
-              ...(overrideReason.trim() ? { overrideReason: overrideReason.trim() } : {}),
             };
 
       const res = await fetch(endpoint, {
@@ -1738,8 +1755,8 @@ export function CaseCommandWorkspace({
                 </div>
               )}
 
-              {/* Administrative Override Input — rendered ONLY when a guardrail or rollback/reopen requires it */}
-              {!(isClosed && role === 'MANAGER') &&
+              {/* Administrative Override Input — ADMIN only when a guardrail or rollback/reopen requires it */}
+              {role === 'ADMIN' &&
                 (!rawGuardWithoutOverride.ok ||
                   Boolean(overrideReason.trim()) ||
                   (isClosed && targetStatus !== 'CLOSED')) && (
@@ -2238,6 +2255,76 @@ export function CaseCommandWorkspace({
                 </form>
               </Card>
             )}
+
+            {/* Read-only Submitted Partner Hospital Quotes */}
+            <Card className="p-5 space-y-4">
+              <div className="pb-3 border-b border-surface-200 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-semibold text-surface-900 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                    <span>Hospital Quotes ({snapshot.hospitalQuotes?.length ?? 0})</span>
+                  </h2>
+                  <p className="text-xs text-surface-600 mt-0.5">
+                    Read-only quotations submitted by partner hospitals for this case.
+                  </p>
+                </div>
+              </div>
+
+              {!snapshot.hospitalQuotes || snapshot.hospitalQuotes.length === 0 ? (
+                <div className="p-5 rounded-md bg-surface-50 border border-dashed border-surface-300 text-center text-xs text-surface-500">
+                  No partner hospital quotes submitted yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {snapshot.hospitalQuotes.map((quote) => (
+                    <div
+                      key={quote.id}
+                      className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-sm font-semibold text-surface-900">{quote.title}</p>
+                          <p className="text-surface-600">
+                            {quote.hospital?.name || 'Partner Hospital'}
+                            {quote.hospital?.city ? ` (${quote.hospital.city})` : ''}
+                            {quote.doctor?.fullName
+                              ? ` · ${formatDoctorDisplayName(quote.doctor.fullName)}`
+                              : ''}
+                          </p>
+                        </div>
+                        <div className="text-end shrink-0 space-y-1">
+                          <div className="text-sm font-semibold text-surface-900 tabular-nums">
+                            <PriceTag
+                              amountInINR={quote.estimatedCost}
+                              sourceCurrency={quote.currency || 'USD'}
+                              showCode
+                            />
+                          </div>
+                          <StatusBadge status={quote.status} />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-surface-600 tabular-nums">
+                        <span>Stay: {quote.estimatedStayDays}d</span>
+                        {quote.icuDays !== undefined && quote.icuDays > 0 && (
+                          <span>ICU: {quote.icuDays}d</span>
+                        )}
+                        {quote.roomCategory && <span>Room: {quote.roomCategory}</span>}
+                        {quote.validUntil && (
+                          <span>
+                            Valid until: {formatLocalizedDate(quote.validUntil, locale, 'short')}
+                          </span>
+                        )}
+                      </div>
+                      {quote.description && (
+                        <p className="text-surface-700 leading-relaxed whitespace-pre-line pt-2 border-t border-surface-200">
+                          {quote.description}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
           </div>
 
           {/* Right Column: Formal MedicalBill Quick-Link & Case Invoice Summary */}

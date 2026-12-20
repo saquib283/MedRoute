@@ -172,6 +172,7 @@ export default function RegisterPage() {
         dob: formData.dob,
         primaryLanguage: formData.primaryLanguage.trim() || undefined,
         medicalCondition: formData.medicalCondition.trim() || undefined,
+        inquiryRef: inquiryRef.trim() || undefined,
       };
 
       const res = await fetch('/api/v1/auth/register', {

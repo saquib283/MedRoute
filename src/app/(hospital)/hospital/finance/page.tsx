@@ -81,17 +81,31 @@ export default function HospitalFinancePage() {
 
   const filteredLedger = ledger.filter((item) => {
     if (filter === 'SETTLED') return item.settlementStatus === 'SETTLED';
-    if (filter === 'PENDING') return item.settlementStatus === 'PENDING_COLLECTION';
+    if (filter === 'PENDING') {
+      return (
+        item.settlementStatus === 'PENDING_COLLECTION' &&
+        item.status !== 'CANCELLED' &&
+        item.status !== 'REFUNDED'
+      );
+    }
     return true;
   });
+
+  const activeLedger = useMemo(
+    () =>
+      ledger.filter(
+        (item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED'
+      ),
+    [ledger]
+  );
 
   const normalizedTotals = useMemo(() => {
     let grossINR = 0;
     let commissionINR = 0;
     let netINR = 0;
     const currencies = new Set<string>();
-    for (const item of ledger) {
-      const cur = item.currency || 'USD';
+    for (const item of activeLedger) {
+      const cur = item.currency || 'INR';
       currencies.add(cur);
       grossINR += convert(item.grossAmount, cur);
       commissionINR += convert(item.commissionAmount, cur);
@@ -104,7 +118,7 @@ export default function HospitalFinancePage() {
       isMixedCurrency: currencies.size > 1,
       uniformCurrency: currencies.size === 1 ? Array.from(currencies)[0] : null,
     };
-  }, [ledger, convert]);
+  }, [activeLedger, convert]);
 
   const handleExportCsv = () => {
     toast.success(t('exportToast'));
@@ -124,7 +138,7 @@ export default function HospitalFinancePage() {
       csvCell(l.invoiceNumber),
       csvCell(l.patientName),
       csvCell(l.patientNationality),
-      csvCell(l.currency || 'USD'),
+      csvCell(l.currency || 'INR'),
       csvCell(l.grossAmount),
       csvCell(`${l.commissionRate}%`),
       csvCell(l.commissionAmount),
@@ -161,13 +175,13 @@ export default function HospitalFinancePage() {
           <StatCard
             title={t('grossTitle')}
             value={
-              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.grossINR, 'INR')}</span>
               ) : (
                 <PriceTag
                   size="2xl"
                   amountInINR={summary.totalGross}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
                 />
               )
             }
@@ -182,13 +196,13 @@ export default function HospitalFinancePage() {
           <StatCard
             title={t('feeTitle')}
             value={
-              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.commissionINR, 'INR')}</span>
               ) : (
                 <PriceTag
                   size="2xl"
                   amountInINR={summary.totalCommission}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
                 />
               )
             }
@@ -199,13 +213,13 @@ export default function HospitalFinancePage() {
           <StatCard
             title={t('netTitle')}
             value={
-              ledger.length > 0 && normalizedTotals.isMixedCurrency ? (
+              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
                 <span className="tabular-nums">{format(normalizedTotals.netINR, 'INR')}</span>
               ) : (
                 <PriceTag
                   size="2xl"
                   amountInINR={summary.totalNetHospital}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'USD'}
+                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
                 />
               )
             }
@@ -305,14 +319,14 @@ export default function HospitalFinancePage() {
                       <span className="font-semibold text-surface-900 block">
                         <PriceTag
                           amountInINR={item.grossAmount}
-                          sourceCurrency={item.currency || 'USD'}
+                          sourceCurrency={item.currency || 'INR'}
                         />
                       </span>
                       <span className="text-xs text-surface-500 block mt-0.5">
                         {t('colFeeRate', { rate: effectiveRate })}:{' '}
                         <PriceTag
                           amountInINR={item.commissionAmount}
-                          sourceCurrency={item.currency || 'USD'}
+                          sourceCurrency={item.currency || 'INR'}
                           size="xs"
                           className="font-normal text-surface-600"
                         />
@@ -321,7 +335,7 @@ export default function HospitalFinancePage() {
                     <TableCell align="end" numeric className="font-semibold text-success-700">
                       <PriceTag
                         amountInINR={item.netPayableToHospital}
-                        sourceCurrency={item.currency || 'USD'}
+                        sourceCurrency={item.currency || 'INR'}
                       />
                     </TableCell>
                     <TableCell align="end">
@@ -332,7 +346,7 @@ export default function HospitalFinancePage() {
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>{t('settledStatus')}</span>
                           </span>
-                        ) : (
+                        ) : item.status === 'CANCELLED' || item.status === 'REFUNDED' ? null : (
                           <span className="inline-flex items-center gap-1 text-warning-700 font-medium text-xs">
                             <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>{t('pendingCollectionStatus')}</span>

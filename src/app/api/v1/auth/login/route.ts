@@ -10,9 +10,33 @@ import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt';
 import { loginSchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { setAuthCookies } from '@/lib/api/auth-helper';
+import { setAuthCookies, getClientIP } from '@/lib/api/auth-helper';
 import { cookies } from 'next/headers';
 import { LOCALE_COOKIE, normalizeLocale } from '@/i18n/config';
+
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 20;
+const loginAttempts = new Map<string, number[]>();
+
+function checkLoginRateLimit(key: string): number | null {
+  const now = Date.now();
+  const cutoff = now - LOGIN_RATE_WINDOW_MS;
+  if (loginAttempts.size > 2000) {
+    for (const [k, ts] of loginAttempts.entries()) {
+      const fresh = ts.filter((t) => t > cutoff);
+      if (fresh.length === 0) loginAttempts.delete(k);
+      else loginAttempts.set(k, fresh);
+    }
+  }
+  const recent = (loginAttempts.get(key) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= LOGIN_MAX_ATTEMPTS) {
+    loginAttempts.set(key, recent);
+    return Math.max(1, Math.ceil((recent[0] + LOGIN_RATE_WINDOW_MS - now) / 1000));
+  }
+  recent.push(now);
+  loginAttempts.set(key, recent);
+  return null;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -30,6 +54,18 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password } = result.data;
+
+    const rateKey = `${getClientIP(request)}:${email.toLowerCase()}`;
+    const retryAfterSec = checkLoginRateLimit(rateKey);
+    if (retryAfterSec !== null) {
+      const res = apiError(
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+        'Too many login attempts. Please try again later.',
+        429
+      );
+      res.headers.set('Retry-After', String(retryAfterSec));
+      return res;
+    }
 
     // Find user
     const user = await prisma.user.findUnique({

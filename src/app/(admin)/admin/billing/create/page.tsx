@@ -5,7 +5,7 @@
  * Full page for creating multi-party split invoices or 3-stage milestone installments.
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useId } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -18,6 +18,7 @@ import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency/currencies';
 import { translateApiError } from '@/lib/i18n/format';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import {
@@ -76,6 +77,8 @@ export default function CreateMasterInvoicePage() {
   const [selectedHotelId, setSelectedHotelId] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [isMilestoneMode, setIsMilestoneMode] = useState(false);
+  const [procedureTitle, setProcedureTitle] = useState('Inpatient Surgical & Hospital Care');
+  const procedureTitleId = useId();
 
   // Line items
   const [lineItems, setLineItems] = useState<LineItem[]>([
@@ -126,6 +129,7 @@ export default function CreateMasterInvoicePage() {
             selectedHotelId: initHotelId,
             currency: 'USD',
             isMilestoneMode: false,
+            procedureTitle: 'Inpatient Surgical & Hospital Care',
             lineItems: [{ description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }],
           })
         );
@@ -192,9 +196,10 @@ export default function CreateMasterInvoicePage() {
         selectedHotelId,
         currency,
         isMilestoneMode,
+        procedureTitle,
         lineItems,
       }),
-    [selectedCaseId, selectedHospitalId, selectedHotelId, currency, isMilestoneMode, lineItems]
+    [selectedCaseId, selectedHospitalId, selectedHotelId, currency, isMilestoneMode, procedureTitle, lineItems]
   );
 
   const isDirty =
@@ -233,7 +238,7 @@ export default function CreateMasterInvoicePage() {
             hotelId: selectedHotelId || null,
             totalPackageCost: subtotal,
             currency,
-            procedureTitle: 'Inpatient Surgical & Hospital Care',
+            procedureTitle: procedureTitle.trim() || 'Inpatient Surgical & Hospital Care',
           }),
         });
 
@@ -320,15 +325,15 @@ export default function CreateMasterInvoicePage() {
 
               <Select
                 label={t('labelCurrency')}
+                searchable
                 value={currency}
                 onChange={(val) => setCurrency(val)}
-                options={[
-                  { value: 'USD', label: t('currencies.USD') },
-                  { value: 'INR', label: t('currencies.INR') },
-                  { value: 'EUR', label: t('currencies.EUR') },
-                  { value: 'GBP', label: t('currencies.GBP') },
-                  { value: 'AED', label: t('currencies.AED') },
-                ]}
+                options={Object.values(SUPPORTED_CURRENCIES).map((meta) => ({
+                  value: meta.code,
+                  label: t.has(`currencies.${meta.code}`)
+                    ? t(`currencies.${meta.code}`)
+                    : `${meta.code} (${meta.symbol}) — ${meta.name}`,
+                }))}
               />
 
               <Select
@@ -355,24 +360,50 @@ export default function CreateMasterInvoicePage() {
             </div>
 
             {/* Invoicing Mode Switch */}
-            <div className="p-4 bg-primary-50 rounded-md border border-primary-200/80 flex items-center justify-between gap-4 text-xs">
-              <div className="space-y-0.5">
-                <span className="font-semibold text-primary-950 block">{t('milestoneQuestion')}</span>
-                <p className="text-primary-800 text-xs">
-                  {t('milestoneDesc')}
-                </p>
+            <div className="p-4 bg-primary-50 rounded-md border border-primary-200/80 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <span className="font-semibold text-primary-950 block">{t('milestoneQuestion')}</span>
+                  <p className="text-primary-800 text-xs">
+                    {t('milestoneDesc')}
+                  </p>
+                </div>
+
+                <label className="relative inline-flex items-center min-h-[44px] px-1 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    aria-label={t('milestoneAria')}
+                    checked={isMilestoneMode}
+                    onChange={(e) => setIsMilestoneMode(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform transition-colors peer-checked:bg-primary-900"></div>
+                </label>
               </div>
 
-              <label className="relative inline-flex items-center min-h-[44px] px-1 cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  aria-label={t('milestoneAria')}
-                  checked={isMilestoneMode}
-                  onChange={(e) => setIsMilestoneMode(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform transition-colors peer-checked:bg-primary-900"></div>
-              </label>
+              {isMilestoneMode && (
+                <div>
+                  <label
+                    htmlFor={procedureTitleId}
+                    className="block text-[13px] font-medium text-primary-950 mb-1"
+                  >
+                    {t.has('labelProcedureTitle') ? t('labelProcedureTitle') : 'Procedure / Package Title'}
+                  </label>
+                  <input
+                    id={procedureTitleId}
+                    type="text"
+                    required
+                    value={procedureTitle}
+                    onChange={(e) => setProcedureTitle(e.target.value)}
+                    placeholder={
+                      t.has('placeholderProcedureTitle')
+                        ? t('placeholderProcedureTitle')
+                        : 'e.g. Inpatient Surgical & Hospital Care'
+                    }
+                    className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  />
+                </div>
+              )}
             </div>
           </Card>
 

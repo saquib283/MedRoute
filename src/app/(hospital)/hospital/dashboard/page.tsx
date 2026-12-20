@@ -4,9 +4,10 @@
  * Afzal Healthcare (MediRoute India) — Hospital International Patient Services (IPS) Command Center
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
@@ -64,21 +65,39 @@ interface HospitalDashboardData {
   }[];
 }
 
+interface FinanceLedgerRow {
+  grossAmount: number;
+  commissionAmount: number;
+  currency: string;
+  status: string;
+}
+
 export default function HospitalDashboardPage() {
   const t = useTranslations('portals.hospital.dashboard');
   const tErrors = useTranslations('errors');
+  const { convert, format } = useCurrency();
   const [data, setData] = useState<HospitalDashboardData | null>(null);
+  const [financeLedger, setFinanceLedger] = useState<FinanceLedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/v1/hospital/dashboard');
+      const [res, finRes] = await Promise.all([
+        fetch('/api/v1/hospital/dashboard'),
+        fetch('/api/v1/hospital/finance').catch(() => null),
+      ]);
       const json = await res.json();
       if (json.success && json.data) {
         setData(json.data);
       } else {
         toast.error(translateApiError(json.error, tErrors, t('loadError')));
+      }
+      if (finRes?.ok) {
+        const finJson = await finRes.json().catch(() => null);
+        if (finJson?.success && Array.isArray(finJson.data?.ledger)) {
+          setFinanceLedger(finJson.data.ledger as FinanceLedgerRow[]);
+        }
       }
     } catch {
       toast.error(t('networkError'));
@@ -86,6 +105,45 @@ export default function HospitalDashboardPage() {
       setLoading(false);
     }
   }, [t, tErrors]);
+
+  const billingTotals = useMemo(() => {
+    const active = financeLedger.filter(
+      (item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED'
+    );
+    if (active.length === 0) {
+      return {
+        hasLedger: false,
+        isMixedCurrency: false,
+        uniformCurrency: 'INR',
+        grossINR: data?.stats.grossHospitalBilled ?? 0,
+        commissionINR: data?.stats.commissionDueToMedroute ?? 0,
+        grossRaw: data?.stats.grossHospitalBilled ?? 0,
+        commissionRaw: data?.stats.commissionDueToMedroute ?? 0,
+      };
+    }
+    const currencies = new Set<string>();
+    let grossINR = 0;
+    let commissionINR = 0;
+    let grossRaw = 0;
+    let commissionRaw = 0;
+    for (const item of active) {
+      const cur = item.currency || 'INR';
+      currencies.add(cur);
+      grossINR += convert(item.grossAmount, cur);
+      commissionINR += convert(item.commissionAmount, cur);
+      grossRaw += item.grossAmount;
+      commissionRaw += item.commissionAmount;
+    }
+    return {
+      hasLedger: true,
+      isMixedCurrency: currencies.size > 1,
+      uniformCurrency: currencies.size === 1 ? Array.from(currencies)[0] : 'INR',
+      grossINR,
+      commissionINR,
+      grossRaw,
+      commissionRaw,
+    };
+  }, [financeLedger, convert, data]);
 
   useEffect(() => {
     queueMicrotask(() => fetchDashboard());
@@ -156,11 +214,15 @@ export default function HospitalDashboardPage() {
         <StatCard
           title={t('grossBilling')}
           value={
-            <PriceTag
-              size="2xl"
-              amountInINR={data.stats.grossHospitalBilled}
-              sourceCurrency="USD"
-            />
+            billingTotals.hasLedger && billingTotals.isMixedCurrency ? (
+              <span className="tabular-nums">{format(billingTotals.grossINR, 'INR')}</span>
+            ) : (
+              <PriceTag
+                size="2xl"
+                amountInINR={billingTotals.grossRaw}
+                sourceCurrency={billingTotals.uniformCurrency}
+              />
+            )
           }
           subtitle={t('grossBillingSub')}
           variant="success"
@@ -169,11 +231,15 @@ export default function HospitalDashboardPage() {
         <StatCard
           title={t('facilitationFee')}
           value={
-            <PriceTag
-              size="2xl"
-              amountInINR={data.stats.commissionDueToMedroute}
-              sourceCurrency="USD"
-            />
+            billingTotals.hasLedger && billingTotals.isMixedCurrency ? (
+              <span className="tabular-nums">{format(billingTotals.commissionINR, 'INR')}</span>
+            ) : (
+              <PriceTag
+                size="2xl"
+                amountInINR={billingTotals.commissionRaw}
+                sourceCurrency={billingTotals.uniformCurrency}
+              />
+            )
           }
           subtitle={
             data.stats.commissionRate != null

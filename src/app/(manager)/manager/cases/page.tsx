@@ -10,7 +10,6 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -118,7 +117,6 @@ export default function CasesPipeline() {
   const [escalationNote, setEscalationNote] = useState('');
   const [escalationLatchedOpen, setEscalationLatchedOpen] = useState(false);
   const [targetStatus, setTargetStatus] = useState<string>('INQUIRY_RECEIVED');
-  const [overrideReason, setOverrideReason] = useState('');
   const [showStagePicker, setShowStagePicker] = useState(false);
   const [gateSnapshot, setGateSnapshot] = useState<CaseGateSnapshot | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -164,7 +162,6 @@ export default function CasesPipeline() {
 
   useEffect(() => {
     if (!editingCase) {
-      setGateSnapshot(null);
       return;
     }
     const activeCaseId = editingCase.id;
@@ -215,7 +212,6 @@ export default function CasesPipeline() {
     setEscalationNote(c.escalationNote || '');
     setEscalationLatchedOpen(Boolean(c.escalationNote && c.escalationNote.trim()));
     setTargetStatus(c.status);
-    setOverrideReason('');
     setShowStagePicker(false);
     setErrorMsg(null);
     setPendingSaveConfirm(null);
@@ -241,24 +237,12 @@ export default function CasesPipeline() {
       return gateSnapshot;
     }
     return {
-      hasVerifiedPassport: true,
+      hasVerifiedPassport: false,
       hasClearedFitToFly: currentCaseStatus === 'FIT_TO_FLY_CLEARED' || currentCaseStatus === 'REMOTE_REHAB',
       unpaidBillCount: 0,
       documentCount: 0,
     };
   }, [gateSnapshot, editingCase, currentCaseStatus]);
-
-  const rawGuardWithoutOverride = useMemo(() => {
-    if (!currentCaseStatus) return { ok: true as const };
-    return validateCaseStatusTransition({
-      currentStatus: currentCaseStatus,
-      nextStatus: targetStatus,
-      hasVerifiedPassport: activeGateState.hasVerifiedPassport,
-      hasClearedFitToFly: activeGateState.hasClearedFitToFly,
-      unpaidBillCount: activeGateState.unpaidBillCount,
-      overrideReason: null,
-    });
-  }, [currentCaseStatus, targetStatus, activeGateState]);
 
   const liveTransitionGuard = useMemo(() => {
     if (!currentCaseStatus) return { ok: true as const };
@@ -268,17 +252,13 @@ export default function CasesPipeline() {
         message: tWorkspace('guardrails.managerClosedLocked'),
       };
     }
-    const effectiveEscalationNote =
-      isUrgent || escalationLatchedOpen || Boolean(escalationNote.trim())
-        ? escalationNote.trim()
-        : '';
     const rawResult = validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
       hasVerifiedPassport: activeGateState.hasVerifiedPassport,
       hasClearedFitToFly: activeGateState.hasClearedFitToFly,
       unpaidBillCount: activeGateState.unpaidBillCount,
-      overrideReason: overrideReason.trim() || effectiveEscalationNote || null,
+      overrideReason: null,
     });
     if (rawResult.ok) return rawResult;
     const translatedKey = GUARDRAIL_MSG_TO_KEY[rawResult.message];
@@ -286,16 +266,7 @@ export default function CasesPipeline() {
       ok: false as const,
       message: translatedKey ? tWorkspace(translatedKey) : rawResult.message,
     };
-  }, [
-    currentCaseStatus,
-    targetStatus,
-    activeGateState,
-    overrideReason,
-    escalationNote,
-    isUrgent,
-    escalationLatchedOpen,
-    tWorkspace,
-  ]);
+  }, [currentCaseStatus, targetStatus, activeGateState, tWorkspace]);
 
   const executeUpdateCase = async () => {
     if (!editingCase) return;
@@ -312,7 +283,6 @@ export default function CasesPipeline() {
           notes: caseNotes,
           isUrgent,
           escalationNote: escalationNote.trim() || null,
-          ...(overrideReason.trim() ? { overrideReason: overrideReason.trim() } : {}),
         }),
       });
 
@@ -323,7 +293,6 @@ export default function CasesPipeline() {
         );
         toast.success(t('updateSuccess'));
         setEditingCase(null);
-        setOverrideReason('');
         setShowStagePicker(false);
       } else {
         const msg = translateApiError(data, tErrors, t('updateFailed'));
@@ -362,7 +331,7 @@ export default function CasesPipeline() {
     const isUrgencyChange =
       isUrgent !== editingCase.isUrgent ||
       escalationNote.trim() !== (editingCase.escalationNote || '').trim();
-    const isOverride = Boolean(overrideReason.trim());
+    const isOverride = false;
 
     if (isStatusChange || isUrgencyChange || isOverride) {
       setPendingSaveConfirm({
@@ -455,13 +424,6 @@ export default function CasesPipeline() {
           details.push({
             label: t('detailEscalationNote'),
             value: escalationNote.trim(),
-          });
-        }
-
-        if (overrideReason.trim()) {
-          details.push({
-            label: tWorkspace('confirm.overrideReasonLabel'),
-            value: overrideReason.trim(),
           });
         }
 
@@ -943,17 +905,6 @@ export default function CasesPipeline() {
                       <p className="text-warning-800 leading-relaxed">{liveTransitionGuard.message}</p>
                     </div>
                   </div>
-                )}
-
-                {!isClosed && (!rawGuardWithoutOverride.ok || Boolean(overrideReason.trim())) && (
-                  <Input
-                    label={tWorkspace('triage.overrideField')}
-                    type="text"
-                    value={overrideReason}
-                    onChange={(e) => setOverrideReason(e.target.value)}
-                    placeholder={tWorkspace('triage.overridePlaceholder')}
-                    helperText={tWorkspace('triage.overrideHelper')}
-                  />
                 )}
 
                 {/* Case Assessment Notes */}

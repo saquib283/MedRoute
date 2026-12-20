@@ -106,13 +106,32 @@ export default function PatientsRoster() {
     loadPatients();
   }, []);
 
+  const formatProfileItem = (item: unknown): string => {
+    if (typeof item === 'string') return item;
+    if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      const name = obj.name || obj.title || obj.condition || '';
+      const extra = [obj.dosage, obj.frequency, obj.date, obj.notes]
+        .filter((v) => typeof v === 'string' && v.trim())
+        .join(' • ');
+      if (name && extra) return `${String(name)} (${extra})`;
+      if (name) return String(name);
+      return JSON.stringify(item);
+    }
+    return String(item ?? '');
+  };
+
   const formatJSONList = (field: unknown): string[] => {
     if (!field) return [];
-    if (Array.isArray(field)) return field.map(String);
+    if (Array.isArray(field)) {
+      return field.map(formatProfileItem).filter((v) => v.trim().length > 0);
+    }
     try {
       if (typeof field === 'string') {
         const parsed: unknown = JSON.parse(field);
-        return Array.isArray(parsed) ? parsed.map(String) : [];
+        return Array.isArray(parsed)
+          ? parsed.map(formatProfileItem).filter((v) => v.trim().length > 0)
+          : [];
       }
     } catch {
       // ignore
@@ -121,12 +140,25 @@ export default function PatientsRoster() {
   };
 
   const formatJSONMedications = (field: unknown): MedicationEntry[] => {
+    const toEntry = (item: unknown): MedicationEntry | null => {
+      if (typeof item === 'string') {
+        return item.trim() ? { name: item.trim() } : null;
+      }
+      if (item && typeof item === 'object') {
+        return item as MedicationEntry;
+      }
+      return null;
+    };
     if (!field) return [];
-    if (Array.isArray(field)) return field as MedicationEntry[];
+    if (Array.isArray(field)) {
+      return field.map(toEntry).filter((entry): entry is MedicationEntry => entry !== null);
+    }
     try {
       if (typeof field === 'string') {
         const parsed: unknown = JSON.parse(field);
-        return Array.isArray(parsed) ? (parsed as MedicationEntry[]) : [];
+        return Array.isArray(parsed)
+          ? parsed.map(toEntry).filter((entry): entry is MedicationEntry => entry !== null)
+          : [];
       }
     } catch {
       // ignore
@@ -368,8 +400,12 @@ export default function PatientsRoster() {
                     <div className="space-y-1.5">
                       {formatJSONMedications(selectedPatient.medicalProfile?.medications).map((med, idx) => (
                         <div key={idx} className="bg-surface-50 p-2.5 rounded-md border border-surface-200 text-xs flex justify-between gap-2">
-                          <span className="font-medium text-surface-800">{med.name}</span>
-                          <span className="text-surface-500">{med.dosage} ({med.frequency})</span>
+                          <span className="font-medium text-surface-800">{med.name || formatProfileItem(med)}</span>
+                          {(med.dosage || med.frequency) && (
+                            <span className="text-surface-500">
+                              {[med.dosage, med.frequency ? `(${med.frequency})` : ''].filter(Boolean).join(' ')}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>

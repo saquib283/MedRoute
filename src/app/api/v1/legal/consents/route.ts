@@ -1,4 +1,4 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
@@ -6,6 +6,8 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { generateVerificationCode, computeSha256 } from '@/lib/legal/crypto-proof';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { LegalConsentType } from '@prisma/client';
+
+const VALID_CONSENT_TYPES = new Set<string>(Object.values(LegalConsentType));
 
 export async function GET(request: NextRequest) {
   try {
@@ -75,6 +77,9 @@ export async function POST(request: NextRequest) {
     if (!consentType || !statement || !signerFullName) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'consentType, statement, and signerFullName are required', 400);
     }
+    if (!VALID_CONSENT_TYPES.has(String(consentType))) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid consentType value', 400);
+    }
 
     // Get patient record and enforce ownership
     let patientId = body.patientId;
@@ -121,11 +126,15 @@ export async function POST(request: NextRequest) {
 
     // Compute cryptographic SHA-256 hash using exact stored signedAt timestamp
     const documentHash = computeSha256({
+      consentType: String(consentType),
+      caseId: caseId || null,
+      patientId,
       statement,
       metadata: metadata || {},
-      entityType,
-      entityId,
+      entityType: entityType || null,
+      entityId: entityId || null,
       signerFullName,
+      signerEmail: authUser!.email,
       signedAt: signedAt.toISOString(),
     });
 
@@ -153,7 +162,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Record in cryptographically chained audit log
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'LEGAL_CONSENT_SIGNED',
       entityType: 'LegalConsent',

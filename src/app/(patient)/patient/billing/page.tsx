@@ -45,6 +45,45 @@ interface BillItem {
   category?: string | null;
 }
 
+interface InvoiceLineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  category?: string | null;
+}
+
+interface InvoicePayment {
+  id: string;
+  amount: number;
+  paymentMethod: string;
+  referenceNo?: string | null;
+  paidAt: string;
+}
+
+interface RelationalInvoice {
+  id: string;
+  invoiceNumber: string;
+  invoiceType: string;
+  milestoneName?: string | null;
+  status: string;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  currency: string;
+  dueDate?: string | null;
+  issuedAt?: string | null;
+  createdAt: string;
+  notes?: string | null;
+  hospital?: {
+    name: string;
+    city: string;
+  } | null;
+  lineItems: InvoiceLineItem[];
+  payments: InvoicePayment[];
+}
+
 interface MedicalBill {
   id: string;
   billNumber: string;
@@ -64,6 +103,17 @@ interface MedicalBill {
     city: string;
   } | null;
   items: BillItem[];
+}
+
+interface PayableStatement {
+  kind: 'BILL' | 'INVOICE';
+  id: string;
+  number: string;
+  title: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingDue: number;
+  currency: string;
 }
 
 type PaymentMethodOption = 'CARD' | 'WIRE_TRANSFER' | 'INSURANCE_DIRECT';
@@ -145,10 +195,11 @@ export default function PatientBillingPage() {
   };
 
   const [bills, setBills] = useState<MedicalBill[]>([]);
+  const [invoices, setInvoices] = useState<RelationalInvoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [paymentModalBill, setPaymentModalBill] = useState<MedicalBill | null>(null);
+  const [paymentModalTarget, setPaymentModalTarget] = useState<PayableStatement | null>(null);
   const [paymentMode, setPaymentMode] = useState<'FULL' | 'CUSTOM'>('FULL');
   const [customAmount, setCustomAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('CARD');
@@ -157,7 +208,7 @@ export default function PatientBillingPage() {
   const [expandedBillIds, setExpandedBillIds] = useState<Record<string, boolean>>({});
   const [showWireDetails, setShowWireDetails] = useState(false);
   const [pendingPaymentConfirm, setPendingPaymentConfirm] = useState<{
-    bill: MedicalBill;
+    target: PayableStatement;
     amount: number;
     paymentMethod: PaymentMethodOption;
     referenceNo: string;
@@ -204,6 +255,7 @@ export default function PatientBillingPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         setBills(data.data.bills || []);
+        setInvoices(data.data.invoices || []);
       } else {
         const msg = translateApiError(data?.error, tErrors, t('fetchError'));
         setLoadError(msg);
@@ -226,25 +278,55 @@ export default function PatientBillingPage() {
     return () => clearTimeout(timer);
   }, [fetchPatientBills]);
 
-  const openPaymentModal = (bill: MedicalBill) => {
-    const total = Number(bill.totalAmount) || 0;
-    const paid = Number(bill.paidAmount) || 0;
-    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
-    setPaymentModalBill(bill);
+  const openPaymentModal = (target: PayableStatement) => {
+    setPaymentModalTarget(target);
     setPaymentMode('FULL');
-    setCustomAmount(due.toFixed(2));
+    setCustomAmount(target.remainingDue.toFixed(2));
     setPaymentMethod('CARD');
     setShowWireDetails(false);
     setReferenceNo('');
   };
 
+  const openBillPaymentModal = (bill: MedicalBill) => {
+    const total = Number(bill.totalAmount) || 0;
+    const paid = Number(bill.paidAmount) || 0;
+    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+    openPaymentModal({
+      kind: 'BILL',
+      id: bill.id,
+      number: bill.billNumber,
+      title: bill.title,
+      totalAmount: total,
+      paidAmount: paid,
+      remainingDue: due,
+      currency: bill.currency || 'USD',
+    });
+  };
+
+  const openInvoicePaymentModal = (inv: RelationalInvoice) => {
+    const total = Number(inv.totalAmount) || 0;
+    const paid = Number(inv.paidAmount) || 0;
+    const due = Math.max(
+      0,
+      Math.round((inv.balanceDue !== undefined ? Number(inv.balanceDue) : total - paid) * 100) / 100
+    );
+    openPaymentModal({
+      kind: 'INVOICE',
+      id: inv.id,
+      number: inv.invoiceNumber,
+      title: inv.milestoneName || inv.invoiceType,
+      totalAmount: total,
+      paidAmount: paid,
+      remainingDue: due,
+      currency: inv.currency || 'INR',
+    });
+  };
+
   const handlePaymentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentModalBill) return;
+    if (!paymentModalTarget) return;
 
-    const total = Number(paymentModalBill.totalAmount) || 0;
-    const paid = Number(paymentModalBill.paidAmount) || 0;
-    const remainingDue = Math.max(0, Math.round((total - paid) * 100) / 100);
+    const remainingDue = paymentModalTarget.remainingDue;
     const amount = paymentMode === 'FULL' ? remainingDue : parseFloat(customAmount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -254,14 +336,14 @@ export default function PatientBillingPage() {
 
     if (amount > remainingDue + 0.005) {
       const formattedDue = format(remainingDue, undefined, {
-        sourceCurrency: (paymentModalBill.currency as CurrencyCode) || 'USD',
+        sourceCurrency: (paymentModalTarget.currency as CurrencyCode) || 'USD',
       });
       toast.error(t('validationExceedsDue', { due: formattedDue }));
       return;
     }
 
     setPendingPaymentConfirm({
-      bill: paymentModalBill,
+      target: paymentModalTarget,
       amount,
       paymentMethod,
       referenceNo: referenceNo.trim(),
@@ -270,29 +352,42 @@ export default function PatientBillingPage() {
 
   const executePaymentSubmit = async () => {
     if (!pendingPaymentConfirm) return;
-    const { bill, amount, paymentMethod: method, referenceNo: ref } = pendingPaymentConfirm;
+    const { target, amount, paymentMethod: method, referenceNo: ref } = pendingPaymentConfirm;
 
     setIsPaying(true);
     try {
-      const res = await fetch('/api/v1/patient/billing/pay', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          billId: bill.id,
-          amount,
-          paymentMethod: method,
-          ...(ref ? { referenceNo: ref } : {}),
-        }),
-      });
+      const isInvoice = target.kind === 'INVOICE';
+      const res = await fetch(
+        isInvoice ? '/api/v1/patient/billing' : '/api/v1/patient/billing/pay',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            isInvoice
+              ? {
+                  invoiceId: target.id,
+                  amount,
+                  paymentMethod: method,
+                  ...(ref ? { notes: `Ref: ${ref}` } : {}),
+                }
+              : {
+                  billId: target.id,
+                  amount,
+                  paymentMethod: method,
+                  ...(ref ? { referenceNo: ref } : {}),
+                }
+          ),
+        }
+      );
       const data = await res.json();
       if (res.ok && data.success) {
         const formattedPaid = format(amount, undefined, {
-          sourceCurrency: (bill.currency as CurrencyCode) || 'USD',
+          sourceCurrency: (target.currency as CurrencyCode) || 'USD',
         });
         toast.success(
-          t('paymentSuccessToast', { amount: formattedPaid, billNo: bill.billNumber })
+          t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })
         );
-        setPaymentModalBill(null);
+        setPaymentModalTarget(null);
         await fetchPatientBills();
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('paymentError')));
@@ -329,9 +424,7 @@ export default function PatientBillingPage() {
     );
   }
 
-  const modalTotal = paymentModalBill ? Number(paymentModalBill.totalAmount) || 0 : 0;
-  const modalPaid = paymentModalBill ? Number(paymentModalBill.paidAmount) || 0 : 0;
-  const modalDue = Math.max(0, Math.round((modalTotal - modalPaid) * 100) / 100);
+  const modalDue = paymentModalTarget ? paymentModalTarget.remainingDue : 0;
 
   return (
     <div className="space-y-6 pb-10 animate-fade-in">
@@ -363,7 +456,7 @@ export default function PatientBillingPage() {
             <span>{t('retry')}</span>
           </Button>
         </div>
-      ) : bills.length === 0 ? (
+      ) : bills.length === 0 && invoices.length === 0 ? (
         <Card className="p-10 text-center space-y-2.5">
           <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
             <Receipt className="w-5 h-5" aria-hidden="true" />
@@ -617,7 +710,244 @@ export default function PatientBillingPage() {
                       <Button
                         type="button"
                         size="sm"
-                        onClick={() => openPaymentModal(bill)}
+                        onClick={() => openBillPaymentModal(bill)}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('payBalance')}</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+
+          {invoices.map((inv) => {
+            const total = Number(inv.totalAmount) || 0;
+            const paid = Number(inv.paidAmount) || 0;
+            const due = Math.max(
+              0,
+              inv.balanceDue !== undefined ? Number(inv.balanceDue) : total - paid
+            );
+            const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+            const invCurrency = (inv.currency as CurrencyCode) || 'INR';
+            const breakdownHeadingId = `rel-invoice-breakdown-${inv.id}`;
+            const breakdownPanelId = `rel-invoice-breakdown-panel-${inv.id}`;
+            const expanded = isBillExpanded(`inv-${inv.id}`);
+            const canPay =
+              !['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'].includes(inv.status) && due > 0;
+
+            return (
+              <Card key={`inv-${inv.id}`} className="p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-surface-200 pb-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-medium text-surface-700 bg-surface-100 border border-surface-200 px-2 py-0.5 rounded tabular-nums">
+                        {inv.invoiceNumber}
+                      </span>
+                      {renderStatusBadge(inv.status)}
+                    </div>
+                    <h2 className="text-base sm:text-lg font-semibold text-surface-900 pt-0.5">
+                      {inv.milestoneName || inv.invoiceType}
+                    </h2>
+                    <p className="text-xs text-surface-500 tabular-nums">
+                      {t('issuedDate', {
+                        date: formatLocalizedDate(inv.issuedAt || inv.createdAt, locale, 'short'),
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="sm:text-end sm:border-s sm:border-surface-200 sm:ps-6">
+                    <p className="text-xs font-medium text-surface-500">{t('totalInvoice')}</p>
+                    <div className="mt-0.5">
+                      <PriceTag
+                        amountInINR={total}
+                        sourceCurrency={invCurrency}
+                        size="2xl"
+                        showCode
+                        showOriginalINR
+                      />
+                    </div>
+                    {due > 0 ? (
+                      <div className="text-xs font-medium text-warning-800 mt-1 flex items-center sm:justify-end gap-1 flex-wrap">
+                        <span>{t('balanceDue')}</span>
+                        <PriceTag
+                          amountInINR={due}
+                          sourceCurrency={invCurrency}
+                          size="xs"
+                          className="text-warning-800 font-semibold"
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-xs font-medium text-success-700 mt-1 tabular-nums">
+                        {t('paidInFull')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-surface-50 px-4 py-3 rounded-md border border-surface-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+                    <span className="font-medium text-surface-600">{t('settlementProgress')}</span>
+                    <span className="font-medium text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
+                      <span>{t('percentSettledPrefix', { percent: paidPercent })}</span>
+                      <PriceTag amountInINR={paid} sourceCurrency={invCurrency} size="xs" />
+                      <span>{t('ofWord')}</span>
+                      <PriceTag amountInINR={total} sourceCurrency={invCurrency} size="xs" />
+                      <span>)</span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-surface-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-primary-600 rounded-full transition-[width] duration-300"
+                      style={{ width: `${paidPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                {inv.lineItems && inv.lineItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      id={breakdownHeadingId}
+                      onClick={() => toggleBillItems(`inv-${inv.id}`)}
+                      aria-expanded={expanded}
+                      aria-controls={breakdownPanelId}
+                      className="w-full min-h-10 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span>{t('itemizedCharges')}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-white border border-surface-200 text-surface-600 tabular-nums">
+                          {inv.lineItems.length}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-primary-700">
+                        <span>{expanded ? tActions('close') : tActions('view')}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform duration-150 ${
+                            expanded ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </button>
+
+                    {expanded && (
+                      <div id={breakdownPanelId}>
+                        <Table
+                          stackedOnMobile
+                          tabIndex={0}
+                          role="region"
+                          aria-labelledby={breakdownHeadingId}
+                          className="border border-surface-200 rounded-md bg-white"
+                        >
+                          <TableHeader>
+                            <TableRow hover={false}>
+                              <TableHead>{t('colDescription')}</TableHead>
+                              <TableHead>{t('colDepartment')}</TableHead>
+                              <TableHead align="center">{t('colQty')}</TableHead>
+                              <TableHead align="end">{t('colUnitRate')}</TableHead>
+                              <TableHead align="end">{t('colAmount')}</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody className="divide-surface-100">
+                            {inv.lineItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <th scope="row" className="px-4 py-3 font-medium text-surface-900">
+                                  {item.description}
+                                </th>
+                                <TableCell dataLabel={t('colDepartment')}>
+                                  <span className="inline-flex items-center px-2 py-0.5 bg-surface-100 text-surface-700 border border-surface-200 rounded text-xs font-medium">
+                                    {resolveCategoryLabel(item.category)}
+                                  </span>
+                                </TableCell>
+                                <TableCell
+                                  dataLabel={t('colQty')}
+                                  align="center"
+                                  numeric
+                                  className="text-surface-700"
+                                >
+                                  {item.quantity}
+                                </TableCell>
+                                <TableCell
+                                  dataLabel={t('colUnitRate')}
+                                  align="end"
+                                  numeric
+                                  className="text-surface-700"
+                                >
+                                  <PriceTag
+                                    amountInINR={item.unitPrice}
+                                    sourceCurrency={invCurrency}
+                                    size="xs"
+                                    className="font-normal text-surface-700"
+                                  />
+                                </TableCell>
+                                <TableCell
+                                  dataLabel={t('colAmount')}
+                                  align="end"
+                                  numeric
+                                  className="font-semibold text-surface-900"
+                                >
+                                  <PriceTag
+                                    amountInINR={item.totalPrice}
+                                    sourceCurrency={invCurrency}
+                                    size="xs"
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                          <TableFooter>
+                            <TableRow hover={false}>
+                              <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
+                                {t('netInvoicedTotal')}
+                              </TableCell>
+                              <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
+                                <PriceTag
+                                  amountInINR={total}
+                                  sourceCurrency={invCurrency}
+                                  size="sm"
+                                  showCode
+                                />
+                              </TableCell>
+                            </TableRow>
+                          </TableFooter>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(inv.hospital || inv.notes) && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-surface-600 bg-surface-50 px-3.5 py-2.5 rounded-md border border-surface-200">
+                    {inv.hospital && (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
+                        <Building2 className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                        <span>
+                          {inv.hospital.name} ({inv.hospital.city})
+                        </span>
+                      </span>
+                    )}
+                    {inv.notes && (
+                      <p className="text-surface-600">
+                        <span className="font-medium text-surface-800">{t('notePrefix')}</span> {inv.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div className="text-xs text-surface-500 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
+                    <span>{t('officialFooter')}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {canPay && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openInvoicePaymentModal(inv)}
                       >
                         <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t('payBalance')}</span>
@@ -633,27 +963,27 @@ export default function PatientBillingPage() {
 
       {/* Accessible Native <dialog> Payment Modal */}
       <Modal
-        open={Boolean(paymentModalBill)}
+        open={Boolean(paymentModalTarget)}
         onClose={() => {
           setPendingPaymentConfirm(null);
-          setPaymentModalBill(null);
+          setPaymentModalTarget(null);
         }}
         preventClose={isPaying || Boolean(pendingPaymentConfirm)}
         title={t('modalTitle')}
         subtitle={
-          paymentModalBill
-            ? `${paymentModalBill.billNumber} • ${paymentModalBill.title}`
+          paymentModalTarget
+            ? `${paymentModalTarget.number} • ${paymentModalTarget.title}`
             : undefined
         }
         icon={<CreditCard className="w-4 h-4" />}
       >
-        {paymentModalBill && (
+        {paymentModalTarget && (
           <form onSubmit={handlePaymentSubmit} className="space-y-4">
             <div className="px-3.5 py-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between text-xs">
               <span className="font-medium text-surface-600">{t('remainingDue')}</span>
               <PriceTag
                 amountInINR={modalDue}
-                sourceCurrency={(paymentModalBill.currency as CurrencyCode) || 'USD'}
+                sourceCurrency={(paymentModalTarget.currency as CurrencyCode) || 'USD'}
                 size="md"
                 showCode
                 showOriginalINR
@@ -679,7 +1009,7 @@ export default function PatientBillingPage() {
                   <span className="mt-0.5 block">
                     <PriceTag
                       amountInINR={modalDue}
-                      sourceCurrency={(paymentModalBill.currency as CurrencyCode) || 'USD'}
+                      sourceCurrency={(paymentModalTarget.currency as CurrencyCode) || 'USD'}
                       size="xs"
                       showCode
                       className="text-primary-700"
@@ -709,7 +1039,7 @@ export default function PatientBillingPage() {
                     htmlFor="custom-payment-amount"
                     className="block text-xs font-medium text-surface-700 mb-1"
                   >
-                    {t('installmentAmountLabel', { currency: paymentModalBill.currency })}
+                    {t('installmentAmountLabel', { currency: paymentModalTarget.currency })}
                   </label>
                   <input
                     id="custom-payment-amount"
@@ -803,7 +1133,7 @@ export default function PatientBillingPage() {
                     </dl>
                     <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
                       {t('wireMemoNotePrefix')}
-                      <strong className="font-mono font-medium text-surface-900">{paymentModalBill.billNumber}</strong>
+                      <strong className="font-mono font-medium text-surface-900">{paymentModalTarget.number}</strong>
                       {t('wireMemoNoteSuffix')}
                     </p>
                   </div>
@@ -853,7 +1183,7 @@ export default function PatientBillingPage() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setPaymentModalBill(null)}
+                onClick={() => setPaymentModalTarget(null)}
                 disabled={isPaying}
               >
                 {tActions('cancel')}
@@ -880,9 +1210,9 @@ export default function PatientBillingPage() {
         details={
           pendingPaymentConfirm
             ? (() => {
-                const { bill, amount, paymentMethod: method, referenceNo: ref } =
+                const { target, amount, paymentMethod: method, referenceNo: ref } =
                   pendingPaymentConfirm;
-                const billCurr = (bill.currency || 'USD').toUpperCase();
+                const billCurr = (target.currency || 'USD').toUpperCase();
                 const numTag = LOCALE_META[locale].intlTag;
                 const exactAmount = `${billCurr} ${amount.toLocaleString(numTag, {
                   minimumFractionDigits: 2,
@@ -893,7 +1223,7 @@ export default function PatientBillingPage() {
                 return [
                   {
                     label: t('confirmDetailInvoice'),
-                    value: `${bill.billNumber} · ${bill.title}`,
+                    value: `${target.number} · ${target.title}`,
                   },
                   {
                     label: t('confirmDetailAmount'),

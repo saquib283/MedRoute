@@ -6,26 +6,21 @@
  * stay modification dialog, and direct deep links into Form 'C' registration.
  */
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   FileCheck2,
-  Pencil,
   RefreshCw,
   Search,
-  XCircle,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { Tabs } from '@/components/ui/Tabs';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
-import { DatePicker } from '@/components/ui/DatePicker';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
-import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
@@ -80,21 +75,10 @@ export default function HotelBookingsPage() {
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [pendingBookingConfirm, setPendingBookingConfirm] = useState<{
     booking: HotelStayRecord;
-    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
+    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED';
   } | null>(null);
 
-  const [editingBooking, setEditingBooking] = useState<HotelStayRecord | null>(null);
-  const [editRoomType, setEditRoomType] = useState('');
-  const [editGuests, setEditGuests] = useState('1');
-  const [editCheckIn, setEditCheckIn] = useState('');
-  const [editCheckOut, setEditCheckOut] = useState('');
-  const [editNotes, setEditNotes] = useState('');
-  const [savingEdit, setSavingEdit] = useState(false);
-
   const searchInputId = useId();
-  const editRoomId = useId();
-  const editGuestsId = useId();
-  const editNotesId = useId();
 
   useEffect(() => {
     const paramStatus = new URLSearchParams(window.location.search).get('status')?.trim();
@@ -134,7 +118,7 @@ export default function HotelBookingsPage() {
 
   const handleStatusUpdate = async (
     bookingId: string,
-    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED'
+    nextStatus: 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED'
   ) => {
     setMutatingId(bookingId);
     try {
@@ -150,8 +134,6 @@ export default function HotelBookingsPage() {
       }
       if (nextStatus === 'CHECKED_IN') {
         toast.success(t('checkInToast'));
-      } else if (nextStatus === 'CANCELLED') {
-        toast.success(t('cancelledToast'));
       } else {
         toast.success(
           t('movedToToast', { status: localizeEnumLabel(nextStatus, tEnums, 'status') })
@@ -166,55 +148,6 @@ export default function HotelBookingsPage() {
     }
   };
 
-  const openEditModal = (booking: HotelStayRecord) => {
-    setEditingBooking(booking);
-    setEditRoomType(booking.roomType);
-    setEditGuests(String(booking.numGuests));
-    setEditCheckIn(new Date(booking.checkInDate).toISOString().slice(0, 10));
-    setEditCheckOut(new Date(booking.checkOutDate).toISOString().slice(0, 10));
-    setEditNotes(booking.notes || booking.specialRequests || '');
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingBooking) return;
-
-    const start = new Date(`${editCheckIn}T14:00:00.000Z`);
-    const end = new Date(`${editCheckOut}T11:00:00.000Z`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-      toast.error(t('invalidDatesError'));
-      return;
-    }
-
-    setSavingEdit(true);
-    try {
-      const res = await fetch('/api/v1/hotel/bookings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          bookingId: editingBooking.id,
-          roomType: editRoomType,
-          numGuests: Number(editGuests) || 1,
-          checkInDate: start.toISOString(),
-          checkOutDate: end.toISOString(),
-          notes: editNotes,
-        }),
-      });
-      const json = await res.json();
-      if (!json.success) {
-        toast.error(translateApiError(json.error, tErrors, t('saveFailedToast')));
-        return;
-      }
-      toast.success(t('saveSuccessToast'));
-      setEditingBooking(null);
-      await fetchBookings();
-    } catch {
-      toast.error(t('saveErrorToast'));
-    } finally {
-      setSavingEdit(false);
-    }
-  };
-
   const bookings = payload?.bookings || [];
   const metrics = payload?.metrics || {
     totalBookings: 0,
@@ -224,20 +157,12 @@ export default function HotelBookingsPage() {
   };
   const hotel = payload?.hotel;
 
-  const estimatedEditNights = useMemo(() => {
-    if (!editCheckIn || !editCheckOut) return 0;
-    const ms = new Date(editCheckOut).getTime() - new Date(editCheckIn).getTime();
-    return Math.max(0, Math.round(ms / (1000 * 60 * 60 * 24)));
-  }, [editCheckIn, editCheckOut]);
-
   const confirmDialogKey =
     pendingBookingConfirm?.nextStatus === 'CONFIRMED'
       ? 'confirmed'
       : pendingBookingConfirm?.nextStatus === 'CHECKED_IN'
         ? 'checkedIn'
-        : pendingBookingConfirm?.nextStatus === 'COMPLETED'
-          ? 'completed'
-          : 'cancelled';
+        : 'completed';
 
   const bookingConfirmDetails: ConfirmDialogDetail[] = pendingBookingConfirm
     ? [
@@ -432,7 +357,7 @@ export default function HotelBookingsPage() {
                           {formatLocalizedDate(b.checkOutDate, locale)}
                         </p>
                         <p className="text-xs text-surface-500 mt-0.5">
-                          {t('nightsCount', { count: b.nights })}
+                          {t('nightsCount', { count: b.numNights ?? b.nights ?? 0 })}
                         </p>
                       </div>
                     </TableCell>
@@ -503,31 +428,6 @@ export default function HotelBookingsPage() {
                             <span>{t('registerFormCAction')}</span>
                           </Link>
                         )}
-                        {(b.status === 'PENDING' || b.status === 'CONFIRMED') && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => openEditModal(b)}
-                              aria-label={t('modifyAria', { no: b.bookingNo })}
-                            >
-                              <Pencil className="w-3.5 h-3.5 me-1" aria-hidden="true" />
-                              {t('editAction')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-danger-600 hover:bg-danger-50"
-                              isLoading={mutatingId === b.id}
-                              onClick={() =>
-                                setPendingBookingConfirm({ booking: b, nextStatus: 'CANCELLED' })
-                              }
-                              aria-label={t('cancelAria', { no: b.bookingNo })}
-                            >
-                              <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            </Button>
-                          </>
-                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -537,97 +437,6 @@ export default function HotelBookingsPage() {
           </Table>
         )}
       </Card>
-
-      <Modal
-        open={Boolean(editingBooking)}
-        onClose={() => setEditingBooking(null)}
-        title={
-          editingBooking
-            ? t('modifyTitle', { bookingNo: editingBooking.bookingNo })
-            : t('modifyFallbackTitle')
-        }
-        maxWidth="md"
-      >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <DatePicker
-              label={t('checkInDateLabel')}
-              value={editCheckIn}
-              onChange={setEditCheckIn}
-              placeholder={t('checkInDatePlaceholder')}
-              required
-            />
-            <DatePicker
-              label={t('checkOutDateLabel')}
-              value={editCheckOut}
-              onChange={setEditCheckOut}
-              placeholder={t('checkOutDatePlaceholder')}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              id={editRoomId}
-              label={t('roomCategoryLabel')}
-              value={editRoomType}
-              onChange={(e) => setEditRoomType(e.target.value)}
-              required
-            />
-            <Input
-              id={editGuestsId}
-              type="number"
-              min={1}
-              max={6}
-              label={t('guestsLabel')}
-              value={editGuests}
-              onChange={(e) => setEditGuests(e.target.value)}
-              required
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor={editNotesId}
-              className="block text-[13px] font-medium text-surface-700 mb-1.5"
-            >
-              {t('notesLabel')}
-            </label>
-            <textarea
-              id={editNotesId}
-              rows={3}
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-              className="w-full p-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 transition-colors"
-            />
-          </div>
-
-          {hotel && estimatedEditNights > 0 && (
-            <div className="px-4 py-3 rounded-md bg-surface-50 border border-surface-200 flex items-center justify-between text-xs">
-              <span className="text-surface-600">
-                {t('recalculatedEstimate', {
-                  nights: estimatedEditNights,
-                  rate: hotel.nightlyRateUsd,
-                })}
-              </span>
-              <PriceTag
-                amountInINR={estimatedEditNights * hotel.nightlyRateUsd}
-                sourceCurrency="USD"
-                size="md"
-              />
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setEditingBooking(null)}>
-              {t('cancelBtn')}
-            </Button>
-            <Button type="submit" isLoading={savingEdit}>
-              {t('saveChanges')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={Boolean(pendingBookingConfirm)}
@@ -644,22 +453,13 @@ export default function HotelBookingsPage() {
         }}
         title={pendingBookingConfirm ? t(`confirmDialog.${confirmDialogKey}Title`) : ''}
         message={
-          pendingBookingConfirm
-            ? pendingBookingConfirm.nextStatus === 'CANCELLED'
-              ? t('confirmDialog.cancelledMsg', {
-                  bookingNo: pendingBookingConfirm.booking.bookingNo,
-                  guest: pendingBookingConfirm.booking.patient.user.fullName,
-                })
-              : t(`confirmDialog.${confirmDialogKey}Msg`)
-            : ''
+          pendingBookingConfirm ? t(`confirmDialog.${confirmDialogKey}Msg`) : ''
         }
         confirmLabel={pendingBookingConfirm ? t(`confirmDialog.${confirmDialogKey}Btn`) : ''}
         variant={
-          pendingBookingConfirm?.nextStatus === 'CANCELLED'
-            ? 'danger'
-            : pendingBookingConfirm?.nextStatus === 'CHECKED_IN'
-              ? 'warning'
-              : 'primary'
+          pendingBookingConfirm?.nextStatus === 'CHECKED_IN'
+            ? 'warning'
+            : 'primary'
         }
         loading={Boolean(mutatingId)}
         details={bookingConfirmDetails}

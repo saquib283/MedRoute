@@ -1,19 +1,31 @@
-import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { NextRequest } from 'next/server';
+import prisma from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
+import { apiError, apiSuccess } from '@/lib/api/response';
+import { ERROR_CODES } from '@/lib/api/errors';
+import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
+import {
+  formatTravelLogisticsForViewer,
+  maskVisaAssistancePassports,
+  safeDecryptString,
+} from '@/lib/services/phi.service';
 
 /** Patient reads their complete journey data in one call */
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id');
-    const userRole = request.headers.get('x-user-role');
-    if (!userId || userRole !== 'PATIENT') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    const { user: authUser, error: authError } = requireAuth(request);
+    if (authError) return authError;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
     }
 
-    const patient = await prisma.patient.findUnique({ where: { userId } });
-    if (!patient) return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
+    const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
+    if (!patient) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
+    }
 
-    // Get latest active case with all journey data
+    // Get all cases for patient with journey data (excluding DRAFT plans/invoices and internal margins/raw encrypted ePHI)
     const cases = await prisma.case.findMany({
       where: { patientId: patient.id },
       include: {
@@ -31,6 +43,7 @@ export async function GET(request: Request) {
         },
         fitToFlyClearance: true,
         treatmentPlans: {
+          where: { status: { not: 'DRAFT' } },
           include: {
             items: {
               include: {
@@ -50,7 +63,23 @@ export async function GET(request: Request) {
         },
         transferBookings: { orderBy: { scheduledAt: 'asc' } },
         hotelBookings: {
-          include: { hotel: { select: { name: true, city: true, address: true } } },
+          select: {
+            id: true,
+            bookingNo: true,
+            caseId: true,
+            hotelId: true,
+            checkInDate: true,
+            checkOutDate: true,
+            roomType: true,
+            numGuests: true,
+            numNights: true,
+            totalAmountUsd: true,
+            status: true,
+            specialRequests: true,
+            createdAt: true,
+            updatedAt: true,
+            hotel: { select: { name: true, city: true, address: true } },
+          },
           orderBy: { checkInDate: 'asc' },
         },
         appointments: {
@@ -78,9 +107,26 @@ export async function GET(request: Request) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ success: true, data: { cases } });
+    const sanitizedCases = cases.map((c) => ({
+      ...c,
+      travelLogistics: c.travelLogistics
+        ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
+        : c.travelLogistics,
+      visaAssistances: c.visaAssistances.map((v) =>
+        maskVisaAssistancePassports(v as unknown as Record<string, unknown>)
+      ),
+      dischargeSummaries: c.dischargeSummaries.map((ds) => ({
+        ...ds,
+        diagnosis: ds.diagnosis ? safeDecryptString(ds.diagnosis) : ds.diagnosis,
+      })),
+      invoices: c.invoices.map((inv) =>
+        sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
+      ),
+    }));
+
+    return apiSuccess({ cases: sanitizedCases });
   } catch (err) {
     console.error('Failed to load patient journey:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Internal Server Error', 500);
   }
 }

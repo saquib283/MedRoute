@@ -106,6 +106,7 @@ interface Appointment {
     };
   };
   hospital: {
+    id?: string;
     name: string;
     city: string;
   };
@@ -141,6 +142,7 @@ export default function AppointmentsManager() {
 
   // Form fields: Create
   const [targetPatientId, setTargetPatientId] = useState('');
+  const [targetCaseId, setTargetCaseId] = useState('');
   const [targetHospitalId, setTargetHospitalId] = useState('');
   const [targetDoctorId, setTargetDoctorId] = useState('');
   const [targetApptType, setTargetApptType] = useState<AppointmentType>(AppointmentType.CONSULTATION);
@@ -202,7 +204,8 @@ export default function AppointmentsManager() {
     setFormError('');
 
     const patient = patients.find((p) => p.id === targetPatientId);
-    const activeCase = patient?.cases[0];
+    const activeCase =
+      patient?.cases.find((c) => c.id === targetCaseId) ?? patient?.cases[0];
 
     if (!activeCase) {
       const msg = t('bookModal.errNoCase');
@@ -249,6 +252,7 @@ export default function AppointmentsManager() {
         );
         setIsBookModalOpen(false);
         setTargetPatientId('');
+        setTargetCaseId('');
         setTargetHospitalId('');
         setTargetDoctorId('');
         setTargetApptType(AppointmentType.CONSULTATION);
@@ -450,7 +454,7 @@ export default function AppointmentsManager() {
     const q = searchQuery.trim().toLowerCase();
     return baseRoster.filter((appt) => {
       if (statusFilter !== 'ALL' && appt.status !== statusFilter) return false;
-      if (hospitalFilterId && appt.hospital.name !== hospitalFilterId) return false;
+      if (hospitalFilterId && (appt.hospital?.id || appt.hospitalId) !== hospitalFilterId) return false;
       if (!q) return true;
       return (
         appt.patient.user.fullName.toLowerCase().includes(q) ||
@@ -574,7 +578,7 @@ export default function AppointmentsManager() {
               options={[
                 { value: '', label: t('allHospitals') },
                 ...hospitals.map((h) => ({
-                  value: h.name,
+                  value: h.id,
                   label: `${h.name} (${h.city})`,
                 })),
               ]}
@@ -840,7 +844,11 @@ export default function AppointmentsManager() {
           <Select
             label={t('bookModal.patientLabel')}
             value={targetPatientId}
-            onChange={setTargetPatientId}
+            onChange={(val) => {
+              setTargetPatientId(val);
+              const nextPatient = patients.find((p) => p.id === val);
+              setTargetCaseId(nextPatient?.cases[0]?.id ?? '');
+            }}
             options={[
               { value: '', label: t('bookModal.choosePatient') },
               ...patients.map((p) => ({
@@ -851,6 +859,23 @@ export default function AppointmentsManager() {
             searchable
             required
           />
+
+          {(() => {
+            const selectedPatient = patients.find((p) => p.id === targetPatientId);
+            if (!selectedPatient || selectedPatient.cases.length <= 1) return null;
+            return (
+              <Select
+                label="Case"
+                value={targetCaseId || selectedPatient.cases[0]?.id || ''}
+                onChange={setTargetCaseId}
+                options={selectedPatient.cases.map((c) => ({
+                  value: c.id,
+                  label: `${c.id.slice(-8)} · ${localizeEnumLabel(c.status, tEnums, 'status')}`,
+                }))}
+                required
+              />
+            );
+          })()}
 
           <Select
             label={t('bookModal.hospitalLabel')}

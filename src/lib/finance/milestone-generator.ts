@@ -42,7 +42,7 @@ export async function generate3StageMilestoneInvoices({
       amount: m1Amount,
       dueDate: m1DueDate,
       description: `Initial deposit (20%) for ${procedureTitle} covering Visa Invitation Letter generation and operating surgeon scheduling.`,
-      category: 'FACILITATION',
+      category: 'TREATMENT',
     },
     {
       installmentNumber: 2,
@@ -58,7 +58,7 @@ export async function generate3StageMilestoneInvoices({
       amount: m3Amount,
       dueDate: m3DueDate,
       description: `Discharge installment (30%) for ${procedureTitle} covering post-op rehabilitation, recovery hotel stay, and medical handoff reports.`,
-      category: 'ROOM',
+      category: 'TREATMENT',
     },
   ];
 

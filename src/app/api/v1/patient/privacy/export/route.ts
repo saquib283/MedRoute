@@ -6,7 +6,13 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { computeSha256 } from '@/lib/legal/crypto-proof';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { decryptMedicalProfile } from '@/lib/api/phi-encryption';
-import { formatTravelLogisticsForViewer, safeDecryptString } from '@/lib/services/phi.service';
+import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
+import {
+  formatTravelLogisticsForViewer,
+  maskPassportNumber,
+  maskVisaAssistancePassports,
+  safeDecryptString,
+} from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -20,6 +26,9 @@ export async function GET(request: NextRequest) {
         medicalProfile: true,
         cases: {
           include: {
+            clinicalSteps: { orderBy: [{ stageOrder: 'asc' }, { stepOrder: 'asc' }] },
+            fitToFlyClearance: true,
+            transplantCompliance: true,
             treatmentPlans: { include: { items: true } },
             invoices: { include: { lineItems: true, payments: true } },
             appointments: true,
@@ -27,7 +36,56 @@ export async function GET(request: NextRequest) {
             transferBookings: true,
             dischargeSummaries: true,
             followUps: true,
+            medicalBills: { include: { items: true } },
+            hotelBookings: {
+              select: {
+                id: true,
+                bookingNo: true,
+                caseId: true,
+                hotelId: true,
+                checkInDate: true,
+                checkOutDate: true,
+                roomType: true,
+                numGuests: true,
+                numNights: true,
+                totalAmountUsd: true,
+                status: true,
+                specialRequests: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            formCRegistrations: true,
           },
+        },
+        medicalBills: {
+          include: { items: true },
+          orderBy: { createdAt: 'desc' },
+        },
+        hotelBookings: {
+          select: {
+            id: true,
+            bookingNo: true,
+            caseId: true,
+            hotelId: true,
+            checkInDate: true,
+            checkOutDate: true,
+            roomType: true,
+            numGuests: true,
+            numNights: true,
+            totalAmountUsd: true,
+            status: true,
+            specialRequests: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+          orderBy: { checkInDate: 'desc' },
+        },
+        formCRegistrations: {
+          orderBy: { createdAt: 'desc' },
+        },
+        transplantCompliances: {
+          orderBy: { createdAt: 'desc' },
         },
         documents: {
           select: {
@@ -49,13 +107,83 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient record not found', 404);
     }
 
+    const [messages, notifications] = await Promise.all([
+      prisma.message.findMany({
+        where: {
+          OR: [{ senderId: authUser!.userId }, { receiverId: authUser!.userId }],
+        },
+        select: {
+          id: true,
+          senderId: true,
+          receiverId: true,
+          subject: true,
+          body: true,
+          isRead: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      }),
+      prisma.notification.findMany({
+        where: { userId: authUser!.userId },
+        select: {
+          id: true,
+          channel: true,
+          title: true,
+          body: true,
+          triggerEvent: true,
+          isRead: true,
+          sentAt: true,
+        },
+        orderBy: { sentAt: 'desc' },
+        take: 500,
+      }),
+    ]);
+
+    const caseIds = patient.cases.map((c) => c.id);
+    const treatmentPlanIds = patient.cases.flatMap((c) => c.treatmentPlans.map((tp) => tp.id));
+    const invoiceIds = patient.cases.flatMap((c) => c.invoices.map((inv) => inv.id));
+    const paymentIds = patient.cases.flatMap((c) =>
+      c.invoices.flatMap((inv) => inv.payments.map((p) => p.id))
+    );
+    const medicalBillIds = patient.medicalBills.map((b) => b.id);
+    const appointmentIds = patient.cases.flatMap((c) => c.appointments.map((a) => a.id));
+    const dischargeIds = patient.cases.flatMap((c) => c.dischargeSummaries.map((d) => d.id));
+    const visaIds = patient.cases.flatMap((c) => c.visaAssistances.map((v) => v.id));
+    const hotelBookingIds = patient.hotelBookings.map((hb) => hb.id);
+    const formCIds = patient.formCRegistrations.map((f) => f.id);
+    const transplantIds = patient.transplantCompliances.map((tc) => tc.id);
+    const consentIds = patient.legalConsents.map((lc) => lc.id);
+    const grievanceIds = patient.grievanceRecords.map((g) => g.id);
+    const docIds = patient.documents.map((d) => d.id);
+
+    const disclosureOrClauses: Array<{ entityType: string; entityId: string | { in: string[] } }> = [
+      { entityType: 'Patient', entityId: patient.id },
+    ];
+    const addDisclosureScope = (entityType: string, ids: string[]) => {
+      if (ids.length > 0) {
+        disclosureOrClauses.push({ entityType, entityId: { in: ids } });
+      }
+    };
+    addDisclosureScope('Document', docIds);
+    addDisclosureScope('Case', caseIds);
+    addDisclosureScope('TreatmentPlan', treatmentPlanIds);
+    addDisclosureScope('Invoice', invoiceIds);
+    addDisclosureScope('Payment', paymentIds);
+    addDisclosureScope('MedicalBill', medicalBillIds);
+    addDisclosureScope('Appointment', appointmentIds);
+    addDisclosureScope('DischargeSummary', dischargeIds);
+    addDisclosureScope('VisaAssistance', visaIds);
+    addDisclosureScope('HotelBooking', hotelBookingIds);
+    addDisclosureScope('FormCRegistration', formCIds);
+    addDisclosureScope('TransplantCompliance', transplantIds);
+    addDisclosureScope('LegalConsent', consentIds);
+    addDisclosureScope('GrievanceRecord', grievanceIds);
+
     // Fetch accounting of disclosures (HIPAA § 164.528 / DPDP audit logs for this patient)
     const auditDisclosures = await prisma.auditLog.findMany({
       where: {
-        OR: [
-          { entityType: 'Patient', entityId: patient.id },
-          { entityType: 'Document', entityId: { in: patient.documents.map((d) => d.id) } },
-        ],
+        OR: disclosureOrClauses,
       },
       select: {
         id: true,
@@ -66,8 +194,13 @@ export async function GET(request: NextRequest) {
         status: true,
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 250,
     });
+
+    const maskedFormCs = patient.formCRegistrations.map((fc) => ({
+      ...fc,
+      passportNumber: fc.passportNumber ? maskPassportNumber(fc.passportNumber) : fc.passportNumber,
+    }));
 
     const exportPacket = {
       exportMetadata: {
@@ -84,8 +217,12 @@ export async function GET(request: NextRequest) {
         email: patient.user.email,
         phone: patient.user.phone,
         nationality: patient.nationality,
+        passportNo: patient.passportNo ? maskPassportNumber(patient.passportNo) : null,
+        passportExpiry: patient.passportExpiry,
+        dob: patient.dob,
         bloodGroup: patient.bloodGroup,
         primaryLanguage: patient.primaryLanguage,
+        emergencyContact: patient.emergencyContact,
         memberSince: patient.user.createdAt,
       },
       medicalProfile: patient.medicalProfile
@@ -97,11 +234,27 @@ export async function GET(request: NextRequest) {
         travelLogistics: c.travelLogistics
           ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
           : c.travelLogistics,
-        visaAssistances: c.visaAssistances.map((v) => ({
-          ...v,
-          passportNumber: v.passportNumber ? safeDecryptString(v.passportNumber) : v.passportNumber,
+        invoices: c.invoices.map((inv) =>
+          sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
+        ),
+        visaAssistances: c.visaAssistances.map((v) =>
+          maskVisaAssistancePassports(v as unknown as Record<string, unknown>)
+        ),
+        formCRegistrations: c.formCRegistrations.map((fc) => ({
+          ...fc,
+          passportNumber: fc.passportNumber ? maskPassportNumber(fc.passportNumber) : fc.passportNumber,
+        })),
+        dischargeSummaries: c.dischargeSummaries.map((ds) => ({
+          ...ds,
+          diagnosis: ds.diagnosis ? safeDecryptString(ds.diagnosis) : ds.diagnosis,
         })),
       })),
+      medicalBills: patient.medicalBills,
+      hotelBookings: patient.hotelBookings,
+      formCRegistrations: maskedFormCs,
+      transplantCompliances: patient.transplantCompliances,
+      messages,
+      notifications,
       documentVaultSignatures: patient.documents,
       signedLegalConsentsAndProofs: patient.legalConsents,
       statutoryGrievances: patient.grievanceRecords,

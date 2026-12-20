@@ -181,10 +181,17 @@ export async function PUT(request: NextRequest) {
           : null
         : undefined;
 
-    const normalizedOverrideReason =
-      overrideReason?.trim() ||
-      (normalizedEscalation !== undefined ? normalizedEscalation : null) ||
-      null;
+    const normalizedOverrideReason = overrideReason?.trim() || null;
+
+    if (userRole === 'MANAGER' && overrideReason !== undefined && overrideReason !== null && overrideReason.length > 0) {
+      return NextResponse.json(
+        {
+          error: 'Only administrators can override stage-gate guardrails',
+          code: ERROR_CODES.FORBIDDEN,
+        },
+        { status: 403 }
+      );
+    }
 
     if (status !== undefined && status !== caseRecord.status) {
       if (caseRecord.status === 'CLOSED' && userRole !== 'ADMIN') {
@@ -194,7 +201,7 @@ export async function PUT(request: NextRequest) {
         );
       }
 
-      const [verifiedPassportCount, unpaidBillCount, ftfFallback] = await Promise.all([
+      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
         prisma.document?.count
           ? prisma.document.count({
               where: {
@@ -209,6 +216,14 @@ export async function PUT(request: NextRequest) {
               where: {
                 caseId,
                 status: { notIn: ['PAID', 'CANCELLED'] },
+              },
+            })
+          : Promise.resolve(0),
+        prisma.invoice?.count
+          ? prisma.invoice.count({
+              where: {
+                caseId,
+                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
               },
             })
           : Promise.resolve(0),
@@ -230,7 +245,8 @@ export async function PUT(request: NextRequest) {
         hasVerifiedPassport: verifiedPassportCount > 0,
         hasClearedFitToFly,
         unpaidBillCount,
-        overrideReason: normalizedOverrideReason,
+        unpaidInvoicesCount,
+        overrideReason: userRole === 'ADMIN' ? normalizedOverrideReason : null,
       });
 
       if (!transitionCheck.ok) {

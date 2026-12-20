@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -11,6 +11,33 @@ import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 
 const VALID_THOTA_STATUSES = new Set<string>(Object.values(TransplantApprovalStatus));
 const ADMIN_FINAL_THOTA_STATUSES = new Set<string>(['APPROVED_NOC_ISSUED', 'REJECTED']);
+const VERIFICATION_STAMP_STATUSES = new Set<string>([
+  'EMBASSY_VERIFIED',
+  'APPROVED_NOC_ISSUED',
+  'REJECTED',
+]);
+const ALLOWED_THOTA_TRANSITIONS: Record<string, ReadonlySet<string>> = {
+  DOCS_PENDING: new Set([
+    'DOCS_PENDING',
+    'EMBASSY_VERIFIED',
+    'COMMITTEE_SCHEDULED',
+    'APPROVED_NOC_ISSUED',
+    'REJECTED',
+  ]),
+  EMBASSY_VERIFIED: new Set([
+    'EMBASSY_VERIFIED',
+    'COMMITTEE_SCHEDULED',
+    'APPROVED_NOC_ISSUED',
+    'REJECTED',
+  ]),
+  COMMITTEE_SCHEDULED: new Set([
+    'COMMITTEE_SCHEDULED',
+    'APPROVED_NOC_ISSUED',
+    'REJECTED',
+  ]),
+  APPROVED_NOC_ISSUED: new Set(['APPROVED_NOC_ISSUED']),
+  REJECTED: new Set(['REJECTED']),
+};
 
 export async function GET(request: NextRequest) {
   try {
@@ -88,6 +115,19 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing mandatory THOTA statutory donor fields', 400);
     }
 
+    let parsedDonorAge: number | null = null;
+    if (donorAge !== undefined && donorAge !== null && String(donorAge).trim() !== '') {
+      const ageNum = Number(donorAge);
+      if (!Number.isInteger(ageNum) || ageNum < 18 || ageNum > 120) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'donorAge must be a valid adult integer age (18 or older)',
+          400
+        );
+      }
+      parsedDonorAge = ageNum;
+    }
+
     const urlFields = [
       form21EmbassyNocUrl,
       form11JointApplicationUrl,
@@ -125,6 +165,22 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot file THOTA records on a closed case', 400);
     }
 
+    const existingRecord = await prisma.transplantCompliance.findUnique({
+      where: { caseId },
+      select: { id: true, approvalStatus: true },
+    });
+    if (
+      existingRecord &&
+      authUser!.role === 'MANAGER' &&
+      ADMIN_FINAL_THOTA_STATUSES.has(existingRecord.approvalStatus)
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Finalized THOTA compliance decisions cannot be overwritten by coordinators',
+        403
+      );
+    }
+
     const encryptedDonorPassport = encrypt(String(donorPassport).trim());
 
     // Determine initial status based on Form 21 Embassy NOC availability
@@ -141,7 +197,7 @@ export async function POST(request: NextRequest) {
         donorNationality,
         donorPassport: encryptedDonorPassport,
         donorRelation,
-        donorAge: donorAge ? parseInt(donorAge, 10) : null,
+        donorAge: parsedDonorAge,
         form21EmbassyNocUrl: form21EmbassyNocUrl || undefined,
         form11JointApplicationUrl: form11JointApplicationUrl || undefined,
         dnaTissueTypingReportUrl: dnaTissueTypingReportUrl || undefined,
@@ -156,7 +212,7 @@ export async function POST(request: NextRequest) {
         donorNationality,
         donorPassport: encryptedDonorPassport,
         donorRelation,
-        donorAge: donorAge ? parseInt(donorAge, 10) : null,
+        donorAge: parsedDonorAge,
         form21EmbassyNocUrl: form21EmbassyNocUrl || null,
         form11JointApplicationUrl: form11JointApplicationUrl || null,
         dnaTissueTypingReportUrl: dnaTissueTypingReportUrl || null,
@@ -165,7 +221,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'THOTA_COMPLIANCE_RECORDED',
       entityType: 'TransplantCompliance',
@@ -177,6 +233,8 @@ export async function POST(request: NextRequest) {
         hasEmbassyForm21: !!form21EmbassyNocUrl,
         approvalStatus,
       },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/thota',
     });
 
@@ -267,33 +325,61 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    if (existing.case.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot modify THOTA compliance records on a closed case',
+        400
+      );
+    }
+
+    const nextStatus = String(approvalStatus);
+    const allowedNext = ALLOWED_THOTA_TRANSITIONS[existing.approvalStatus];
+    if (allowedNext && !allowedNext.has(nextStatus)) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        `Cannot transition THOTA compliance from ${existing.approvalStatus} to ${nextStatus}`,
+        400
+      );
+    }
+
+    const shouldStampVerification =
+      VERIFICATION_STAMP_STATUSES.has(nextStatus) &&
+      (existing.approvalStatus !== nextStatus || !existing.verifiedAt);
+
     const updated = await prisma.transplantCompliance.update({
       where: { id },
       data: {
-        approvalStatus: approvalStatus as TransplantApprovalStatus,
+        approvalStatus: nextStatus as TransplantApprovalStatus,
         committeeMeetingDate: parsedMeetingDate,
         ...(authUser!.role === 'ADMIN'
           ? {
               committeeNocNumber: committeeNocNumber || undefined,
               committeeDecisionNotes: committeeDecisionNotes || undefined,
-              verifiedAt: new Date(),
-              verifiedBy: authUser!.email,
             }
           : {
               committeeDecisionNotes: committeeDecisionNotes || undefined,
             }),
+        ...(shouldStampVerification
+          ? {
+              verifiedAt: new Date(),
+              verifiedBy: authUser!.email,
+            }
+          : {}),
       },
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'THOTA_APPROVAL_STATUS_UPDATE',
       entityType: 'TransplantCompliance',
       entityId: updated.id,
       newValue: {
-        approvalStatus,
+        approvalStatus: nextStatus,
         committeeNocNumber,
       },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/thota',
     });
 

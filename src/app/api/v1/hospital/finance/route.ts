@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
       select: {
         id: true,
         invoiceNumber: true,
+        subtotal: true,
         totalAmount: true,
         currency: true,
         commissionRate: true,
@@ -47,13 +48,24 @@ export async function GET(request: NextRequest) {
 
     const ledger = invoices.map((inv) => {
       const grossAmount = Number(inv.totalAmount);
+      const commissionBase =
+        inv.subtotal !== null && inv.subtotal !== undefined
+          ? Number(inv.subtotal)
+          : grossAmount;
       const effectiveRate = Number(inv.commissionRate ?? defaultCommissionRate);
       const commissionAmount =
         inv.commissionAmount !== null && inv.commissionAmount !== undefined
           ? Number(inv.commissionAmount)
-          : grossAmount * (effectiveRate / 100);
+          : commissionBase * (effectiveRate / 100);
       const netPayableToHospital = grossAmount - commissionAmount;
-      const isPaid = inv.status === 'PAID';
+      const settlementStatus =
+        inv.status === 'PAID'
+          ? 'SETTLED'
+          : inv.status === 'CANCELLED'
+            ? 'CANCELLED'
+            : inv.status === 'REFUNDED'
+              ? 'REFUNDED'
+              : 'PENDING_COLLECTION';
 
       return {
         id: inv.id,
@@ -61,14 +73,14 @@ export async function GET(request: NextRequest) {
         patientName: inv.case?.patient?.user?.fullName || 'International Patient',
         patientNationality: inv.case?.patient?.nationality || 'International',
         grossAmount,
-        currency: inv.currency,
+        currency: inv.currency || 'INR',
         commissionRate: effectiveRate,
         commissionAmount,
         netPayableToHospital,
         status: inv.status,
         issuedAt: inv.issuedAt,
         paidAt: inv.payments?.[0]?.paidAt || null,
-        settlementStatus: isPaid ? 'SETTLED' : 'PENDING_COLLECTION',
+        settlementStatus,
       };
     });
 

@@ -66,8 +66,8 @@ type FieldErrors = Partial<
 export default function HospitalVisaCreatePage() {
   const router = useRouter();
   const t = useTranslations('portals.hospital.visa');
-  const tCreate = useTranslations('createPages.hospitalVisa');
-  const tCommon = useTranslations('createPages.common');
+  const tCreate = useTranslations('portals.createPages.hospitalVisa');
+  const tCommon = useTranslations('portals.createPages.common');
   const tErrors = useTranslations('errors');
 
   const [hospital, setHospital] = useState<HospitalMeta | null>(null);
@@ -134,9 +134,9 @@ export default function HospitalVisaCreatePage() {
       if (typeof window !== 'undefined') {
         const queryCaseId = new URLSearchParams(window.location.search).get('caseId')?.trim() || '';
         if (queryCaseId) {
-          prefilledCaseId = queryCaseId;
-          const matched = loadedCases.find((c) => c.id === queryCaseId);
+          const matched = loadedCases.find((c) => c.id === queryCaseId && c.status !== 'CLOSED');
           if (matched) {
+            prefilledCaseId = queryCaseId;
             const latestQuote = matched.hospitalQuotes?.[0];
             if (latestQuote?.doctor?.fullName) {
               prefilledDoctor = formatDoctorDisplayName(latestQuote.doctor.fullName);
@@ -219,15 +219,17 @@ export default function HospitalVisaCreatePage() {
   };
 
   const caseOptions: SelectOption[] = useMemo(() => {
-    return hospitalCases.map((c) => {
-      const issuedCount = visaLetters.filter((v) => v.case?.id === c.id).length;
-      const suffix = issuedCount > 0 ? ` · ${t('vilAlreadyIssued', { count: issuedCount })}` : '';
-      return {
-        value: c.id,
-        label: `${c.patient.user.fullName} (${c.patient.nationality})`,
-        description: `${c.patient.medicalCondition || t('medicalCaseDefault')}${suffix}`,
-      };
-    });
+    return hospitalCases
+      .filter((c) => c.status !== 'CLOSED')
+      .map((c) => {
+        const issuedCount = visaLetters.filter((v) => v.case?.id === c.id).length;
+        const suffix = issuedCount > 0 ? ` · ${t('vilAlreadyIssued', { count: issuedCount })}` : '';
+        return {
+          value: c.id,
+          label: `${c.patient.user.fullName} (${c.patient.nationality})`,
+          description: `${c.patient.medicalCondition || t('medicalCaseDefault')}${suffix}`,
+        };
+      });
   }, [hospitalCases, visaLetters, t]);
 
   const handleSelectCase = (selectedId: string) => {
@@ -251,6 +253,11 @@ export default function HospitalVisaCreatePage() {
 
   const handleIssueVIL = (e: React.FormEvent) => {
     e.preventDefault();
+    const matchedCase = hospitalCases.find((c) => c.id === caseId.trim());
+    if (matchedCase?.status === 'CLOSED') {
+      toast.error(t('issueFailed'));
+      return;
+    }
     const nextErrors: FieldErrors = {};
 
     if (!caseId.trim()) nextErrors.caseId = t('validationRequired');
@@ -309,6 +316,7 @@ export default function HospitalVisaCreatePage() {
     () => hospitalCases.find((c) => c.id === caseId) ?? null,
     [hospitalCases, caseId]
   );
+  const isSelectedCaseClosed = selectedHospitalCase?.status === 'CLOSED';
 
   const checklistItems = [
     {
@@ -617,7 +625,7 @@ export default function HospitalVisaCreatePage() {
               fullWidth
               size="lg"
               isLoading={submitting}
-              disabled={submitting}
+              disabled={submitting || isSelectedCaseClosed}
             >
               <Send className="w-4 h-4" aria-hidden="true" />
               <span>{t('generateVilBtn')}</span>

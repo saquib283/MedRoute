@@ -11,7 +11,7 @@ import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { encryptMedicalProfile, decryptMedicalProfile } from '@/lib/api/phi-encryption';
-import { decrypt } from '@/lib/auth/crypto';
+import { safeDecryptString } from '@/lib/services/phi.service';
 import { patientProfileSchema } from '@/lib/validation/schemas';
 import { Prisma } from '@prisma/client';
 
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     // Decrypt encrypted fields before returning to client
     const decryptedPatient = {
       ...patient,
-      passportNo: decrypt(patient.passportNo),
+      passportNo: safeDecryptString(patient.passportNo),
       medicalProfile: decryptMedicalProfile(patient.medicalProfile as Record<string, unknown>),
     };
 
@@ -209,7 +209,7 @@ export async function PUT(request: NextRequest) {
 
     const decryptedProfile = {
       ...finalProfile,
-      passportNo: decrypt(finalProfile?.passportNo || ''),
+      passportNo: safeDecryptString(finalProfile?.passportNo || ''),
       medicalProfile: decryptMedicalProfile(finalProfile?.medicalProfile as Record<string, unknown>),
     };
 

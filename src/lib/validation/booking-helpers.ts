@@ -1,12 +1,32 @@
+function parseStrictDate(raw: string): Date {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error('Invalid check-in or check-out date');
+  }
+  const trimmed = raw.trim();
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('Invalid check-in or check-out date');
+  }
+  const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (ymdMatch) {
+    const [, y, m, d] = ymdMatch;
+    if (
+      parsed.getUTCFullYear() !== Number(y) ||
+      parsed.getUTCMonth() + 1 !== Number(m) ||
+      parsed.getUTCDate() !== Number(d)
+    ) {
+      throw new Error('Invalid check-in or check-out date');
+    }
+  }
+  return parsed;
+}
+
 export function calculateHotelStayNights(
   checkInStr: string,
   checkOutStr: string
 ): { start: Date; end: Date; numNights: number } {
-  const start = new Date(checkInStr);
-  const end = new Date(checkOutStr);
-  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-    throw new Error('Invalid check-in or check-out date');
-  }
+  const start = parseStrictDate(checkInStr);
+  const end = parseStrictDate(checkOutStr);
   const diffMs = end.getTime() - start.getTime();
   if (diffMs <= 0) {
     throw new Error('Check-out date must be after check-in date');

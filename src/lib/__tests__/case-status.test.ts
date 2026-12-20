@@ -292,6 +292,30 @@ describe('Case Status Stage-Gate Guardrails, PHI Masking & Form C 24h SLA', () =
     expect(mockCaseUpdate).not.toHaveBeenCalled();
 
     // Allowed when explicit overrideReason / escalationNote is provided
+    // escalationNote alone must NOT bypass the unpaid-bills closure gate
+    mockCaseFindUnique.mockResolvedValueOnce({
+      id: 'case-bill-1',
+      patientId: 'pat-1',
+      status: 'FIT_TO_FLY_CLEARED',
+      managerId: 'mgr-1',
+      fitToFlyClearance: { isCleared: true },
+    });
+    mockMedicalBillCount.mockResolvedValueOnce(2);
+
+    const escalationOnlyReq = new NextRequest('http://localhost/api/v1/admin/cases', {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        id: 'case-bill-1',
+        status: 'CLOSED',
+        escalationNote: 'Approved financial settlement plan on file',
+      }),
+    });
+    const escalationOnlyRes = await putAdminCases(escalationOnlyReq);
+    expect(escalationOnlyRes.status).toBe(400);
+    expect(mockCaseUpdate).not.toHaveBeenCalled();
+
+    // Explicit ADMIN overrideReason IS permitted
     mockCaseFindUnique
       .mockResolvedValueOnce({
         id: 'case-bill-1',
@@ -317,6 +341,7 @@ describe('Case Status Stage-Gate Guardrails, PHI Masking & Form C 24h SLA', () =
         id: 'case-bill-1',
         status: 'CLOSED',
         escalationNote: 'Approved financial settlement plan on file',
+        overrideReason: 'Approved financial settlement plan on file',
       }),
     });
 

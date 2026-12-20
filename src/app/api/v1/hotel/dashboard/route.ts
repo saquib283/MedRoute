@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     }
 
     const pendingFormCAlerts = formCRecords
-      .filter((r) => r.status === 'PENDING_SUBMISSION')
+      .filter((r) => r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE')
       .map((r) => {
         const hoursRemaining = computeHoursRemaining(r.deadline, now);
         return {
@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
           arrivalDate: r.arrivalDate,
           deadline: r.deadline,
           hoursRemaining,
-          isOverdue: hoursRemaining < 0,
+          isOverdue: r.status === 'OVERDUE' || hoursRemaining < 0,
         };
       });
 

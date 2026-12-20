@@ -36,7 +36,8 @@ export interface HotelStayRecord {
   status: string;
   checkInDate: string;
   checkOutDate: string;
-  nights: number;
+  numNights?: number;
+  nights?: number;
   roomType: string;
   roomNumber?: string | null;
   numGuests: number;

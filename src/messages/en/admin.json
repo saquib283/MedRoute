@@ -995,6 +995,8 @@
     "milestoneQuestion": "Generate 3-Stage Milestone Installments?",
     "milestoneDesc": "Automatically creates linked 20% Deposit, 50% Admission, and 30% Discharge invoices with statutory due dates.",
     "milestoneAria": "Generate 3-Stage Milestone Installments",
+    "labelProcedureTitle": "Procedure / Package Title",
+    "placeholderProcedureTitle": "e.g. Cardiac Bypass Surgery & Recovery Package",
     "previewHeading": "Live Revenue Split Preview",
     "hospitalGross": "Hospital Gross ({currency})",
     "hospitalFee": "→ Hospital Platform Fee ({pct}%)",

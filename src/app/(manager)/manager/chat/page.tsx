@@ -41,6 +41,7 @@ export default function ChatCenter() {
   const [threadSearch, setThreadSearch] = useState('');
   const [selectedThread, setSelectedThread] = useState<ChatThread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [loadingThreads, setLoadingThreads] = useState(true);
@@ -48,48 +49,84 @@ export default function ChatCenter() {
   
   const chatEndRef = useRef<HTMLDivElement>(null);
   const lastMessageIdRef = useRef<string | null>(null);
+  const activeThreadIdRef = useRef<string | null>(null);
 
   // Poll for thread changes and message logs
   useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
     async function loadThreads() {
       try {
-        const res = await fetch('/api/v1/manager/chat');
+        const res = await fetch('/api/v1/manager/chat', { signal: controller.signal });
+        if (cancelled) return;
         if (res.ok) {
           const data = await res.json();
+          if (cancelled) return;
           setThreads(data.threads);
+          if (data.currentUserId) {
+            setCurrentUserId(data.currentUserId);
+          }
         }
       } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
         console.error('Failed to load chat threads:', err);
       } finally {
-        setLoadingThreads(false);
+        if (!cancelled) setLoadingThreads(false);
       }
     }
 
-    loadThreads();
-    const interval = setInterval(loadThreads, 10000);
-    return () => clearInterval(interval);
+    void loadThreads();
+    const interval = setInterval(() => {
+      void loadThreads();
+    }, 10000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(interval);
+    };
   }, []);
 
   // Poll messages for selected thread
   useEffect(() => {
-    if (!selectedThread) return;
+    if (!selectedThread) {
+      activeThreadIdRef.current = null;
+      return;
+    }
     const threadId = selectedThread.patientUserId;
+    activeThreadIdRef.current = threadId;
+    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadMessages() {
       try {
-        const res = await fetch(`/api/v1/manager/chat?patientUserId=${threadId}`);
+        const res = await fetch(`/api/v1/manager/chat?patientUserId=${threadId}`, {
+          signal: controller.signal,
+        });
+        if (cancelled || activeThreadIdRef.current !== threadId) return;
         if (res.ok) {
           const data = await res.json();
+          if (cancelled || activeThreadIdRef.current !== threadId) return;
           setMessages(data.messages);
+          if (data.currentUserId) {
+            setCurrentUserId(data.currentUserId);
+          }
         }
       } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
         console.error('Failed to load messages:', err);
       }
     }
 
-    loadMessages();
-    const interval = setInterval(loadMessages, 10000);
-    return () => clearInterval(interval);
+    void loadMessages();
+    const interval = setInterval(() => {
+      void loadMessages();
+    }, 10000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(interval);
+    };
   }, [selectedThread]);
 
   useEffect(() => {
@@ -107,19 +144,26 @@ export default function ChatCenter() {
   }, [messages]);
 
   const handleSelectThread = async (threadItem: ChatThread) => {
+    const threadId = threadItem.patientUserId;
     lastMessageIdRef.current = null;
+    activeThreadIdRef.current = threadId;
     setSelectedThread(threadItem);
     setLoadingMessages(true);
     try {
-      const res = await fetch(`/api/v1/manager/chat?patientUserId=${threadItem.patientUserId}`);
+      const res = await fetch(`/api/v1/manager/chat?patientUserId=${threadId}`);
+      if (activeThreadIdRef.current !== threadId) return;
       if (res.ok) {
         const data = await res.json();
+        if (activeThreadIdRef.current !== threadId) return;
         setMessages(data.messages);
+        if (data.currentUserId) {
+          setCurrentUserId(data.currentUserId);
+        }
 
         // Reset unread count locally
         setThreads((prev) =>
           prev.map((thread) =>
-            thread.patientUserId === threadItem.patientUserId
+            thread.patientUserId === threadId
               ? { ...thread, unreadCount: 0 }
               : thread
           )
@@ -131,10 +175,13 @@ export default function ChatCenter() {
         );
       }
     } catch (err) {
+      if (activeThreadIdRef.current !== threadId) return;
       console.error('Failed to load thread messages:', err);
       toast.error(tPatientMessages('loadNetworkError'));
     } finally {
-      setLoadingMessages(false);
+      if (activeThreadIdRef.current === threadId) {
+        setLoadingMessages(false);
+      }
     }
   };
 
@@ -316,7 +363,7 @@ export default function ChatCenter() {
                   </div>
                 ) : (
                   messages.map((msg) => {
-                    const isSelf = msg.senderId !== selectedThread.patientUserId;
+                    const isSelf = currentUserId ? msg.senderId === currentUserId : false;
                     return (
                       <div key={msg.id} className={`flex ${isSelf ? 'justify-end' : 'justify-start'}`}>
                         <div

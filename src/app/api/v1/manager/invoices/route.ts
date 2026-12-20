@@ -1,9 +1,11 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { z } from 'zod';
 import { generateInvoiceNumber } from '@/lib/constants';
-import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
+import { sanitizeInvoiceForViewer, syncCaseInvoiceTotals } from '@/lib/services/billing.service';
 
 const createInvoiceSchema = z.object({
   caseId: z.string(),
@@ -39,7 +41,12 @@ export async function GET(request: NextRequest) {
     if (status) where.status = status;
     if (invoiceType) where.invoiceType = invoiceType;
     if (userRole === 'MANAGER') {
-      where.case = { managerId: userId };
+      where.case = {
+        OR: [
+          { managerId: userId },
+          { patient: { assignedManagerId: userId } },
+        ],
+      };
     }
 
     const invoices = await prisma.invoice.findMany({
@@ -93,11 +100,20 @@ export async function POST(request: NextRequest) {
     const { caseId, hospitalId, invoiceType, currency, notes, dueDate, lineItems } = parsed.data;
 
     // Verify case access
-    const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: caseId },
+      include: {
+        patient: { select: { assignedManagerId: true } },
+      },
+    });
     if (!caseRecord) {
       return NextResponse.json({ error: 'Case not found' }, { status: 404 });
     }
-    if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
+    if (
+      userRole === 'MANAGER' &&
+      caseRecord.managerId !== userId &&
+      caseRecord.patient?.assignedManagerId !== userId
+    ) {
       return NextResponse.json({ error: 'Not authorized for this case' }, { status: 403 });
     }
     if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
@@ -105,6 +121,15 @@ export async function POST(request: NextRequest) {
     }
     if (dueDate && Number.isNaN(new Date(dueDate).getTime())) {
       return NextResponse.json({ error: 'Invalid dueDate' }, { status: 400 });
+    }
+
+    // Validate hospitalId exists if provided
+    let hospitalRecord: { id: string; commissionRate: unknown } | null = null;
+    if (hospitalId) {
+      hospitalRecord = await prisma.hospital.findUnique({ where: { id: hospitalId } });
+      if (!hospitalRecord) {
+        return NextResponse.json({ error: 'Hospital not found' }, { status: 400 });
+      }
     }
 
     // Get system configs for defaults
@@ -126,8 +151,9 @@ export async function POST(request: NextRequest) {
     // Determine commission rate based on invoice type
     let commissionRate = 0;
     if (invoiceType === 'TREATMENT' && hospitalId) {
-      const hospital = await prisma.hospital.findUnique({ where: { id: hospitalId } });
-      commissionRate = hospital?.commissionRate ? Number(hospital.commissionRate) : parseFloat(configMap.defaultCommissionRate || '20');
+      commissionRate = hospitalRecord?.commissionRate
+        ? Number(hospitalRecord.commissionRate)
+        : parseFloat(configMap.defaultCommissionRate || '20');
     } else if (invoiceType === 'ACCOMMODATION') {
       commissionRate = parseFloat(configMap.defaultHotelCommission || '15');
     }
@@ -138,44 +164,80 @@ export async function POST(request: NextRequest) {
     const totalAmount = subtotal + taxAmount;
     const balanceDue = totalAmount;
 
-    // Generate invoice number
-    const count = await prisma.invoice.count();
+    // Generate collision-safe high-entropy invoice number (retry on P2002)
     const prefix = configMap.invoicePrefix || 'MR-INV';
-    const invoiceNumber = generateInvoiceNumber(prefix, count + 1);
+    let invoice: Awaited<ReturnType<typeof prisma.invoice.create>> | null = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const invoiceNumber = generateInvoiceNumber(prefix, crypto.randomInt(100000, 999999));
+      try {
+        invoice = await prisma.invoice.create({
+          data: {
+            caseId,
+            hospitalId: hospitalId || null,
+            invoiceNumber,
+            invoiceType: invoiceType as 'TREATMENT' | 'ACCOMMODATION' | 'LOGISTICS' | 'FACILITATION_FEE',
+            subtotal,
+            taxRate,
+            taxAmount,
+            commissionRate,
+            commissionAmount,
+            totalAmount,
+            paidAmount: 0,
+            balanceDue,
+            currency,
+            notes,
+            dueDate: dueDate ? new Date(dueDate) : undefined,
+            createdBy: userId,
+            lineItems: {
+              create: processedItems.map(item => ({
+                description: item.description,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                totalPrice: item.totalPrice,
+                category: item.category,
+                sortOrder: item.sortOrder,
+              })),
+            },
+          },
+          include: {
+            lineItems: { orderBy: { sortOrder: 'asc' } },
+            hospital: { select: { id: true, name: true } },
+          },
+        });
+        break;
+      } catch (createErr) {
+        const isUniqueViolation =
+          typeof createErr === 'object' &&
+          createErr !== null &&
+          'code' in createErr &&
+          (createErr as { code?: string }).code === 'P2002';
+        if (!isUniqueViolation || attempt === 4) {
+          throw createErr;
+        }
+      }
+    }
 
-    const invoice = await prisma.invoice.create({
-      data: {
+    if (!invoice) {
+      throw new Error('Failed to generate unique invoice number');
+    }
+
+    await syncCaseInvoiceTotals(prisma, caseId);
+
+    void createAuditLog({
+      actorId: userId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'Invoice',
+      entityId: invoice.id,
+      newValue: {
+        invoiceNumber: invoice.invoiceNumber,
         caseId,
-        hospitalId,
-        invoiceNumber,
-        invoiceType: invoiceType as 'TREATMENT' | 'ACCOMMODATION' | 'LOGISTICS' | 'FACILITATION_FEE',
-        subtotal,
-        taxRate,
-        taxAmount,
-        commissionRate,
-        commissionAmount,
+        hospitalId: hospitalId || null,
+        invoiceType,
         totalAmount,
-        paidAmount: 0,
-        balanceDue,
         currency,
-        notes,
-        dueDate: dueDate ? new Date(dueDate) : undefined,
-        createdBy: userId,
-        lineItems: {
-          create: processedItems.map(item => ({
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            totalPrice: item.totalPrice,
-            category: item.category,
-            sortOrder: item.sortOrder,
-          })),
-        },
       },
-      include: {
-        lineItems: { orderBy: { sortOrder: 'asc' } },
-        hospital: { select: { id: true, name: true } },
-      },
+      ipAddress: getClientIP(request),
+      route: '/api/v1/manager/invoices',
     });
 
     return NextResponse.json(

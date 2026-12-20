@@ -49,7 +49,12 @@ export async function GET(request: NextRequest) {
     if (patientId) where.patientId = patientId;
     if (status) where.status = status;
     if (authUser!.role === 'MANAGER') {
-      where.case = { managerId: authUser!.userId };
+      where.case = {
+        OR: [
+          { managerId: authUser!.userId },
+          { patient: { assignedManagerId: authUser!.userId } },
+        ],
+      };
     }
 
     const bills = await prisma.medicalBill.findMany({
@@ -128,10 +133,13 @@ export async function POST(request: NextRequest) {
       if (itemsJson) {
         try {
           const parsedItems: unknown = JSON.parse(itemsJson);
-          if (Array.isArray(parsedItems)) {
-            itemsRaw = parsedItems as BillItemInput[];
+          if (!Array.isArray(parsedItems)) {
+            return apiError(ERROR_CODES.BAD_REQUEST, 'items must be a JSON array', 400);
           }
-        } catch {}
+          itemsRaw = parsedItems as BillItemInput[];
+        } catch {
+          return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid items JSON payload', 400);
+        }
       }
 
       const rawFile = formData.get('file');
@@ -155,37 +163,66 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'caseId, patientId, and title are required', 400);
     }
 
+    // Validate dueDate BEFORE any disk upload
+    const dueDate = dueDateStr ? new Date(dueDateStr) : null;
+    if (dueDate && Number.isNaN(dueDate.getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid due date', 400);
+    }
+
     // Verify case existence and ownership BEFORE writing any uploaded file to disk
-    const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: caseId },
+      include: {
+        patient: { select: { assignedManagerId: true } },
+      },
+    });
     if (!caseRecord) {
       return apiError(ERROR_CODES.CASE_NOT_FOUND, 'Case not found', 404);
     }
     if (caseRecord.patientId !== patientId) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Case does not belong to the specified patient', 403);
     }
-    if (authUser!.role === 'MANAGER' && caseRecord.managerId !== authUser!.userId) {
+    if (
+      authUser!.role === 'MANAGER' &&
+      caseRecord.managerId !== authUser!.userId &&
+      caseRecord.patient?.assignedManagerId !== authUser!.userId
+    ) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned to you', 403);
     }
     if (authUser!.role === 'MANAGER' && caseRecord.status === 'CLOSED') {
       return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot create medical bill for a closed case', 400);
     }
 
-    // Compute total from line items and validate upfront payment bounds before saving uploads
+    // Validate positive quantity & unitPrice for every line item and compute total BEFORE saving uploads
     let calculatedTotal = 0;
-    const processedItems = itemsRaw.map((item) => {
-      const qty = parseInt(String(item.quantity ?? ''), 10) || 1;
-      const unitPrice = parseFloat(String(item.unitPrice ?? '')) || 0;
-      const itemAmount = qty * unitPrice;
+    const processedItems: Array<{
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      amount: number;
+      category: string;
+    }> = [];
+
+    for (const item of itemsRaw) {
+      const qtyNum = Number(item.quantity);
+      const unitPriceNum = Number(item.unitPrice);
+      if (!Number.isInteger(qtyNum) || qtyNum <= 0) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Line item quantity must be a positive integer', 400);
+      }
+      if (!Number.isFinite(unitPriceNum) || unitPriceNum <= 0) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Line item unitPrice must be greater than zero', 400);
+      }
+      const itemAmount = Math.round(qtyNum * unitPriceNum * 100) / 100;
       calculatedTotal += itemAmount;
 
-      return {
-        description: item.description || 'Medical Line Item',
-        quantity: qty,
-        unitPrice,
+      processedItems.push({
+        description: item.description?.trim() || 'Medical Line Item',
+        quantity: qtyNum,
+        unitPrice: unitPriceNum,
         amount: itemAmount,
         category: item.category || 'GENERAL',
-      };
-    });
+      });
+    }
 
     calculatedTotal = Math.round(calculatedTotal * 100) / 100;
 
@@ -219,12 +256,8 @@ export async function POST(request: NextRequest) {
       fileName = uploadFile.name;
     }
 
-    // Auto-generate high-entropy bill number & validate due date
+    // Auto-generate high-entropy bill number
     const billNumber = `INV-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-    const dueDate = dueDateStr ? new Date(dueDateStr) : null;
-    if (dueDate && Number.isNaN(dueDate.getTime())) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid due date', 400);
-    }
 
     let finalBill;
     try {
