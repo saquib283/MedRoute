@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { encrypt, decrypt } from '@/lib/auth/crypto';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
 import { z } from 'zod';
@@ -68,7 +69,12 @@ export async function GET(request: NextRequest) {
       orderBy: { dischargeDate: 'desc' },
     });
 
-    return NextResponse.json({ success: true, data: { dischargeSummaries: summaries } });
+    const decryptedSummaries = summaries.map((s) => ({
+      ...s,
+      diagnosis: s.diagnosis ? decrypt(s.diagnosis) : s.diagnosis,
+    }));
+
+    return NextResponse.json({ success: true, data: { dischargeSummaries: decryptedSummaries } });
   } catch (err) {
     console.error('Failed to load discharge summaries:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -124,6 +130,13 @@ export async function POST(request: NextRequest) {
       const { searchParams } = new URL(request.url);
       doctorId = searchParams.get('doctorId') || '';
       if (!doctorId) return NextResponse.json({ error: 'doctorId required for admin' }, { status: 400 });
+      const targetDoctor = await prisma.doctor.findUnique({
+        where: { id: doctorId },
+        select: { id: true, isActive: true },
+      });
+      if (!targetDoctor || !targetDoctor.isActive) {
+        return NextResponse.json({ error: 'Active doctor profile not found' }, { status: 404 });
+      }
     }
 
     const caseRecord = await prisma.case.findUnique({
@@ -159,7 +172,7 @@ export async function POST(request: NextRequest) {
         doctorId,
         admissionDate,
         dischargeDate,
-        diagnosis: d.diagnosis,
+        diagnosis: encrypt(d.diagnosis),
         procedurePerformed: d.procedurePerformed,
         findings: d.findings,
         conditionAtDischarge: d.conditionAtDischarge,
@@ -175,9 +188,9 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Update case to POST_TREATMENT if currently IN_TREATMENT and stage-gate passes
+    // Update case to POST_TREATMENT if currently in active inpatient treatment/recovery and stage-gate passes
     let transitionedToPostTreatment = false;
-    if (caseRecord.status === 'IN_TREATMENT') {
+    if (['IN_TREATMENT', 'ICU_RECOVERY', 'WARD_RECOVERY'].includes(caseRecord.status)) {
       const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount] = await Promise.all([
         prisma.document?.count
           ? prisma.document.count({
@@ -241,7 +254,10 @@ export async function POST(request: NextRequest) {
       route: '/api/v1/doctor/discharge',
     });
 
-    return NextResponse.json({ success: true, data: { dischargeSummary: summary } }, { status: 201 });
+    return NextResponse.json(
+      { success: true, data: { dischargeSummary: { ...summary, diagnosis: d.diagnosis } } },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Failed to create discharge summary:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

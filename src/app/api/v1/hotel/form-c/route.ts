@@ -172,6 +172,8 @@ export async function POST(request: NextRequest) {
         hotelId: true,
         caseId: true,
         patientId: true,
+        status: true,
+        case: { select: { status: true } },
         hotel: { select: { name: true, city: true } },
       },
     });
@@ -188,10 +190,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (booking.status === 'CANCELLED' || booking.status === 'COMPLETED') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        `Cannot register Form C for a ${booking.status.toLowerCase()} reservation`,
+        400
+      );
+    }
+
     if (!booking.caseId) {
       return apiError(
         ERROR_CODES.BAD_REQUEST,
         'This reservation is not linked to a medical travel case yet',
+        400
+      );
+    }
+
+    if (booking.case?.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot register Form C for a closed case',
         400
       );
     }
@@ -393,6 +411,19 @@ export async function PUT(request: NextRequest) {
       return apiError(
         ERROR_CODES.BAD_REQUEST,
         'BoI Form C application number is required before marking as submitted',
+        400
+      );
+    }
+
+    if (
+      nextStatus === 'ACKNOWLEDGED' &&
+      authUser.role !== 'ADMIN' &&
+      !acknowledgementDocUrl &&
+      !existing.acknowledgementDocUrl
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'An acknowledgementDocUrl is required for non-admin users to mark a Form C filing as ACKNOWLEDGED',
         400
       );
     }

@@ -9,10 +9,15 @@ import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import {
+  isDoctorAvailableOnDate,
+  isValidAppointmentTransition,
+} from '@/lib/validation/booking-helpers';
 import { z } from 'zod';
 
 const updateAppointmentSchema = z.object({
   status: z.enum(['SCHEDULED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'RESCHEDULED']),
+  scheduledAt: z.string().optional(),
   clinicalNotes: z.string().max(10000).optional(),
 });
 
@@ -120,6 +125,7 @@ export async function PUT(request: NextRequest) {
       where: { id: appointmentId, doctorId: doctorProfile.id },
       include: {
         case: { select: { status: true } },
+        patient: { select: { userId: true } },
       },
     });
 
@@ -143,10 +149,72 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    if (!isValidAppointmentTransition(existing.status, result.data.status)) {
+      return apiError(
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        `Invalid appointment status transition from ${existing.status} to ${result.data.status}`,
+        400
+      );
+    }
+
+    if (
+      result.data.status === 'RESCHEDULED' &&
+      existing.status !== 'RESCHEDULED' &&
+      !result.data.scheduledAt
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'A new scheduledAt date is required when rescheduling an appointment',
+        400
+      );
+    }
+
+    let nextScheduledAt: Date | undefined;
+    if (result.data.scheduledAt !== undefined) {
+      const parsedDate = new Date(result.data.scheduledAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid scheduled date', 400);
+      }
+      if (parsedDate.getTime() <= Date.now()) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Rescheduled date must be in the future', 400);
+      }
+      if (!isDoctorAvailableOnDate(doctorProfile.availableDays, parsedDate)) {
+        return apiError(
+          ERROR_CODES.SLOT_UNAVAILABLE,
+          'You are not marked available on the selected day (IST)',
+          400
+        );
+      }
+      if (typeof prisma.appointment.findFirst === 'function') {
+        const windowStart = new Date(parsedDate.getTime() - 30 * 60 * 1000);
+        const windowEnd = new Date(parsedDate.getTime() + 30 * 60 * 1000);
+        const conflict = await prisma.appointment.findFirst({
+          where: {
+            id: { not: appointmentId },
+            status: { not: 'CANCELLED' },
+            scheduledAt: { gt: windowStart, lt: windowEnd },
+            OR: [{ doctorId: doctorProfile.id }, { patientId: existing.patientId }],
+          },
+          select: { id: true, doctorId: true },
+        });
+        if (conflict) {
+          return apiError(
+            ERROR_CODES.SLOT_UNAVAILABLE,
+            conflict.doctorId === doctorProfile.id
+              ? 'You already have an appointment within 30 minutes of this time'
+              : 'Patient already has an appointment within 30 minutes of this time',
+            409
+          );
+        }
+      }
+      nextScheduledAt = parsedDate;
+    }
+
     const updated = await prisma.appointment.update({
       where: { id: appointmentId },
       data: {
         status: result.data.status,
+        ...(nextScheduledAt ? { scheduledAt: nextScheduledAt } : {}),
         clinicalNotes:
           result.data.clinicalNotes !== undefined
             ? result.data.clinicalNotes
@@ -164,14 +232,45 @@ export async function PUT(request: NextRequest) {
       entityId: appointmentId,
       oldValue: {
         status: existing.status,
+        scheduledAt: existing.scheduledAt,
         clinicalNotes: existing.clinicalNotes,
       },
       newValue: {
         status: updated.status,
+        scheduledAt: updated.scheduledAt,
         clinicalNotes: updated.clinicalNotes,
       },
       ipAddress: getClientIP(request),
     });
+
+    const patientUserId = existing.patient?.userId;
+    if (
+      patientUserId &&
+      patientUserId !== authUser!.userId &&
+      (result.data.status !== existing.status || nextScheduledAt) &&
+      typeof prisma.notification?.create === 'function'
+    ) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: patientUserId,
+            channel: 'IN_APP',
+            title:
+              updated.status === 'COMPLETED'
+                ? 'Consultation Completed'
+                : updated.status === 'RESCHEDULED' || nextScheduledAt
+                ? 'Appointment Rescheduled'
+                : `Appointment ${updated.status.replace(/_/g, ' ')}`,
+            body: `Your appointment with ${doctorProfile.fullName} is now ${updated.status}${
+              nextScheduledAt ? ` for ${nextScheduledAt.toISOString()}` : ''
+            }.`,
+            triggerEvent: 'APPOINTMENT_UPDATED',
+          },
+        });
+      } catch {
+        // Non-fatal: notification failure must not break appointment update
+      }
+    }
 
     return apiSuccess({ appointment: updated });
   } catch (err) {

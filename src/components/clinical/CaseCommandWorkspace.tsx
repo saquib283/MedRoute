@@ -111,7 +111,12 @@ type PendingCaseConfirmAction =
       inclusions: string[];
       exclusions: string[];
     }
-  | { kind: 'RECORD_FORM_C' };
+  | { kind: 'RECORD_FORM_C' }
+  | {
+      kind: 'QUOTE_DECISION';
+      quote: HospitalQuoteSummary;
+      status: 'ACCEPTED_BY_PATIENT' | 'REJECTED';
+    };
 
 interface HospitalDirectoryItem {
   id: string;
@@ -239,6 +244,7 @@ interface LifecycleSnapshotData {
   postReturnFollowUps: FollowUpMilestone[];
   formCSlaStatus: FormCSlaStatus;
   unpaidBillCount: number;
+  unpaidInvoicesCount?: number;
   documents: CaseDocumentSummary[];
   medicalBills: MedicalBillSummary[];
   hotelBookings: HotelBookingSummary[];
@@ -398,6 +404,7 @@ export function CaseCommandWorkspace({
   const [frroNumberInput, setFrroNumberInput] = useState('');
   const [formCVisaExpiryInput, setFormCVisaExpiryInput] = useState('');
   const [isRecordingFormC, setIsRecordingFormC] = useState(false);
+  const [quoteActionId, setQuoteActionId] = useState<string | null>(null);
 
   // Confirmation gate & progressive disclosure UI state
   const [pendingConfirm, setPendingConfirm] = useState<PendingCaseConfirmAction | null>(null);
@@ -559,6 +566,7 @@ export function CaseCommandWorkspace({
 
   const hasClearedFitToFly = Boolean(snapshot?.case?.fitToFlyClearance?.isCleared === true);
   const unpaidBillCount = snapshot?.unpaidBillCount ?? 0;
+  const unpaidInvoicesCount = snapshot?.unpaidInvoicesCount ?? 0;
 
   const currentCaseStatus = snapshot?.case?.status ?? '';
 
@@ -580,6 +588,7 @@ export function CaseCommandWorkspace({
       hasVerifiedPassport,
       hasClearedFitToFly,
       unpaidBillCount,
+      unpaidInvoicesCount,
       overrideReason: null,
     });
   }, [
@@ -588,6 +597,7 @@ export function CaseCommandWorkspace({
     hasVerifiedPassport,
     hasClearedFitToFly,
     unpaidBillCount,
+    unpaidInvoicesCount,
   ]);
 
   const liveTransitionGuard = useMemo(() => {
@@ -604,6 +614,7 @@ export function CaseCommandWorkspace({
       hasVerifiedPassport,
       hasClearedFitToFly,
       unpaidBillCount,
+      unpaidInvoicesCount,
       overrideReason: role === 'ADMIN' ? overrideReason.trim() || null : null,
     });
     if (rawResult.ok) return rawResult;
@@ -619,6 +630,7 @@ export function CaseCommandWorkspace({
     hasVerifiedPassport,
     hasClearedFitToFly,
     unpaidBillCount,
+    unpaidInvoicesCount,
     overrideReason,
     t,
   ]);
@@ -898,7 +910,7 @@ export function CaseCommandWorkspace({
           recoveryStayDays: Number(recoveryStayDays) || 0,
           estimatedCostUsd: params.parsedCost,
           depositRequiredUsd: params.parsedDeposit,
-          currency: 'USD',
+          currency: snapshot?.treatmentPlan?.currency || 'USD',
           inclusions: params.inclusions,
           exclusions: params.exclusions,
           ...(role === 'ADMIN' ? { doctorOpinionNotes: doctorOpinionNotes.trim() || null } : {}),
@@ -1005,6 +1017,50 @@ export function CaseCommandWorkspace({
   const handleRecordFormC = (e: React.FormEvent) => {
     e.preventDefault();
     setPendingConfirm({ kind: 'RECORD_FORM_C' });
+  };
+
+  const executeQuoteDecision = async (
+    quote: HospitalQuoteSummary,
+    status: 'ACCEPTED_BY_PATIENT' | 'REJECTED'
+  ) => {
+    setQuoteActionId(quote.id);
+    try {
+      const res = await fetch(`/api/v1/manager/cases/${caseId}/quotes/${quote.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(
+          translateApiError(
+            json,
+            tErrors,
+            status === 'ACCEPTED_BY_PATIENT'
+              ? 'Failed to accept hospital quote'
+              : 'Failed to reject hospital quote'
+          ),
+          'Quote Update Failed'
+        );
+        return;
+      }
+
+      toast.success(
+        status === 'ACCEPTED_BY_PATIENT'
+          ? `Accepted quote from ${quote.hospital?.name || 'partner hospital'}.`
+          : `Rejected quote from ${quote.hospital?.name || 'partner hospital'}.`,
+        status === 'ACCEPTED_BY_PATIENT' ? 'Quote Accepted' : 'Quote Rejected'
+      );
+      await fetchLifecycle({ silent: true, hydrateScope: 'TRIAGE' });
+    } catch (err) {
+      toast.error(
+        translateApiError(err, tErrors, 'Network error updating hospital quote'),
+        t('toasts.connectionErrorTitle')
+      );
+    } finally {
+      setQuoteActionId(null);
+      setPendingConfirm(null);
+    }
   };
 
   if (isLoading) {
@@ -1233,6 +1289,35 @@ export function CaseCommandWorkspace({
             inclusions: pendingConfirm.inclusions,
             exclusions: pendingConfirm.exclusions,
           }),
+      };
+    }
+
+    if (pendingConfirm.kind === 'QUOTE_DECISION') {
+      const isAccept = pendingConfirm.status === 'ACCEPTED_BY_PATIENT';
+      const hospitalLabel = pendingConfirm.quote.hospital?.name || 'Partner Hospital';
+      return {
+        title: isAccept ? 'Accept Hospital Quote' : 'Reject Hospital Quote',
+        message: isAccept
+          ? `Accept "${pendingConfirm.quote.title}" from ${hospitalLabel}? Other submitted quotes for this case will be marked rejected and the hospital will be linked to the case.`
+          : `Reject "${pendingConfirm.quote.title}" from ${hospitalLabel}?`,
+        details: [
+          { label: t('confirm.caseRefLabel'), value: c.id },
+          { label: t('confirm.hospitalLabel'), value: hospitalLabel },
+          {
+            label: 'Estimate',
+            value: `${pendingConfirm.quote.currency || 'USD'} ${Number(
+              pendingConfirm.quote.estimatedCost
+            ).toLocaleString(intlTag, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`,
+          },
+        ],
+        confirmLabel: isAccept ? 'Accept Quote' : 'Reject Quote',
+        variant: (isAccept ? 'primary' : 'danger') as 'primary' | 'danger',
+        loading: quoteActionId === pendingConfirm.quote.id,
+        onConfirm: () =>
+          void executeQuoteDecision(pendingConfirm.quote, pendingConfirm.status),
       };
     }
 
@@ -2265,7 +2350,7 @@ export function CaseCommandWorkspace({
                     <span>Hospital Quotes ({snapshot.hospitalQuotes?.length ?? 0})</span>
                   </h2>
                   <p className="text-xs text-surface-600 mt-0.5">
-                    Read-only quotations submitted by partner hospitals for this case.
+                    Quotations submitted by partner hospitals for this case. Review and accept or reject submitted quotes.
                   </p>
                 </div>
               </div>
@@ -2320,6 +2405,43 @@ export function CaseCommandWorkspace({
                           {quote.description}
                         </p>
                       )}
+                      {quote.status === 'SUBMITTED' &&
+                        !isClosed &&
+                        (role === 'MANAGER' || role === 'ADMIN') && (
+                          <div className="pt-2.5 border-t border-surface-200 flex items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={quoteActionId !== null}
+                              isLoading={quoteActionId === quote.id}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  kind: 'QUOTE_DECISION',
+                                  quote,
+                                  status: 'REJECTED',
+                                })
+                              }
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={quoteActionId !== null}
+                              isLoading={quoteActionId === quote.id}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  kind: 'QUOTE_DECISION',
+                                  quote,
+                                  status: 'ACCEPTED_BY_PATIENT',
+                                })
+                              }
+                            >
+                              Accept Quote
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   ))}
                 </div>

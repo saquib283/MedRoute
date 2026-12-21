@@ -881,6 +881,139 @@ function buildEnrichedCertificateBodyLines(params: {
   return lines;
 }
 
+async function runInTransaction<T>(fn: (tx: typeof prisma) => Promise<T>): Promise<T> {
+  if (typeof prisma.$transaction === 'function') {
+    let callbackInvoked = false;
+    const result = await prisma.$transaction(async (tx) => {
+      callbackInvoked = true;
+      return fn(tx as unknown as typeof prisma);
+    });
+    if (callbackInvoked) {
+      return result;
+    }
+  }
+  return fn(prisma);
+}
+
+async function dispatchCertificateNotifications(
+  notifications: Array<{
+    userId: string | null | undefined;
+    channel: 'IN_APP';
+    title: string;
+    body: string;
+    triggerEvent: string;
+  }>
+): Promise<void> {
+  const deduped = new Map<
+    string,
+    { userId: string; channel: 'IN_APP'; title: string; body: string; triggerEvent: string }
+  >();
+  for (const n of notifications) {
+    if (!n.userId) continue;
+    deduped.set(`${n.userId}:${n.triggerEvent}:${n.title}`, {
+      userId: n.userId,
+      channel: n.channel,
+      title: n.title,
+      body: n.body,
+      triggerEvent: n.triggerEvent,
+    });
+  }
+  const rows = Array.from(deduped.values());
+  if (rows.length === 0) return;
+  try {
+    if (prisma.notification?.createMany) {
+      await prisma.notification.createMany({ data: rows });
+    } else if (prisma.notification?.create) {
+      for (const row of rows) {
+        await prisma.notification.create({ data: row });
+      }
+    }
+  } catch (err) {
+    console.error('[ClinicalCertificate] Notification dispatch failed:', err);
+  }
+}
+
+async function saveCaseDocumentAsset(params: {
+  caseId: string;
+  category: IssuableCategory;
+  targetCase: ClinicalCaseRecord;
+  file?: File | null;
+  notes: string | null;
+  locale?: string | null;
+  fitToFlyMeta?: FitToFlyCertificateMeta;
+  issuedByName: string;
+  issuedByRole: string;
+}): Promise<
+  | {
+      ok: true;
+      storageKey: string;
+      fileSize: number;
+      fileName: string;
+      mimeType: string;
+      sha256Hash: string | null;
+      generatedPdf: boolean;
+    }
+  | { ok: false; code: string; message: string; status: number }
+> {
+  if (params.file) {
+    const saved = await saveValidatedUpload(params.file, 'cert');
+    if (!saved.ok) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: saved.message,
+        status: 400,
+      };
+    }
+    return {
+      ok: true,
+      storageKey: saved.storageKey,
+      fileSize: saved.fileSize,
+      fileName: params.file.name,
+      mimeType: saved.canonicalMime,
+      sha256Hash: saved.sha256Hash ?? null,
+      generatedPdf: false,
+    };
+  }
+
+  const title = DOCUMENT_CATEGORY_LABELS[params.category] || params.category;
+  const patientName = params.targetCase.patient.user?.fullName || 'Patient';
+  const resolvedLocale = normalizeLocale(
+    params.locale ??
+      (params.targetCase.patient.user as { preferredLocale?: string | null } | undefined)
+        ?.preferredLocale
+  );
+  const pdfBuffer = await generateClinicalCertificatePdf({
+    title,
+    category: params.category,
+    patientName,
+    nationality: params.targetCase.patient.nationality,
+    caseId: params.caseId,
+    issuedByName: params.issuedByName,
+    issuedByRole: params.issuedByRole,
+    locale: resolvedLocale,
+    bodyLines: buildEnrichedCertificateBodyLines({
+      category: params.category,
+      patientName,
+      nationality: params.targetCase.patient.nationality,
+      notes: params.notes,
+      targetCase: params.targetCase,
+      fitToFlyMeta: params.fitToFlyMeta,
+      locale: resolvedLocale,
+    }),
+  });
+  const savedPdf = await saveGeneratedBuffer(pdfBuffer, 'cert', '.pdf');
+  return {
+    ok: true,
+    storageKey: savedPdf.storageKey,
+    fileSize: savedPdf.fileSize,
+    fileName: `${params.category.toLowerCase()}_${params.caseId}.pdf`,
+    mimeType: 'application/pdf',
+    sha256Hash: savedPdf.sha256Hash ?? null,
+    generatedPdf: true,
+  };
+}
+
 /**
  * Verify or reject a patient-uploaded document (ADMIN or assigned MANAGER only).
  */
@@ -925,6 +1058,7 @@ export async function verifyPatientDocument(
       patient: {
         select: {
           id: true,
+          userId: true,
           assignedManagerId: true,
           cases: { select: { managerId: true } },
         },
@@ -989,6 +1123,36 @@ export async function verifyPatientDocument(
     },
     ipAddress: params.actor.ipAddress,
   });
+
+  const categoryLabel = DOCUMENT_CATEGORY_LABELS[doc.category] || doc.category;
+  const statusVerb =
+    parsed.data.verificationStatus === 'VERIFIED' ? 'verified' : 'rejected';
+  const coordinatorRecipients = new Set<string>();
+  if (doc.patient.assignedManagerId) {
+    coordinatorRecipients.add(doc.patient.assignedManagerId);
+  }
+  for (const c of doc.patient.cases) {
+    if (c.managerId) coordinatorRecipients.add(c.managerId);
+  }
+  await dispatchCertificateNotifications([
+    {
+      userId: doc.patient.userId,
+      channel: 'IN_APP',
+      title: `Document ${statusVerb === 'verified' ? 'Verified' : 'Action Required'}: ${categoryLabel}`,
+      body:
+        statusVerb === 'verified'
+          ? `Your ${categoryLabel} has been verified by your care team.`
+          : `Your ${categoryLabel} was rejected${trimmedNotes ? `: ${trimmedNotes}` : '. Please upload a replacement copy.'}`,
+      triggerEvent: 'DOCUMENT_REQUIRED',
+    },
+    ...Array.from(coordinatorRecipients).map((managerUserId) => ({
+      userId: managerUserId,
+      channel: 'IN_APP' as const,
+      title: `Document ${statusVerb === 'verified' ? 'Verified' : 'Rejected'}: ${categoryLabel}`,
+      body: `${categoryLabel} for this patient was marked ${parsed.data.verificationStatus}${trimmedNotes ? ` (${trimmedNotes})` : ''}.`,
+      triggerEvent: 'DOCUMENT_REQUIRED',
+    })),
+  ]);
 
   return { ok: true, data: { document: updated } };
 }
@@ -1104,103 +1268,70 @@ export async function issueCaseDocument(
     issuedByRole = params.actor.role === 'ADMIN' ? 'Hospital Administrator' : 'Case Manager';
   }
 
-  let storageKey: string;
-  let fileSize: number;
-  let fileName: string;
-  let mimeType: string;
+  const savedAsset = await saveCaseDocumentAsset({
+    caseId: params.caseId,
+    category,
+    targetCase: access.targetCase,
+    file: params.file,
+    notes: cleanNotes,
+    locale: params.locale,
+    fitToFlyMeta: params.fitToFlyMeta,
+    issuedByName,
+    issuedByRole,
+  });
+  if (!savedAsset.ok) return savedAsset;
 
-  if (params.file) {
-    const saved = await saveValidatedUpload(params.file, 'cert');
-    if (!saved.ok) {
-      return {
-        ok: false,
-        code: ERROR_CODES.BAD_REQUEST,
-        message: saved.message,
-        status: 400,
-      };
-    }
-    storageKey = saved.storageKey;
-    fileSize = saved.fileSize;
-    fileName = params.file.name;
-    mimeType = saved.canonicalMime;
-  } else {
-    const title = DOCUMENT_CATEGORY_LABELS[category] || category;
-    const patientName = access.targetCase.patient.user?.fullName || 'Patient';
-    const resolvedLocale = normalizeLocale(
-      params.locale ??
-        (access.targetCase.patient.user as { preferredLocale?: string | null } | undefined)
-          ?.preferredLocale
-    );
-    const pdfBuffer = await generateClinicalCertificatePdf({
-      title,
-      category,
-      patientName,
-      nationality: access.targetCase.patient.nationality,
-      caseId: params.caseId,
-      issuedByName,
-      issuedByRole,
-      locale: resolvedLocale,
-      bodyLines: buildEnrichedCertificateBodyLines({
-        category,
-        patientName,
-        nationality: access.targetCase.patient.nationality,
-        notes: cleanNotes,
-        targetCase: access.targetCase,
-        fitToFlyMeta: params.fitToFlyMeta,
-        locale: resolvedLocale,
-      }),
-    });
-    const savedPdf = await saveGeneratedBuffer(pdfBuffer, 'cert', '.pdf');
-    storageKey = savedPdf.storageKey;
-    fileSize = savedPdf.fileSize;
-    fileName = `${category.toLowerCase()}_${params.caseId}.pdf`;
-    mimeType = 'application/pdf';
-  }
+  const { storageKey, fileSize, fileName, mimeType, sha256Hash, generatedPdf } = savedAsset;
 
-  let createdDoc: { id: string };
+  let updatedDoc: { id: string; [key: string]: unknown };
   try {
-    createdDoc = await prisma.document.create({
-      data: {
-        patientId: access.targetCase.patientId,
-        uploadedBy: params.actor.userId,
-        category: category as DocumentCategory,
-        fileUrl: '',
-        storageKey,
-        fileName,
-        fileSize,
-        mimeType,
-        verificationStatus: 'ISSUED_BY_HOSPITAL',
-        verifiedBy: params.actor.userId,
-        verificationNotes: cleanNotes,
-        verifiedAt: new Date(),
-      },
+    updatedDoc = await runInTransaction(async (tx) => {
+      const createdDoc = await tx.document.create({
+        data: {
+          patientId: access.targetCase.patientId,
+          uploadedBy: params.actor.userId,
+          category: category as DocumentCategory,
+          fileUrl: '',
+          storageKey,
+          fileName,
+          fileSize,
+          mimeType,
+          sha256Hash,
+          verificationStatus: 'ISSUED_BY_HOSPITAL',
+          verifiedBy: params.actor.userId,
+          verificationNotes: cleanNotes,
+          verifiedAt: new Date(),
+        },
+      });
+
+      const docWithUrl = await tx.document.update({
+        where: { id: createdDoc.id },
+        data: { fileUrl: `/api/v1/documents/${createdDoc.id}/download` },
+      });
+
+      const stepActionTypes = CATEGORY_STEP_ACTION_MAP[category];
+      if (stepActionTypes && stepActionTypes.length > 0 && tx.clinicalStep?.updateMany) {
+        await tx.clinicalStep.updateMany({
+          where: {
+            caseId: params.caseId,
+            actionType:
+              stepActionTypes.length === 1
+                ? stepActionTypes[0]
+                : { in: stepActionTypes },
+            status: { not: 'COMPLETED' },
+          },
+          data: {
+            status: 'COMPLETED',
+            completedAt: new Date(),
+          },
+        });
+      }
+
+      return docWithUrl as unknown as { id: string; [key: string]: unknown };
     });
   } catch (err) {
     await removeStoredFile(storageKey);
     throw err;
-  }
-
-  const updatedDoc = await prisma.document.update({
-    where: { id: createdDoc.id },
-    data: { fileUrl: `/api/v1/documents/${createdDoc.id}/download` },
-  });
-
-  const stepActionTypes = CATEGORY_STEP_ACTION_MAP[category];
-  if (stepActionTypes && stepActionTypes.length > 0) {
-    await prisma.clinicalStep.updateMany({
-      where: {
-        caseId: params.caseId,
-        actionType:
-          stepActionTypes.length === 1
-            ? stepActionTypes[0]
-            : { in: stepActionTypes },
-        status: { not: 'COMPLETED' },
-      },
-      data: {
-        status: 'COMPLETED',
-        completedAt: new Date(),
-      },
-    });
   }
 
   await createAuditLog({
@@ -1212,10 +1343,31 @@ export async function issueCaseDocument(
       caseId: params.caseId,
       category,
       fileName,
-      generatedPdf: !params.file,
+      generatedPdf,
+      ...(sha256Hash ? { sha256Hash } : {}),
     },
     ipAddress: params.actor.ipAddress,
   });
+
+  const issuedCategoryLabel = DOCUMENT_CATEGORY_LABELS[category] || category;
+  const coordinatorId =
+    access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
+  await dispatchCertificateNotifications([
+    {
+      userId: access.targetCase.patient.userId,
+      channel: 'IN_APP',
+      title: `Official Document Issued: ${issuedCategoryLabel}`,
+      body: `${issuedByName} issued your ${issuedCategoryLabel}. You can download it from your Documents vault.`,
+      triggerEvent: 'DOCUMENT_REQUIRED',
+    },
+    {
+      userId: coordinatorId,
+      channel: 'IN_APP',
+      title: `Hospital Document Issued: ${issuedCategoryLabel}`,
+      body: `${issuedByName} issued ${issuedCategoryLabel} for case ${params.caseId}.`,
+      triggerEvent: 'DOCUMENT_REQUIRED',
+    },
+  ]);
 
   return { ok: true, data: { document: updatedDoc } };
 }
@@ -1348,6 +1500,37 @@ export async function upsertCaseFitToFly(
     };
   }
 
+  if (
+    parsed.data.isCleared === true &&
+    params.actor.role !== 'ADMIN' &&
+    (access.targetCase.status === 'INQUIRY_RECEIVED' ||
+      access.targetCase.status === 'UNDER_REVIEW')
+  ) {
+    const storedPlan =
+      access.targetCase.treatmentPlan && typeof access.targetCase.treatmentPlan === 'object'
+        ? (access.targetCase.treatmentPlan as unknown as TreatmentPlanPayload)
+        : null;
+    const hasAcceptedPlan = Boolean(storedPlan?.consentAcceptedAt);
+    const verifiedPassportCount = prisma.document?.count
+      ? await prisma.document.count({
+          where: {
+            patientId: access.targetCase.patientId,
+            category: 'PASSPORT',
+            verificationStatus: 'VERIFIED',
+          },
+        })
+      : 0;
+    if (!hasAcceptedPlan || verifiedPassportCount === 0) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message:
+          'Cannot certify Fit-to-Fly clearance directly from inquiry or review without an accepted treatment plan and verified passport',
+        status: 400,
+      };
+    }
+  }
+
   let clearedBy: string;
   if (params.actor.role === 'DOCTOR') {
     clearedBy = formatDoctorDisplayName(access.doctorProfile?.fullName || '');
@@ -1368,13 +1551,20 @@ export async function upsertCaseFitToFly(
     parsed.data.ssrCode !== undefined ? parsed.data.ssrCode || 'NONE' : undefined;
   const clearanceDate = parsed.data.isCleared ? new Date() : null;
 
-  let certificateDocument: unknown | null = null;
-  let caseStatus: string = access.targetCase.status;
+  let savedAsset: {
+    storageKey: string;
+    fileSize: number;
+    fileName: string;
+    mimeType: string;
+    sha256Hash: string | null;
+    generatedPdf: boolean;
+  } | null = null;
 
   if (parsed.data.isCleared) {
-    const issued = await issueCaseDocument({
+    const assetRes = await saveCaseDocumentAsset({
       caseId: params.caseId,
       category: 'FIT_TO_FLY_CERTIFICATE',
+      targetCase: access.targetCase,
       file: params.file,
       notes: cleanRestrictions,
       fitToFlyMeta: {
@@ -1384,10 +1574,12 @@ export async function upsertCaseFitToFly(
         flightNumber: cleanFlightNumber,
         departureDate: parsedDepartureDate,
       },
-      actor: params.actor,
+      issuedByName: clearedBy,
+      issuedByRole:
+        params.actor.role === 'DOCTOR' ? 'Treating Physician' : 'Hospital Administrator',
     });
-    if (!issued.ok) return issued;
-    certificateDocument = issued.data.document;
+    if (!assetRes.ok) return assetRes;
+    savedAsset = assetRes;
   }
 
   const extraPersistenceFields = {
@@ -1407,96 +1599,149 @@ export async function upsertCaseFitToFly(
     ...(parsedDepartureDate !== undefined ? { departureDate: parsedDepartureDate } : {}),
   };
 
-  const fitToFlyClearance = await prisma.fitToFlyClearance.upsert({
-    where: { caseId: params.caseId },
-    create: {
-      caseId: params.caseId,
-      isCleared: parsed.data.isCleared,
-      clearedBy,
-      clearanceDate,
-      restrictions: cleanRestrictions,
-      reEvalDate: parsedReEvalDate,
-      ...extraPersistenceFields,
-    },
-    update: {
-      isCleared: parsed.data.isCleared,
-      clearedBy,
-      clearanceDate,
-      restrictions: cleanRestrictions,
-      reEvalDate: parsedReEvalDate,
-      ...extraPersistenceFields,
-    },
-  });
+  let certificateDocument: unknown | null = null;
+  let fitToFlyClearance: unknown;
+  let caseStatus: string = access.targetCase.status;
 
-  if (parsed.data.isCleared) {
-    await prisma.clinicalStep.updateMany({
-      where: {
-        caseId: params.caseId,
-        actionType: 'SIGN_FIT_TO_FLY',
-      },
-      data: {
-        status: 'COMPLETED',
-        decisionBranch: 'FIT_TO_FLY_GRANTED',
-        completedAt: new Date(),
-      },
-    });
+  try {
+    const txOutcome = await runInTransaction(async (tx) => {
+      let createdCertDoc: unknown | null = null;
+      if (savedAsset) {
+        const docRecord = await tx.document.create({
+          data: {
+            patientId: access.targetCase.patientId,
+            uploadedBy: params.actor.userId,
+            category: 'FIT_TO_FLY_CERTIFICATE' as DocumentCategory,
+            fileUrl: '',
+            storageKey: savedAsset.storageKey,
+            fileName: savedAsset.fileName,
+            fileSize: savedAsset.fileSize,
+            mimeType: savedAsset.mimeType,
+            sha256Hash: savedAsset.sha256Hash,
+            verificationStatus: 'ISSUED_BY_HOSPITAL',
+            verifiedBy: params.actor.userId,
+            verificationNotes: cleanRestrictions,
+            verifiedAt: new Date(),
+          },
+        });
+        createdCertDoc = await tx.document.update({
+          where: { id: docRecord.id },
+          data: { fileUrl: `/api/v1/documents/${docRecord.id}/download` },
+        });
+      }
 
-    const caseUpdateData: Prisma.CaseUpdateInput = {};
-    if (access.targetCase.status !== 'REMOTE_REHAB') {
-      caseUpdateData.status = 'FIT_TO_FLY_CLEARED';
-    }
+      const upsertedClearance = await tx.fitToFlyClearance.upsert({
+        where: { caseId: params.caseId },
+        create: {
+          caseId: params.caseId,
+          isCleared: parsed.data.isCleared,
+          clearedBy,
+          clearanceDate,
+          restrictions: cleanRestrictions,
+          reEvalDate: parsedReEvalDate,
+          ...extraPersistenceFields,
+        },
+        update: {
+          isCleared: parsed.data.isCleared,
+          clearedBy,
+          clearanceDate,
+          restrictions: cleanRestrictions,
+          reEvalDate: parsedReEvalDate,
+          ...extraPersistenceFields,
+        },
+      });
 
-    const existingFollowUps = Array.isArray(access.targetCase.postReturnFollowUps)
-      ? access.targetCase.postReturnFollowUps
-      : [];
-    if (existingFollowUps.length === 0) {
-      const storedLogistics =
-        access.targetCase.travelLogistics && typeof access.targetCase.travelLogistics === 'object'
-          ? (access.targetCase.travelLogistics as unknown as TravelLogisticsPayload)
-          : null;
-      let storedDepartureDate: Date | null = null;
-      if (storedLogistics?.departureAt) {
-        const parsedStored = new Date(storedLogistics.departureAt);
-        if (!Number.isNaN(parsedStored.getTime())) {
-          storedDepartureDate = parsedStored;
+      let nextCaseStatus: string = access.targetCase.status;
+      if (parsed.data.isCleared) {
+        await tx.clinicalStep.updateMany({
+          where: {
+            caseId: params.caseId,
+            actionType: 'SIGN_FIT_TO_FLY',
+          },
+          data: {
+            status: 'COMPLETED',
+            decisionBranch: 'FIT_TO_FLY_GRANTED',
+            completedAt: new Date(),
+          },
+        });
+
+        const caseUpdateData: Prisma.CaseUpdateInput = {};
+        if (access.targetCase.status !== 'REMOTE_REHAB') {
+          caseUpdateData.status = 'FIT_TO_FLY_CLEARED';
+        }
+
+        const existingFollowUps = Array.isArray(access.targetCase.postReturnFollowUps)
+          ? access.targetCase.postReturnFollowUps
+          : [];
+        if (existingFollowUps.length === 0) {
+          const storedLogistics =
+            access.targetCase.travelLogistics &&
+            typeof access.targetCase.travelLogistics === 'object'
+              ? (access.targetCase.travelLogistics as unknown as TravelLogisticsPayload)
+              : null;
+          let storedDepartureDate: Date | null = null;
+          if (storedLogistics?.departureAt) {
+            const parsedStored = new Date(storedLogistics.departureAt);
+            if (!Number.isNaN(parsedStored.getTime())) {
+              storedDepartureDate = parsedStored;
+            }
+          }
+          const milestoneAnchor =
+            parsedDepartureDate ?? storedDepartureDate ?? clearanceDate ?? new Date();
+          const seededMilestones = buildInitialFollowUpMilestones(milestoneAnchor);
+          caseUpdateData.postReturnFollowUps =
+            seededMilestones as unknown as Prisma.InputJsonValue;
+        }
+
+        if (Object.keys(caseUpdateData).length > 0) {
+          const updatedCase = await tx.case.update({
+            where: { id: params.caseId },
+            data: caseUpdateData,
+          });
+          if (caseUpdateData.status) {
+            nextCaseStatus = updatedCase?.status || 'FIT_TO_FLY_CLEARED';
+          }
+        }
+      } else {
+        await tx.clinicalStep.updateMany({
+          where: {
+            caseId: params.caseId,
+            actionType: 'SIGN_FIT_TO_FLY',
+          },
+          data: {
+            status: 'ACTION_REQUIRED',
+            decisionBranch: null,
+            completedAt: null,
+          },
+        });
+
+        if (
+          access.targetCase.status === 'FIT_TO_FLY_CLEARED' ||
+          access.targetCase.status === 'REMOTE_REHAB'
+        ) {
+          const updatedCase = await tx.case.update({
+            where: { id: params.caseId },
+            data: { status: 'POST_TREATMENT' },
+          });
+          nextCaseStatus = updatedCase?.status || 'POST_TREATMENT';
         }
       }
-      const milestoneAnchor =
-        parsedDepartureDate ?? storedDepartureDate ?? clearanceDate ?? new Date();
-      const seededMilestones = buildInitialFollowUpMilestones(milestoneAnchor);
-      caseUpdateData.postReturnFollowUps =
-        seededMilestones as unknown as Prisma.InputJsonValue;
-    }
 
-    if (Object.keys(caseUpdateData).length > 0) {
-      const updatedCase = await prisma.case.update({
-        where: { id: params.caseId },
-        data: caseUpdateData,
-      });
-      if (caseUpdateData.status) {
-        caseStatus = updatedCase?.status || 'FIT_TO_FLY_CLEARED';
-      }
-    }
-  } else {
-    await prisma.clinicalStep.updateMany({
-      where: {
-        caseId: params.caseId,
-        actionType: 'SIGN_FIT_TO_FLY',
-      },
-      data: {
-        status: 'ACTION_REQUIRED',
-        decisionBranch: null,
-        completedAt: null,
-      },
+      return {
+        createdCertDoc,
+        upsertedClearance,
+        nextCaseStatus,
+      };
     });
 
-    if (access.targetCase.status === 'FIT_TO_FLY_CLEARED') {
-      const updatedCase = await prisma.case.update({
-        where: { id: params.caseId },
-        data: { status: 'OUTPATIENT_RECUPERATION' },
-      });
-      caseStatus = updatedCase?.status || 'OUTPATIENT_RECUPERATION';
+    certificateDocument = txOutcome.createdCertDoc;
+    fitToFlyClearance = txOutcome.upsertedClearance;
+    caseStatus = txOutcome.nextCaseStatus;
+  } catch (err) {
+    if (savedAsset) {
+      await removeStoredFile(savedAsset.storageKey);
     }
+    throw err;
   }
 
   await createAuditLog({
@@ -1513,9 +1758,37 @@ export async function upsertCaseFitToFly(
       requiresMedif: parsed.data.requiresMedif,
       flightNumber: cleanFlightNumber,
       caseStatus,
+      ...(savedAsset?.sha256Hash ? { sha256Hash: savedAsset.sha256Hash } : {}),
     },
     ipAddress: params.actor.ipAddress,
   });
+
+  const coordinatorId =
+    access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
+  await dispatchCertificateNotifications([
+    {
+      userId: access.targetCase.patient.userId,
+      channel: 'IN_APP',
+      title: parsed.data.isCleared
+        ? 'Fit-to-Fly Medical Clearance Granted'
+        : 'Fit-to-Fly Travel Clearance Placed On Hold',
+      body: parsed.data.isCleared
+        ? `${clearedBy} certified your Fit-to-Fly clearance. Your certificate is available in the Documents vault.`
+        : `${clearedBy} placed your Fit-to-Fly clearance on hold pending re-evaluation${cleanRestrictions ? `: ${cleanRestrictions}` : '.'}`,
+      triggerEvent: 'CASE_STATUS_CHANGE',
+    },
+    {
+      userId: coordinatorId,
+      channel: 'IN_APP',
+      title: parsed.data.isCleared
+        ? 'Fit-to-Fly Clearance Certified'
+        : 'Fit-to-Fly Clearance Revoked / On Hold',
+      body: parsed.data.isCleared
+        ? `${clearedBy} certified Fit-to-Fly clearance for case ${params.caseId} (status: ${caseStatus}).`
+        : `${clearedBy} revoked Fit-to-Fly clearance for case ${params.caseId} (status: ${caseStatus})${cleanRestrictions ? `: ${cleanRestrictions}` : '.'}`,
+      triggerEvent: 'CASE_STATUS_CHANGE',
+    },
+  ]);
 
   return {
     ok: true,

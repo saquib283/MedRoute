@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { computeSha256 } from '@/lib/legal/crypto-proof';
@@ -18,6 +18,10 @@ export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
     const patient = await prisma.patient.findUnique({
       where: { userId: authUser!.userId },
@@ -187,6 +191,7 @@ export async function GET(request: NextRequest) {
       },
       select: {
         id: true,
+        actorId: true,
         action: true,
         entityType: true,
         createdAt: true,
@@ -195,6 +200,21 @@ export async function GET(request: NextRequest) {
       },
       orderBy: { createdAt: 'desc' },
       take: 250,
+    });
+
+    // Never expose staff actors' IP addresses (or internal actorIds) to patients.
+    const accountingOfDisclosures = auditDisclosures.map((entry) => ({
+      id: entry.id,
+      action: entry.action,
+      entityType: entry.entityType,
+      createdAt: entry.createdAt,
+      status: entry.status,
+      ...(entry.actorId === authUser!.userId ? { ipAddress: entry.ipAddress } : {}),
+    }));
+
+    const maskTransplantCompliance = <T extends { donorPassport?: string | null }>(tc: T): T => ({
+      ...tc,
+      donorPassport: tc.donorPassport ? maskPassportNumber(tc.donorPassport) : tc.donorPassport,
     });
 
     const maskedFormCs = patient.formCRegistrations.map((fc) => ({
@@ -234,6 +254,9 @@ export async function GET(request: NextRequest) {
         travelLogistics: c.travelLogistics
           ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
           : c.travelLogistics,
+        transplantCompliance: c.transplantCompliance
+          ? maskTransplantCompliance(c.transplantCompliance)
+          : c.transplantCompliance,
         invoices: c.invoices.map((inv) =>
           sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
         ),
@@ -252,13 +275,13 @@ export async function GET(request: NextRequest) {
       medicalBills: patient.medicalBills,
       hotelBookings: patient.hotelBookings,
       formCRegistrations: maskedFormCs,
-      transplantCompliances: patient.transplantCompliances,
+      transplantCompliances: patient.transplantCompliances.map((tc) => maskTransplantCompliance(tc)),
       messages,
       notifications,
       documentVaultSignatures: patient.documents,
       signedLegalConsentsAndProofs: patient.legalConsents,
       statutoryGrievances: patient.grievanceRecords,
-      accountingOfDisclosures: auditDisclosures,
+      accountingOfDisclosures,
     };
 
     // Calculate whole-packet cryptographic SHA-256 seal
@@ -284,6 +307,8 @@ export async function GET(request: NextRequest) {
         consentsCount: patient.legalConsents.length,
         documentsCount: patient.documents.length,
       },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/patient/privacy/export',
     });
 

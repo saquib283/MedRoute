@@ -82,7 +82,18 @@ export function translateApiError(
     return errorObj.message || (tErrors.has('INTERNAL_ERROR') ? tErrors('INTERNAL_ERROR') : fallback);
   }
   if (typeof errorObj === 'object') {
-    const record = errorObj as { code?: unknown; message?: unknown };
+    const record = errorObj as { code?: unknown; message?: unknown; error?: unknown };
+    if (record.error && typeof record.error === 'object') {
+      const nested = record.error as { code?: unknown; message?: unknown };
+      if (typeof nested.code === 'string' && tErrors.has(nested.code)) {
+        return tErrors(nested.code);
+      }
+      if (typeof nested.message === 'string' && nested.message) {
+        return nested.message;
+      }
+    } else if (typeof record.error === 'string' && record.error) {
+      return tErrors.has(record.error) ? tErrors(record.error) : record.error;
+    }
     if (typeof record.code === 'string' && tErrors.has(record.code)) {
       return tErrors(record.code);
     }

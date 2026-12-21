@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { CASE_STATUS_LABELS, NOTIFICATION_TRIGGERS } from '@/lib/constants';
 import { createCaseForPatient } from '@/lib/services/onboarding.service';
 import {
   formatPatientForViewer,
@@ -52,7 +53,15 @@ export async function GET(request: NextRequest) {
     }
 
     const cases = await prisma.case.findMany({
-      where: userRole === 'ADMIN' ? {} : { managerId: userId },
+      where:
+        userRole === 'ADMIN'
+          ? {}
+          : {
+              OR: [
+                { managerId: userId },
+                { patient: { assignedManagerId: userId } },
+              ],
+            },
       include: {
         patient: {
           include: {
@@ -152,8 +161,13 @@ export async function PUT(request: NextRequest) {
     const caseRecord = await prisma.case.findUnique({
       where: { id: caseId },
       include: {
-        patient: { select: { assignedManagerId: true } },
+        patient: { select: { assignedManagerId: true, userId: true } },
         fitToFlyClearance: { select: { isCleared: true } },
+        primaryDoctor: {
+          select: {
+            specialisation: { select: { name: true } },
+          },
+        },
       },
     });
 
@@ -201,7 +215,16 @@ export async function PUT(request: NextRequest) {
         );
       }
 
-      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
+      const [
+        verifiedPassportCount,
+        unpaidBillCount,
+        unpaidInvoicesCount,
+        ftfFallback,
+        transplantCompliance,
+        dischargeSummaryCount,
+        dischargeDocCount,
+        inpatientStepCount,
+      ] = await Promise.all([
         prisma.document?.count
           ? prisma.document.count({
               where: {
@@ -233,11 +256,65 @@ export async function PUT(request: NextRequest) {
               select: { isCleared: true },
             })
           : Promise.resolve(null),
+        prisma.transplantCompliance?.findUnique
+          ? prisma.transplantCompliance.findUnique({
+              where: { caseId },
+              select: { approvalStatus: true },
+            })
+          : Promise.resolve(null),
+        status === 'CLOSED' && prisma.dischargeSummary?.count
+          ? prisma.dischargeSummary.count({ where: { caseId } })
+          : Promise.resolve(0),
+        status === 'CLOSED' && prisma.document?.count
+          ? prisma.document.count({
+              where: {
+                patientId: caseRecord.patientId,
+                category: 'DISCHARGE_SUMMARY',
+              },
+            })
+          : Promise.resolve(0),
+        status === 'CLOSED' && prisma.clinicalStep?.count
+          ? prisma.clinicalStep.count({
+              where: {
+                caseId,
+                category: { in: ['TREATMENT', 'POST_OP', 'DISCHARGE'] },
+                status: 'COMPLETED',
+              },
+            })
+          : Promise.resolve(0),
       ]);
 
       const hasClearedFitToFly = Boolean(
         caseRecord.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
       );
+
+      const treatmentPlanObj =
+        caseRecord.treatmentPlan && typeof caseRecord.treatmentPlan === 'object'
+          ? (caseRecord.treatmentPlan as {
+              specialty?: string | null;
+              procedureName?: string | null;
+            })
+          : null;
+      const specialtyText = [
+        caseRecord.primaryDoctor?.specialisation?.name,
+        treatmentPlanObj?.specialty,
+        treatmentPlanObj?.procedureName,
+        caseRecord.notes,
+      ]
+        .filter((v): v is string => typeof v === 'string' && v.length > 0)
+        .join(' ');
+      const isTransplantCase =
+        Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
+      const hasApprovedThota =
+        transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
+      const hasDischargeSummary =
+        status === 'CLOSED'
+          ? dischargeSummaryCount > 0 || dischargeDocCount > 0
+          : undefined;
+      const hasInpatientHistory =
+        status === 'CLOSED'
+          ? dischargeSummaryCount > 0 || dischargeDocCount > 0 || inpatientStepCount > 0
+          : undefined;
 
       const transitionCheck = validateCaseStatusTransition({
         currentStatus: caseRecord.status,
@@ -247,6 +324,11 @@ export async function PUT(request: NextRequest) {
         unpaidBillCount,
         unpaidInvoicesCount,
         overrideReason: userRole === 'ADMIN' ? normalizedOverrideReason : null,
+        isAdmin: userRole === 'ADMIN',
+        hasDischargeSummary,
+        hasInpatientHistory,
+        isTransplantCase,
+        hasApprovedThota,
       });
 
       if (!transitionCheck.ok) {
@@ -283,6 +365,50 @@ export async function PUT(request: NextRequest) {
         },
       },
     });
+
+    const statusChanged = status !== undefined && status !== caseRecord.status;
+    const urgencyChanged = isUrgent !== undefined && isUrgent !== caseRecord.isUrgent;
+    const escalationChanged =
+      normalizedEscalation !== undefined &&
+      normalizedEscalation !== (caseRecord.escalationNote ?? null);
+    const patientUserId = caseRecord.patient?.userId;
+
+    if (patientUserId && (statusChanged || urgencyChanged || escalationChanged)) {
+      try {
+        const changeParts: string[] = [];
+        if (statusChanged && status) {
+          changeParts.push(`status updated to ${CASE_STATUS_LABELS[status] || status}`);
+        }
+        if (urgencyChanged) {
+          changeParts.push(isUrgent ? 'marked as urgent' : 'urgency flag cleared');
+        }
+        if (escalationChanged) {
+          changeParts.push(
+            normalizedEscalation
+              ? `coordinator note: ${normalizedEscalation}`
+              : 'escalation note cleared'
+          );
+        }
+        const notifData = {
+          userId: patientUserId,
+          channel: 'IN_APP' as const,
+          title: statusChanged
+            ? `Case Status Updated: ${CASE_STATUS_LABELS[status!] || status}`
+            : 'Case Priority Updated',
+          body: `Your care coordinator updated your case: ${changeParts.join('; ')}.`,
+          triggerEvent: statusChanged
+            ? NOTIFICATION_TRIGGERS.CASE_STATUS_CHANGE
+            : NOTIFICATION_TRIGGERS.ESCALATION_RAISED,
+        };
+        if (prisma.notification?.create) {
+          await prisma.notification.create({ data: notifData });
+        } else if (prisma.notification?.createMany) {
+          await prisma.notification.createMany({ data: [notifData] });
+        }
+      } catch (notifyErr) {
+        console.error('Failed to send case update notification:', notifyErr);
+      }
+    }
 
     await createAuditLog({
       actorId: userId,

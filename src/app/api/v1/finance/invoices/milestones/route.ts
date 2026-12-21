@@ -5,7 +5,10 @@ import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
-import { generate3StageMilestoneInvoices } from '@/lib/finance/milestone-generator';
+import {
+  DuplicateMilestoneInvoicesError,
+  generate3StageMilestoneInvoices,
+} from '@/lib/finance/milestone-generator';
 import { sanitizeInvoiceForViewer, syncCaseInvoiceTotals } from '@/lib/services/billing.service';
 
 const createMilestonesSchema = z.object({
@@ -132,6 +135,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ invoices: visibleInvoices }, undefined, 201);
   } catch (err) {
+    if (err instanceof DuplicateMilestoneInvoicesError) {
+      return apiError(ERROR_CODES.CONFLICT, err.message, 409);
+    }
     console.error('Failed to generate milestone invoices:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to generate milestone invoices', 500);
   }

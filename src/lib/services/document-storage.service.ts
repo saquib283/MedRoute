@@ -32,7 +32,7 @@ export type ValidateUploadResult =
   | { valid: false; message: string };
 
 export type SaveValidatedUploadResult =
-  | { ok: true; storageKey: string; canonicalMime: string; fileSize: number }
+  | { ok: true; storageKey: string; canonicalMime: string; fileSize: number; sha256Hash: string }
   | { ok: false; message: string };
 
 export interface PatientDocumentAccessContext {
@@ -141,6 +141,7 @@ export async function saveValidatedUpload(
   }
 
   const storageKey = `${prefix}_${crypto.randomUUID()}${validation.ext}`;
+  const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
   await fs.writeFile(path.join(UPLOAD_DIR, storageKey), buffer);
 
@@ -149,6 +150,7 @@ export async function saveValidatedUpload(
     storageKey,
     canonicalMime: validation.canonicalMime,
     fileSize: buffer.length,
+    sha256Hash,
   };
 }
 
@@ -159,12 +161,13 @@ export async function saveGeneratedBuffer(
   buffer: Buffer,
   prefix: string,
   extension: '.pdf' = '.pdf'
-): Promise<{ storageKey: string; fileSize: number }> {
+): Promise<{ storageKey: string; fileSize: number; sha256Hash: string }> {
   const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '') || 'cert';
   const storageKey = `${safePrefix}_${crypto.randomUUID()}${extension}`;
+  const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
   await fs.mkdir(UPLOAD_DIR, { recursive: true });
   await fs.writeFile(path.join(UPLOAD_DIR, storageKey), buffer);
-  return { storageKey, fileSize: buffer.length };
+  return { storageKey, fileSize: buffer.length, sha256Hash };
 }
 
 /**
@@ -313,6 +316,7 @@ export async function streamDocumentById(
         include: {
           cases: {
             select: {
+              status: true,
               managerId: true,
               hospitalId: true,
               primaryDoctor: { select: { userId: true, isActive: true } },
@@ -325,7 +329,10 @@ export async function streamDocumentById(
           },
           appointments: {
             where: { status: { not: 'CANCELLED' } },
-            include: { doctor: { select: { userId: true, isActive: true } } },
+            include: {
+              doctor: { select: { userId: true, isActive: true } },
+              case: { select: { status: true } },
+            },
           },
         },
       },
@@ -358,10 +365,14 @@ export async function streamDocumentById(
     new Set(
       [
         ...document.patient.cases.map((c) =>
-          c.primaryDoctor?.isActive === true ? c.primaryDoctor.userId : null
+          c.status !== 'CLOSED' && c.primaryDoctor?.isActive === true
+            ? c.primaryDoctor.userId
+            : null
         ),
         ...document.patient.appointments.map((a) =>
-          a.doctor?.isActive === true ? a.doctor.userId : null
+          a.case?.status !== 'CLOSED' && a.doctor?.isActive === true
+            ? a.doctor.userId
+            : null
         ),
       ].filter((id): id is string => Boolean(id))
     )
@@ -398,7 +409,7 @@ export async function streamDocumentById(
     return apiError(ERROR_CODES.NOT_FOUND, 'Physical file not found', 404);
   }
 
-  void createAuditLog({
+  await createAuditLog({
     actorId: authUser.userId,
     action: AUDIT_ACTIONS.DOWNLOAD_DOCUMENT,
     entityType: 'Document',
@@ -461,7 +472,7 @@ export async function streamBillInvoiceById(
 
   const displayName = bill.fileName || `${bill.billNumber}${path.extname(diskFilename) || '.pdf'}`;
 
-  void createAuditLog({
+  await createAuditLog({
     actorId: authUser.userId,
     action: AUDIT_ACTIONS.DOWNLOAD_DOCUMENT,
     entityType: 'MedicalBill',

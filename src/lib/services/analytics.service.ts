@@ -28,6 +28,8 @@ export interface MonthlyRegistrationBucket {
   managers: number;
   doctors: number;
   admins: number;
+  hospitals: number;
+  hotels: number;
   total: number;
 }
 
@@ -197,10 +199,24 @@ export async function computePlatformAnalytics(
 
   const monthlyMap = new Map<
     string,
-    { patients: number; managers: number; doctors: number; admins: number }
+    {
+      patients: number;
+      managers: number;
+      doctors: number;
+      admins: number;
+      hospitals: number;
+      hotels: number;
+    }
   >();
   for (const key of monthKeys) {
-    monthlyMap.set(key, { patients: 0, managers: 0, doctors: 0, admins: 0 });
+    monthlyMap.set(key, {
+      patients: 0,
+      managers: 0,
+      doctors: 0,
+      admins: 0,
+      hospitals: 0,
+      hotels: 0,
+    });
   }
 
   for (const u of allUsers) {
@@ -210,7 +226,9 @@ export async function computePlatformAnalytics(
       if (u.role === 'PATIENT') entry.patients++;
       else if (u.role === 'MANAGER') entry.managers++;
       else if (u.role === 'DOCTOR') entry.doctors++;
-      else entry.admins++;
+      else if (u.role === 'ADMIN') entry.admins++;
+      else if (u.role === 'HOSPITAL') entry.hospitals++;
+      else if (u.role === 'HOTEL') entry.hotels++;
     }
   }
 
@@ -219,7 +237,13 @@ export async function computePlatformAnalytics(
   ).map(([month, counts]) => ({
     month,
     ...counts,
-    total: counts.patients + counts.managers + counts.doctors + counts.admins,
+    total:
+      counts.patients +
+      counts.managers +
+      counts.doctors +
+      counts.admins +
+      counts.hospitals +
+      counts.hotels,
   }));
 
   // ─── Appointment Type Breakdown ────────────────────────────────
@@ -404,10 +428,16 @@ export async function computePlatformAnalytics(
     };
   });
 
+  const hospitalsWithCommissionRate = hospitals.filter(
+    (h) =>
+      h.commissionRate !== null &&
+      h.commissionRate !== undefined &&
+      Number.isFinite(Number(h.commissionRate))
+  );
   const avgCommission =
-    hospitals.length > 0
-      ? hospitals.reduce((s, h) => s + (h.commissionRate ? Number(h.commissionRate) : 0), 0) /
-        hospitals.length
+    hospitalsWithCommissionRate.length > 0
+      ? hospitalsWithCommissionRate.reduce((s, h) => s + Number(h.commissionRate), 0) /
+        hospitalsWithCommissionRate.length
       : 0;
 
   const REPORTING_CURRENCY = 'USD';
@@ -419,7 +449,9 @@ export async function computePlatformAnalytics(
   let estimatedHospitalCommission = 0;
 
   for (const bill of medicalBills) {
-    if (bill.status === 'CANCELLED') continue;
+    if (bill.status === 'CANCELLED' || bill.status === 'DRAFT' || bill.status === 'REFUNDED') {
+      continue;
+    }
     const sourceCurrency = bill.currency || REPORTING_CURRENCY;
     const total = convertCurrencyAmount(
       Number(bill.totalAmount),
@@ -451,8 +483,9 @@ export async function computePlatformAnalytics(
   let invoiceTotals: PlatformAnalyticsPayload['revenueEstimates']['invoiceTotals'];
   if (typeof prisma?.invoice?.findMany === 'function') {
     const invoices = await prisma.invoice.findMany({
-      where: { status: { not: 'CANCELLED' } },
+      where: { status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] } },
       select: {
+        status: true,
         totalAmount: true,
         paidAmount: true,
         balanceDue: true,
@@ -467,6 +500,13 @@ export async function computePlatformAnalytics(
     let invOutstanding = 0;
     let invPlatformComm = 0;
     for (const inv of invoices) {
+      if (
+        inv.status === 'DRAFT' ||
+        inv.status === 'CANCELLED' ||
+        inv.status === 'REFUNDED'
+      ) {
+        continue;
+      }
       const src = inv.currency || 'INR';
       invInvoiced += convertCurrencyAmount(Number(inv.totalAmount), src, REPORTING_CURRENCY, fxRates);
       invCollected += convertCurrencyAmount(Number(inv.paidAmount), src, REPORTING_CURRENCY, fxRates);

@@ -4,8 +4,8 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 
 const sendMessageSchema = z.object({
-  patientUserId: z.string(),
-  body: z.string().min(1),
+  patientUserId: z.string().min(1),
+  body: z.string().trim().min(1, 'Message cannot be empty').max(5000, 'Message cannot exceed 5000 characters'),
 });
 
 export async function GET(request: NextRequest) {
@@ -46,7 +46,9 @@ export async function GET(request: NextRequest) {
       await prisma.message.updateMany({
         where: {
           senderId: patientUserId,
-          ...(userRole === 'ADMIN' ? {} : { receiverId: userId }),
+          ...(userRole === 'ADMIN'
+            ? { receiver: { role: { in: ['MANAGER', 'ADMIN'] } } }
+            : { receiverId: userId }),
           isRead: false,
         },
         data: {
@@ -54,12 +56,12 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      // Fetch complete conversation history for this patient across any coordinator reassignments
+      // Fetch coordinator conversation history for this patient across any coordinator reassignments
       const messages = await prisma.message.findMany({
         where: {
           OR: [
-            { senderId: patientUserId },
-            { receiverId: patientUserId },
+            { senderId: patientUserId, receiver: { role: { in: ['MANAGER', 'ADMIN'] } } },
+            { receiverId: patientUserId, sender: { role: { in: ['MANAGER', 'ADMIN'] } } },
           ],
         },
         orderBy: {
@@ -97,8 +99,8 @@ export async function GET(request: NextRequest) {
         const lastMessage = await prisma.message.findFirst({
           where: {
             OR: [
-              { senderId: patient.userId },
-              { receiverId: patient.userId },
+              { senderId: patient.userId, receiver: { role: { in: ['MANAGER', 'ADMIN'] } } },
+              { receiverId: patient.userId, sender: { role: { in: ['MANAGER', 'ADMIN'] } } },
             ],
           },
           orderBy: {
@@ -109,7 +111,9 @@ export async function GET(request: NextRequest) {
         const unreadCount = await prisma.message.count({
           where: {
             senderId: patient.userId,
-            ...(userRole === 'ADMIN' ? {} : { receiverId: userId }),
+            ...(userRole === 'ADMIN'
+              ? { receiver: { role: { in: ['MANAGER', 'ADMIN'] } } }
+              : { receiverId: userId }),
             isRead: false,
           },
         });
@@ -183,6 +187,22 @@ export async function POST(request: NextRequest) {
         isRead: false,
       },
     });
+
+    if (typeof prisma?.notification?.create === 'function') {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: patientUserId,
+            channel: 'IN_APP',
+            title: 'New Message from Care Coordinator',
+            body: 'Your care coordinator sent you a new message. Open Messages to reply.',
+            triggerEvent: 'MESSAGE_RECEIVED',
+          },
+        });
+      } catch (notifyErr) {
+        console.error('Failed to create patient message notification:', notifyErr);
+      }
+    }
 
     return NextResponse.json({ success: true, message });
   } catch (err) {

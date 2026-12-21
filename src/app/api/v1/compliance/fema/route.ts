@@ -90,20 +90,34 @@ export async function POST(request: NextRequest) {
       realizedAt,
     } = body;
 
+    const trimmedSwift = typeof swiftReference === 'string' ? swiftReference.trim() : '';
+    const trimmedFircNo =
+      typeof fircNumber === 'string' && fircNumber.trim().length > 0
+        ? fircNumber.trim()
+        : null;
+
     if (
       !invoiceId ||
-      !swiftReference ||
+      !trimmedSwift ||
       !remittingBank ||
       !remittingCountry ||
       !foreignCurrency ||
-      !foreignAmount ||
-      !inrRealizedAmount
+      foreignAmount === undefined ||
+      foreignAmount === null ||
+      inrRealizedAmount === undefined ||
+      inrRealizedAmount === null
     ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing mandatory FEMA remittance fields', 400);
     }
 
-    const foreignNum = parseFloat(foreignAmount);
-    const inrNum = parseFloat(inrRealizedAmount);
+    const foreignNum =
+      typeof foreignAmount === 'boolean' || String(foreignAmount).trim() === ''
+        ? NaN
+        : Number(foreignAmount);
+    const inrNum =
+      typeof inrRealizedAmount === 'boolean' || String(inrRealizedAmount).trim() === ''
+        ? NaN
+        : Number(inrRealizedAmount);
     if (!Number.isFinite(foreignNum) || foreignNum <= 0 || !Number.isFinite(inrNum) || inrNum <= 0) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'FEMA remittance amounts must be positive numbers', 400);
     }
@@ -115,6 +129,8 @@ export async function POST(request: NextRequest) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'exchangeRateApplied must be a positive number', 400);
       }
       rateApplied = parsedRate;
+    } else if (!Number.isFinite(rateApplied) || rateApplied <= 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Computed exchangeRateApplied must be positive and finite', 400);
     }
 
     let parsedRealizedAt = new Date();
@@ -149,6 +165,13 @@ export async function POST(request: NextRequest) {
     if (!invoice) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Invoice not found', 404);
     }
+    if (invoice.status === 'DRAFT' || invoice.status === 'CANCELLED') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        `Cannot record FEMA remittance for a ${invoice.status} invoice`,
+        400
+      );
+    }
     if (
       authUser!.role === 'MANAGER' &&
       invoice.case.managerId !== authUser!.userId &&
@@ -157,11 +180,29 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only record FEMA remittances for assigned cases', 403);
     }
 
+    const duplicateChecks: Array<Record<string, unknown>> = [{ swiftReference: trimmedSwift }];
+    if (trimmedFircNo) {
+      duplicateChecks.push({ fircNumber: trimmedFircNo });
+    }
+    const existingDuplicate = await prisma.femaRemittance.findFirst({
+      where: { OR: duplicateChecks },
+      select: { id: true, swiftReference: true, fircNumber: true },
+    });
+    if (existingDuplicate) {
+      const duplicateField =
+        existingDuplicate.swiftReference === trimmedSwift ? 'swiftReference' : 'fircNumber';
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        `A FEMA remittance with this ${duplicateField} already exists`,
+        409
+      );
+    }
+
     const remittance = await prisma.femaRemittance.create({
       data: {
         invoiceId,
-        fircNumber: fircNumber || null,
-        swiftReference,
+        fircNumber: trimmedFircNo,
+        swiftReference: trimmedSwift,
         remittingBank,
         remittingCountry,
         foreignCurrency,
@@ -180,8 +221,8 @@ export async function POST(request: NextRequest) {
       entityType: 'FemaRemittance',
       entityId: remittance.id,
       newValue: {
-        swiftReference,
-        fircNumber,
+        swiftReference: trimmedSwift,
+        fircNumber: trimmedFircNo,
         foreignAmount: foreignNum,
         foreignCurrency,
         inrRealizedAmount: inrNum,
@@ -258,6 +299,56 @@ export async function PUT(request: NextRequest) {
       existing.invoice.case.patient?.assignedManagerId !== authUser!.userId
     ) {
       return apiError(ERROR_CODES.FORBIDDEN, 'You can only update FEMA remittances for assigned cases', 403);
+    }
+
+    if (authUser!.role !== 'ADMIN') {
+      if (
+        trimmedFircNo !== undefined &&
+        existing.fircNumber &&
+        trimmedFircNo !== existing.fircNumber
+      ) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          'Only administrators can overwrite or clear a finalized FIRC number',
+          403
+        );
+      }
+      if (
+        trimmedFircUrl !== undefined &&
+        existing.fircCertificateUrl &&
+        trimmedFircUrl !== existing.fircCertificateUrl
+      ) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          'Only administrators can overwrite or clear a finalized FIRC certificate URL',
+          403
+        );
+      }
+      if (
+        typeof isLutExportCovered === 'boolean' &&
+        existing.fircNumber &&
+        isLutExportCovered !== existing.isLutExportCovered
+      ) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          'Only administrators can modify GST LUT coverage on a finalized remittance',
+          403
+        );
+      }
+    }
+
+    if (trimmedFircNo) {
+      const duplicateFirc = await prisma.femaRemittance.findFirst({
+        where: { fircNumber: trimmedFircNo, id: { not: id } },
+        select: { id: true },
+      });
+      if (duplicateFirc) {
+        return apiError(
+          ERROR_CODES.CONFLICT,
+          'A FEMA remittance with this fircNumber already exists',
+          409
+        );
+      }
     }
 
     const updateData: Record<string, unknown> = {};

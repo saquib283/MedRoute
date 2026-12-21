@@ -338,6 +338,19 @@ export async function replaceCasePathway(
     };
   }
 
+  if (
+    params.actor.role === 'MANAGER' &&
+    typeof params.overrideReason === 'string' &&
+    params.overrideReason.trim().length > 0
+  ) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'Only administrators can override stage-gate guardrails',
+      status: 403,
+    };
+  }
+
   const parsed = replacePathwaySchema.safeParse({
     steps: params.steps,
     caseStatus: params.caseStatus === '' ? undefined : params.caseStatus,
@@ -358,6 +371,15 @@ export async function replaceCasePathway(
     overrideReason: validatedOverrideReason,
   } = parsed.data;
 
+  if (params.actor.role === 'MANAGER' && validatedOverrideReason) {
+    return {
+      ok: false,
+      code: ERROR_CODES.FORBIDDEN,
+      message: 'Only administrators can override stage-gate guardrails',
+      status: 403,
+    };
+  }
+
   if (validatedCaseStatus && validatedCaseStatus !== auth.targetCase.status) {
     if (auth.targetCase.status === 'CLOSED' && params.actor.role !== 'ADMIN') {
       return {
@@ -368,7 +390,16 @@ export async function replaceCasePathway(
       };
     }
 
-    const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
+    const [
+      verifiedPassportCount,
+      unpaidBillCount,
+      unpaidInvoicesCount,
+      ftfFallback,
+      transplantCompliance,
+      dischargeSummaryCount,
+      dischargeDocCount,
+      inpatientStepCount,
+    ] = await Promise.all([
       prisma.document?.count
         ? prisma.document.count({
             where: {
@@ -400,11 +431,61 @@ export async function replaceCasePathway(
             select: { isCleared: true },
           })
         : Promise.resolve(null),
+      prisma.transplantCompliance?.findUnique
+        ? prisma.transplantCompliance.findUnique({
+            where: { caseId: params.caseId },
+            select: { approvalStatus: true },
+          })
+        : Promise.resolve(null),
+      validatedCaseStatus === 'CLOSED' && prisma.dischargeSummary?.count
+        ? prisma.dischargeSummary.count({ where: { caseId: params.caseId } })
+        : Promise.resolve(0),
+      validatedCaseStatus === 'CLOSED' && prisma.document?.count
+        ? prisma.document.count({
+            where: {
+              patientId: auth.targetCase.patientId,
+              category: 'DISCHARGE_SUMMARY',
+            },
+          })
+        : Promise.resolve(0),
+      validatedCaseStatus === 'CLOSED' && prisma.clinicalStep?.count
+        ? prisma.clinicalStep.count({
+            where: {
+              caseId: params.caseId,
+              category: { in: ['TREATMENT', 'POST_OP', 'DISCHARGE'] },
+              status: 'COMPLETED',
+            },
+          })
+        : Promise.resolve(0),
     ]);
 
     const hasClearedFitToFly = Boolean(
       auth.targetCase.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
     );
+    const treatmentPlanObj =
+      auth.targetCase.treatmentPlan && typeof auth.targetCase.treatmentPlan === 'object'
+        ? (auth.targetCase.treatmentPlan as { specialty?: string | null; procedureName?: string | null })
+        : null;
+    const specialtyText = [
+      auth.targetCase.primaryDoctor?.specialisation?.name,
+      treatmentPlanObj?.specialty,
+      treatmentPlanObj?.procedureName,
+      auth.targetCase.notes,
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .join(' ');
+    const isTransplantCase =
+      Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
+    const hasApprovedThota =
+      transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
+    const hasDischargeSummary =
+      validatedCaseStatus === 'CLOSED'
+        ? dischargeSummaryCount > 0 || dischargeDocCount > 0
+        : undefined;
+    const hasInpatientHistory =
+      validatedCaseStatus === 'CLOSED'
+        ? dischargeSummaryCount > 0 || dischargeDocCount > 0 || inpatientStepCount > 0
+        : undefined;
 
     const guard = validateCaseStatusTransition({
       currentStatus: auth.targetCase.status,
@@ -414,6 +495,11 @@ export async function replaceCasePathway(
       unpaidBillCount,
       unpaidInvoicesCount,
       overrideReason: params.actor.role === 'ADMIN' ? validatedOverrideReason ?? null : null,
+      isAdmin: params.actor.role === 'ADMIN',
+      hasDischargeSummary,
+      hasInpatientHistory,
+      isTransplantCase,
+      hasApprovedThota,
     });
 
     if (!guard.ok) {
@@ -435,33 +521,77 @@ export async function replaceCasePathway(
     );
     const stepKey = (s: { actionType?: string | null; title: string }) =>
       s.actionType && s.actionType.trim() ? `ACT:${s.actionType.trim()}` : `TTL:${s.title.trim()}`;
+    const normalizeNotes = (val?: string | null) => {
+      if (val === undefined || val === null) return null;
+      const trimmed = val.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    };
 
-    const existingMap = new Map(existingRestricted.map((s) => [stepKey(s), s]));
-    const incomingMap = new Map(validatedSteps.map((s) => [stepKey(s), s]));
+    const matchedIncomingIndices = new Set<number>();
+    for (const prev of existingRestricted) {
+      const key = stepKey(prev);
+      const matchIdx = validatedSteps.findIndex(
+        (s, idx) => !matchedIncomingIndices.has(idx) && stepKey(s) === key
+      );
+      if (matchIdx === -1) {
+        return {
+          ok: false,
+          code: ERROR_CODES.FORBIDDEN,
+          message:
+            'Only treating doctors or administrators can remove or rename doctor- or admin-required milestones',
+          status: 403,
+        };
+      }
+      const next = validatedSteps[matchIdx];
+      matchedIncomingIndices.add(matchIdx);
 
-    for (const [key, prev] of existingMap.entries()) {
-      const next = incomingMap.get(key);
-      if (prev.status === 'COMPLETED') {
-        if (
-          !next ||
-          next.requiredRole !== prev.requiredRole ||
-          next.status !== 'COMPLETED'
-        ) {
-          return {
-            ok: false,
-            code: ERROR_CODES.FORBIDDEN,
-            message: 'Only treating doctors or administrators can alter or remove signed clinical milestones',
-            status: 403,
-          };
-        }
+      if (next.requiredRole !== prev.requiredRole) {
+        return {
+          ok: false,
+          code: ERROR_CODES.FORBIDDEN,
+          message:
+            'Only treating doctors or administrators can change the required role of doctor- or admin-required milestones',
+          status: 403,
+        };
+      }
+
+      if (prev.status === 'COMPLETED' && next.status !== 'COMPLETED') {
+        return {
+          ok: false,
+          code: ERROR_CODES.FORBIDDEN,
+          message:
+            'Only treating doctors or administrators can alter or remove signed clinical milestones',
+          status: 403,
+        };
+      }
+
+      if (prev.status !== 'COMPLETED' && next.status === 'COMPLETED') {
+        return {
+          ok: false,
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'Only the treating doctor or admin can sign off a doctor-required milestone',
+          status: 403,
+        };
+      }
+
+      const prevNotes = normalizeNotes(prev.doctorNotes);
+      const nextNotes = normalizeNotes(next.doctorNotes);
+      if (nextNotes !== prevNotes) {
+        return {
+          ok: false,
+          code: ERROR_CODES.FORBIDDEN,
+          message:
+            'Coordinators cannot modify or remove clinical notes on doctor- or admin-required milestones',
+          status: 403,
+        };
       }
     }
 
-    for (const step of validatedSteps) {
+    for (let i = 0; i < validatedSteps.length; i += 1) {
+      if (matchedIncomingIndices.has(i)) continue;
+      const step = validatedSteps[i];
       if (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN') {
-        const prev = existingMap.get(stepKey(step));
-        const isExistingCompleted = prev?.status === 'COMPLETED';
-        if (!isExistingCompleted && step.status === 'COMPLETED') {
+        if (step.status === 'COMPLETED') {
           return {
             ok: false,
             code: ERROR_CODES.FORBIDDEN,
@@ -469,13 +599,12 @@ export async function replaceCasePathway(
             status: 403,
           };
         }
-        const prevNotes = prev?.doctorNotes ?? null;
-        const nextNotes = step.doctorNotes ?? null;
-        if (nextNotes !== null && nextNotes !== prevNotes) {
+        if (normalizeNotes(step.doctorNotes) !== null) {
           return {
             ok: false,
             code: ERROR_CODES.FORBIDDEN,
-            message: 'Coordinators cannot author clinical notes on doctor- or admin-required milestones',
+            message:
+              'Coordinators cannot author clinical notes on doctor- or admin-required milestones',
             status: 403,
           };
         }

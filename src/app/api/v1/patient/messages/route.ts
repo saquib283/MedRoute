@@ -28,9 +28,23 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Patient profile not found', 404);
     }
 
-    const managerUser = patient.assignedManagerId
+    let coordinatorId = patient.assignedManagerId;
+    if (!coordinatorId && typeof prisma?.case?.findFirst === 'function') {
+      const activeCase = await prisma.case.findFirst({
+        where: {
+          patientId: patient.id,
+          status: { not: 'CLOSED' },
+          managerId: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { managerId: true },
+      });
+      coordinatorId = activeCase?.managerId ?? null;
+    }
+
+    const managerUser = coordinatorId
       ? await prisma.user.findUnique({
-          where: { id: patient.assignedManagerId },
+          where: { id: coordinatorId },
           select: { id: true, fullName: true, email: true },
         })
       : null;
@@ -67,14 +81,22 @@ export async function POST(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    const body = await request.json();
-    const { message: messageBody } = body;
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
-    if (!messageBody || !messageBody.trim()) {
+    const body = await request.json();
+    const messageBody = typeof body?.message === 'string' ? body.message.trim() : '';
+
+    if (!messageBody) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Message content cannot be empty', 400);
     }
 
-    // Locate patient and retrieve manager ID
+    if (messageBody.length > 5000) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Message content cannot exceed 5000 characters', 400);
+    }
+
+    // Locate patient and retrieve manager ID (falling back to active case coordinator)
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },
     });
@@ -83,7 +105,21 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Patient profile not found', 404);
     }
 
-    if (!patient.assignedManagerId) {
+    let receiverId = patient.assignedManagerId;
+    if (!receiverId && typeof prisma?.case?.findFirst === 'function') {
+      const activeCase = await prisma.case.findFirst({
+        where: {
+          patientId: patient.id,
+          status: { not: 'CLOSED' },
+          managerId: { not: null },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { managerId: true },
+      });
+      receiverId = activeCase?.managerId ?? null;
+    }
+
+    if (!receiverId) {
       return apiError(
         ERROR_CODES.BAD_REQUEST,
         'No coordinator assigned to your account. You cannot send messages yet.',
@@ -95,11 +131,27 @@ export async function POST(request: NextRequest) {
     const newMessage = await prisma.message.create({
       data: {
         senderId: authUser!.userId,
-        receiverId: patient.assignedManagerId,
-        body: messageBody.trim(),
+        receiverId,
+        body: messageBody,
         isRead: false,
       },
     });
+
+    if (typeof prisma?.notification?.create === 'function') {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: receiverId,
+            channel: 'IN_APP',
+            title: 'New Patient Message',
+            body: 'A patient sent you a new message in coordination chat.',
+            triggerEvent: 'MESSAGE_RECEIVED',
+          },
+        });
+      } catch (notifyErr) {
+        console.error('[Patient Messages Notification Error]', notifyErr);
+      }
+    }
 
     return apiSuccess({ message: newMessage });
   } catch (err) {

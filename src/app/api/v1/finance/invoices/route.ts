@@ -36,6 +36,11 @@ const createMasterInvoiceSchema = z.object({
   notes: z.string().trim().max(5000).nullable().optional(),
   dueDate: z.string().trim().nullable().optional(),
   milestoneName: z.string().trim().max(250).nullable().optional(),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9._:-]{1,128}$/, 'Invalid idempotencyKey format')
+    .optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -183,7 +188,15 @@ export async function POST(request: NextRequest) {
       notes,
       dueDate,
       milestoneName,
+      idempotencyKey: bodyIdempotencyKey,
     } = parsed.data;
+
+    const headerIdempotencyKey = request.headers.get('idempotency-key')?.trim() || undefined;
+    if (headerIdempotencyKey && !/^[A-Za-z0-9._:-]{1,128}$/.test(headerIdempotencyKey)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Idempotency-Key header format', 400);
+    }
+    const idempotencyKey = headerIdempotencyKey || bodyIdempotencyKey;
+    const idempotencyMarker = idempotencyKey ? `[idempotency:${idempotencyKey}]` : null;
 
     const normalizedHospitalId = hospitalId || null;
     const normalizedHotelId = hotelId || null;
@@ -250,53 +263,106 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invoice total must be greater than zero', 400);
     }
 
-    // Run dynamic commission engine calculation
-    const breakdown = await calculateSplitBreakdown(
-      processedLineItems,
-      normalizedHospitalId,
-      normalizedHotelId,
-      currency
-    );
-
+    // Run tax lookup, idempotency check, commission engine calculation, invoice creation, case sync, and settlements atomically
     const invoiceNumber = generateVerificationCode('MR-INV');
     const now = new Date();
+    const effectiveNotes = idempotencyMarker
+      ? notes
+        ? `${notes}\n${idempotencyMarker}`
+        : idempotencyMarker
+      : notes || null;
 
-    const invoice = await prisma.invoice.create({
-      data: {
-        caseId,
-        hospitalId: normalizedHospitalId,
-        invoiceNumber,
-        invoiceType,
-        status: 'SENT',
-        subtotal,
-        totalAmount: subtotal,
-        paidAmount: 0,
-        balanceDue: subtotal,
+    const txResult = await prisma.$transaction(async (tx) => {
+      if (idempotencyMarker) {
+        const recentCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const duplicate = await tx.invoice.findFirst({
+          where: {
+            caseId,
+            status: { not: 'CANCELLED' },
+            createdAt: { gte: recentCutoff },
+            notes: { contains: idempotencyMarker },
+          },
+          include: {
+            lineItems: true,
+            hospital: { select: { name: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (duplicate) {
+          return { duplicate: true as const, invoice: duplicate, breakdown: null, settlements: [] };
+        }
+      }
+
+      const taxConfig =
+        typeof tx.systemConfig?.findUnique === 'function'
+          ? await tx.systemConfig.findUnique({ where: { key: 'taxRate' }, select: { value: true } })
+          : null;
+      const parsedTaxRate = taxConfig?.value !== undefined ? Number.parseFloat(taxConfig.value) : NaN;
+      const taxRate =
+        Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 && parsedTaxRate <= 100
+          ? parsedTaxRate
+          : 18;
+      const taxAmount = roundCurrencyAmount(subtotal * (taxRate / 100));
+      const totalAmount = roundCurrencyAmount(subtotal + taxAmount);
+
+      const breakdown = await calculateSplitBreakdown(
+        processedLineItems,
+        normalizedHospitalId,
+        normalizedHotelId,
         currency,
-        milestoneName: milestoneName || null,
-        commissionRate: breakdown.hospitalShare.commissionRate,
-        commissionAmount: breakdown.hospitalShare.commissionAmount,
-        hotelCommissionRate: breakdown.hotelShare.commissionRate,
-        hotelCommissionAmount: breakdown.hotelShare.commissionAmount,
-        facilitationFeeAmount: breakdown.facilitationFee,
-        notes: notes || null,
-        dueDate: dueDate ? new Date(dueDate) : new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000),
-        issuedAt: now,
-        createdBy: authUser!.userId,
-        lineItems: {
-          create: processedLineItems,
+        tx
+      );
+
+      const invoice = await tx.invoice.create({
+        data: {
+          caseId,
+          hospitalId: normalizedHospitalId,
+          invoiceNumber,
+          invoiceType,
+          status: 'SENT',
+          subtotal,
+          taxRate,
+          taxAmount,
+          totalAmount,
+          paidAmount: 0,
+          balanceDue: totalAmount,
+          currency,
+          milestoneName: milestoneName || null,
+          commissionRate: breakdown.hospitalShare.commissionRate,
+          commissionAmount: breakdown.hospitalShare.commissionAmount,
+          hotelCommissionRate: breakdown.hotelShare.commissionRate,
+          hotelCommissionAmount: breakdown.hotelShare.commissionAmount,
+          facilitationFeeAmount: breakdown.facilitationFee,
+          notes: effectiveNotes,
+          dueDate: dueDate ? new Date(dueDate) : new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000),
+          issuedAt: now,
+          createdBy: authUser!.userId,
+          lineItems: {
+            create: processedLineItems,
+          },
         },
-      },
-      include: {
-        lineItems: true,
-        hospital: { select: { name: true } },
-      },
+        include: {
+          lineItems: true,
+          hospital: { select: { name: true } },
+        },
+      });
+
+      await syncCaseInvoiceTotals(tx, caseId);
+
+      const settlements = await createPartnerSettlements(invoice.id, breakdown, tx);
+
+      return { duplicate: false as const, invoice, breakdown, settlements, taxRate, taxAmount, totalAmount };
     });
 
-    await syncCaseInvoiceTotals(prisma, caseId);
+    if (txResult.duplicate) {
+      const visibleDuplicate = sanitizeInvoiceForViewer(
+        txResult.invoice as unknown as Record<string, unknown>,
+        authUser!.role
+      );
+      return apiSuccess({ invoice: visibleDuplicate, deduplicated: true }, undefined, 200);
+    }
 
-    // Create partner settlement vouchers
-    const settlements = await createPartnerSettlements(invoice.id, breakdown);
+    const { invoice, breakdown, settlements, taxRate, taxAmount, totalAmount } = txResult;
 
     void createAuditLog({
       actorId: authUser!.userId,
@@ -305,7 +371,10 @@ export async function POST(request: NextRequest) {
       entityId: invoice.id,
       newValue: {
         invoiceNumber,
-        totalAmount: subtotal,
+        subtotal,
+        taxRate,
+        taxAmount,
+        totalAmount,
         currency,
         hospitalCommission: breakdown.hospitalShare.commissionAmount,
         hotelCommission: breakdown.hotelShare.commissionAmount,

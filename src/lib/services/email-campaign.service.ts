@@ -235,7 +235,20 @@ export async function dispatchCampaignToRecipients(
   const targetUsers =
     preloadedRecipients ?? (await findCampaignRecipients(targetRole));
 
-  if (targetUsers.length > 0) {
+  const validRecipients: CampaignRecipientRow[] = [];
+  let failedCount = 0;
+  for (const recipient of targetUsers) {
+    const normalizedEmail = recipient.email?.trim().toLowerCase() ?? '';
+    if (!normalizedEmail || !LIGHTWEIGHT_EMAIL_REGEX.test(normalizedEmail)) {
+      failedCount += 1;
+      continue;
+    }
+    validRecipients.push({ ...recipient, email: normalizedEmail });
+  }
+
+  let notificationsCreated = 0;
+
+  if (validRecipients.length > 0) {
     const variantsByLocale = await resolveLocalizedTemplateVariants(template);
     const fallback = {
       subject: template.subject,
@@ -244,7 +257,7 @@ export async function dispatchCampaignToRecipients(
     };
 
     if (targetRole === 'LEADS_ACTIVE') {
-      const leadActivities = targetUsers.map((leadRecipient) => {
+      const leadActivities = validRecipients.map((leadRecipient) => {
         const ctx = toRecipientContext(leadRecipient);
         const chosen = pickVariantForRecipient(
           leadRecipient.preferredLocale,
@@ -268,6 +281,7 @@ export async function dispatchCampaignToRecipients(
             locale: chosen.locale,
             subject: interpolatedSubject,
             bodyLength: interpolatedBody.length,
+            smtpDelivered: false,
           },
         };
       });
@@ -275,27 +289,36 @@ export async function dispatchCampaignToRecipients(
       if (typeof prisma?.leadActivity?.createMany === 'function') {
         await prisma.leadActivity.createMany({ data: leadActivities });
       }
+      notificationsCreated = validRecipients.length;
 
-      console.log(
-        `[Lead Nurture Campaign] Campaign (ID: ${campaignId}) dispatched sanitized HTML email ` +
-          `to ${targetUsers.length} active leads. SMTP send stubbed — ready for provider integration.`
+      console.warn(
+        `[Lead Nurture Campaign] Campaign (ID: ${campaignId}) queued ${validRecipients.length} sanitized HTML lead activity records (${failedCount} invalid skipped). External SMTP delivery is stubbed — no outbound email was sent.`
       );
     } else {
       const notifications = buildNotifications(
         campaignId,
         template,
-        targetUsers,
+        validRecipients,
         variantsByLocale
       );
       await prisma.notification.createMany({ data: notifications });
+      notificationsCreated = validRecipients.length;
+
+      console.warn(
+        `[Email Campaign] Campaign (ID: ${campaignId}) queued ${validRecipients.length} EMAIL notification records (${failedCount} invalid skipped). External SMTP delivery is stubbed — no outbound email was sent.`
+      );
     }
   }
+
+  const finalStatus =
+    notificationsCreated === 0 && failedCount > 0 ? 'FAILED' : 'SENT';
 
   const updatedCampaign = await prisma.emailCampaign.update({
     where: { id: campaignId },
     data: {
-      status: 'SENT',
-      sentCount: targetUsers.length,
+      status: finalStatus,
+      sentCount: notificationsCreated,
+      failedCount,
       sentAt: now,
     },
     include: { template: { select: { name: true, subject: true } } },
@@ -303,7 +326,9 @@ export async function dispatchCampaignToRecipients(
 
   return {
     campaign: updatedCampaign,
-    notificationsCreated: targetUsers.length,
+    notificationsCreated,
+    failedCount,
+    deliveryMode: 'NOTIFICATION_QUEUE_STUB' as const,
   };
 }
 
@@ -383,9 +408,10 @@ export async function processQueuedCampaigns(
   let notificationsCreated = 0;
 
   for (const camp of queued) {
+    // Claim queued campaign atomically without prematurely marking it SENT before dispatch
     const claimed = await prisma.emailCampaign.updateMany({
-      where: { id: camp.id, status: 'QUEUED' },
-      data: { status: 'SENT', sentAt: now },
+      where: { id: camp.id, status: 'QUEUED', sentAt: null },
+      data: { sentAt: now },
     });
     if (claimed.count === 0) continue;
 
@@ -398,8 +424,8 @@ export async function processQueuedCampaigns(
       );
       processedCampaigns += 1;
       notificationsCreated += dispatched.notificationsCreated;
-      console.log(
-        `[Scheduled Email Campaign] Campaign "${camp.name}" processed and sent to ${dispatched.notificationsCreated} users.`
+      console.warn(
+        `[Scheduled Email Campaign] Campaign "${camp.name}" processed (${dispatched.notificationsCreated} queued, ${dispatched.failedCount} failed). External SMTP delivery is stubbed.`
       );
     } catch (err) {
       try {

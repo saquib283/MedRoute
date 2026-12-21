@@ -165,9 +165,26 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot file THOTA records on a closed case', 400);
     }
 
+    const normalizedForm21 =
+      typeof form21EmbassyNocUrl === 'string' && form21EmbassyNocUrl.trim()
+        ? form21EmbassyNocUrl.trim()
+        : null;
+    const normalizedForm11 =
+      typeof form11JointApplicationUrl === 'string' && form11JointApplicationUrl.trim()
+        ? form11JointApplicationUrl.trim()
+        : null;
+    const normalizedDna =
+      typeof dnaTissueTypingReportUrl === 'string' && dnaTissueTypingReportUrl.trim()
+        ? dnaTissueTypingReportUrl.trim()
+        : null;
+    const normalizedAffidavit =
+      typeof notarizedAffidavitUrl === 'string' && notarizedAffidavitUrl.trim()
+        ? notarizedAffidavitUrl.trim()
+        : null;
+
     const existingRecord = await prisma.transplantCompliance.findUnique({
       where: { caseId },
-      select: { id: true, approvalStatus: true },
+      select: { id: true, approvalStatus: true, donorAge: true },
     });
     if (
       existingRecord &&
@@ -183,11 +200,10 @@ export async function POST(request: NextRequest) {
 
     const encryptedDonorPassport = encrypt(String(donorPassport).trim());
 
-    // Determine initial status based on Form 21 Embassy NOC availability
-    let approvalStatus: TransplantApprovalStatus = 'DOCS_PENDING';
-    if (form21EmbassyNocUrl) {
-      approvalStatus = 'EMBASSY_VERIFIED';
-    }
+    // On create, only ADMIN may initialize directly as EMBASSY_VERIFIED when Form 21 is present.
+    // On update, preserve existing approvalStatus and donorAge (never downgrade or wipe).
+    const initialApprovalStatus: TransplantApprovalStatus =
+      authUser!.role === 'ADMIN' && normalizedForm21 ? 'EMBASSY_VERIFIED' : 'DOCS_PENDING';
 
     const record = await prisma.transplantCompliance.upsert({
       where: { caseId },
@@ -197,12 +213,11 @@ export async function POST(request: NextRequest) {
         donorNationality,
         donorPassport: encryptedDonorPassport,
         donorRelation,
-        donorAge: parsedDonorAge,
-        form21EmbassyNocUrl: form21EmbassyNocUrl || undefined,
-        form11JointApplicationUrl: form11JointApplicationUrl || undefined,
-        dnaTissueTypingReportUrl: dnaTissueTypingReportUrl || undefined,
-        notarizedAffidavitUrl: notarizedAffidavitUrl || undefined,
-        approvalStatus,
+        ...(parsedDonorAge !== null ? { donorAge: parsedDonorAge } : {}),
+        ...(normalizedForm21 ? { form21EmbassyNocUrl: normalizedForm21 } : {}),
+        ...(normalizedForm11 ? { form11JointApplicationUrl: normalizedForm11 } : {}),
+        ...(normalizedDna ? { dnaTissueTypingReportUrl: normalizedDna } : {}),
+        ...(normalizedAffidavit ? { notarizedAffidavitUrl: normalizedAffidavit } : {}),
       },
       create: {
         caseId,
@@ -213,11 +228,11 @@ export async function POST(request: NextRequest) {
         donorPassport: encryptedDonorPassport,
         donorRelation,
         donorAge: parsedDonorAge,
-        form21EmbassyNocUrl: form21EmbassyNocUrl || null,
-        form11JointApplicationUrl: form11JointApplicationUrl || null,
-        dnaTissueTypingReportUrl: dnaTissueTypingReportUrl || null,
-        notarizedAffidavitUrl: notarizedAffidavitUrl || null,
-        approvalStatus,
+        form21EmbassyNocUrl: normalizedForm21,
+        form11JointApplicationUrl: normalizedForm11,
+        dnaTissueTypingReportUrl: normalizedDna,
+        notarizedAffidavitUrl: normalizedAffidavit,
+        approvalStatus: initialApprovalStatus,
       },
     });
 
@@ -230,8 +245,8 @@ export async function POST(request: NextRequest) {
         organType,
         donorFullName,
         donorRelation,
-        hasEmbassyForm21: !!form21EmbassyNocUrl,
-        approvalStatus,
+        hasEmbassyForm21: !!normalizedForm21,
+        approvalStatus: record.approvalStatus,
       },
       ipAddress: getClientIP(request),
       userAgent: request.headers.get('user-agent') || undefined,
@@ -343,6 +358,36 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    const normalizedNocNumber =
+      typeof committeeNocNumber === 'string' && committeeNocNumber.trim()
+        ? committeeNocNumber.trim()
+        : '';
+
+    if (nextStatus === 'APPROVED_NOC_ISSUED') {
+      const effectiveNocNumber = normalizedNocNumber || existing.committeeNocNumber?.trim() || '';
+      if (!effectiveNocNumber) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'committeeNocNumber is required before advancing THOTA status to APPROVED_NOC_ISSUED',
+          400
+        );
+      }
+
+      const missingDocs: string[] = [];
+      if (!existing.form21EmbassyNocUrl?.trim()) missingDocs.push('form21EmbassyNocUrl');
+      if (!existing.form11JointApplicationUrl?.trim()) missingDocs.push('form11JointApplicationUrl');
+      if (!existing.dnaTissueTypingReportUrl?.trim()) missingDocs.push('dnaTissueTypingReportUrl');
+      if (!existing.notarizedAffidavitUrl?.trim()) missingDocs.push('notarizedAffidavitUrl');
+
+      if (missingDocs.length > 0) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          `Cannot issue APPROVED_NOC_ISSUED without required THOTA documents: ${missingDocs.join(', ')}`,
+          400
+        );
+      }
+    }
+
     const shouldStampVerification =
       VERIFICATION_STAMP_STATUSES.has(nextStatus) &&
       (existing.approvalStatus !== nextStatus || !existing.verifiedAt);
@@ -354,7 +399,7 @@ export async function PUT(request: NextRequest) {
         committeeMeetingDate: parsedMeetingDate,
         ...(authUser!.role === 'ADMIN'
           ? {
-              committeeNocNumber: committeeNocNumber || undefined,
+              committeeNocNumber: normalizedNocNumber || undefined,
               committeeDecisionNotes: committeeDecisionNotes || undefined,
             }
           : {
@@ -376,7 +421,7 @@ export async function PUT(request: NextRequest) {
       entityId: updated.id,
       newValue: {
         approvalStatus: nextStatus,
-        committeeNocNumber,
+        committeeNocNumber: normalizedNocNumber || updated.committeeNocNumber || undefined,
       },
       ipAddress: getClientIP(request),
       userAgent: request.headers.get('user-agent') || undefined,

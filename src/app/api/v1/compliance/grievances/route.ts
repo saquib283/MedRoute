@@ -11,6 +11,12 @@ const VALID_GRIEVANCE_CATEGORIES = new Set<string>(Object.values(GrievanceCatego
 const VALID_GRIEVANCE_SEVERITIES = new Set<string>(Object.values(GrievanceSeverity));
 const VALID_GRIEVANCE_STATUSES = new Set<string>(Object.values(GrievanceStatus));
 const ADMIN_ONLY_RESOLUTION_CATEGORIES = new Set<string>(['STAFF_CONDUCT', 'PRIVACY_DATA']);
+const ALLOWED_GRIEVANCE_TRANSITIONS: Record<GrievanceStatus, readonly GrievanceStatus[]> = {
+  SUBMITTED: ['UNDER_INVESTIGATION', 'ESCALATED_TO_NABH', 'RESOLVED'],
+  UNDER_INVESTIGATION: ['ESCALATED_TO_NABH', 'RESOLVED'],
+  ESCALATED_TO_NABH: ['RESOLVED'],
+  RESOLVED: [],
+};
 
 export async function GET(request: NextRequest) {
   try {
@@ -69,7 +75,7 @@ export async function GET(request: NextRequest) {
       const ackRemainingHours = Math.round((ackDeadlineTime - now) / (1000 * 60 * 60) * 10) / 10;
       const resRemainingHours = Math.round((resDeadlineTime - now) / (1000 * 60 * 60) * 10) / 10;
 
-      const isAckBreached = !g.acknowledgedAt && now > ackDeadlineTime;
+      const isAckBreached = g.status !== 'RESOLVED' && !g.acknowledgedAt && now > ackDeadlineTime;
       const isResBreached = g.status !== 'RESOLVED' && now > resDeadlineTime;
 
       return {
@@ -139,7 +145,7 @@ export async function POST(request: NextRequest) {
 
     const targetPatient = await prisma.patient.findUnique({
       where: { id: patientId },
-      select: { id: true, assignedManagerId: true },
+      select: { id: true, userId: true, assignedManagerId: true },
     });
     if (!targetPatient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
@@ -201,6 +207,35 @@ export async function POST(request: NextRequest) {
       route: '/api/v1/compliance/grievances',
     });
 
+    try {
+      const adminUsers = await prisma.user.findMany({
+        where: { role: 'ADMIN', isActive: true },
+        select: { id: true },
+      });
+      const recipientIds = Array.from(
+        new Set(
+          [
+            targetPatient.userId,
+            targetCase?.managerId || targetPatient.assignedManagerId,
+            ...adminUsers.map((a) => a.id),
+          ].filter((uid): uid is string => Boolean(uid && uid !== authUser!.userId))
+        )
+      );
+      if (recipientIds.length > 0) {
+        await prisma.notification.createMany({
+          data: recipientIds.map((recipientId) => ({
+            userId: recipientId,
+            channel: 'IN_APP',
+            title: `Grievance Submitted (${ticketNumber})`,
+            body: `${trimmedSubject} [${String(severity)}]`,
+            triggerEvent: 'GRIEVANCE_SUBMITTED',
+          })),
+        });
+      }
+    } catch {
+      // Non-fatal: notification failure must not break grievance submission
+    }
+
     return apiSuccess({ grievance }, undefined, 201);
   } catch (err) {
     console.error('Failed to submit grievance:', err);
@@ -231,7 +266,7 @@ export async function PUT(request: NextRequest) {
     const existing = await prisma.grievanceRecord.findUnique({
       where: { id },
       include: {
-        patient: { select: { assignedManagerId: true } },
+        patient: { select: { userId: true, assignedManagerId: true } },
         case: { select: { managerId: true } },
       },
     });
@@ -264,12 +299,23 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'resolutionNotes must be at most 5000 characters', 400);
     }
 
-    if (existing.status === 'RESOLVED' && actionType === 'ACKNOWLEDGE') {
+    if (existing.status === 'RESOLVED') {
       return apiError(
-        ERROR_CODES.BAD_REQUEST,
-        'Resolved grievances cannot be reverted via acknowledgement',
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        'Resolved grievances cannot be reopened or modified',
         400
       );
+    }
+
+    if (status !== undefined && status !== existing.status) {
+      const allowedNext = ALLOWED_GRIEVANCE_TRANSITIONS[existing.status] ?? [];
+      if (!allowedNext.includes(status as GrievanceStatus)) {
+        return apiError(
+          ERROR_CODES.INVALID_STATUS_TRANSITION,
+          `Invalid grievance status transition from ${existing.status} to ${status}`,
+          400
+        );
+      }
     }
 
     if (status === 'RESOLVED' && !trimmedResolutionNotes) {
@@ -284,22 +330,27 @@ export async function PUT(request: NextRequest) {
 
     // Acknowledge Action (within 48h SLA)
     if (
-      (actionType === 'ACKNOWLEDGE' && existing.status !== 'RESOLVED') ||
+      actionType === 'ACKNOWLEDGE' ||
       (!existing.acknowledgedAt && status === 'UNDER_INVESTIGATION')
     ) {
       updateData.acknowledgedAt = existing.acknowledgedAt ?? new Date();
       updateData.acknowledgedBy = existing.acknowledgedBy ?? authUser!.email;
-      if (existing.status !== 'ESCALATED_TO_NABH') {
+      if (existing.status === 'SUBMITTED') {
         updateData.status = 'UNDER_INVESTIGATION';
       }
     }
 
     // Resolve Action (within 7-day SLA)
     if (status === 'RESOLVED') {
+      const resolvedAt = new Date();
       updateData.status = 'RESOLVED';
-      updateData.resolvedAt = new Date();
+      updateData.resolvedAt = resolvedAt;
       updateData.resolvedBy = authUser!.email;
       updateData.resolutionNotes = trimmedResolutionNotes;
+      if (!existing.acknowledgedAt) {
+        updateData.acknowledgedAt = resolvedAt;
+        updateData.acknowledgedBy = authUser!.email;
+      }
     } else if (status) {
       updateData.status = status;
       if (trimmedResolutionNotes) updateData.resolutionNotes = trimmedResolutionNotes;
@@ -321,6 +372,22 @@ export async function PUT(request: NextRequest) {
       userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/grievances',
     });
+
+    if (status === 'RESOLVED' && existing.patient?.userId && existing.patient.userId !== authUser!.userId) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: existing.patient.userId,
+            channel: 'IN_APP',
+            title: `Grievance Resolved (${existing.ticketNumber})`,
+            body: `Your grievance "${existing.subject}" has been resolved.`,
+            triggerEvent: 'GRIEVANCE_RESOLVED',
+          },
+        });
+      } catch {
+        // Non-fatal: notification failure must not break grievance resolution
+      }
+    }
 
     return apiSuccess({ grievance: updated });
   } catch (err) {

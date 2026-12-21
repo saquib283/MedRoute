@@ -10,30 +10,41 @@ import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt';
 import { totpVerifySchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { setAuthCookies, getClientIP } from '@/lib/api/auth-helper';
+import { setAuthCookies } from '@/lib/api/auth-helper';
+import { cookies } from 'next/headers';
+import { LOCALE_COOKIE, normalizeLocale } from '@/i18n/config';
 
 const TWO_FA_RATE_WINDOW_MS = 15 * 60 * 1000;
-const TWO_FA_MAX_ATTEMPTS = 20;
-const twoFaAttempts = new Map<string, number[]>();
+const TWO_FA_USER_MAX_ATTEMPTS = 20;
+const TWO_FA_SESSION_MAX_ATTEMPTS = 5;
+const twoFaUserAttempts = new Map<string, number[]>();
+const twoFaSessionAttempts = new Map<string, number[]>();
 
-function checkTwoFaRateLimit(key: string): number | null {
+function checkSlidingWindow(
+  store: Map<string, number[]>,
+  key: string,
+  maxAttempts: number
+): { retryAfterSec: number | null; count: number } {
   const now = Date.now();
   const cutoff = now - TWO_FA_RATE_WINDOW_MS;
-  if (twoFaAttempts.size > 2000) {
-    for (const [k, ts] of twoFaAttempts.entries()) {
+  if (store.size > 2000) {
+    for (const [k, ts] of store.entries()) {
       const fresh = ts.filter((t) => t > cutoff);
-      if (fresh.length === 0) twoFaAttempts.delete(k);
-      else twoFaAttempts.set(k, fresh);
+      if (fresh.length === 0) store.delete(k);
+      else store.set(k, fresh);
     }
   }
-  const recent = (twoFaAttempts.get(key) ?? []).filter((t) => t > cutoff);
-  if (recent.length >= TWO_FA_MAX_ATTEMPTS) {
-    twoFaAttempts.set(key, recent);
-    return Math.max(1, Math.ceil((recent[0] + TWO_FA_RATE_WINDOW_MS - now) / 1000));
+  const recent = (store.get(key) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= maxAttempts) {
+    store.set(key, recent);
+    return {
+      retryAfterSec: Math.max(1, Math.ceil((recent[0] + TWO_FA_RATE_WINDOW_MS - now) / 1000)),
+      count: recent.length,
+    };
   }
   recent.push(now);
-  twoFaAttempts.set(key, recent);
-  return null;
+  store.set(key, recent);
+  return { retryAfterSec: null, count: recent.length };
 }
 
 export async function POST(request: NextRequest) {
@@ -47,19 +58,31 @@ export async function POST(request: NextRequest) {
 
     const { tempSessionId, code } = body;
 
-    if (!tempSessionId) {
+    if (!tempSessionId || typeof tempSessionId !== 'string' || !tempSessionId.trim()) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Temp session ID is required', 400);
     }
+    const trimmedSessionId = tempSessionId.trim();
 
-    const rateKey = `${getClientIP(request)}:${tempSessionId}`;
-    const retryAfterSec = checkTwoFaRateLimit(rateKey);
-    if (retryAfterSec !== null) {
+    // Enforce per-tempSessionId cap before lookup and revoke the temp session on excess
+    const sessionLimit = checkSlidingWindow(
+      twoFaSessionAttempts,
+      trimmedSessionId,
+      TWO_FA_SESSION_MAX_ATTEMPTS
+    );
+    if (sessionLimit.retryAfterSec !== null) {
+      await prisma.refreshToken.updateMany({
+        where: {
+          token: { in: [`2fa_${trimmedSessionId}`, `2fa_setup_${trimmedSessionId}`] },
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
       const res = apiError(
         ERROR_CODES.RATE_LIMIT_EXCEEDED,
-        'Too many verification attempts. Please try again later.',
+        'Too many verification attempts. Please login again.',
         429
       );
-      res.headers.set('Retry-After', String(retryAfterSec));
+      res.headers.set('Retry-After', String(sessionLimit.retryAfterSec));
       return res;
     }
 
@@ -71,7 +94,7 @@ export async function POST(request: NextRequest) {
     // Find the temporary 2FA session (supports both regular 2FA and first-time 2FA setup)
     const tempSession = await prisma.refreshToken.findFirst({
       where: {
-        token: { in: [`2fa_${tempSessionId}`, `2fa_setup_${tempSessionId}`] },
+        token: { in: [`2fa_${trimmedSessionId}`, `2fa_setup_${trimmedSessionId}`] },
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
@@ -80,6 +103,26 @@ export async function POST(request: NextRequest) {
 
     if (!tempSession) {
       return apiError(ERROR_CODES.TOKEN_EXPIRED, '2FA session expired. Please login again.', 401);
+    }
+
+    // Enforce account-level rate limit keyed by userId across all temp sessions
+    const userLimit = checkSlidingWindow(
+      twoFaUserAttempts,
+      tempSession.userId,
+      TWO_FA_USER_MAX_ATTEMPTS
+    );
+    if (userLimit.retryAfterSec !== null) {
+      await prisma.refreshToken.updateMany({
+        where: { id: tempSession.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      const res = apiError(
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+        'Too many verification attempts. Please try again later.',
+        429
+      );
+      res.headers.set('Retry-After', String(userLimit.retryAfterSec));
+      return res;
     }
 
     if (!tempSession.user.isActive) {
@@ -113,6 +156,12 @@ export async function POST(request: NextRequest) {
 
     const isValid = verifyTOTP(result.data.code, decryptedSecret);
     if (!isValid) {
+      if (sessionLimit.count >= TWO_FA_SESSION_MAX_ATTEMPTS) {
+        await prisma.refreshToken.updateMany({
+          where: { id: tempSession.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
       return apiError(ERROR_CODES.TOTP_INVALID, 'Invalid authentication code', 401);
     }
 
@@ -166,6 +215,18 @@ export async function POST(request: NextRequest) {
 
     await setAuthCookies(accessToken, refreshToken);
 
+    const cookieStore = await cookies();
+    const resolvedLocale = normalizeLocale(tempSession.user.preferredLocale);
+    if (!cookieStore.get(LOCALE_COOKIE)?.value && resolvedLocale !== 'en') {
+      cookieStore.set(LOCALE_COOKIE, resolvedLocale, {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+
     return apiSuccess({
       user: {
         id: tempSession.user.id,
@@ -174,6 +235,7 @@ export async function POST(request: NextRequest) {
         role: tempSession.user.role,
         hospitalId: tempSession.user.hospitalId ?? null,
         hotelId: tempSession.user.hotelId ?? null,
+        preferredLocale: resolvedLocale,
       },
       accessToken,
       refreshToken,

@@ -11,7 +11,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { localeToLanguageName, normalizeLocale } from '@/i18n/config';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { Select } from '@/components/ui/Select';
@@ -289,24 +288,24 @@ export default function PublicInquiryPage() {
     const formattedSla = formatSlaLabel(receipt.slaMinutes, t);
 
     return (
-      <div className="space-y-5 animate-fade-in">
+      <div className="space-y-6 animate-fade-in">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-md flex items-center justify-center text-success-700 shrink-0">
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">
+            <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
               {t('receiptHeading')}
             </h1>
-            <p className="text-sm font-normal text-surface-500">
+            <p className="text-sm text-surface-600">
               {t('receiptSubtitle')}
             </p>
           </div>
         </div>
 
-        <Card padding="md" className="bg-surface-50 border-surface-200 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
-            <span className="text-xs font-medium text-surface-500">{t('receiptCardTitle')}</span>
+        <div className="border border-surface-200 rounded-lg overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-surface-50 border-b border-surface-200">
+            <span className="text-xs font-medium text-surface-600">{t('receiptCardTitle')}</span>
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium ${tempClass}`}
             >
@@ -314,8 +313,8 @@ export default function PublicInquiryPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="bg-white border border-surface-200 rounded-md p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-surface-200">
+            <div className="bg-white px-4 py-3">
               <span className="block text-xs font-medium text-surface-500">
                 {t('referenceNumberLabel')}
               </span>
@@ -324,7 +323,7 @@ export default function PublicInquiryPage() {
               </span>
             </div>
 
-            <div className="bg-white border border-surface-200 rounded-md p-3">
+            <div className="bg-white px-4 py-3">
               <span className="block text-xs font-medium text-surface-500">
                 {t('responseSlaLabel')}
               </span>
@@ -335,17 +334,17 @@ export default function PublicInquiryPage() {
             </div>
           </div>
 
-          <p className="text-xs font-normal text-surface-600 leading-relaxed">
+          <p className="px-4 py-3 text-[13px] text-surface-600 leading-relaxed bg-white border-t border-surface-200">
             {t('receiptInstruction', { ref: receipt.referenceNo, sla: formattedSla })}
           </p>
-        </Card>
+        </div>
 
-        <div className="bg-primary-50 border border-primary-200 rounded-md p-4 space-y-3">
+        <div className="space-y-3 pt-1">
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-surface-900">
+            <h2 className="text-sm font-semibold text-surface-900">
               {t('portalBannerTitle')}
-            </h3>
-            <p className="text-xs font-normal text-surface-600 leading-relaxed">
+            </h2>
+            <p className="text-[13px] text-surface-600 leading-relaxed">
               {t('portalBannerDesc')}
             </p>
           </div>
@@ -355,12 +354,12 @@ export default function PublicInquiryPage() {
           >
             <Button fullWidth size="lg">
               <span>{t('createPortalAccount')}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
             </Button>
           </Link>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-surface-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-surface-200">
           <button
             type="button"
             onClick={() => {
@@ -372,16 +371,16 @@ export default function PublicInquiryPage() {
               setFieldErrors({});
               setFormError('');
             }}
-            className="min-h-11 inline-flex items-center text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
+            className="min-h-[44px] inline-flex items-center text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors"
           >
             {t('submitAnother')}
           </button>
 
           <Link
             href="/login"
-            className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
             <span>{t('backToLogin')}</span>
           </Link>
         </div>
@@ -392,16 +391,10 @@ export default function PublicInquiryPage() {
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold text-surface-900 tracking-tight">
-            {t('headingShort')}
-          </h1>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-50 border border-primary-200 text-primary-700 text-xs font-medium">
-            <Clock className="w-3 h-3" aria-hidden="true" />
-            {t('badgeFreeEstimate')}
-          </span>
-        </div>
-        <p className="text-sm font-normal text-surface-500">
+        <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
+          {t('headingShort')}
+        </h1>
+        <p className="text-sm text-surface-600">
           {t('subheadingShort')}
         </p>
       </div>
@@ -409,7 +402,7 @@ export default function PublicInquiryPage() {
       <form onSubmit={handleSubmit} className="space-y-4 relative" noValidate>
         {/* Accessible offscreen honeypot field for silent spam mitigation */}
         <div
-          className="absolute -left-[9999px] w-px h-px overflow-hidden"
+          className="absolute -start-[9999px] w-px h-px overflow-hidden"
           aria-hidden="true"
         >
           <label htmlFor="inquiry-website-url">Website</label>
@@ -427,7 +420,7 @@ export default function PublicInquiryPage() {
         {formError && (
           <div
             role="alert"
-            className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-xs flex items-start gap-2 animate-slide-down"
+            className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
           >
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{formError}</span>
@@ -449,7 +442,7 @@ export default function PublicInquiryPage() {
           icon={<User className="w-4 h-4" />}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <PhoneInput
             label={t('phoneLabel')}
             countryCode={formData.countryCode}
@@ -481,7 +474,7 @@ export default function PublicInquiryPage() {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <Input
             label={t('countryLabel')}
             type="text"
@@ -513,9 +506,10 @@ export default function PublicInquiryPage() {
         <div className="space-y-1.5">
           <label
             htmlFor="inquiry-medical-condition"
-            className="block text-xs font-medium text-surface-700"
+            className="block text-[13px] font-medium text-surface-700"
           >
-            {t('notesLabel')} <span className="text-danger-500">*</span>
+            {t('notesLabel')}
+            <span className="text-danger-600 ms-0.5">*</span>
           </label>
           <textarea
             id="inquiry-medical-condition"
@@ -528,34 +522,30 @@ export default function PublicInquiryPage() {
             }}
             required
             aria-invalid={fieldErrors.medicalCondition ? 'true' : 'false'}
-            className={`w-full px-3.5 py-2.5 bg-white border rounded-md text-sm font-normal text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-colors ${
+            className={`w-full px-3 py-2 bg-white border rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none transition-colors ${
               fieldErrors.medicalCondition
                 ? 'border-danger-500 focus:border-danger-600'
-                : 'border-surface-400 hover:border-surface-500 focus:border-primary-600'
+                : 'border-surface-400 hover:border-surface-600 focus:border-primary-600'
             }`}
           />
           {fieldErrors.medicalCondition && (
-            <p className="text-xs text-danger-600" role="alert">
+            <p className="text-[13px] text-danger-600" role="alert">
               {fieldErrors.medicalCondition}
             </p>
           )}
         </div>
 
-        {/* Progressive Disclosure for Optional Travel, Budget & Readiness Details */}
-        <div className="rounded-md border border-surface-200 bg-surface-50/70 overflow-hidden">
+        {/* Hairline progressive disclosure — no nested boxes */}
+        <div className="border-t border-surface-200 pt-1">
           <button
             type="button"
             aria-expanded={showOptionalDetails}
             onClick={() => setShowOptionalDetails((prev) => !prev)}
-            className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-surface-800 hover:bg-surface-100/80 transition-colors"
+            className="w-full min-h-[44px] flex items-center justify-between gap-2 text-start text-[13px] font-medium text-surface-700 hover:text-surface-900 transition-colors"
           >
-            <span className="truncate">
-              {t('travelWindowLabel')} · {tDossier('declaredBudgetLabel')} · {t('urgencyLabel')}
-            </span>
-            <span className="inline-flex items-center gap-1.5 shrink-0 text-surface-500">
-              <span className="px-2 py-0.5 rounded bg-white border border-surface-200 text-[11px] font-medium text-surface-600">
-                {tStates('optional')}
-              </span>
+            <span>{t('optionalDetailsHeading')}</span>
+            <span className="inline-flex items-center gap-1.5 shrink-0 text-xs font-normal text-surface-500">
+              <span>{tStates('optional')}</span>
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-150 ${
                   showOptionalDetails ? 'rotate-180' : ''
@@ -566,8 +556,8 @@ export default function PublicInquiryPage() {
           </button>
 
           {showOptionalDetails && (
-            <div className="p-3.5 border-t border-surface-200 bg-white space-y-3.5 animate-fade-in">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+            <div className="pt-3 pb-1 space-y-4 animate-fade-in">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <Select
                   label={t('preferredLanguageLabel')}
                   options={languageOptions}
@@ -601,7 +591,7 @@ export default function PublicInquiryPage() {
                 type="number"
                 min={0}
                 step="100"
-                placeholder="e.g. 5000"
+                placeholder="5000"
                 value={formData.estimatedBudgetUsd}
                 onChange={(e) => {
                   setFormData((prev) => ({ ...prev, estimatedBudgetUsd: e.target.value }));
@@ -613,7 +603,7 @@ export default function PublicInquiryPage() {
               />
 
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-surface-700">
+                <span className="block text-[13px] font-medium text-surface-700">
                   {t('urgencyLabel')}
                 </span>
                 <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('urgencyLabel')}>
@@ -626,10 +616,10 @@ export default function PublicInquiryPage() {
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setFormData((prev) => ({ ...prev, urgencyLevel: level }))}
-                        className={`min-h-11 px-2.5 py-2 rounded-md border text-xs font-medium transition-colors ${
+                        className={`min-h-[44px] px-2.5 py-2 rounded-md border text-[13px] font-medium transition-colors ${
                           isSelected
                             ? 'bg-primary-600 text-white border-primary-600'
-                            : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-500'
+                            : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-50 hover:border-surface-600'
                         }`}
                       >
                         {localizeEnumLabel(level, tEnums, 'label') || URGENCY_LEVEL_LABELS[level]}
@@ -639,8 +629,8 @@ export default function PublicInquiryPage() {
                 </div>
               </div>
 
-              <div className="bg-surface-50 border border-surface-200 rounded-md px-3.5 py-2 space-y-1">
-                <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
+              <div className="space-y-0.5 pt-1">
+                <label className="min-h-[44px] flex items-center gap-2.5 cursor-pointer text-[13px] font-medium text-surface-700">
                   <input
                     type="checkbox"
                     checked={formData.hasDiagnosticReports}
@@ -652,7 +642,7 @@ export default function PublicInquiryPage() {
                   <span>{t('hasReportsLabel')}</span>
                 </label>
 
-                <label className="min-h-11 flex items-center gap-2.5 cursor-pointer text-xs font-medium text-surface-700">
+                <label className="min-h-[44px] flex items-center gap-2.5 cursor-pointer text-[13px] font-medium text-surface-700">
                   <input
                     type="checkbox"
                     checked={formData.passportReady}
@@ -670,25 +660,25 @@ export default function PublicInquiryPage() {
 
         <Button type="submit" fullWidth size="lg" isLoading={isSubmitting}>
           <span>{t('submitButton')}</span>
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
         </Button>
 
-        <div className="flex items-center justify-center gap-1.5 text-xs font-normal text-surface-500">
+        <div className="flex items-center justify-center gap-1.5 text-xs text-surface-500">
           <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
           <span>{t('confidentialNote')}</span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surface-100 text-xs text-surface-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-surface-200 text-[13px]">
           <Link
             href="/login"
-            className="min-h-11 inline-flex items-center gap-1 font-medium text-surface-600 hover:text-surface-900 transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-1 font-medium text-surface-600 hover:text-surface-900 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
             <span>{tLogin('signInButton')}</span>
           </Link>
           <Link
             href="/register"
-            className="min-h-11 inline-flex items-center font-medium text-primary-600 hover:text-primary-700 transition-colors"
+            className="min-h-[44px] inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
           >
             {t('havePassportLink')}
           </Link>

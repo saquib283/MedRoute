@@ -24,6 +24,9 @@ jest.mock('@/lib/prisma', () => ({
     hospital: {
       findUnique: jest.fn(),
     },
+    specialisation: {
+      findUnique: jest.fn(),
+    },
     patient: {
       findFirst: jest.fn(),
     },
@@ -59,6 +62,7 @@ const mockedPrisma = prisma as unknown as {
   user: Record<string, jest.Mock>;
   doctor: Record<string, jest.Mock>;
   hospital: Record<string, jest.Mock>;
+  specialisation: Record<string, jest.Mock>;
   patient: Record<string, jest.Mock>;
   case: Record<string, jest.Mock>;
   appointment: Record<string, jest.Mock>;
@@ -110,6 +114,8 @@ describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
 
   it('provisions a new DOCTOR User + Doctor profile atomically when createAccount=true', async () => {
     mockedPrisma.user.findUnique.mockResolvedValue(null);
+    mockedPrisma.hospital.findUnique.mockResolvedValueOnce({ id: 'hosp-1', isActive: true });
+    mockedPrisma.specialisation.findUnique.mockResolvedValueOnce({ id: 'spec-1', isActive: true });
     mockedPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
       fn({
         user: {

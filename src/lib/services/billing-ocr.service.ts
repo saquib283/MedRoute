@@ -51,7 +51,8 @@ export interface OcrInputFile {
   buffer: Buffer;
 }
 
-const MAX_INFLATE_BYTES = 10 * 1024 * 1024; // 10 MB decompression guard
+const MAX_INFLATE_BYTES = 10 * 1024 * 1024; // 10 MB per-stream decompression guard
+const MAX_TOTAL_INFLATE_BYTES = 25 * 1024 * 1024; // 25 MB cumulative decompression budget per PDF
 const SUPPORTED_CURRENCIES = /\b(USD|INR|EUR|GBP|AED|OMR)\b/i;
 const INVOICE_NUM_REGEX = /\b(?:INV|BILL)[-_A-Z0-9]*\d[-_A-Z0-9]*\b/i;
 const HOSPITAL_LINE_REGEX =
@@ -475,6 +476,7 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
 
   const streamRegex = /stream(?:\r\n|\n|\r)/g;
   let match: RegExpExecArray | null;
+  let totalInflatedBytes = 0;
 
   while ((match = streamRegex.exec(rawLatin1)) !== null) {
     const streamStart = match.index + match[0].length;
@@ -493,16 +495,23 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
     let contentText = '';
 
     if (isFlate && !hasUnsupportedPredictor) {
+      const remainingBudget = MAX_TOTAL_INFLATE_BYTES - totalInflatedBytes;
+      if (remainingBudget <= 0) {
+        break;
+      }
+      const streamMaxBytes = Math.min(MAX_INFLATE_BYTES, remainingBudget);
       try {
         const decompressed = zlib.inflateSync(rawSlice, {
-          maxOutputLength: MAX_INFLATE_BYTES,
+          maxOutputLength: streamMaxBytes,
         });
+        totalInflatedBytes += decompressed.byteLength;
         contentText = decompressed.toString('latin1');
       } catch {
         try {
           const decompressedRaw = zlib.inflateRawSync(rawSlice, {
-            maxOutputLength: MAX_INFLATE_BYTES,
+            maxOutputLength: streamMaxBytes,
           });
+          totalInflatedBytes += decompressedRaw.byteLength;
           contentText = decompressedRaw.toString('latin1');
         } catch {
           contentText = '';
@@ -691,6 +700,8 @@ export function parseMultiPageMedicalBillOcr(
   let hospitalName: string | undefined;
   let invoiceNumber: string | undefined;
   let currency = 'USD';
+  let currencyExplicitlyMatched = false;
+  let currencyInferred = false;
 
   const extractedItems: OcrLineItem[] = [];
   const pageItemsMap = new Map<number, OcrLineItem[]>();
@@ -710,8 +721,14 @@ export function parseMultiPageMedicalBillOcr(
         }
 
         const currMatch = line.match(SUPPORTED_CURRENCIES);
-        if (currMatch && (/currency/i.test(line) || currency === 'USD')) {
-          currency = currMatch[1].toUpperCase();
+        if (currMatch && !currencyExplicitlyMatched) {
+          if (/currency/i.test(line)) {
+            currency = currMatch[1].toUpperCase();
+            currencyExplicitlyMatched = true;
+          } else if (!currencyInferred) {
+            currency = currMatch[1].toUpperCase();
+            currencyInferred = true;
+          }
         }
 
         if (

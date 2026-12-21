@@ -10,13 +10,18 @@ import {
 import { loadMessages } from './messages';
 
 export async function getRequestLocale(): Promise<AppLocale> {
+  const headerStore = await headers();
+  const queryLocale = headerStore.get('x-medroute-locale');
+  if (queryLocale && isSupportedLocale(queryLocale)) {
+    return normalizeLocale(queryLocale);
+  }
+
   const cookieStore = await cookies();
   const cookieLocale = cookieStore.get(LOCALE_COOKIE)?.value;
   if (cookieLocale && isSupportedLocale(cookieLocale)) {
     return normalizeLocale(cookieLocale);
   }
 
-  const headerStore = await headers();
   return resolveLocaleFromAcceptLanguage(headerStore.get('accept-language'));
 }
 

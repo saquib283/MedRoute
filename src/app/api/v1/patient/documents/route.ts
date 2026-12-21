@@ -5,12 +5,14 @@
  * DELETE /api/v1/patient/documents?id=... — Delete a document
  */
 
+import path from 'path';
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import { DOCUMENT_CATEGORY_LABELS, NOTIFICATION_TRIGGERS } from '@/lib/constants';
 import {
   removeStoredFile,
   saveValidatedUpload,
@@ -26,10 +28,24 @@ const PATIENT_UPLOAD_CATEGORIES = [
   'FRRO_REGISTRATION',
 ] as const;
 
+function sanitizeUploadedFileName(rawName: string): string {
+  const normalized = (rawName || 'document').replace(/\\/g, '/');
+  const base = path.basename(normalized);
+  const cleaned = base
+    .replace(/[\u0000-\u001F\u007F"<>|:*?]/g, '')
+    .trim()
+    .slice(0, 200);
+  return cleaned || 'document';
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
     // Locate patient
     const patient = await prisma.patient.findFirst({
@@ -56,6 +72,10 @@ export async function POST(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
     // Locate patient
     const patient = await prisma.patient.findFirst({
@@ -90,7 +110,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, saved.message, 400);
     }
 
-    // Create database document record preserving storageKey
+    const sanitizedFileName = sanitizeUploadedFileName(file.name);
+
+    // Create database document record preserving storageKey and sha256Hash
     let document;
     try {
       document = await prisma.document.create({
@@ -100,9 +122,10 @@ export async function POST(request: NextRequest) {
           category,
           fileUrl: '',
           storageKey: saved.storageKey,
-          fileName: file.name,
+          fileName: sanitizedFileName,
           fileSize: saved.fileSize,
           mimeType: saved.canonicalMime,
+          sha256Hash: saved.sha256Hash,
         },
       });
     } catch (dbErr) {
@@ -117,6 +140,47 @@ export async function POST(request: NextRequest) {
       data: { fileUrl: downloadUrl },
     });
 
+    // Notify assigned coordinator(s) of new patient upload
+    try {
+      const coordinatorIds = new Set<string>();
+      if (patient.assignedManagerId) {
+        coordinatorIds.add(patient.assignedManagerId);
+      }
+      if (prisma.case?.findMany) {
+        const activeCases = await prisma.case.findMany({
+          where: {
+            patientId: patient.id,
+            status: { not: 'CLOSED' },
+            managerId: { not: null },
+          },
+          select: { managerId: true },
+        });
+        for (const c of activeCases) {
+          if (c.managerId) coordinatorIds.add(c.managerId);
+        }
+      }
+
+      if (coordinatorIds.size > 0) {
+        const categoryLabel = DOCUMENT_CATEGORY_LABELS[category] || category;
+        const rows = Array.from(coordinatorIds).map((userId) => ({
+          userId,
+          channel: 'IN_APP' as const,
+          title: `New Patient Document Uploaded (${categoryLabel})`,
+          body: `A patient uploaded "${sanitizedFileName}" (${categoryLabel}) for coordinator review.`,
+          triggerEvent: NOTIFICATION_TRIGGERS.DOCUMENT_REQUIRED,
+        }));
+        if (prisma.notification?.createMany) {
+          await prisma.notification.createMany({ data: rows });
+        } else if (prisma.notification?.create) {
+          for (const row of rows) {
+            await prisma.notification.create({ data: row });
+          }
+        }
+      }
+    } catch (notifyErr) {
+      console.error('[Patient Documents POST Notification Error]', notifyErr);
+    }
+
     return apiSuccess({ document: updatedDocument });
   } catch (err) {
     console.error('[Patient Documents POST Error]', err);
@@ -128,6 +192,10 @@ export async function DELETE(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -141,11 +209,7 @@ export async function DELETE(request: NextRequest) {
       where: { id },
       include: {
         patient: {
-          include: {
-            cases: {
-              select: { managerId: true },
-            },
-          },
+          select: { userId: true },
         },
       },
     });
@@ -154,41 +218,19 @@ export async function DELETE(request: NextRequest) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Document not found', 404);
     }
 
-    // Enforce strict role & ownership checks
-    if (authUser!.role === 'PATIENT') {
-      if (document.patient.userId !== authUser!.userId) {
-        return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
-      }
-      if (
-        document.verificationStatus === 'VERIFIED' ||
-        document.verificationStatus === 'ISSUED_BY_HOSPITAL'
-      ) {
-        return apiError(
-          ERROR_CODES.FORBIDDEN,
-          'Verified or hospital-issued documents cannot be deleted',
-          403
-        );
-      }
-    } else if (authUser!.role === 'MANAGER') {
-      const isAuthorizedManager =
-        document.patient.assignedManagerId === authUser!.userId ||
-        document.patient.cases.some((c) => c.managerId === authUser!.userId);
-      if (!isAuthorizedManager) {
-        return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
-      }
-      if (
-        document.verificationStatus === 'VERIFIED' ||
-        document.verificationStatus === 'ISSUED_BY_HOSPITAL' ||
-        ['FIT_TO_FLY_CERTIFICATE', 'DISCHARGE_SUMMARY', 'PRESCRIPTION'].includes(document.category)
-      ) {
-        return apiError(
-          ERROR_CODES.FORBIDDEN,
-          'Coordinators cannot delete verified identity or hospital-issued clinical documents',
-          403
-        );
-      }
-    } else if (authUser!.role !== 'ADMIN') {
+    // Enforce strict patient ownership and verification guards
+    if (document.patient.userId !== authUser!.userId) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized access to document', 403);
+    }
+    if (
+      document.verificationStatus === 'VERIFIED' ||
+      document.verificationStatus === 'ISSUED_BY_HOSPITAL'
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Verified or hospital-issued documents cannot be deleted',
+        403
+      );
     }
 
     // Delete physical file on disk

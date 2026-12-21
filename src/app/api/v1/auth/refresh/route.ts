@@ -11,6 +11,8 @@ import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { setAuthCookies, extractRefreshTokenFromRequest } from '@/lib/api/auth-helper';
 
+const REFRESH_REUSE_GRACE_MS = 10_000;
+
 export async function POST(request: NextRequest) {
   try {
     const incomingToken = await extractRefreshTokenFromRequest(request);
@@ -37,8 +39,16 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.TOKEN_INVALID, 'Invalid refresh token', 401);
     }
 
-    // Check if token has been revoked (reuse detection)
+    // Check if token has been revoked (reuse detection with short concurrent-tab grace window)
     if (storedToken.revokedAt) {
+      if (Date.now() - storedToken.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS) {
+        return apiError(
+          ERROR_CODES.REFRESH_TOKEN_EXPIRED,
+          'Refresh token already rotated. Please retry with the latest session.',
+          401
+        );
+      }
+
       // Token reuse detected — revoke ALL tokens for this user (security measure)
       await prisma.refreshToken.updateMany({
         where: { userId: storedToken.userId, revokedAt: null },

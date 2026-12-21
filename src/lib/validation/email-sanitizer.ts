@@ -55,7 +55,9 @@ function isDangerousUri(rawUri: string): boolean {
   return (
     normalized.startsWith('javascript:') ||
     normalized.startsWith('vbscript:') ||
-    normalized.startsWith('data:text/html')
+    normalized.startsWith('data:text/html') ||
+    normalized.startsWith('data:image/svg+xml') ||
+    normalized.startsWith('data:application/xhtml+xml')
   );
 }
 
@@ -112,11 +114,11 @@ export function sanitizeEmailHtml(html: string): string {
   while (sanitized !== prev) {
     prev = sanitized;
     sanitized = sanitized.replace(
-      /<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+      /<(script|style|iframe|object|embed|form|svg|math)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
       ''
     );
     sanitized = sanitized.replace(
-      /<\/?(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*(?:>|$)/gi,
+      /<\/?(script|style|iframe|object|embed|form|svg|math|meta|link|base)\b[^>]*(?:>|$)/gi,
       ''
     );
   }

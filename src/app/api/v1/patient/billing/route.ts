@@ -7,12 +7,20 @@
 import { NextRequest } from 'next/server';
 import type { PaymentMethod } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { generateVerificationCode, computeSha256 } from '@/lib/legal/crypto-proof';
-import { sanitizeInvoiceForViewer, syncCaseSettleBillSteps } from '@/lib/services/billing.service';
+import {
+  GATEWAY_VERIFIED_PAYMENT_METHODS,
+  isDirectPatientPaymentSimulationEnabled,
+  notifyPaymentReferenceClaim,
+  roundCurrencyAmount,
+  sanitizeInvoiceForViewer,
+  syncCaseInvoiceTotals,
+  syncCaseSettleBillSteps,
+} from '@/lib/services/billing.service';
 
 const ALLOWED_BILLING_PAYMENT_METHODS = [
   'CARD',
@@ -78,12 +86,36 @@ export async function GET(request: NextRequest) {
     const activeInvoices = allInvoices.filter(
       (inv) => inv.status !== 'CANCELLED' && inv.status !== 'REFUNDED'
     );
-    const totalBilled = activeInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-    const totalPaid = activeInvoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0);
-    const totalBalanceDue = activeInvoices.reduce((sum, inv) => sum + Number(inv.balanceDue), 0);
+    const totalBilled = roundCurrencyAmount(
+      activeInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0)
+    );
+    const totalPaid = roundCurrencyAmount(
+      activeInvoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0)
+    );
+    const totalBalanceDue = roundCurrencyAmount(
+      activeInvoices.reduce((sum, inv) => sum + Number(inv.balanceDue), 0)
+    );
 
     const paidMilestonesCount = activeInvoices.filter((inv) => inv.status === 'PAID').length;
     const totalMilestonesCount = activeInvoices.length;
+
+    const activeBills = patient.medicalBills.filter((bill) => bill.status !== 'CANCELLED');
+    const billsTotalBilled = roundCurrencyAmount(
+      activeBills.reduce((sum, bill) => sum + Number(bill.totalAmount), 0)
+    );
+    const billsTotalPaid = roundCurrencyAmount(
+      activeBills.reduce((sum, bill) => sum + Number(bill.paidAmount), 0)
+    );
+    const billsTotalBalanceDue = roundCurrencyAmount(
+      activeBills.reduce(
+        (sum, bill) => sum + Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount)),
+        0
+      )
+    );
+    const paidBillsCount = activeBills.filter((bill) => bill.status === 'PAID').length;
+    const totalBillsCount = activeBills.length;
+    const combinedTotalCount = totalMilestonesCount + totalBillsCount;
+    const combinedPaidCount = paidMilestonesCount + paidBillsCount;
 
     return apiSuccess({
       invoices: sanitizedInvoices,
@@ -92,10 +124,25 @@ export async function GET(request: NextRequest) {
         totalBilled,
         totalPaid,
         totalBalanceDue,
-        currency: activeInvoices[0]?.currency || 'USD',
+        currency: activeInvoices[0]?.currency || activeBills[0]?.currency || 'USD',
         paidMilestonesCount,
         totalMilestonesCount,
-        progressPercent: totalMilestonesCount > 0 ? Math.round((paidMilestonesCount / totalMilestonesCount) * 100) : 0,
+        progressPercent:
+          totalMilestonesCount > 0
+            ? Math.round((paidMilestonesCount / totalMilestonesCount) * 100)
+            : 0,
+        billsSummary: {
+          totalBilled: billsTotalBilled,
+          totalPaid: billsTotalPaid,
+          totalBalanceDue: billsTotalBalanceDue,
+          currency: activeBills[0]?.currency || 'USD',
+          paidBillsCount,
+          totalBillsCount,
+          progressPercent:
+            totalBillsCount > 0 ? Math.round((paidBillsCount / totalBillsCount) * 100) : 0,
+        },
+        combinedProgressPercent:
+          combinedTotalCount > 0 ? Math.round((combinedPaidCount / combinedTotalCount) * 100) : 0,
       },
     });
   } catch (err) {
@@ -126,17 +173,25 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON body', 400);
     }
 
-    const { invoiceId, amount, paymentMethod = 'INTERNATIONAL_WIRE', notes } = body as {
+    const {
+      invoiceId,
+      amount,
+      paymentMethod = 'INTERNATIONAL_WIRE',
+      notes,
+      referenceNo,
+    } = body as {
       invoiceId?: unknown;
       amount?: unknown;
       paymentMethod?: unknown;
       notes?: unknown;
+      referenceNo?: unknown;
     };
 
     if (typeof invoiceId !== 'string' || !invoiceId.trim() || amount === undefined || amount === null) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'invoiceId and amount are required', 400);
     }
 
+    const trimmedInvoiceId = invoiceId.trim();
     const paidAmountNumber = Number(amount);
     if (!Number.isFinite(paidAmountNumber) || paidAmountNumber <= 0) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Payment amount must be a finite number greater than zero', 400);
@@ -156,18 +211,145 @@ export async function POST(request: NextRequest) {
     const normalizedMethod = paymentMethod as BillingPaymentMethodInput;
     const prismaPaymentMethod = toPrismaPaymentMethod(normalizedMethod);
     const trimmedNotes = typeof notes === 'string' && notes.trim() ? notes.trim().slice(0, 2000) : null;
+    const trimmedRef =
+      typeof referenceNo === 'string' && referenceNo.trim()
+        ? referenceNo.trim().slice(0, 120)
+        : null;
+    const extractedRef =
+      trimmedRef ||
+      (trimmedNotes && trimmedNotes.startsWith('Ref:')
+        ? trimmedNotes.slice(4).trim() || null
+        : null);
     const paymentNote =
       trimmedNotes ||
       (normalizedMethod === 'INSURANCE_DIRECT'
         ? 'Insurance direct settlement submission (pending verification)'
         : 'Online international patient settlement');
+    const ipAddress = getClientIP(request);
+    const userAgent = request.headers.get('user-agent') || 'Unknown';
+
+    if (!isDirectPatientPaymentSimulationEnabled()) {
+      const invoice = await prisma.invoice.findUnique({
+        where: { id: trimmedInvoiceId },
+        include: {
+          case: {
+            select: {
+              id: true,
+              patientId: true,
+              managerId: true,
+              patient: { select: { assignedManagerId: true } },
+            },
+          },
+        },
+      });
+
+      if (!invoice) {
+        return apiError(ERROR_CODES.NOT_FOUND, 'Invoice not found', 404);
+      }
+
+      if (invoice.case.patientId !== patient.id) {
+        return apiError(ERROR_CODES.FORBIDDEN, 'You do not have permission to pay this invoice', 403);
+      }
+
+      if (['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'].includes(invoice.status)) {
+        return apiError(ERROR_CODES.BAD_REQUEST, `Cannot pay an invoice in ${invoice.status} status`, 400);
+      }
+
+      const currentBalanceDue = Number(invoice.balanceDue);
+      if (paidAmountNumber > currentBalanceDue + 0.01) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          `Payment amount exceeds remaining balance (${invoice.currency} ${currentBalanceDue.toFixed(2)})`,
+          400
+        );
+      }
+
+      const claimedAmount = roundCurrencyAmount(Math.min(paidAmountNumber, currentBalanceDue));
+
+      if (GATEWAY_VERIFIED_PAYMENT_METHODS.has(normalizedMethod)) {
+        await createAuditLog({
+          actorId: authUser!.userId,
+          action: 'PATIENT_PAYMENT_VERIFICATION_REQUIRED',
+          entityType: 'Invoice',
+          entityId: invoice.id,
+          newValue: {
+            invoiceNumber: invoice.invoiceNumber,
+            attemptedAmount: claimedAmount,
+            currency: invoice.currency,
+            paymentMethod: normalizedMethod,
+          },
+          ipAddress,
+          userAgent,
+          route: '/api/v1/patient/billing',
+          status: 'DENIED',
+        });
+
+        return apiError(
+          'PAYMENT_VERIFICATION_REQUIRED',
+          'Direct online self-settlement is disabled. Card and UPI payments must be verified via a configured payment gateway webhook, or please submit a wire/bank transfer reference for coordinator confirmation.',
+          402
+        );
+      }
+
+      const claimReference = generateVerificationCode('CLM');
+
+      await notifyPaymentReferenceClaim({
+        patientUserId: authUser!.userId,
+        managerId: invoice.case.managerId || invoice.case.patient?.assignedManagerId || null,
+        referenceLabel: invoice.invoiceNumber || invoice.id,
+        claimReference,
+        claimedAmount,
+        currency: invoice.currency,
+        paymentMethod: normalizedMethod,
+        externalReference: extractedRef,
+      });
+
+      await createAuditLog({
+        actorId: authUser!.userId,
+        action: 'PATIENT_PAYMENT_REFERENCE_SUBMITTED',
+        entityType: 'Invoice',
+        entityId: invoice.id,
+        newValue: {
+          status: 'PENDING_VERIFICATION',
+          claimReference,
+          invoiceNumber: invoice.invoiceNumber,
+          claimedAmount,
+          currency: invoice.currency,
+          paymentMethod: normalizedMethod,
+          ...(extractedRef ? { referenceNo: extractedRef } : {}),
+          notes: paymentNote,
+        },
+        ipAddress,
+        userAgent,
+        route: '/api/v1/patient/billing',
+      });
+
+      return apiSuccess(
+        {
+          status: 'PENDING_VERIFICATION',
+          claimReference,
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          claimedAmount,
+          currency: invoice.currency,
+          paymentMethod: normalizedMethod,
+          referenceNo: extractedRef,
+          message:
+            'Your payment reference has been submitted for verification. Your invoice balance will update once our finance coordinator confirms receipt.',
+        },
+        undefined,
+        202
+      );
+    }
 
     const transactionRef = generateVerificationCode('TXN');
     const signedAt = new Date();
+    const geoCountry =
+      request.headers.get('cf-ipcountry') || request.headers.get('x-vercel-ip-country') || null;
 
     const txResult = await prisma.$transaction(async (tx) => {
       const invoice = await tx.invoice.findUnique({
-        where: { id: invoiceId.trim() },
+        where: { id: trimmedInvoiceId },
         include: { case: { select: { id: true, patientId: true } } },
       });
 
@@ -208,11 +390,33 @@ export async function POST(request: NextRequest) {
         };
       }
 
-      const cappedPayment = Math.min(paidAmountNumber, currentBalanceDue);
-      const newPaidTotal = Number(invoice.paidAmount) + cappedPayment;
-      const newBalanceDue = Math.max(0, Number(invoice.totalAmount) - newPaidTotal);
+      const cappedPayment = roundCurrencyAmount(Math.min(paidAmountNumber, currentBalanceDue));
+      const newPaidTotal = roundCurrencyAmount(Number(invoice.paidAmount) + cappedPayment);
+      const newBalanceDue = Math.max(0, roundCurrencyAmount(Number(invoice.totalAmount) - newPaidTotal));
       const newStatus = newBalanceDue <= 0.01 ? 'PAID' : 'PARTIALLY_PAID';
-      const normalizedBalanceDue = newStatus === 'PAID' ? 0 : Number(newBalanceDue.toFixed(2));
+      const normalizedBalanceDue = newStatus === 'PAID' ? 0 : newBalanceDue;
+
+      const conditionalUpdate = await tx.invoice.updateMany({
+        where: {
+          id: invoice.id,
+          status: invoice.status,
+          paidAmount: invoice.paidAmount,
+        },
+        data: {
+          paidAmount: newPaidTotal,
+          balanceDue: normalizedBalanceDue,
+          status: newStatus,
+        },
+      });
+
+      if (conditionalUpdate.count === 0) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.CONFLICT,
+          message: 'Invoice balance changed concurrently. Please refresh and try again.',
+          status: 409,
+        };
+      }
 
       const createdPayment = await tx.payment.create({
         data: {
@@ -221,35 +425,51 @@ export async function POST(request: NextRequest) {
           paymentMethod: prismaPaymentMethod,
           referenceNo: transactionRef,
           paidAt: signedAt,
-          notes: paymentNote,
+          notes: `[SIMULATED] ${paymentNote}`,
           recordedBy: authUser!.userId,
         },
       });
 
-      const inv = await tx.invoice.update({
-        where: { id: invoice.id },
-        data: {
-          paidAmount: newPaidTotal,
-          balanceDue: normalizedBalanceDue,
-          status: newStatus,
-        },
-      });
+      const inv = await tx.invoice.findUnique({ where: { id: invoice.id } });
 
-      const caseInvoices = await tx.invoice.findMany({
-        where: { caseId: invoice.caseId, status: { not: 'CANCELLED' } },
-        select: { totalAmount: true, paidAmount: true },
-      });
-      await tx.case.update({
-        where: { id: invoice.caseId },
-        data: {
-          totalBilledAmount: caseInvoices.reduce((s, item) => s + Number(item.totalAmount), 0),
-          totalPaidAmount: caseInvoices.reduce((s, item) => s + Number(item.paidAmount), 0),
-        },
-      });
+      await syncCaseInvoiceTotals(tx, invoice.caseId);
 
       if (newStatus === 'PAID') {
         await syncCaseSettleBillSteps(tx, invoice.caseId);
       }
+
+      // Generate cryptographic payment proof receipt atomically within the same transaction.
+      const statement = `[SIMULATED] Payment of ${invoice.currency} ${cappedPayment} settled for invoice ${invoice.invoiceNumber}. Milestone: ${invoice.milestoneName || 'Full Payment'}. Reference: ${transactionRef}.`;
+      const documentHash = computeSha256({
+        invoiceNumber: invoice.invoiceNumber,
+        transactionRef,
+        amountPaid: cappedPayment,
+        currency: invoice.currency,
+        timestamp: signedAt.toISOString(),
+        signerEmail: authUser!.email,
+        simulated: true,
+      });
+      const verificationCode = generateVerificationCode('MR-RCPT');
+
+      const proofReceipt = await tx.legalConsent.create({
+        data: {
+          verificationCode,
+          consentType: 'FINANCIAL_TERMS_AGREEMENT',
+          caseId: invoice.caseId,
+          patientId: invoice.case.patientId,
+          entityType: 'Invoice',
+          entityId: invoice.id,
+          documentHash,
+          signerFullName: authUser!.fullName || 'International Patient',
+          signerEmail: authUser!.email,
+          signerRole: authUser!.role,
+          statement,
+          ipAddress,
+          userAgent,
+          geoCountry,
+          signedAt,
+        },
+      });
 
       // PartnerSettlement intentionally remains PENDING until verified by finance/admin.
 
@@ -258,6 +478,7 @@ export async function POST(request: NextRequest) {
         invoice,
         payment: createdPayment,
         updatedInvoice: inv,
+        proofReceipt,
         cappedPayment,
         newStatus,
       };
@@ -267,43 +488,7 @@ export async function POST(request: NextRequest) {
       return apiError(txResult.code, txResult.message, txResult.status);
     }
 
-    const { invoice, payment, updatedInvoice, cappedPayment, newStatus } = txResult;
-
-    // Generate cryptographic payment proof receipt
-    const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
-    const userAgent = request.headers.get('user-agent') || 'Unknown';
-    const geoCountry = request.headers.get('cf-ipcountry') || request.headers.get('x-vercel-ip-country') || null;
-
-    const statement = `Payment of ${invoice.currency} ${cappedPayment} settled for invoice ${invoice.invoiceNumber}. Milestone: ${invoice.milestoneName || 'Full Payment'}. Reference: ${transactionRef}.`;
-    const documentHash = computeSha256({
-      invoiceNumber: invoice.invoiceNumber,
-      transactionRef,
-      amountPaid: cappedPayment,
-      currency: invoice.currency,
-      timestamp: signedAt.toISOString(),
-      signerEmail: authUser!.email,
-    });
-    const verificationCode = generateVerificationCode('MR-RCPT');
-
-    const proofReceipt = await prisma.legalConsent.create({
-      data: {
-        verificationCode,
-        consentType: 'FINANCIAL_TERMS_AGREEMENT',
-        caseId: invoice.caseId,
-        patientId: invoice.case.patientId,
-        entityType: 'Invoice',
-        entityId: invoice.id,
-        documentHash,
-        signerFullName: authUser!.fullName || 'International Patient',
-        signerEmail: authUser!.email,
-        signerRole: authUser!.role,
-        statement,
-        ipAddress,
-        userAgent,
-        geoCountry,
-        signedAt,
-      },
-    });
+    const { invoice, payment, updatedInvoice, proofReceipt, cappedPayment, newStatus } = txResult;
 
     void createAuditLog({
       actorId: authUser!.userId,
@@ -316,19 +501,28 @@ export async function POST(request: NextRequest) {
         currency: invoice.currency,
         paymentMethod: normalizedMethod,
         newStatus,
+        simulated: true,
         proofCode: proofReceipt.verificationCode,
       },
+      ipAddress,
+      userAgent,
       route: '/api/v1/patient/billing',
     });
 
-    return apiSuccess({
-      payment,
-      invoice: sanitizeInvoiceForViewer(
-        updatedInvoice as unknown as Record<string, unknown>,
-        authUser!.role
-      ),
-      proofReceipt,
-    }, undefined, 201);
+    return apiSuccess(
+      {
+        payment,
+        invoice: updatedInvoice
+          ? sanitizeInvoiceForViewer(
+              updatedInvoice as unknown as Record<string, unknown>,
+              authUser!.role
+            )
+          : null,
+        proofReceipt,
+      },
+      undefined,
+      201
+    );
   } catch (err) {
     console.error('Failed to process patient payment:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to process payment', 500);

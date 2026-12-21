@@ -80,10 +80,12 @@ export default function HospitalFinancePage() {
   }, [fetchFinance]);
 
   const filteredLedger = ledger.filter((item) => {
-    if (filter === 'SETTLED') return item.settlementStatus === 'SETTLED';
+    if (filter === 'SETTLED') {
+      return item.settlementStatus === 'PROCESSED' || item.settlementStatus === 'SETTLED';
+    }
     if (filter === 'PENDING') {
       return (
-        item.settlementStatus === 'PENDING_COLLECTION' &&
+        ['PENDING', 'APPROVED', 'UNSETTLED', 'PENDING_COLLECTION'].includes(item.settlementStatus) &&
         item.status !== 'CANCELLED' &&
         item.status !== 'REFUNDED'
       );
@@ -107,9 +109,9 @@ export default function HospitalFinancePage() {
     for (const item of activeLedger) {
       const cur = item.currency || 'INR';
       currencies.add(cur);
-      grossINR += convert(item.grossAmount, cur);
-      commissionINR += convert(item.commissionAmount, cur);
-      netINR += convert(item.netPayableToHospital, cur);
+      grossINR += convert(item.grossAmount, 'INR', cur);
+      commissionINR += convert(item.commissionAmount, 'INR', cur);
+      netINR += convert(item.netPayableToHospital, 'INR', cur);
     }
     return {
       grossINR,
@@ -133,7 +135,11 @@ export default function HospitalFinancePage() {
       t('csvHeaders.netPayout'),
       t('csvHeaders.status'),
     ];
-    const csvCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+    const csvCell = (val: string | number) => {
+      const str = String(val);
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const rows = filteredLedger.map((l) => [
       csvCell(l.invoiceNumber),
       csvCell(l.patientName),
@@ -146,7 +152,8 @@ export default function HospitalFinancePage() {
       csvCell(l.settlementStatus),
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const csvContent =
+      '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map((e) => e.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -341,11 +348,13 @@ export default function HospitalFinancePage() {
                     <TableCell align="end">
                       <div className="inline-flex flex-col items-end gap-1">
                         <StatusBadge status={item.status} />
-                        {item.settlementStatus === 'SETTLED' ? (
+                        {item.settlementStatus === 'PROCESSED' || item.settlementStatus === 'SETTLED' ? (
                           <span className="inline-flex items-center gap-1 text-success-700 font-medium text-xs">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                             <span>{t('settledStatus')}</span>
                           </span>
+                        ) : item.settlementStatus === 'DISPUTED' ? (
+                          <StatusBadge status={item.settlementStatus} />
                         ) : item.status === 'CANCELLED' || item.status === 'REFUNDED' ? null : (
                           <span className="inline-flex items-center gap-1 text-warning-700 font-medium text-xs">
                             <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

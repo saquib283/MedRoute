@@ -232,6 +232,27 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Number of guests must be between 1 and 10', 400);
     }
 
+    // Prevent duplicate active overlapping stay for the same patient + hotel
+    if (typeof prisma.hotelBooking?.findFirst === 'function') {
+      const overlapping = await prisma.hotelBooking.findFirst({
+        where: {
+          patientId: patient.id,
+          hotelId: hotel.id,
+          status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] },
+          checkInDate: { lt: end },
+          checkOutDate: { gt: start },
+        },
+        select: { id: true, bookingNo: true },
+      });
+      if (overlapping) {
+        return apiError(
+          ERROR_CODES.CONFLICT,
+          `An active reservation (${overlapping.bookingNo}) already overlaps these dates at ${hotel.name}`,
+          409
+        );
+      }
+    }
+
     // Calculate Price & Partner Commission Cut ($ USD)
     const nightlyPrice = Number(hotel.nightlyRateUsd);
     const totalAmountUsd = round2(nightlyPrice * numNights);
@@ -302,6 +323,27 @@ export async function POST(request: NextRequest) {
       const managerUserId = caseRecord?.managerId || patient.assignedManagerId;
       if (managerUserId && managerUserId !== authUser.userId) {
         recipientIds.add(managerUserId);
+      }
+      if (typeof prisma.user?.findMany === 'function') {
+        try {
+          const hotelStaff = await prisma.user.findMany({
+            where: {
+              hotelId: hotel.id,
+              role: 'HOTEL',
+              isActive: true,
+            },
+            select: { id: true },
+          });
+          if (Array.isArray(hotelStaff)) {
+            for (const staff of hotelStaff) {
+              if (staff.id && staff.id !== authUser.userId) {
+                recipientIds.add(staff.id);
+              }
+            }
+          }
+        } catch (staffErr) {
+          console.warn('[Hotel Booking Staff Lookup Error]', staffErr);
+        }
       }
       if (recipientIds.size > 0) {
         try {

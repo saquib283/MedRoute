@@ -6,8 +6,19 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { FormCStatus } from '@prisma/client';
 import { decrypt, encrypt } from '@/lib/auth/crypto';
+import { maskPlainDocumentNumber } from '@/lib/hotel/hotel-scope';
 import { maskPassportNumber } from '@/lib/services/phi.service';
 import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
+
+function maskEmail(email: string | null | undefined): string | null {
+  if (!email || typeof email !== 'string') return null;
+  const trimmed = email.trim();
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 0 || atIdx === trimmed.length - 1) return '***';
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
+}
 
 const VALID_FORM_C_STATUSES = new Set<string>(Object.values(FormCStatus));
 const ALLOWED_FORM_C_TRANSITIONS: Record<string, ReadonlySet<string>> = {
@@ -84,6 +95,18 @@ export async function GET(request: NextRequest) {
       return {
         ...r,
         passportNumber: maskPassportNumber(r.passportNumber),
+        visaNumber: maskPlainDocumentNumber(r.visaNumber),
+        ...(r.patient && r.patient.user
+          ? {
+              patient: {
+                ...r.patient,
+                user: {
+                  ...r.patient.user,
+                  email: maskEmail(r.patient.user.email),
+                },
+              },
+            }
+          : {}),
         remainingHours,
         isOverdue,
         urgency: isOverdue
@@ -149,6 +172,7 @@ export async function POST(request: NextRequest) {
       where: { id: caseId },
       select: {
         id: true,
+        status: true,
         patientId: true,
         managerId: true,
         patient: { select: { assignedManagerId: true } },
@@ -157,6 +181,14 @@ export async function POST(request: NextRequest) {
 
     if (!patientCase) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
+    }
+
+    if (patientCase.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot register Form C for a closed case',
+        400
+      );
     }
 
     if (
@@ -170,10 +202,17 @@ export async function POST(request: NextRequest) {
     if (bookingId) {
       const booking = await prisma.hotelBooking.findUnique({
         where: { id: bookingId },
-        select: { id: true, hotelId: true, caseId: true, patientId: true },
+        select: { id: true, hotelId: true, caseId: true, patientId: true, status: true },
       });
       if (!booking) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Referenced hotel booking not found', 404);
+      }
+      if (booking.status === 'CANCELLED' || booking.status === 'COMPLETED') {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          `Cannot register Form C for a ${booking.status.toLowerCase()} hotel booking`,
+          400
+        );
       }
       if (booking.patientId !== patientCase.patientId) {
         return apiError(ERROR_CODES.FORBIDDEN, 'Hotel booking does not belong to this patient', 403);
@@ -283,7 +322,13 @@ export async function POST(request: NextRequest) {
     });
 
     return apiSuccess(
-      { formCRecord: { ...record, passportNumber: maskPassportNumber(record.passportNumber) } },
+      {
+        formCRecord: {
+          ...record,
+          passportNumber: maskPassportNumber(record.passportNumber),
+          visaNumber: maskPlainDocumentNumber(record.visaNumber),
+        },
+      },
       undefined,
       201
     );
@@ -376,6 +421,19 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    if (
+      effectiveNextStatus === 'ACKNOWLEDGED' &&
+      authUser!.role !== 'ADMIN' &&
+      !trimmedDocUrl &&
+      !existing.acknowledgementDocUrl
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'An acknowledgementDocUrl is required for non-admin users to mark a Form C filing as ACKNOWLEDGED',
+        400
+      );
+    }
+
     const updateData: Record<string, unknown> = {};
     if (trimmedStatus) updateData.status = trimmedStatus;
     if (trimmedAppNo) updateData.formCApplicationNumber = trimmedAppNo;
@@ -405,7 +463,11 @@ export async function PUT(request: NextRequest) {
     });
 
     return apiSuccess({
-      formCRecord: { ...updated, passportNumber: maskPassportNumber(updated.passportNumber) },
+      formCRecord: {
+        ...updated,
+        passportNumber: maskPassportNumber(updated.passportNumber),
+        visaNumber: maskPlainDocumentNumber(updated.visaNumber),
+      },
     });
   } catch (err) {
     console.error('Failed to update Form C record:', err);

@@ -33,11 +33,13 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Active doctor profile not found', 404);
     }
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+    const istYear = nowIst.getUTCFullYear();
+    const istMonth = nowIst.getUTCMonth();
+    const istDay = nowIst.getUTCDate();
+    const todayStart = new Date(Date.UTC(istYear, istMonth, istDay, 0, 0, 0, 0) - IST_OFFSET_MS);
+    const todayEnd = new Date(Date.UTC(istYear, istMonth, istDay, 23, 59, 59, 999) - IST_OFFSET_MS);
 
     // 1. Appointments Today
     const todayAppointmentsCount = await prisma.appointment.count({
@@ -107,7 +109,18 @@ export async function GET(request: NextRequest) {
           },
         ],
       },
-      include: {
+      select: {
+        id: true,
+        patientId: true,
+        hospitalId: true,
+        primaryDoctorId: true,
+        status: true,
+        isUrgent: true,
+        treatmentPlan: true,
+        travelLogistics: true,
+        postReturnFollowUps: true,
+        createdAt: true,
+        lastUpdatedAt: true,
         patient: {
           select: {
             nationality: true,

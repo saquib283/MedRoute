@@ -15,6 +15,7 @@ import { assignPatientCoordinator } from '@/lib/services/case-assignment.service
 import {
   formatPatientForViewer,
   formatTravelLogisticsForViewer,
+  maskVisaAssistancePassports,
 } from '@/lib/services/phi.service';
 import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
 import { z } from 'zod';
@@ -48,6 +49,15 @@ function maskCaseForViewer<T extends Record<string, unknown>>(c: T | null): T | 
     ...('travelLogistics' in c
       ? { travelLogistics: formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true }) }
       : {}),
+    ...(Array.isArray(c.visaAssistances)
+      ? {
+          visaAssistances: c.visaAssistances.map((v) =>
+            v && typeof v === 'object'
+              ? maskVisaAssistancePassports(v as Record<string, unknown>)
+              : v
+          ),
+        }
+      : {}),
   };
 }
 
@@ -66,8 +76,10 @@ export async function GET(request: NextRequest) {
     const managerId = searchParams.get('managerId') || '';
     const dateFrom = searchParams.get('dateFrom') || '';
     const dateTo = searchParams.get('dateTo') || '';
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = Number.parseInt(searchParams.get('limit') || '20', 10);
+    const page = Math.max(1, Number.isFinite(rawPage) ? rawPage : 1);
+    const limit = Math.min(100, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 20));
 
     const id = searchParams.get('id') || '';
 

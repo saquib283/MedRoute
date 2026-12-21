@@ -1,225 +1,148 @@
+/**
+ * Afzal Healthcare — /api/v1/public/leads (Deprecated Compatibility Alias)
+ * Forwards external form payloads into the active Lead CRM pipeline via capturePublicInquiry()
+ * so zero inquiries land in the orphaned legacy `lead_queries` table.
+ * CORS is restricted to origins explicitly listed in MARKETING_SITE_ORIGINS.
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { resolveTrustedVisitorIP } from '@/lib/api/marketing-ingest';
+import { capturePublicInquiry } from '@/lib/services/leads-crm.service';
 
-// ── CORS Headers for external site / form integration ───────────────
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
-};
+function getCorsHeaders(request: NextRequest): Record<string, string> {
+  const origin = request.headers.get('origin')?.trim();
+  const allowlist = (process.env.MARKETING_SITE_ORIGINS || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
 
-const PUBLIC_LEADS_WINDOW_MS = 15 * 60 * 1000;
-const PUBLIC_LEADS_MAX_PER_IP = 5;
-const publicLeadRateBuckets = new Map<string, number[]>();
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Marketing-Key, X-Visitor-IP',
+    Vary: 'Origin',
+  };
 
-function isPublicLeadRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const recent = (publicLeadRateBuckets.get(ip) || []).filter((ts) => now - ts < PUBLIC_LEADS_WINDOW_MS);
-  if (recent.length >= PUBLIC_LEADS_MAX_PER_IP) {
-    publicLeadRateBuckets.set(ip, recent);
-    return true;
+  if (origin && allowlist.includes(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
   }
-  recent.push(now);
-  publicLeadRateBuckets.set(ip, recent);
-  return false;
+
+  return headers;
 }
 
-/**
- * OPTIONS /api/v1/public/leads
- * Pre-flight handler for cross-origin form submissions.
- */
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
   return new NextResponse(null, {
     status: 204,
-    headers: CORS_HEADERS,
+    headers: getCorsHeaders(request),
   });
 }
 
-/**
- * POST /api/v1/public/leads
- * Public endpoint for external marketing forms, landing pages, and webhooks.
- * Supports application/json, application/x-www-form-urlencoded, and multipart/form-data.
- */
-export async function POST(req: NextRequest) {
+function pickString(body: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = body[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+function parseBooleanField(val: unknown): boolean {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    return normalized === 'true' || normalized === '1' || normalized === 'yes';
+  }
+  return false;
+}
+
+export async function POST(request: NextRequest) {
+  const corsHeaders = getCorsHeaders(request);
+
   try {
-    const ip =
-      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      req.headers.get('x-real-ip') ||
-      'unknown';
-    if (isPublicLeadRateLimited(ip)) {
+    const ipResult = resolveTrustedVisitorIP(request);
+    if (!ipResult.ok) {
       return NextResponse.json(
-        { success: false, error: { message: 'Too many inquiries received. Please try again later.' } },
-        { status: 429, headers: CORS_HEADERS }
+        { success: false, error: { code: 'UNAUTHORIZED', message: 'Invalid marketing ingestion key.' } },
+        { status: 401, headers: corsHeaders }
       );
     }
 
     let body: Record<string, unknown> = {};
-
-    const contentType = req.headers.get('content-type') || '';
+    const contentType = request.headers.get('content-type') || '';
 
     if (contentType.includes('application/json')) {
-      body = await req.json().catch(() => ({}));
+      body = (await request.json().catch(() => ({}))) ?? {};
     } else if (
       contentType.includes('application/x-www-form-urlencoded') ||
       contentType.includes('multipart/form-data')
     ) {
-      const formData = await req.formData().catch(() => new FormData());
+      const formData = await request.formData().catch(() => new FormData());
       formData.forEach((value, key) => {
         body[key] = value.toString();
       });
     } else {
-      // Fallback attempt to parse JSON
-      body = await req.json().catch(() => ({}));
+      body = (await request.json().catch(() => ({}))) ?? {};
     }
 
-    // ── Field Aliases for maximum integration flexibility ─────────────
-    const fullName =
-      (body.fullName as string) ||
-      (body.name as string) ||
-      (body.full_name as string) ||
-      (body.patient_name as string) ||
-      '';
+    const mappedPayload = {
+      fullName: pickString(body, ['fullName', 'name', 'full_name', 'patient_name']) ?? '',
+      email: pickString(body, ['email']) ?? undefined,
+      phone: pickString(body, ['phone', 'phoneNumber', 'phone_number', 'mobile']) ?? undefined,
+      whatsappNumber: pickString(body, ['whatsappNumber', 'whatsapp_number', 'whatsapp']) ?? undefined,
+      nationality: pickString(body, ['nationality', 'country']) ?? 'Not Specified',
+      countryOfResidence: pickString(body, ['countryOfResidence', 'country_of_residence']) ?? undefined,
+      preferredLanguage: pickString(body, ['preferredLanguage', 'preferred_language', 'language']) ?? undefined,
+      medicalCondition:
+        pickString(body, [
+          'medicalCondition',
+          'medical_condition',
+          'condition',
+          'treatment',
+          'inquiry',
+          'message',
+          'comments',
+          'notes',
+        ]) ?? '',
+      specialtyInterest: pickString(body, ['specialtyInterest', 'specialty_interest', 'specialty']) ?? undefined,
+      urgencyLevel: pickString(body, ['urgencyLevel', 'urgency_level', 'urgency']) ?? undefined,
+      hasDiagnosticReports: parseBooleanField(body.hasDiagnosticReports),
+      passportReady: parseBooleanField(body.passportReady),
+      preferredTravelWindow: pickString(body, ['preferredTravelWindow', 'preferred_travel_window']) ?? undefined,
+      estimatedBudgetUsd: body.estimatedBudgetUsd ?? body.estimatedBudget ?? body.budget ?? undefined,
+      referralCode: pickString(body, ['referralCode', 'referral_code', 'ref']) ?? undefined,
+      utmSource: pickString(body, ['utmSource', 'utm_source', 'source', 'campaign_source']) ?? 'legacy_public_leads',
+      utmMedium: pickString(body, ['utmMedium', 'utm_medium']) ?? undefined,
+      utmCampaign: pickString(body, ['utmCampaign', 'utm_campaign']) ?? undefined,
+      websiteUrl: pickString(body, ['websiteUrl']) ?? undefined,
+    };
 
-    const email = (body.email as string) || '';
-
-    const phone =
-      (body.phone as string) ||
-      (body.phoneNumber as string) ||
-      (body.phone_number as string) ||
-      (body.mobile as string) ||
-      '';
-
-    const nationality = (body.nationality as string) || (body.country as string) || 'Not Specified';
-
-    const city = (body.city as string) || (body.location as string) || null;
-
-    const medicalCondition =
-      (body.medicalCondition as string) ||
-      (body.medical_condition as string) ||
-      (body.condition as string) ||
-      (body.treatment as string) ||
-      (body.inquiry as string) ||
-      (body.message as string) ||
-      '';
-
-    const preferredHospitalCity =
-      (body.preferredHospitalCity as string) ||
-      (body.preferred_hospital_city as string) ||
-      (body.preferred_city as string) ||
-      (body.destination_city as string) ||
-      null;
-
-    const estimatedBudget =
-      (body.estimatedBudget as string) ||
-      (body.estimated_budget as string) ||
-      (body.budget as string) ||
-      null;
-
-    const source =
-      (body.source as string) ||
-      (body.utm_source as string) ||
-      (body.campaign_source as string) ||
-      'external_form';
-
-    const message = (body.message as string) || (body.comments as string) || (body.notes as string) || null;
-
-    const honeypot = ((body.websiteUrl as string) || (body.website as string) || '').trim();
-    if (honeypot) {
-      return NextResponse.json(
-        { success: true, message: 'Inquiry received successfully. Our team will reach out shortly.' },
-        { status: 201, headers: CORS_HEADERS }
-      );
-    }
-
-    // ── Validate required fields ──────────────────────────────────────
-    if (!fullName || !email || !phone || !medicalCondition) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: {
-            message: 'Name, email, phone number, and medical condition/inquiry message are required.',
-          },
-        },
-        { status: 400, headers: CORS_HEADERS }
-      );
-    }
-
-    if (fullName.trim().length > 150 || email.trim().length > 150 || phone.trim().length > 30 || medicalCondition.trim().length > 3000) {
-      return NextResponse.json(
-        { success: false, error: { message: 'One or more submitted fields exceed maximum allowed length.' } },
-        { status: 400, headers: CORS_HEADERS }
-      );
-    }
-
-    // Basic email format check
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email.trim())) {
-      return NextResponse.json(
-        { success: false, error: { message: 'Please provide a valid email address.' } },
-        { status: 400, headers: CORS_HEADERS }
-      );
-    }
-
-    // ── Spam protection: block duplicate email within 24h without exposing internal IDs ──
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const db = prisma as any;
-    const recentDuplicate = await db.leadQuery.findFirst({
-      where: {
-        email: email.toLowerCase().trim(),
-        createdAt: { gte: twentyFourHoursAgo },
-      },
-      select: { id: true },
+    const result = await capturePublicInquiry(mappedPayload, {
+      ipAddress: ipResult.ipAddress,
     });
 
-    if (recentDuplicate) {
+    if (!result.ok) {
       return NextResponse.json(
-        {
-          success: false,
-          error: {
-            message:
-              'We have already received your inquiry. Our team will contact you within 24–48 hours.',
-          },
-        },
-        { status: 429, headers: CORS_HEADERS }
+        { success: false, error: { code: result.code, message: result.message, details: result.details } },
+        { status: result.status, headers: corsHeaders }
       );
     }
-
-    // ── Create lead record ────────────────────────────────────────────
-    const lead = await db.leadQuery.create({
-      data: {
-        fullName: fullName.trim(),
-        email: email.toLowerCase().trim(),
-        phone: phone.trim(),
-        nationality: nationality.trim(),
-        city: city?.trim() || null,
-        medicalCondition: medicalCondition.trim(),
-        preferredHospitalCity: preferredHospitalCity?.trim() || null,
-        estimatedBudget: estimatedBudget?.trim() || null,
-        source: source.trim(),
-        message: message?.trim() || null,
-        status: 'NEW',
-      },
-    });
 
     return NextResponse.json(
       {
         success: true,
         message: 'Inquiry received successfully. Our team will reach out shortly.',
         data: {
-          referenceId: lead.id,
-          fullName: lead.fullName,
-          email: lead.email,
-          createdAt: lead.createdAt,
+          ...result.data,
+          referenceId: result.data.referenceNo,
         },
       },
-      { status: 201, headers: CORS_HEADERS }
+      { status: result.isHoneypotDrop ? 200 : 201, headers: corsHeaders }
     );
   } catch (error) {
     console.error('[POST /api/v1/public/leads] Integration Error:', error);
     return NextResponse.json(
-      { success: false, error: { message: 'Something went wrong processing the submission.' } },
-      { status: 500, headers: CORS_HEADERS }
+      { success: false, error: { code: 'INTERNAL_ERROR', message: 'Something went wrong processing the submission.' } },
+      { status: 500, headers: corsHeaders }
     );
   }
 }

@@ -74,17 +74,21 @@ export async function POST(request: NextRequest) {
         name: result.data.name, city: result.data.city, address: result.data.address,
         accreditation: result.data.accreditation, contactPerson: result.data.contactPerson,
         commissionRate, departments: result.data.departments || [],
+        ...(result.data.isActive !== undefined ? { isActive: result.data.isActive } : {}),
       },
     });
 
     await createAuditLog({
       actorId: authUser!.userId, action: AUDIT_ACTIONS.CREATE, entityType: 'Hospital',
-      entityId: hospital.id, newValue: { name: hospital.name, city: hospital.city },
+      entityId: hospital.id, newValue: { name: hospital.name, city: hospital.city, isActive: hospital.isActive },
       ipAddress: getClientIP(request),
     });
 
     return apiSuccess({ hospital }, undefined, 201);
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2002') {
+      return apiError(ERROR_CODES.CONFLICT, 'Hospital already exists', 409);
+    }
     console.error('[Admin Hospitals POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to create hospital', 500);
   }
@@ -103,6 +107,9 @@ export async function PUT(request: NextRequest) {
     if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Hospital ID required', 400);
 
     const existing = await prisma.hospital.findUnique({ where: { id }, select: { name: true, city: true, isActive: true } });
+    if (!existing) {
+      return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
+    }
     const result = hospitalSchema.partial().safeParse(data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
@@ -117,6 +124,13 @@ export async function PUT(request: NextRequest) {
 
     return apiSuccess({ hospital });
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === 'P2002') {
+      return apiError(ERROR_CODES.CONFLICT, 'Hospital already exists', 409);
+    }
+    if (code === 'P2025') {
+      return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
+    }
     console.error('[Admin Hospitals PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update hospital', 500);
   }
@@ -135,6 +149,9 @@ export async function DELETE(request: NextRequest) {
     if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Hospital ID required', 400);
 
     const existing = await prisma.hospital.findUnique({ where: { id }, select: { name: true } });
+    if (!existing) {
+      return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
+    }
     await prisma.hospital.update({ where: { id }, data: { isActive: false } });
 
     await createAuditLog({
@@ -144,6 +161,9 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ message: 'Hospital deactivated' });
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2025') {
+      return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
+    }
     console.error('[Admin Hospitals DELETE Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to deactivate hospital', 500);
   }

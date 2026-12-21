@@ -96,11 +96,13 @@ export default function AdminCreateReferralPartnerPage() {
   const activeCheckboxId = useId();
   const defaultDialCode = COUNTRY_CODES[0]?.code || '+91';
 
-  const origin = useSyncExternalStore(
+  const configuredMarketingUrl = (process.env.NEXT_PUBLIC_MARKETING_SITE_URL || '').replace(/\/$/, '');
+  const windowOrigin = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
     () => ''
   );
+  const referralBaseUrl = configuredMarketingUrl || windowOrigin;
   const [copiedPreview, setCopiedPreview] = useState(false);
 
   const [name, setName] = useState('');
@@ -191,7 +193,9 @@ export default function AdminCreateReferralPartnerPage() {
 
   const displayCode = code.trim() || 'PARTNER-CODE';
   const relativeInquiryPath = `/inquiry?ref=${encodeURIComponent(displayCode)}`;
-  const fullInquiryPreview = origin ? `${origin}${relativeInquiryPath}` : relativeInquiryPath;
+  const fullInquiryPreview = referralBaseUrl
+    ? `${referralBaseUrl}${relativeInquiryPath}`
+    : relativeInquiryPath;
 
   const handleGenerateCode = () => {
     const generated = buildPartnerCodeFromName(name);

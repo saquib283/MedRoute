@@ -380,7 +380,7 @@ export function LeadCreateWorkspace({ role }: LeadCreateWorkspaceProps) {
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        const msg = translateApiError(json, tErrors, t('pipeline.createFailedFallback'));
+        const msg = translateApiError(json?.error ?? json, tErrors, t('pipeline.createFailedFallback'));
         setFormError(msg);
         toast.error(msg);
         return;

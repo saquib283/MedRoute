@@ -322,7 +322,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         const res = await fetch(`/api/v1/leads/${leadId}`);
         const json = await res.json();
         if (!res.ok || !json.success) {
-          const msg = translateApiError(json, tErrors, t('dossier.loadFailed'));
+          const msg = translateApiError(json?.error ?? json, tErrors, t('dossier.loadFailed'));
           setLoadError(msg);
           return;
         }
@@ -490,7 +490,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('dossier.claimFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('dossier.claimFailed')));
         return;
       }
       toast.success(t('dossier.claimSuccess'));
@@ -531,7 +531,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('dossier.logFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('dossier.logFailed')));
         return;
       }
 
@@ -559,7 +559,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('dossier.followUpCompleteFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('dossier.followUpCompleteFailed')));
         return;
       }
       toast.success(t('dossier.followUpCompleteSuccess'));
@@ -585,7 +585,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('dossier.saveTriageFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('dossier.saveTriageFailed')));
         return;
       }
 

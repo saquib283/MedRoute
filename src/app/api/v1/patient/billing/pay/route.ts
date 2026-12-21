@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       return apiError(result.code, result.message, result.status);
     }
 
-    return apiSuccess(result.data);
+    return apiSuccess(result.data, undefined, result.status);
   } catch (err) {
     console.error('[Patient Billing Pay POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to process bill payment', 500);

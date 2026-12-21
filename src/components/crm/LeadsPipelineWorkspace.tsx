@@ -219,7 +219,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         const json = await res.json();
         if (seq !== fetchSeqRef.current) return;
         if (!res.ok || !json.success) {
-          toast.error(translateApiError(json, tErrors, t('pipeline.loadFailed')));
+          toast.error(translateApiError(json?.error ?? json, tErrors, t('pipeline.loadFailed')));
           return;
         }
         setLeads(json.data?.leads || []);
@@ -408,7 +408,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('pipeline.claimFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('pipeline.claimFailed')));
         return;
       }
       toast.success(t('pipeline.claimSuccessToast'), t('pipeline.claimSuccessTitle'));
@@ -431,7 +431,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('pipeline.stageMoveFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('pipeline.stageMoveFailed')));
         return;
       }
       toast.success(

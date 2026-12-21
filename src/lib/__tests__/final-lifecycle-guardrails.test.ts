@@ -242,7 +242,7 @@ describe('Final Lifecycle Review Fix Pass Regressions', () => {
       .mockResolvedValueOnce({ ...baseCase, status: 'INQUIRY_RECEIVED' })
       .mockResolvedValueOnce({ ...baseCase, status: 'IN_TREATMENT' });
     mockedPrisma.document.count.mockResolvedValueOnce(1);
-    mockedPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+    mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
       fn({
         clinicalStep: { deleteMany: jest.fn(), create: jest.fn() },
         case: { update: jest.fn() },

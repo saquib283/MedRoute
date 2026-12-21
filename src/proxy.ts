@@ -15,6 +15,7 @@ import {
   SKIP_ROUTES,
 } from '@/lib/auth/rbac';
 import { checkMaintenanceActive } from '@/lib/services/system-settings.service';
+import { isSupportedLocale, LOCALE_COOKIE } from '@/i18n/config';
 import type { UserRole } from '@prisma/client';
 
 function stripUserHeaders(headers: Headers): Headers {
@@ -25,6 +26,7 @@ function stripUserHeaders(headers: Headers): Headers {
   cleanHeaders.delete('x-user-hospital-id');
   cleanHeaders.delete('x-user-hotel-id');
   cleanHeaders.delete('x-user-full-name');
+  cleanHeaders.delete('x-medroute-locale');
   return cleanHeaders;
 }
 
@@ -91,7 +93,21 @@ export default async function proxy(request: NextRequest) {
     PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(route + '/'))
   ) {
     const cleanHeaders = stripUserHeaders(request.headers);
-    return NextResponse.next({ request: { headers: cleanHeaders } });
+    const langParam = request.nextUrl.searchParams.get('lang')?.trim().toLowerCase();
+    const shouldApplyLangParam =
+      !pathname.startsWith('/api/') && Boolean(langParam && isSupportedLocale(langParam));
+    if (shouldApplyLangParam && langParam) {
+      cleanHeaders.set('x-medroute-locale', langParam);
+    }
+    const response = NextResponse.next({ request: { headers: cleanHeaders } });
+    if (shouldApplyLangParam && langParam) {
+      response.cookies.set(LOCALE_COOKIE, langParam, {
+        path: '/',
+        maxAge: 31536000,
+        sameSite: 'lax',
+      });
+    }
+    return response;
   }
 
   // Root path — redirect to login

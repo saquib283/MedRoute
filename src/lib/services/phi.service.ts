@@ -180,7 +180,8 @@ export function sanitizeTreatmentPlanForDoctor<T extends Record<string, unknown>
 
 /**
  * Project a full Case record for treating DOCTOR viewers by applying clinical-only scoping
- * across nested patient, treatmentPlan, and travelLogistics while stripping managerId/notes.
+ * across nested patient, treatmentPlan, and travelLogistics while stripping financial,
+ * coordinator, escalation, referral, and travel date fields.
  */
 export function sanitizeCaseForDoctor<T extends Record<string, unknown>>(
   caseRecord: T
@@ -188,6 +189,13 @@ export function sanitizeCaseForDoctor<T extends Record<string, unknown>>(
   const result: Record<string, unknown> = { ...caseRecord };
   delete result.managerId;
   delete result.notes;
+  delete result.totalEstimatedCost;
+  delete result.totalBilledAmount;
+  delete result.totalPaidAmount;
+  delete result.referralPartnerId;
+  delete result.escalationNote;
+  delete result.arrivalDate;
+  delete result.departureDate;
 
   if (result.patient && typeof result.patient === 'object' && !Array.isArray(result.patient)) {
     result.patient = sanitizePatientForDoctor(result.patient as Record<string, unknown>);

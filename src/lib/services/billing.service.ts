@@ -10,6 +10,7 @@ import prisma from '@/lib/prisma';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { BASE_CURRENCY, DEFAULT_EXCHANGE_RATES } from '@/lib/currency/currencies';
+import { generateVerificationCode } from '@/lib/legal/crypto-proof';
 import type { ServiceResult } from '@/lib/services/clinical-pathway.service';
 
 export function roundCurrencyAmount(value: number): number {
@@ -18,21 +19,42 @@ export function roundCurrencyAmount(value: number): number {
 
 /**
  * Load exchange rates (1 INR = X target) from DB ExchangeRate table,
- * falling back to DEFAULT_EXCHANGE_RATES when unavailable or unmocked.
+ * applying per-currency markupPercent (or global forexMarkupPercent) consistently
+ * with /api/v1/currency/rates, and falling back to DEFAULT_EXCHANGE_RATES.
  */
 export async function loadExchangeRates(): Promise<Record<string, number>> {
   const rates: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, [BASE_CURRENCY]: 1 };
   try {
+    let globalMarkup = 0;
+    if (typeof prisma?.systemConfig?.findUnique === 'function') {
+      const markupConfig = await prisma.systemConfig.findUnique({
+        where: { key: 'forexMarkupPercent' },
+      });
+      const parsedGlobal = markupConfig?.value ? parseFloat(markupConfig.value) : 0;
+      if (Number.isFinite(parsedGlobal) && parsedGlobal > 0) {
+        globalMarkup = parsedGlobal;
+      }
+    }
+
     if (typeof prisma?.exchangeRate?.findMany === 'function') {
       const dbRates = await prisma.exchangeRate.findMany({
-        select: { toCurrency: true, rate: true },
+        select: { toCurrency: true, rate: true, markupPercent: true },
       });
       if (Array.isArray(dbRates)) {
         for (const row of dbRates) {
           const code = row.toCurrency?.toUpperCase();
           const numRate = Number(row.rate);
           if (code && Number.isFinite(numRate) && numRate > 0) {
-            rates[code] = numRate;
+            if (code === BASE_CURRENCY) {
+              rates[code] = 1;
+              continue;
+            }
+            const rawMarkup =
+              row.markupPercent !== null && row.markupPercent !== undefined
+                ? Number(row.markupPercent)
+                : globalMarkup;
+            const markup = Number.isFinite(rawMarkup) && rawMarkup > 0 ? rawMarkup : 0;
+            rates[code] = markup > 0 ? numRate * (1 + markup / 100) : numRate;
           }
         }
       }
@@ -115,9 +137,87 @@ export const BILL_STATUSES = [
 
 export const PATIENT_PAYMENT_METHODS = [
   'CARD',
+  'UPI',
+  'BANK_TRANSFER',
   'WIRE_TRANSFER',
+  'INTERNATIONAL_WIRE',
+  'CASH',
   'INSURANCE_DIRECT',
 ] as const;
+
+export const GATEWAY_VERIFIED_PAYMENT_METHODS = new Set<string>(['CARD', 'UPI']);
+
+export const MANUAL_CLAIM_PAYMENT_METHODS = new Set<string>([
+  'BANK_TRANSFER',
+  'WIRE_TRANSFER',
+  'INTERNATIONAL_WIRE',
+  'CASH',
+  'INSURANCE_DIRECT',
+]);
+
+export function isDirectPatientPaymentSimulationEnabled(): boolean {
+  return process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION === 'true';
+}
+
+export async function notifyPaymentReferenceClaim(params: {
+  patientUserId: string;
+  managerId?: string | null;
+  referenceLabel: string;
+  claimReference: string;
+  claimedAmount: number;
+  currency: string;
+  paymentMethod: string;
+  externalReference?: string | null;
+}): Promise<void> {
+  if (typeof prisma?.notification?.create !== 'function') {
+    return;
+  }
+
+  const refSuffix = params.externalReference ? ` (Ref: ${params.externalReference})` : '';
+  const staffRecipients = new Set<string>();
+
+  if (params.managerId) {
+    staffRecipients.add(params.managerId);
+  } else if (typeof prisma?.user?.findMany === 'function') {
+    const admins = await prisma.user.findMany({
+      where: { role: 'ADMIN', isActive: true },
+      select: { id: true },
+      take: 5,
+    });
+    for (const admin of admins) {
+      staffRecipients.add(admin.id);
+    }
+  }
+
+  const ops: Promise<unknown>[] = [];
+  for (const staffId of staffRecipients) {
+    ops.push(
+      prisma.notification.create({
+        data: {
+          userId: staffId,
+          channel: 'IN_APP',
+          title: `Payment Verification Required: ${params.referenceLabel}`,
+          body: `Patient submitted a ${params.paymentMethod} payment reference claim (${params.claimReference}) for ${params.currency} ${params.claimedAmount.toFixed(2)}${refSuffix}. Verify receipt before settling.`,
+          triggerEvent: 'PAYMENT_REFERENCE_SUBMITTED',
+        },
+      })
+    );
+  }
+
+  ops.push(
+    prisma.notification.create({
+      data: {
+        userId: params.patientUserId,
+        channel: 'IN_APP',
+        title: `Payment Reference Submitted: ${params.referenceLabel}`,
+        body: `Your ${params.paymentMethod} payment reference claim (${params.claimReference}) for ${params.currency} ${params.claimedAmount.toFixed(2)}${refSuffix} is PENDING_VERIFICATION. Your balance will update once confirmed by our coordinator.`,
+        triggerEvent: 'PAYMENT_REFERENCE_SUBMITTED',
+      },
+    })
+  );
+
+  await Promise.all(ops);
+}
 
 /**
  * Strip B2B partner commission margins and settlement payouts from Invoice payloads
@@ -174,11 +274,34 @@ export interface PayPatientBillParams {
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
+export type PatientPaymentServiceResult =
+  | {
+      ok: true;
+      status: 200 | 202;
+      data:
+        | { bill: unknown }
+        | {
+            status: 'PENDING_VERIFICATION';
+            claimReference: string;
+            billId: string;
+            billNumber: string;
+            claimedAmount: number;
+            currency: string;
+            paymentMethod: string;
+            referenceNo: string | null;
+            message: string;
+          };
+    }
+  | { ok: false; code: string; message: string; status: number };
+
 interface BillingTxClient {
-  medicalBill: {
+  medicalBill?: {
     count: (args: Prisma.MedicalBillCountArgs) => Promise<number>;
   };
-  clinicalStep: {
+  invoice?: {
+    count: (args: Prisma.InvoiceCountArgs) => Promise<number>;
+  };
+  clinicalStep?: {
     updateMany: (args: Prisma.ClinicalStepUpdateManyArgs) => Promise<unknown>;
   };
 }
@@ -268,31 +391,60 @@ export function deriveBillStatus(
 }
 
 /**
- * Auto-complete pending SETTLE_BILL clinical pathway steps when all non-cancelled bills on a case are PAID.
+ * Auto-complete pending SETTLE_BILL clinical pathway steps only when ALL non-cancelled
+ * MedicalBills AND non-DRAFT/CANCELLED/REFUNDED Invoices on the case are settled.
  */
 export async function syncCaseSettleBillSteps(
   tx: BillingTxClient,
   caseId: string
 ): Promise<void> {
-  const unpaidCount = await tx.medicalBill.count({
-    where: {
-      caseId,
-      status: { notIn: ['PAID', 'CANCELLED'] },
-    },
-  });
-
-  if (unpaidCount !== 0) {
+  if (typeof tx?.clinicalStep?.updateMany !== 'function') {
     return;
   }
 
-  const paidCount = await tx.medicalBill.count({
-    where: {
-      caseId,
-      status: 'PAID',
-    },
-  });
+  let paidBills = 0;
+  if (typeof tx?.medicalBill?.count === 'function') {
+    const unpaidBills = await tx.medicalBill.count({
+      where: {
+        caseId,
+        status: { notIn: ['PAID', 'CANCELLED'] },
+      },
+    });
+    if (unpaidBills !== 0) {
+      return;
+    }
+    paidBills = await tx.medicalBill.count({
+      where: {
+        caseId,
+        status: 'PAID',
+      },
+    });
+  }
 
-  if (paidCount > 0) {
+  let paidInvoices = 0;
+  if (typeof tx?.invoice?.count === 'function') {
+    const unpaidInvoices = await tx.invoice.count({
+      where: {
+        caseId,
+        status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
+        OR: [
+          { status: { not: 'PAID' } },
+          { balanceDue: { gt: 0.01 } },
+        ],
+      },
+    });
+    if (unpaidInvoices !== 0) {
+      return;
+    }
+    paidInvoices = await tx.invoice.count({
+      where: {
+        caseId,
+        status: 'PAID',
+      },
+    });
+  }
+
+  if (paidBills + paidInvoices > 0) {
     await tx.clinicalStep.updateMany({
       where: {
         caseId,
@@ -316,7 +468,13 @@ export async function getManagerBillingMetadata(actor: {
 }): Promise<{ cases: unknown[]; hospitals: unknown[] }> {
   const caseWhere: Prisma.CaseWhereInput =
     actor.role === 'MANAGER'
-      ? { status: { not: 'CLOSED' }, managerId: actor.userId }
+      ? {
+          status: { not: 'CLOSED' },
+          OR: [
+            { managerId: actor.userId },
+            { patient: { assignedManagerId: actor.userId } },
+          ],
+        }
       : { status: { not: 'CLOSED' } };
 
   const [cases, hospitals] = await Promise.all([
@@ -486,7 +644,7 @@ export async function updateMedicalBill(
       };
     }
 
-    const nextPaid = Math.min(totalAmount, Math.round(rawNextPaid * 100) / 100);
+    const nextPaid = Math.min(totalAmount, roundCurrencyAmount(rawNextPaid));
     const effectiveRequestedStatus =
       data.status ??
       (bill.status === 'CANCELLED' || bill.status === 'OVERDUE'
@@ -573,12 +731,17 @@ export async function updateMedicalBill(
 }
 
 /**
- * Allow an owning PATIENT to pay a partial or full remaining balance on a medical bill.
- * Reads and validates bill status/balance atomically inside $transaction.
+ * Handle patient payment submission for a MedicalBill.
+ * By default (ALLOW_DIRECT_PATIENT_PAY_SIMULATION !== 'true'):
+ * - CARD / UPI are rejected with 402 PAYMENT_VERIFICATION_REQUIRED until a gateway webhook confirms payment.
+ * - Offline/manual methods (BANK_TRANSFER, WIRE_TRANSFER, INTERNATIONAL_WIRE, CASH, INSURANCE_DIRECT)
+ *   record a PENDING_VERIFICATION payment reference claim via notification + audit log (HTTP 202)
+ *   without updating paidAmount, status, or SETTLE_BILL.
+ * Only when ALLOW_DIRECT_PATIENT_PAY_SIMULATION === 'true' is direct simulated settlement permitted.
  */
 export async function payPatientMedicalBill(
   params: PayPatientBillParams
-): Promise<ServiceResult<{ bill: unknown }>> {
+): Promise<PatientPaymentServiceResult> {
   const { actor } = params;
 
   if (actor.role !== 'PATIENT') {
@@ -620,6 +783,134 @@ export async function payPatientMedicalBill(
     };
   }
 
+  if (!isDirectPatientPaymentSimulationEnabled()) {
+    const bill = await prisma.medicalBill.findUnique({
+      where: { id: data.billId },
+      include: {
+        case: { select: { id: true, managerId: true } },
+        patient: { select: { id: true, assignedManagerId: true } },
+      },
+    });
+
+    if (!bill) {
+      return {
+        ok: false,
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Medical bill not found',
+        status: 404,
+      };
+    }
+
+    if (bill.patientId !== patient.id) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'You are not authorized to pay this medical bill',
+        status: 403,
+      };
+    }
+
+    if (bill.status === 'CANCELLED' || bill.status === 'PAID') {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: `Cannot pay a bill with status ${bill.status}`,
+        status: 400,
+      };
+    }
+
+    const totalAmount = Number(bill.totalAmount);
+    const currentPaid = Number(bill.paidAmount);
+    const remainingBalance = Math.max(0, roundCurrencyAmount(totalAmount - currentPaid));
+
+    if (data.amount > remainingBalance + 0.005) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Payment amount exceeds remaining balance',
+        status: 400,
+      };
+    }
+
+    const claimedAmount = roundCurrencyAmount(Math.min(data.amount, remainingBalance));
+    const currency = bill.currency || 'USD';
+
+    if (GATEWAY_VERIFIED_PAYMENT_METHODS.has(data.paymentMethod)) {
+      await createAuditLog({
+        actorId: actor.userId,
+        action: 'PATIENT_PAYMENT_VERIFICATION_REQUIRED',
+        entityType: 'MedicalBill',
+        entityId: bill.id,
+        newValue: {
+          billNumber: bill.billNumber,
+          attemptedAmount: claimedAmount,
+          currency,
+          paymentMethod: data.paymentMethod,
+        },
+        ipAddress: actor.ipAddress,
+        route: '/api/v1/patient/billing/pay',
+        status: 'DENIED',
+      });
+
+      return {
+        ok: false,
+        code: 'PAYMENT_VERIFICATION_REQUIRED',
+        message:
+          'Direct online self-settlement is disabled. Card and UPI payments must be verified via a configured payment gateway webhook, or please submit a wire/bank transfer reference for coordinator confirmation.',
+        status: 402,
+      };
+    }
+
+    const claimReference = generateVerificationCode('CLM');
+    const externalReference = data.referenceNo?.trim() || null;
+
+    await notifyPaymentReferenceClaim({
+      patientUserId: actor.userId,
+      managerId: bill.case?.managerId || bill.patient?.assignedManagerId || null,
+      referenceLabel: bill.billNumber || bill.id,
+      claimReference,
+      claimedAmount,
+      currency,
+      paymentMethod: data.paymentMethod,
+      externalReference,
+    });
+
+    await createAuditLog({
+      actorId: actor.userId,
+      action: 'PATIENT_PAYMENT_REFERENCE_SUBMITTED',
+      entityType: 'MedicalBill',
+      entityId: bill.id,
+      newValue: {
+        status: 'PENDING_VERIFICATION',
+        claimReference,
+        billNumber: bill.billNumber,
+        claimedAmount,
+        currency,
+        paymentMethod: data.paymentMethod,
+        ...(externalReference ? { referenceNo: externalReference } : {}),
+      },
+      ipAddress: actor.ipAddress,
+      route: '/api/v1/patient/billing/pay',
+    });
+
+    return {
+      ok: true,
+      status: 202,
+      data: {
+        status: 'PENDING_VERIFICATION',
+        claimReference,
+        billId: bill.id,
+        billNumber: bill.billNumber,
+        claimedAmount,
+        currency,
+        paymentMethod: data.paymentMethod,
+        referenceNo: externalReference,
+        message:
+          'Your payment reference has been submitted for verification. Your bill balance will update once our coordinator confirms receipt.',
+      },
+    };
+  }
+
   const txResult = await prisma.$transaction(async (tx) => {
     const bill = await tx.medicalBill.findUnique({
       where: { id: data.billId },
@@ -654,7 +945,7 @@ export async function payPatientMedicalBill(
 
     const totalAmount = Number(bill.totalAmount);
     const currentPaid = Number(bill.paidAmount);
-    const remainingBalance = Math.max(0, Math.round((totalAmount - currentPaid) * 100) / 100);
+    const remainingBalance = Math.max(0, roundCurrencyAmount(totalAmount - currentPaid));
 
     if (data.amount > remainingBalance + 0.005) {
       return {
@@ -665,20 +956,38 @@ export async function payPatientMedicalBill(
       };
     }
 
-    const nextPaid = Math.min(totalAmount, Math.round((currentPaid + data.amount) * 100) / 100);
+    const roundedPayment = roundCurrencyAmount(data.amount);
+    const nextPaid = Math.min(totalAmount, roundCurrencyAmount(currentPaid + roundedPayment));
     const nextStatus = deriveBillStatus(totalAmount, nextPaid);
     const currency = bill.currency || 'USD';
     const refSegment = data.referenceNo ? ` Ref: ${data.referenceNo}` : '';
-    const receiptNote = `[Paid ${currency} ${data.amount.toFixed(2)} via ${data.paymentMethod}${refSegment} at ${new Date().toISOString()}]`;
+    const receiptNote = `[SIMULATED Paid ${currency} ${roundedPayment.toFixed(2)} via ${data.paymentMethod}${refSegment} at ${new Date().toISOString()}]`;
     const nextNotes = bill.notes ? `${bill.notes}\n${receiptNote}` : receiptNote;
 
-    const updated = await tx.medicalBill.update({
-      where: { id: bill.id },
+    const conditionalUpdate = await tx.medicalBill.updateMany({
+      where: {
+        id: bill.id,
+        status: bill.status,
+        paidAmount: bill.paidAmount,
+      },
       data: {
         paidAmount: nextPaid,
         status: nextStatus,
         notes: nextNotes,
       },
+    });
+
+    if (conditionalUpdate.count === 0) {
+      return {
+        ok: false as const,
+        code: ERROR_CODES.CONFLICT,
+        message: 'Medical bill balance changed concurrently. Please refresh and try again.',
+        status: 409,
+      };
+    }
+
+    const updated = await tx.medicalBill.findUnique({
+      where: { id: bill.id },
       include: {
         hospital: {
           select: { id: true, name: true, city: true },
@@ -716,10 +1025,12 @@ export async function payPatientMedicalBill(
       paidAmount: txResult.nextPaid,
       status: txResult.nextStatus,
       paymentMethod: data.paymentMethod,
+      simulated: true,
       ...(data.referenceNo ? { referenceNo: data.referenceNo } : {}),
     },
     ipAddress: actor.ipAddress,
+    route: '/api/v1/patient/billing/pay',
   });
 
-  return { ok: true, data: { bill: txResult.updated } };
+  return { ok: true, status: 200, data: { bill: txResult.updated } };
 }

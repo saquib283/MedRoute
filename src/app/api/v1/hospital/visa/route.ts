@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
       embassyLocation,
       doctorName,
       procedureName,
+      estimatedArrival: bodyEstimatedArrival,
       estimatedDurationDays = 21,
       hospitalId: bodyHospitalId,
     } = body;
@@ -112,10 +113,13 @@ export async function POST(request: NextRequest) {
       select: {
         id: true,
         patientId: true,
+        managerId: true,
+        arrivalDate: true,
         status: true,
         hospitalId: true,
         patient: {
           select: {
+            userId: true,
             nationality: true,
             user: { select: { fullName: true, email: true } },
           },
@@ -156,14 +160,27 @@ export async function POST(request: NextRequest) {
 
     const durationDays = parsedDuration;
     const now = new Date();
-    const estimatedDeparture = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    let estimatedArrival = now;
+    if (bodyEstimatedArrival !== undefined && bodyEstimatedArrival !== null && String(bodyEstimatedArrival).trim() !== '') {
+      const parsedArrival = new Date(String(bodyEstimatedArrival));
+      if (Number.isNaN(parsedArrival.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid estimatedArrival date', 400);
+      }
+      estimatedArrival = parsedArrival;
+    } else if (caseRecord.arrivalDate) {
+      estimatedArrival = new Date(caseRecord.arrivalDate);
+    }
+    const estimatedDeparture = new Date(
+      estimatedArrival.getTime() + durationDays * 24 * 60 * 60 * 1000
+    );
+    const frroRequired = durationDays > 180;
     const verificationCode = generateVerificationCode('MR-VIL');
     const cleanPassport = String(patientPassportNo).trim();
     const cleanEmbassy = String(embassyLocation).trim();
     const cleanAttendantName = attendantName ? String(attendantName).trim() : '';
     const cleanAttendantPassport = attendantPassportNo ? String(attendantPassportNo).trim() : '';
 
-    let invitationLetterUrl = `/visa-letters/VIL-${verificationCode}.pdf`;
+    let invitationLetterUrl: string | null = null;
     let generatedStorageKey: string | null = null;
 
     if (caseId && caseRecord.patientId && prisma.document?.create && prisma.document?.update) {
@@ -174,8 +191,11 @@ export async function POST(request: NextRequest) {
           `Consular Mission / Embassy: ${cleanEmbassy}`,
           `Patient Passport No: ${cleanPassport}`,
           `Proposed Procedure: ${String(procedureName).trim()}`,
-          `Estimated Treatment Window: ${durationDays} day(s) (Valid until ${estimatedDeparture.toISOString().slice(0, 10)})`,
+          `Estimated Treatment Window: ${durationDays} day(s) (Arrival: ${estimatedArrival.toISOString().slice(0, 10)}, Valid until ${estimatedDeparture.toISOString().slice(0, 10)})`,
         ];
+        if (frroRequired) {
+          bodyLines.push('FRRO Registration Notice: Mandatory within 14 days of arrival (stay exceeds 180 days).');
+        }
         if (doctorName && String(doctorName).trim()) {
           bodyLines.push(`Attending Specialist: ${String(doctorName).trim()}`);
         }
@@ -224,7 +244,12 @@ export async function POST(request: NextRequest) {
         if (generatedStorageKey) {
           await removeStoredFile(generatedStorageKey);
         }
-        console.error('Failed to persist Hospital VIL PDF; falling back to virtual URL:', pdfErr);
+        console.error('Failed to persist Hospital VIL PDF:', pdfErr);
+        return apiError(
+          ERROR_CODES.INTERNAL_ERROR,
+          'Failed to generate Visa Invitation Letter PDF',
+          500
+        );
       }
     }
 
@@ -239,8 +264,9 @@ export async function POST(request: NextRequest) {
         treatmentDescription: procedureName,
         invitationLetterUrl,
         notes: cleanEmbassy,
-        estimatedArrival: now,
+        estimatedArrival,
         estimatedDeparture,
+        frroRequired,
         attendantCount: cleanAttendantName ? 1 : 0,
         attendantDetails: cleanAttendantName
           ? [
@@ -263,7 +289,9 @@ export async function POST(request: NextRequest) {
         treatmentDescription: true,
         invitationLetterUrl: true,
         notes: true,
+        estimatedArrival: true,
         estimatedDeparture: true,
+        frroRequired: true,
         attendantDetails: true,
         generatedAt: true,
         createdAt: true,
@@ -281,6 +309,20 @@ export async function POST(request: NextRequest) {
         hospital: { select: { name: true, city: true } },
       },
     });
+
+    if (typeof prisma.clinicalStep?.updateMany === 'function') {
+      await prisma.clinicalStep.updateMany({
+        where: {
+          caseId,
+          actionType: 'ISSUE_VIL',
+          status: { not: 'COMPLETED' },
+        },
+        data: {
+          status: 'COMPLETED',
+          completedAt: now,
+        },
+      });
+    }
 
     if (caseRecord.patientId && prisma.legalConsent?.create) {
       const maskedPatPassport = maskPassportNumber(cleanPassport);
@@ -313,10 +355,12 @@ export async function POST(request: NextRequest) {
           signerRole: authUser.role,
           statement,
           metadata: {
+            hospitalId,
             hospitalName: context.hospital.name,
             embassyLocation: cleanEmbassy,
             procedureName: String(procedureName).trim(),
             durationDays,
+            frroRequired,
             validUntil: estimatedDeparture.toISOString().slice(0, 10),
             invitationLetterUrl,
           },
@@ -324,6 +368,24 @@ export async function POST(request: NextRequest) {
           signedAt: now,
         },
       });
+    }
+
+    if (typeof prisma.notification?.createMany === 'function') {
+      const recipients = new Set<string>();
+      if (caseRecord.patient.userId) recipients.add(caseRecord.patient.userId);
+      if (caseRecord.managerId) recipients.add(caseRecord.managerId);
+
+      if (recipients.size > 0) {
+        await prisma.notification.createMany({
+          data: Array.from(recipients).map((userId) => ({
+            userId,
+            channel: 'IN_APP' as const,
+            title: 'Visa Invitation Letter Issued',
+            body: `${context.hospital.name} has issued Visa Invitation Letter (${verificationCode}) for ${caseRecord.patient.user.fullName}.`,
+            triggerEvent: 'VIL_ISSUED',
+          })),
+        });
+      }
     }
 
     void createAuditLog({

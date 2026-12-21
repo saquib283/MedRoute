@@ -5,7 +5,11 @@ import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { z } from 'zod';
 import { generateInvoiceNumber } from '@/lib/constants';
-import { sanitizeInvoiceForViewer, syncCaseInvoiceTotals } from '@/lib/services/billing.service';
+import {
+  roundCurrencyAmount,
+  sanitizeInvoiceForViewer,
+  syncCaseInvoiceTotals,
+} from '@/lib/services/billing.service';
 
 const createInvoiceSchema = z.object({
   caseId: z.string(),
@@ -140,28 +144,41 @@ export async function POST(request: NextRequest) {
     });
     const configMap = Object.fromEntries(configs.map(c => [c.key, c.value]));
 
-    // Calculate subtotal
+    // Calculate subtotal with consistent 2-decimal currency rounding
     const processedItems = lineItems.map((item, idx) => ({
       ...item,
-      totalPrice: item.unitPrice * item.quantity,
+      totalPrice: roundCurrencyAmount(item.unitPrice * item.quantity),
       sortOrder: idx,
     }));
-    const subtotal = processedItems.reduce((sum, item) => sum + item.totalPrice, 0);
+    const subtotal = roundCurrencyAmount(
+      processedItems.reduce((sum, item) => sum + item.totalPrice, 0)
+    );
 
     // Determine commission rate based on invoice type
     let commissionRate = 0;
     if (invoiceType === 'TREATMENT' && hospitalId) {
+      const parsedDefault = parseFloat(configMap.defaultCommissionRate ?? '20');
       commissionRate = hospitalRecord?.commissionRate
         ? Number(hospitalRecord.commissionRate)
-        : parseFloat(configMap.defaultCommissionRate || '20');
+        : Number.isFinite(parsedDefault) && parsedDefault >= 0 && parsedDefault <= 100
+          ? parsedDefault
+          : 20;
     } else if (invoiceType === 'ACCOMMODATION') {
-      commissionRate = parseFloat(configMap.defaultHotelCommission || '15');
+      const parsedHotel = parseFloat(configMap.defaultHotelCommission ?? '15');
+      commissionRate =
+        Number.isFinite(parsedHotel) && parsedHotel >= 0 && parsedHotel <= 100
+          ? parsedHotel
+          : 15;
     }
 
-    const taxRate = parseFloat(configMap.taxRate || '18');
-    const taxAmount = subtotal * (taxRate / 100);
-    const commissionAmount = subtotal * (commissionRate / 100);
-    const totalAmount = subtotal + taxAmount;
+    const parsedTaxRate = parseFloat(configMap.taxRate ?? '18');
+    const taxRate =
+      Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 && parsedTaxRate <= 100
+        ? parsedTaxRate
+        : 18;
+    const taxAmount = roundCurrencyAmount(subtotal * (taxRate / 100));
+    const commissionAmount = roundCurrencyAmount(subtotal * (commissionRate / 100));
+    const totalAmount = roundCurrencyAmount(subtotal + taxAmount);
     const balanceDue = totalAmount;
 
     // Generate collision-safe high-entropy invoice number (retry on P2002)

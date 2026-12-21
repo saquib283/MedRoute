@@ -21,6 +21,7 @@ import {
   EyeOff,
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 
 const SHOW_DEMO_ACCOUNTS =
@@ -249,47 +250,10 @@ export default function LoginPage() {
     <div className="space-y-5">
       {/* STEP 1: Credentials */}
       {step === 'credentials' && (
-        <>
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h1>
-            <p className="text-sm text-surface-500">
-              {t('subtitle')}
-            </p>
-          </div>
-
-          {/* Developer / QA Demo Role Credentials Disclosure (non-production or explicitly enabled) */}
-          {SHOW_DEMO_ACCOUNTS && (
-            <details className="bg-surface-50 rounded-md border border-surface-200 group">
-              <summary className="cursor-pointer list-none min-h-11 px-3 py-2.5 flex items-center justify-between text-[13px] font-medium text-surface-700 select-none">
-                <span>{t('demoAccountsHeading')}</span>
-                <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
-                <span className="text-surface-500 font-medium hidden group-open:inline">{t('hide')}</span>
-              </summary>
-              <div className="px-3 pb-3 pt-1 border-t border-surface-200/70 space-y-2">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                  {DEMO_ACCOUNTS.map((acc) => {
-                    const IconComponent = acc.icon;
-                    const isSelected = email === acc.email;
-                    return (
-                      <button
-                        key={acc.roleKey}
-                        type="button"
-                        onClick={() => fillDemoAccount(acc.email, acc.pass)}
-                        className={`min-h-11 px-1.5 sm:px-2.5 py-1.5 rounded-md text-[13px] font-medium border transition-colors flex items-center justify-center gap-1 sm:gap-1.5 ${
-                          isSelected
-                            ? 'bg-primary-600 text-white border-primary-600'
-                            : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
-                        }`}
-                      >
-                        <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{localizeEnumLabel(acc.roleKey, tEnums, 'role')}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </details>
-          )}
+        <div className="space-y-6">
+          <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
+            {t('title')}
+          </h1>
 
           <form onSubmit={handleLogin} className="space-y-4">
             {reasonNotice && (
@@ -348,19 +312,19 @@ export default function LoginPage() {
               }
             />
 
-            <div className="flex items-center justify-between text-[13px] pt-0.5">
-              <label className="min-h-11 inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]">
+              <label className="min-h-[44px] inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
                 <input
                   type="checkbox"
                   checked={rememberEmail}
                   onChange={(e) => setRememberEmail(e.target.checked)}
                   className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0"
                 />
-                <span>{t('rememberEmail')}</span>
+                <span>{t('rememberEmailShort')}</span>
               </label>
               <Link
                 href="/forgot-password"
-                className="min-h-11 inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
+                className="min-h-[44px] inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
               >
                 {t('forgotPassword')}
               </Link>
@@ -369,29 +333,59 @@ export default function LoginPage() {
             <Button type="submit" fullWidth isLoading={isLoading} size="lg">
               {t('signInButton')}
             </Button>
+          </form>
 
-            <p className="text-sm text-center text-surface-600 pt-1">
-              {t('newPatientPrompt')}{' '}
-              <Link href="/register" className="inline-flex items-center min-h-10 px-1 font-medium text-primary-700 hover:text-primary-800 transition-colors">
+          <div className="border-t border-surface-200 pt-4 text-center text-[13px] text-surface-600 space-y-0.5">
+            <p className="flex flex-wrap items-center justify-center gap-x-1">
+              <span>{t('newPatientPrompt')}</span>
+              <Link
+                href="/register"
+                className="inline-flex items-center min-h-[44px] px-1 font-medium text-primary-700 hover:text-primary-800 transition-colors"
+              >
                 {t('createAccount')}
               </Link>
             </p>
+            <Link
+              href="/inquiry"
+              className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2 font-medium text-surface-600 hover:text-primary-700 transition-colors"
+            >
+              <span>{t('inquiryShortCta')}</span>
+              <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+            </Link>
+          </div>
 
-            <div className="bg-surface-50 border border-surface-200 rounded-md p-3">
-              <Link
-                href="/inquiry"
-                className="min-h-11 flex items-center justify-between gap-2 text-[13px] font-medium text-surface-700 hover:text-primary-700 transition-colors"
-              >
-                <span className="leading-relaxed">
-                  {t('inquiryPrompt')}{' '}
-                  <span className="text-primary-700 font-semibold">
-                    {t('inquiryCta')}
-                  </span>
-                </span>
-              </Link>
-            </div>
-          </form>
-        </>
+          {/* Developer / QA Demo Role Credentials Disclosure (non-production or explicitly enabled) */}
+          {SHOW_DEMO_ACCOUNTS && (
+            <details className="border-t border-surface-200 pt-2 group">
+              <summary className="cursor-pointer list-none min-h-[44px] flex items-center justify-between text-[13px] font-medium text-surface-600 hover:text-surface-900 select-none">
+                <span>{t('demoAccountsHeading')}</span>
+                <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
+                <span className="text-surface-500 font-medium hidden group-open:inline">{t('hide')}</span>
+              </summary>
+              <div className="pt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
+                {DEMO_ACCOUNTS.map((acc) => {
+                  const IconComponent = acc.icon;
+                  const isSelected = email === acc.email;
+                  return (
+                    <button
+                      key={acc.roleKey}
+                      type="button"
+                      onClick={() => fillDemoAccount(acc.email, acc.pass)}
+                      className={`min-h-[44px] px-2 py-1.5 rounded-md text-[13px] font-medium border transition-colors flex items-center justify-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-primary-600 text-white border-primary-600'
+                          : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
+                      }`}
+                    >
+                      <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{localizeEnumLabel(acc.roleKey, tEnums, 'role')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          )}
+        </div>
       )}
 
       {/* STEP 2: 2FA TOTP Verification */}

@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
+import { roundCurrencyAmount } from '@/lib/services/billing.service';
 import { SettlementStatus } from '@prisma/client';
 
 const ALLOWED_SETTLEMENT_TRANSITIONS: Record<SettlementStatus, SettlementStatus[]> = {
@@ -57,17 +58,32 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    const totalGross = settlements.reduce((sum, s) => sum + Number(s.grossAmount), 0);
-    const totalCommission = settlements.reduce((sum, s) => sum + Number(s.commissionAmount), 0);
-    const totalNetPayable = settlements.reduce((sum, s) => sum + Number(s.netPayable), 0);
+    const totalsByCurrency: Record<
+      string,
+      { gross: number; commission: number; netPayable: number; count: number }
+    > = {};
+    for (const s of settlements) {
+      const code = (s.currency || 'INR').toUpperCase();
+      if (!totalsByCurrency[code]) {
+        totalsByCurrency[code] = { gross: 0, commission: 0, netPayable: 0, count: 0 };
+      }
+      totalsByCurrency[code].gross = roundCurrencyAmount(
+        totalsByCurrency[code].gross + Number(s.grossAmount)
+      );
+      totalsByCurrency[code].commission = roundCurrencyAmount(
+        totalsByCurrency[code].commission + Number(s.commissionAmount)
+      );
+      totalsByCurrency[code].netPayable = roundCurrencyAmount(
+        totalsByCurrency[code].netPayable + Number(s.netPayable)
+      );
+      totalsByCurrency[code].count += 1;
+    }
 
     return apiSuccess({
       settlements,
       summary: {
         totalSettlements: settlements.length,
-        totalGross,
-        totalCommission,
-        totalNetPayable,
+        totalsByCurrency,
         pendingCount: settlements.filter((s) => s.status === 'PENDING').length,
         processedCount: settlements.filter((s) => s.status === 'PROCESSED').length,
       },
@@ -103,6 +119,9 @@ export async function PUT(request: NextRequest) {
 
     const existing = await prisma.partnerSettlement.findUnique({
       where: { id },
+      include: {
+        invoice: { select: { status: true } },
+      },
     });
     if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Settlement record not found', 404);
 
@@ -111,6 +130,14 @@ export async function PUT(request: NextRequest) {
       return apiError(
         ERROR_CODES.INVALID_STATUS_TRANSITION,
         `Invalid settlement status transition from ${existing.status} to ${status}`,
+        400
+      );
+    }
+
+    if (status === 'PROCESSED' && existing.invoice?.status !== 'PAID') {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Cannot mark settlement as PROCESSED unless the linked invoice is PAID',
         400
       );
     }
@@ -134,14 +161,24 @@ export async function PUT(request: NextRequest) {
       updateData.processedBy = authUser!.email;
     }
 
-    const updated = await prisma.partnerSettlement.update({
-      where: { id },
+    const updateResult = await prisma.partnerSettlement.updateMany({
+      where: { id, status: existing.status },
       data: updateData,
     });
+    if (updateResult.count === 0) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'Settlement status was modified concurrently. Please refresh and retry.',
+        409
+      );
+    }
+
+    const updated = await prisma.partnerSettlement.findUnique({ where: { id } });
+    if (!updated) return apiError(ERROR_CODES.NOT_FOUND, 'Settlement record not found', 404);
 
     void createAuditLog({
       actorId: authUser!.userId,
-      action: 'PARTNER_SETTLEMENT_PROCESSED',
+      action: `PARTNER_SETTLEMENT_${status}`,
       entityType: 'PartnerSettlement',
       entityId: updated.id,
       oldValue: { status: existing.status },

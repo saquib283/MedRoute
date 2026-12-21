@@ -375,7 +375,7 @@ export default function HotelDashboardPage() {
         </Link>
 
         <Link
-          href="/hotel/bookings?status=PENDING"
+          href="/hotel/bookings"
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">

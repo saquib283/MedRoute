@@ -289,8 +289,11 @@ const EMPTY_FORM: PartnerFormState = {
   };
 
   const handleCopyReferralLink = async (code: string) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const referralUrl = `${origin}/inquiry?ref=${encodeURIComponent(code)}`;
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_MARKETING_SITE_URL ||
+      (typeof window !== 'undefined' ? window.location.origin : '')
+    ).replace(/\/$/, '');
+    const referralUrl = `${baseUrl}/inquiry?ref=${encodeURIComponent(code)}`;
     try {
       await navigator.clipboard.writeText(referralUrl);
       setCopiedCode(code);

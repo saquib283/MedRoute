@@ -11,6 +11,8 @@ import { encrypt } from '@/lib/auth/crypto';
 import { hashPassword } from '@/lib/auth/password';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
+import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
+import { convertCurrencyAmount, loadExchangeRates } from '@/lib/services/billing.service';
 import { assertManagerCapacity } from '@/lib/services/system-settings.service';
 import { buildStandardMvtPathwaySteps } from '@/lib/validation/lifecycle-schemas';
 import {
@@ -509,23 +511,21 @@ export async function convertLeadToPatientCase(
       });
     }
 
-    await tx.auditLog.create({
-      data: {
-        actorId: actor.userId,
-        action: AUDIT_ACTIONS.CONVERT_LEAD,
-        entityType: 'Lead',
-        entityId: lead.id,
-        oldValue: { status: lead.status },
-        newValue: {
-          status: 'CONVERTED',
-          mode: data.mode,
-          patientId: targetPatientId,
-          caseId: createdCase.id,
-          userId: targetUserId,
-          referralPartnerId: lead.referralPartnerId ?? null,
-        },
-        ipAddress: actor.ipAddress ?? null,
+    await appendChainedAuditEntry(tx, {
+      actorId: actor.userId,
+      action: AUDIT_ACTIONS.CONVERT_LEAD,
+      entityType: 'Lead',
+      entityId: lead.id,
+      oldValue: { status: lead.status },
+      newValue: {
+        status: 'CONVERTED',
+        mode: data.mode,
+        patientId: targetPatientId,
+        caseId: createdCase.id,
+        userId: targetUserId,
+        referralPartnerId: lead.referralPartnerId ?? null,
       },
+      ipAddress: actor.ipAddress ?? null,
     });
 
     const notifications: Array<{
@@ -573,17 +573,35 @@ export async function convertLeadToPatientCase(
     };
     });
   } catch (err) {
-    if (
-      err instanceof LeadConversionConflictError ||
-      (typeof err === 'object' &&
-        err !== null &&
-        'code' in err &&
-        (err as { code?: string }).code === 'P2025')
-    ) {
+    const prismaCode =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? (err as { code?: string }).code
+        : undefined;
+
+    if (err instanceof LeadConversionConflictError || prismaCode === 'P2025') {
       return {
         ok: false,
         code: 'CONFLICT',
         message: 'Lead has already been converted',
+        status: 409,
+      };
+    }
+    if (prismaCode === 'P2002') {
+      const target = (err as { meta?: { target?: unknown } })?.meta?.target;
+      const targetText = Array.isArray(target) ? target.join(',') : String(target ?? '');
+      if (!targetText || targetText.toLowerCase().includes('email')) {
+        return {
+          ok: false,
+          code: ERROR_CODES.USER_ALREADY_EXISTS,
+          message:
+            'A user with this email already exists. Use EXISTING_PATIENT mode to link a new case.',
+          status: 409,
+        };
+      }
+      return {
+        ok: false,
+        code: 'CONFLICT',
+        message: 'A conflicting record already exists',
         status: 409,
       };
     }
@@ -619,7 +637,7 @@ export async function computeLeadsCrmAnalytics(
     return emptyLeadsFunnelAnalytics();
   }
 
-  const [leads, partners, attributedCases, attributedBills] = await Promise.all([
+  const [leads, partners, attributedCases, attributedBills, fxRates] = await Promise.all([
     prisma.lead.findMany({
       select: {
         id: true,
@@ -659,11 +677,13 @@ export async function computeLeadsCrmAnalytics(
           },
           select: {
             totalAmount: true,
+            currency: true,
             caseId: true,
             case: { select: { referralPartnerId: true } },
           },
         })
       : Promise.resolve([]),
+    loadExchangeRates(),
   ]);
 
   const stageMap = new Map<string, number>();
@@ -751,10 +771,14 @@ export async function computeLeadsCrmAnalytics(
       (bill as { case?: { referralPartnerId?: string | null } }).case?.referralPartnerId ??
       casePartnerById.get(bill.caseId);
     if (!partnerId) continue;
-    revenueByPartner.set(
-      partnerId,
-      (revenueByPartner.get(partnerId) ?? 0) + toNumericAmount(bill.totalAmount)
+    const billCurrency = (bill as { currency?: string | null }).currency || 'USD';
+    const amountUsd = convertCurrencyAmount(
+      toNumericAmount(bill.totalAmount),
+      billCurrency,
+      'USD',
+      fxRates
     );
+    revenueByPartner.set(partnerId, (revenueByPartner.get(partnerId) ?? 0) + amountUsd);
   }
 
   const leadsByPartner = new Map<string, { total: number; converted: number }>();

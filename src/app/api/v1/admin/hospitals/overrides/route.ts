@@ -78,11 +78,39 @@ export async function POST(request: NextRequest) {
     const start = new Date(startDate);
     const end = new Date(endDate);
 
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid startDate or endDate', 400);
+    }
+
     if (start >= end) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Start date must be before end date', 400);
     }
 
-    const override = (await prisma.commissionOverride.create({
+    const hospital = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { id: true, name: true },
+    });
+    if (!hospital) {
+      return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
+    }
+
+    const overlapping = await prisma.commissionOverride.findFirst({
+      where: {
+        hospitalId,
+        startDate: { lt: end },
+        endDate: { gt: start },
+      },
+      select: { id: true },
+    });
+    if (overlapping) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'An overlapping commission override already exists for this hospital and date range',
+        409
+      );
+    }
+
+    const override = await prisma.commissionOverride.create({
       data: {
         hospitalId,
         rate,
@@ -90,8 +118,8 @@ export async function POST(request: NextRequest) {
         endDate: end,
         description: notes,
       },
-      include: { hospital: { select: { name: true } } },
-    })) as any;
+      include: { hospital: { select: { name: true, city: true } } },
+    });
 
     await createAuditLog({
       actorId: authUser!.userId,
@@ -107,7 +135,18 @@ export async function POST(request: NextRequest) {
       ipAddress: getClientIP(request),
     });
 
-    return apiSuccess({ override }, undefined, 201);
+    const mappedOverride = {
+      id: override.id,
+      hospitalId: override.hospitalId,
+      rate: override.rate,
+      startDate: override.startDate,
+      endDate: override.endDate,
+      notes: override.description,
+      createdAt: override.createdAt,
+      hospital: override.hospital,
+    };
+
+    return apiSuccess({ override: mappedOverride }, undefined, 201);
   } catch (err) {
     console.error('[Admin Overrides POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to create override', 500);

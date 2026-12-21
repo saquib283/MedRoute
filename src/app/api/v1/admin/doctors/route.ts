@@ -10,6 +10,7 @@ import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
+import { registerSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 
 const doctorSchema = z.object({
@@ -23,7 +24,7 @@ const doctorSchema = z.object({
   userId: z.string().nullable().optional(),
   createAccount: z.boolean().optional(),
   email: z.string().email().optional(),
-  password: z.string().min(8).optional(),
+  password: registerSchema.shape.password.optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -92,6 +93,23 @@ export async function POST(request: NextRequest) {
       availableDays,
       isActive,
     } = result.data;
+
+    const [hospital, specialisation] = await Promise.all([
+      prisma.hospital.findUnique({
+        where: { id: hospitalId },
+        select: { id: true, isActive: true },
+      }),
+      prisma.specialisation.findUnique({
+        where: { id: specialisationId },
+        select: { id: true, isActive: true },
+      }),
+    ]);
+    if (!hospital || !hospital.isActive) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Selected hospital not found or inactive', 400);
+    }
+    if (!specialisation || !specialisation.isActive) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Selected specialisation not found or inactive', 400);
+    }
 
     let doctor;
 
@@ -186,6 +204,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ doctor }, undefined, 201);
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2002') {
+      return apiError(ERROR_CODES.USER_ALREADY_EXISTS, 'Doctor or linked account already exists', 409);
+    }
     console.error('[Admin Doctors POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to create doctor', 500);
   }
@@ -217,6 +238,25 @@ export async function PUT(request: NextRequest) {
     }
 
     const { createAccount, email, password, userId, ...doctorFields } = result.data;
+
+    if (doctorFields.hospitalId !== undefined) {
+      const hospital = await prisma.hospital.findUnique({
+        where: { id: doctorFields.hospitalId },
+        select: { id: true, isActive: true },
+      });
+      if (!hospital || !hospital.isActive) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Selected hospital not found or inactive', 400);
+      }
+    }
+    if (doctorFields.specialisationId !== undefined) {
+      const specialisation = await prisma.specialisation.findUnique({
+        where: { id: doctorFields.specialisationId },
+        select: { id: true, isActive: true },
+      });
+      if (!specialisation || !specialisation.isActive) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Selected specialisation not found or inactive', 400);
+      }
+    }
 
     let doctor;
 
@@ -302,6 +342,13 @@ export async function PUT(request: NextRequest) {
 
     return apiSuccess({ doctor });
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === 'P2002') {
+      return apiError(ERROR_CODES.CONFLICT, 'Duplicate doctor or linked account conflict', 409);
+    }
+    if (code === 'P2025') {
+      return apiError(ERROR_CODES.DOCTOR_NOT_FOUND, 'Doctor not found', 404);
+    }
     console.error('[Admin Doctors PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update doctor', 500);
   }
@@ -321,12 +368,28 @@ export async function DELETE(request: NextRequest) {
 
     const existing = await prisma.doctor.findUnique({
       where: { id },
-      select: { fullName: true },
+      select: { id: true, fullName: true, userId: true },
     });
+    if (!existing) {
+      return apiError(ERROR_CODES.DOCTOR_NOT_FOUND, 'Doctor not found', 404);
+    }
 
-    await prisma.doctor.update({
-      where: { id },
-      data: { isActive: false },
+    await prisma.$transaction(async (tx) => {
+      await tx.doctor.update({
+        where: { id },
+        data: { isActive: false },
+      });
+
+      if (existing.userId) {
+        await tx.user.update({
+          where: { id: existing.userId },
+          data: { isActive: false },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
     });
 
     await createAuditLog({
@@ -340,6 +403,9 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ message: 'Doctor deactivated' });
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2025') {
+      return apiError(ERROR_CODES.DOCTOR_NOT_FOUND, 'Doctor not found', 404);
+    }
     console.error('[Admin Doctors DELETE Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to deactivate doctor', 500);
   }

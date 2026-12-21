@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
             cases: {
               some: {
                 primaryDoctorId: doctorProfile.id,
+                status: { not: 'CLOSED' },
               },
             },
           },
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
               some: {
                 doctorId: doctorProfile.id,
                 status: { not: 'CANCELLED' },
+                case: { status: { not: 'CLOSED' } },
               },
             },
           },

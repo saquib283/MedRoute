@@ -75,7 +75,9 @@ async function sendPasswordResetEmail(
   }
 
   if (process.env.NODE_ENV === 'production') {
-    console.warn('[PasswordReset] No PASSWORD_RESET_WEBHOOK_URL configured; OTP email not dispatched');
+    console.error(
+      '[CRITICAL][PasswordReset] PASSWORD_RESET_WEBHOOK_URL is not configured in production; OTP email was NOT dispatched!'
+    );
   }
 }
 
@@ -129,7 +131,8 @@ export async function requestPasswordResetOtp(email: string): Promise<{ rateLimi
   });
 
   if (recentCount >= MAX_REQUESTS_PER_WINDOW) {
-    return { rateLimited: true };
+    // Return uniform non-rate-limited response so DB counts cannot leak account existence
+    return { rateLimited: false };
   }
 
   const otp = String(crypto.randomInt(100000, 1000000));
@@ -189,14 +192,33 @@ export async function completePasswordReset(input: {
       where: { id: tokenRecord.id, usedAt: null },
       data: { usedAt: new Date() },
     });
-    return { ok: false, code: ERROR_CODES.OTP_EXPIRED, message: 'Too many invalid attempts. Request a new code.', status: 401 };
+    return { ok: false, code: ERROR_CODES.OTP_EXPIRED, message: 'Too many invalid attempts. Request a new code.', status: 429 };
+  }
+
+  // Atomically reserve an attempt slot BEFORE checking OTP hash to prevent parallel brute-force races
+  const attemptClaim = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: {
+        id: tokenRecord.id,
+        usedAt: null,
+        attempts: { lt: MAX_VERIFY_ATTEMPTS },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (claimed.count === 0) {
+      await tx.passwordResetToken.updateMany({
+        where: { id: tokenRecord.id, usedAt: null, attempts: { gte: MAX_VERIFY_ATTEMPTS } },
+        data: { usedAt: new Date() },
+      });
+    }
+    return claimed.count;
+  });
+
+  if (attemptClaim === 0) {
+    return { ok: false, code: ERROR_CODES.OTP_EXPIRED, message: 'Too many invalid attempts. Request a new code.', status: 429 };
   }
 
   if (!verifyResetOtpHash(user.id, input.otp, tokenRecord.otpHash)) {
-    await prisma.passwordResetToken.updateMany({
-      where: { id: tokenRecord.id, usedAt: null },
-      data: { attempts: { increment: 1 } },
-    });
     return { ok: false, code: ERROR_CODES.OTP_INVALID, message: 'Invalid verification code', status: 401 };
   }
 
@@ -208,7 +230,7 @@ export async function completePasswordReset(input: {
       where: {
         id: tokenRecord.id,
         usedAt: null,
-        attempts: { lt: MAX_VERIFY_ATTEMPTS },
+        attempts: { lte: MAX_VERIFY_ATTEMPTS },
         expiresAt: { gt: now },
       },
       data: { usedAt: now },

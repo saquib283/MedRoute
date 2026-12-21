@@ -4,7 +4,11 @@ import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { syncCaseInvoiceTotals } from '@/lib/services/billing.service';
+import {
+  roundCurrencyAmount,
+  syncCaseInvoiceTotals,
+  syncCaseSettleBillSteps,
+} from '@/lib/services/billing.service';
 import { z } from 'zod';
 
 const recordPaymentSchema = z.object({
@@ -40,6 +44,10 @@ export async function POST(
     }
 
     const { amount, paymentMethod, referenceNo, paidAt, notes } = parsed.data;
+    const roundedAmount = roundCurrencyAmount(amount);
+    if (!Number.isFinite(roundedAmount) || roundedAmount <= 0) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Payment amount must be greater than zero', 400);
+    }
     const paidAtDate = new Date(paidAt);
     if (Number.isNaN(paidAtDate.getTime())) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid payment date', 400);
@@ -98,8 +106,8 @@ export async function POST(
         };
       }
 
-      const balanceDue = Number(invoice.balanceDue);
-      if (amount > balanceDue + 0.01) {
+      const balanceDue = roundCurrencyAmount(Number(invoice.balanceDue));
+      if (roundedAmount > balanceDue + 0.01) {
         return {
           ok: false as const,
           code: ERROR_CODES.BAD_REQUEST,
@@ -108,7 +116,36 @@ export async function POST(
         };
       }
 
-      const appliedAmount = Math.min(amount, balanceDue);
+      const existingPaid = Number(invoice.paidAmount);
+      const appliedAmount = roundCurrencyAmount(Math.min(roundedAmount, balanceDue));
+      const newPaidAmount = roundCurrencyAmount(existingPaid + appliedAmount);
+      const newBalanceDue = Math.max(
+        0,
+        roundCurrencyAmount(Number(invoice.totalAmount) - newPaidAmount)
+      );
+      const newStatus = newBalanceDue <= 0.01 ? 'PAID' : 'PARTIALLY_PAID';
+
+      const updateResult = await tx.invoice.updateMany({
+        where: {
+          id: invoiceId,
+          paidAmount: invoice.paidAmount,
+          status: invoice.status,
+        },
+        data: {
+          paidAmount: newPaidAmount,
+          balanceDue: newStatus === 'PAID' ? 0 : newBalanceDue,
+          status: newStatus,
+        },
+      });
+      if (updateResult.count === 0) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.CONFLICT,
+          message: 'Invoice payment state changed concurrently. Please refresh and retry.',
+          status: 409,
+        };
+      }
+
       const created = await tx.payment.create({
         data: {
           invoiceId,
@@ -121,20 +158,8 @@ export async function POST(
         },
       });
 
-      const newPaidAmount = Number(invoice.paidAmount) + appliedAmount;
-      const newBalanceDue = Math.max(0, Number(invoice.totalAmount) - newPaidAmount);
-      const newStatus = newBalanceDue <= 0.01 ? 'PAID' : 'PARTIALLY_PAID';
-
-      await tx.invoice.update({
-        where: { id: invoiceId },
-        data: {
-          paidAmount: newPaidAmount,
-          balanceDue: newStatus === 'PAID' ? 0 : Number(newBalanceDue.toFixed(2)),
-          status: newStatus,
-        },
-      });
-
       await syncCaseInvoiceTotals(tx, invoice.caseId);
+      await syncCaseSettleBillSteps(tx, invoice.caseId);
 
       return {
         ok: true as const,

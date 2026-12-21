@@ -819,7 +819,7 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
             stepOrder: 1,
             title: 'Old Intake Step',
             category: 'PRE_OP',
-            status: 'IN_PROGRESS',
+            status: 'PENDING',
             actionType: 'UPLOAD_DOCS',
           },
         ],

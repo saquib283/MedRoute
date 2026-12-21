@@ -41,12 +41,12 @@ interface SettlementRow {
   id: string;
   settlementNumber: string;
   invoiceRef?: string | null;
+  currency?: string;
   grossAmount: number;
   commissionRate: number;
   commissionAmount: number;
   netPayable: number;
   status: string;
-  paymentMethod?: string | null;
   paymentReference: string | null;
   paidAt: string | null;
 }
@@ -416,7 +416,7 @@ export default function HotelFinancePage() {
                       <TableCell dataLabel={t('colGrossInr')} align="end" className="py-3.5">
                         <PriceTag
                           amountInINR={s.grossAmount}
-                          sourceCurrency="INR"
+                          sourceCurrency={s.currency || 'INR'}
                           size="sm"
                         />
                       </TableCell>
@@ -425,7 +425,7 @@ export default function HotelFinancePage() {
                           {s.commissionRate}% (
                           <PriceTag
                             amountInINR={s.commissionAmount}
-                            sourceCurrency="INR"
+                            sourceCurrency={s.currency || 'INR'}
                             size="sm"
                           />
                           )
@@ -434,7 +434,7 @@ export default function HotelFinancePage() {
                       <TableCell dataLabel={t('colNetPayableInr')} align="end" className="py-3.5 font-semibold text-success-700">
                         <PriceTag
                           amountInINR={s.netPayable}
-                          sourceCurrency="INR"
+                          sourceCurrency={s.currency || 'INR'}
                           size="sm"
                         />
                       </TableCell>
@@ -442,7 +442,7 @@ export default function HotelFinancePage() {
                         {s.paymentReference ? (
                           <span className="font-mono text-surface-900">{s.paymentReference}</span>
                         ) : (
-                          <span>{s.paymentMethod || '—'}</span>
+                          <span>—</span>
                         )}
                       </TableCell>
                       <TableCell dataLabel={t('colStatus')} className="py-3.5">

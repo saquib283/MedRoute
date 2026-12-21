@@ -54,8 +54,9 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password } = result.data;
+    const normalizedEmail = email.trim().toLowerCase();
 
-    const rateKey = `${getClientIP(request)}:${email.toLowerCase()}`;
+    const rateKey = `${getClientIP(request)}:${normalizedEmail}`;
     const retryAfterSec = checkLoginRateLimit(rateKey);
     if (retryAfterSec !== null) {
       const res = apiError(
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
 
     // Find user
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: normalizedEmail },
     });
 
     if (!user) {
@@ -111,9 +112,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if 2FA is required (Manager/Admin roles) per HIPAA § 164.312(d)
-    // Disabled in development for ease of testing
+    // Mandatory unless explicitly disabled outside production via DISABLE_DEV_2FA=true
+    const dev2FABypass =
+      process.env.DISABLE_DEV_2FA === 'true' &&
+      process.env.NODE_ENV !== 'production';
     const requires2FA =
-      process.env.NODE_ENV === 'production' &&
+      !dev2FABypass &&
       (user.role === 'ADMIN' ||
        user.role === 'MANAGER');
 

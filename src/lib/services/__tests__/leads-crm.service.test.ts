@@ -376,7 +376,7 @@ describe('Task 2: Leads CRM Service, Language Router, Deduplication, Activities 
         expect.objectContaining({
           where: expect.objectContaining({
             id: 'lead-pool',
-            status: { notIn: ['CONVERTED', 'LOST'] },
+            status: { notIn: ['CONVERTED', 'LOST', 'CLOSED'] },
             OR: [{ assignedManagerId: null }, { assignedManagerId: 'mgr-1' }],
           }),
           data: { assignedManagerId: 'mgr-1' },

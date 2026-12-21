@@ -35,13 +35,6 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    // Process any overdue scheduled campaigns on request without failing the list query
-    try {
-      await processQueuedCampaigns();
-    } catch (procErr) {
-      console.error('[processQueuedCampaigns Error]', procErr);
-    }
-
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || '';
     const rawPage = parseInt(searchParams.get('page') || '1', 10);

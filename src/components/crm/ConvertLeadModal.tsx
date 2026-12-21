@@ -225,7 +225,7 @@ function ConvertLeadModalBody({
 
       if (!res.ok || !json.success) {
         const msg = translateApiError(
-          json,
+          json?.error ?? json,
           tErrors,
           t('convertModal.convertFailedFallback')
         );
@@ -509,7 +509,17 @@ function ConvertLeadModalBody({
                       <p className="text-xs font-semibold truncate">{pat.fullName}</p>
                       <p className="text-xs text-surface-500 mt-0.5">
                         {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
-                        {t('convertModal.matchedBy', { fields: pat.matchedBy.join(' & ') })}
+                        {t('convertModal.matchedBy', {
+                          fields: pat.matchedBy
+                            .map((m) =>
+                              m === 'EMAIL'
+                                ? t('dossier.emailLabel')
+                                : m === 'PHONE'
+                                ? t('dossier.phoneLabel')
+                                : m
+                            )
+                            .join(' & '),
+                        })}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">

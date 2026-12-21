@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
         },
         hospitalQuotes: {
           where: { hospitalId },
+          orderBy: { createdAt: 'desc' },
           select: {
             id: true,
             title: true,
@@ -127,17 +128,19 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required quotation fields', 400);
     }
 
-    const costNum = parseFloat(estimatedCost);
-    const stayDaysNum = parseInt(estimatedStayDays, 10);
-    const icuDaysNum = parseInt(icuDays, 10);
-    const validDaysNum = parseInt(validDays, 10);
+    const costNum = parseFloat(String(estimatedCost));
+    const stayDaysNum = parseInt(String(estimatedStayDays), 10);
+    const icuDaysNum = parseInt(String(icuDays), 10);
+    const validDaysNum = parseInt(String(validDays), 10);
     if (
       !Number.isFinite(costNum) ||
       costNum <= 0 ||
       !Number.isFinite(stayDaysNum) ||
       stayDaysNum < 1 ||
       !Number.isFinite(icuDaysNum) ||
-      icuDaysNum < 0
+      icuDaysNum < 0 ||
+      !Number.isFinite(validDaysNum) ||
+      validDaysNum < 1
     ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid numeric cost or duration fields', 400);
     }
@@ -149,7 +152,7 @@ export async function POST(request: NextRequest) {
         status: true,
         hospitalId: true,
         hospitalQuotes: {
-          where: { hospitalId, status: { not: 'REJECTED' } },
+          where: { hospitalId },
           select: { id: true },
         },
         appointments: {

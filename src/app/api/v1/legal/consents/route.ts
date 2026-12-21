@@ -6,8 +6,22 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { generateVerificationCode, computeSha256 } from '@/lib/legal/crypto-proof';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { LegalConsentType } from '@prisma/client';
+import { z } from 'zod';
 
 const VALID_CONSENT_TYPES = new Set<string>(Object.values(LegalConsentType));
+const MAX_STATEMENT_LENGTH = 4000;
+const MAX_METADATA_SERIALIZED_LENGTH = 16384;
+
+const createLegalConsentSchema = z.object({
+  consentType: z.string().min(1).max(80),
+  caseId: z.string().min(1).max(120).optional().nullable(),
+  patientId: z.string().min(1).max(120).optional().nullable(),
+  entityType: z.string().min(1).max(120).optional().nullable(),
+  entityId: z.string().min(1).max(120).optional().nullable(),
+  statement: z.string().trim().min(1).max(MAX_STATEMENT_LENGTH),
+  signerFullName: z.string().trim().min(1).max(200),
+  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
+});
 
 export async function GET(request: NextRequest) {
   try {
@@ -63,7 +77,16 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to record legal consent', 403);
     }
 
-    const body = await request.json();
+    const rawBody = await request.json();
+    const parsedBody = createLegalConsentSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        parsedBody.error.issues[0]?.message || 'Invalid legal consent payload',
+        400
+      );
+    }
+
     const {
       consentType,
       caseId,
@@ -72,17 +95,32 @@ export async function POST(request: NextRequest) {
       statement,
       signerFullName,
       metadata,
-    } = body;
+    } = parsedBody.data;
 
-    if (!consentType || !statement || !signerFullName) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'consentType, statement, and signerFullName are required', 400);
-    }
-    if (!VALID_CONSENT_TYPES.has(String(consentType))) {
+    if (!VALID_CONSENT_TYPES.has(consentType)) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid consentType value', 400);
     }
 
+    const cleanMetadata: Record<string, unknown> = {};
+    if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+      for (const [k, v] of Object.entries(metadata)) {
+        if (k !== '_canonicalPayload') {
+          cleanMetadata[k] = v;
+        }
+      }
+      const serializedMetadata = JSON.stringify(cleanMetadata);
+      if (serializedMetadata.length > MAX_METADATA_SERIALIZED_LENGTH) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          `metadata exceeds maximum serialized size of ${MAX_METADATA_SERIALIZED_LENGTH} characters`,
+          400
+        );
+      }
+    }
+    const hasMetadata = Object.keys(cleanMetadata).length > 0;
+
     // Get patient record and enforce ownership
-    let patientId = body.patientId;
+    let patientId = parsedBody.data.patientId || null;
     if (authUser!.role === 'PATIENT') {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
@@ -100,17 +138,29 @@ export async function POST(request: NextRequest) {
     if (!targetPatient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
     }
-    if (authUser!.role === 'MANAGER' && targetPatient.assignedManagerId !== authUser!.userId) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only record consents for your assigned patients', 403);
-    }
 
+    let targetCase: { id: string; patientId: string; managerId: string | null } | null = null;
     if (caseId) {
-      const targetCase = await prisma.case.findUnique({
+      targetCase = await prisma.case.findUnique({
         where: { id: caseId },
-        select: { id: true, patientId: true },
+        select: { id: true, patientId: true, managerId: true },
       });
       if (!targetCase || targetCase.patientId !== patientId) {
         return apiError(ERROR_CODES.FORBIDDEN, 'caseId does not belong to the target patient', 403);
+      }
+    }
+
+    if (authUser!.role === 'MANAGER') {
+      const ownsPatient = targetPatient.assignedManagerId === authUser!.userId;
+      const caseOwnedByOther = Boolean(
+        targetCase && targetCase.managerId && targetCase.managerId !== authUser!.userId
+      );
+      if (!ownsPatient || caseOwnedByOther) {
+        return apiError(
+          ERROR_CODES.FORBIDDEN,
+          'You can only record consents for your assigned patients and cases',
+          403
+        );
       }
     }
 
@@ -124,13 +174,13 @@ export async function POST(request: NextRequest) {
 
     const signedAt = new Date();
 
-    // Compute cryptographic SHA-256 hash using exact stored signedAt timestamp
+    // Compute cryptographic SHA-256 hash using exact stored columns and sanitized metadata (no PII duplicated in metadata)
     const documentHash = computeSha256({
-      consentType: String(consentType),
+      consentType,
       caseId: caseId || null,
       patientId,
       statement,
-      metadata: metadata || {},
+      metadata: cleanMetadata,
       entityType: entityType || null,
       entityId: entityId || null,
       signerFullName,
@@ -153,7 +203,7 @@ export async function POST(request: NextRequest) {
         signerEmail: authUser!.email,
         signerRole: authUser!.role,
         statement,
-        metadata: metadata ? (metadata as object) : undefined,
+        metadata: hasMetadata ? (cleanMetadata as object) : undefined,
         ipAddress,
         userAgent,
         geoCountry,

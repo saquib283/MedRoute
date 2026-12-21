@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { encrypt } from '@/lib/auth/crypto';
 import { normalizeLocale, type AppLocale } from '@/i18n/config';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
@@ -796,6 +797,7 @@ export async function updateHotelBooking(
         select: {
           id: true,
           managerId: true,
+          travelLogistics: true,
         },
       },
       patient: {
@@ -803,6 +805,9 @@ export async function updateHotelBooking(
           id: true,
           userId: true,
           assignedManagerId: true,
+          nationality: true,
+          passportNo: true,
+          user: { select: { fullName: true } },
         },
       },
     },
@@ -1001,20 +1006,111 @@ export async function updateHotelBooking(
     };
   }
 
-  const updated = await prisma.hotelBooking.update({
-    where: { id: booking.id },
-    data: updateData,
-    include: {
-      hotel: true,
-      patient: {
-        select: {
-          id: true,
-          nationality: true,
-          user: { select: { fullName: true, email: true, phone: true } },
+  const isCheckInTransition = data.status === 'CHECKED_IN' && booking.status !== 'CHECKED_IN';
+  let formCSeeded = false;
+  let formCAlreadyExists = false;
+
+  const isEncryptedValue = (val: string) => {
+    const parts = val.split(':');
+    return (
+      parts.length === 3 &&
+      parts[0].length === 24 &&
+      parts[1].length === 32 &&
+      /^[0-9a-fA-F]+$/.test(parts[0]) &&
+      /^[0-9a-fA-F]+$/.test(parts[1]) &&
+      /^[0-9a-fA-F]+$/.test(parts[2])
+    );
+  };
+
+  const executeBookingMutation = async (tx: typeof prisma) => {
+    const updatedRow = await tx.hotelBooking.update({
+      where: { id: booking.id },
+      data: updateData,
+      include: {
+        hotel: true,
+        patient: {
+          select: {
+            id: true,
+            nationality: true,
+            user: { select: { fullName: true, email: true, phone: true } },
+          },
         },
       },
-    },
-  });
+    });
+
+    if (isCheckInTransition) {
+      const existingFormC =
+        typeof tx.formCRegistration?.findFirst === 'function'
+          ? await tx.formCRegistration.findFirst({
+              where: { bookingId: booking.id },
+              select: { id: true },
+            })
+          : null;
+
+      if (existingFormC) {
+        formCAlreadyExists = true;
+      } else {
+        const rawPassport =
+          typeof booking.patient?.passportNo === 'string'
+            ? booking.patient.passportNo.trim()
+            : '';
+        const targetCaseId = booking.caseId || booking.case?.id || null;
+        if (
+          rawPassport &&
+          targetCaseId &&
+          typeof tx.formCRegistration?.create === 'function'
+        ) {
+          const checkInBase = new Date(updatedRow.checkInDate ?? booking.checkInDate);
+          const arrivalDate = Number.isNaN(checkInBase.getTime()) ? new Date() : checkInBase;
+          const deadline = new Date(arrivalDate.getTime() + 24 * 60 * 60 * 1000);
+          const rawLogistics = booking.case?.travelLogistics as
+            | { visaNumber?: string | null }
+            | null
+            | undefined;
+          const visaNumber =
+            typeof rawLogistics?.visaNumber === 'string' && rawLogistics.visaNumber.trim()
+              ? rawLogistics.visaNumber.trim()
+              : 'PENDING';
+          const hotelLabel = [booking.hotel.name, booking.hotel.city].filter(Boolean).join(', ');
+
+          await tx.formCRegistration.create({
+            data: {
+              caseId: targetCaseId,
+              patientId: booking.patientId,
+              hotelId: booking.hotelId,
+              bookingId: booking.id,
+              hotelName: hotelLabel || booking.hotel.name,
+              guestFullName:
+                updatedRow.patient?.user?.fullName ||
+                booking.patient?.user?.fullName ||
+                'Guest',
+              nationality:
+                updatedRow.patient?.nationality ||
+                booking.patient?.nationality ||
+                'International',
+              passportNumber: isEncryptedValue(rawPassport)
+                ? rawPassport
+                : encrypt(rawPassport),
+              visaNumber,
+              visaType: 'MEDICAL',
+              arrivalDate,
+              departureDate: updatedRow.checkOutDate ?? booking.checkOutDate ?? null,
+              deadline,
+              status: 'PENDING_SUBMISSION',
+            },
+          });
+          formCSeeded = true;
+        }
+      }
+    }
+
+    return updatedRow;
+  };
+
+  const updated =
+    isCheckInTransition && typeof prisma.$transaction === 'function'
+      ? await prisma.$transaction((tx) => executeBookingMutation(tx as unknown as typeof prisma))
+      : await executeBookingMutation(prisma);
 
   await createAuditLog({
     actorId: actor.userId,
@@ -1064,11 +1160,16 @@ export async function updateHotelBooking(
         }
       }
 
+      const needsManualFormC =
+        isCheckInTransition && !formCSeeded && !formCAlreadyExists;
+
       const formatBookingNotification = (locale: AppLocale) => {
         if (locale === 'uz') {
           const statusCopyUz: Record<string, string> = {
             CONFIRMED: 'hamkor mehmonxona konsyerji tomonidan tasdiqlandi',
-            CHECKED_IN: 'mehmonxonada roʻyxatdan oʻtildi (FRRO Form C 24 soatlik SLA faol)',
+            CHECKED_IN: needsManualFormC
+              ? "mehmonxonada ro'yxatdan o'tildi — resepsiyon 24 soat ichida FRRO Form 'C' arizasini topshirishi shart"
+              : "mehmonxonada ro'yxatdan o'tildi (FRRO Form C 24 soatlik SLA faol)",
             COMPLETED: 'yakunlandi va chiqish rasmiylashtirildi',
             CANCELLED: 'bekor qilindi',
           };
@@ -1081,7 +1182,9 @@ export async function updateHotelBooking(
         if (locale === 'ru') {
           const statusCopyRu: Record<string, string> = {
             CONFIRMED: 'подтверждена консьержем отеля-партнёра',
-            CHECKED_IN: 'выполнено заселение (активен 24-часовой SLA по FRRO Form C)',
+            CHECKED_IN: needsManualFormC
+              ? "выполнено заселение — ресепшен должен подать FRRO Form 'C' в течение 24 часов"
+              : 'выполнено заселение (активен 24-часовой SLA по FRRO Form C)',
             COMPLETED: 'завершена, выезд оформлен',
             CANCELLED: 'отменена',
           };
@@ -1093,7 +1196,9 @@ export async function updateHotelBooking(
         }
         const statusCopyEn: Record<string, string> = {
           CONFIRMED: 'confirmed by partner hotel concierge',
-          CHECKED_IN: 'checked in at partner hotel (FRRO Form C 24h SLA active)',
+          CHECKED_IN: needsManualFormC
+            ? "checked in at partner hotel — reception must file FRRO Form 'C' within 24 hours"
+            : 'checked in at partner hotel (FRRO Form C 24h SLA active)',
           COMPLETED: 'completed & checked out',
           CANCELLED: 'cancelled',
         };

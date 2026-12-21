@@ -29,6 +29,9 @@ jest.mock('@/lib/prisma', () => ({
     auditLog: {
       create: jest.fn(),
     },
+    notification: {
+      create: jest.fn(),
+    },
     $transaction: jest.fn(),
   },
 }));
@@ -59,6 +62,7 @@ const mockedPrisma = prisma as unknown as {
   medicalBill: Record<string, jest.Mock>;
   clinicalStep: Record<string, jest.Mock>;
   auditLog: Record<string, jest.Mock>;
+  notification: Record<string, jest.Mock>;
   $transaction: jest.Mock;
 };
 
@@ -115,7 +119,13 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
     const mgrMeta = await getManagerBillingMetadata({ userId: 'mgr-1', role: 'MANAGER' });
     expect(mockedPrisma.case.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: { not: 'CLOSED' }, managerId: 'mgr-1' },
+        where: {
+          status: { not: 'CLOSED' },
+          OR: [
+            { managerId: 'mgr-1' },
+            { patient: { assignedManagerId: 'mgr-1' } },
+          ],
+        },
       })
     );
     expect(mgrMeta.hospitals).toHaveLength(1);
@@ -341,28 +351,21 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
     );
   });
 
-  it('allows owning PATIENT to pay partial or full balance via payPatientMedicalBill inside $transaction and blocks other patients', async () => {
+  it('locks down direct patient self-settlement by default (402 for CARD, 202 PENDING_VERIFICATION for WIRE_TRANSFER) and supports explicit opt-in simulation inside $transaction', async () => {
     mockedPrisma.patient.findFirst.mockResolvedValue({ id: 'pat-1', userId: 'u-pat-1' });
 
-    mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
-      fn({
-        medicalBill: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'bill-other',
-            caseId: 'case-2',
-            patientId: 'pat-other',
-            totalAmount: 1000,
-            paidAmount: 0,
-            status: 'PENDING',
-            notes: null,
-          }),
-          update: jest.fn(),
-          count: jest.fn(),
-        },
-        clinicalStep: { updateMany: jest.fn() },
-      })
-    );
-
+    // Other patient's bill -> 403
+    mockedPrisma.medicalBill.findUnique.mockResolvedValueOnce({
+      id: 'bill-other',
+      caseId: 'case-2',
+      patientId: 'pat-other',
+      totalAmount: 1000,
+      paidAmount: 0,
+      status: 'PENDING',
+      notes: null,
+      case: { id: 'case-2', managerId: 'mgr-1' },
+      patient: { id: 'pat-other', assignedManagerId: 'mgr-1' },
+    });
     const forbidden = await payPatientMedicalBill({
       billId: 'bill-other',
       amount: 500,
@@ -372,44 +375,140 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
     expect(forbidden.ok).toBe(false);
     if (!forbidden.ok) expect(forbidden.status).toBe(403);
 
-    const txUpdate = jest.fn().mockResolvedValue({
+    // Default mode (no PSP proof): CARD -> 402 PAYMENT_VERIFICATION_REQUIRED
+    mockedPrisma.medicalBill.findUnique.mockResolvedValueOnce({
       id: 'bill-1',
+      billNumber: 'INV-2026-0001',
+      caseId: 'case-1',
+      patientId: 'pat-1',
       totalAmount: 1500,
-      paidAmount: 1500,
-      status: 'PAID',
+      paidAmount: 500,
+      currency: 'USD',
+      status: 'PARTIALLY_PAID',
+      notes: null,
+      case: { id: 'case-1', managerId: 'mgr-1' },
+      patient: { id: 'pat-1', assignedManagerId: 'mgr-1' },
     });
-    const stepUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
-    mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
-      fn({
-        medicalBill: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'bill-1',
-            caseId: 'case-1',
-            patientId: 'pat-1',
-            totalAmount: 1500,
-            paidAmount: 500,
-            currency: 'USD',
-            status: 'PARTIALLY_PAID',
-            notes: null,
-          }),
-          update: txUpdate,
-          count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
-        },
-        clinicalStep: { updateMany: stepUpdateMany },
-      })
-    );
+    const cardBlocked = await payPatientMedicalBill({
+      billId: 'bill-1',
+      amount: 1000,
+      paymentMethod: 'CARD',
+      actor: { userId: 'u-pat-1', role: 'PATIENT' },
+    });
+    expect(cardBlocked.ok).toBe(false);
+    if (!cardBlocked.ok) {
+      expect(cardBlocked.status).toBe(402);
+      expect(cardBlocked.code).toBe('PAYMENT_VERIFICATION_REQUIRED');
+    }
+    expect(mockedPrisma.medicalBill.update).not.toHaveBeenCalled();
+    expect(mockedPrisma.clinicalStep.updateMany).not.toHaveBeenCalled();
+    expect(
+      mockedPrisma.$transaction.mock.calls.filter(
+        ([, opts]) => opts?.isolationLevel !== 'Serializable'
+      )
+    ).toHaveLength(0);
 
-    const payRes = await payPatientMedicalBill({
+    // Default mode: WIRE_TRANSFER -> 202 PENDING_VERIFICATION claim (no balance/status mutation)
+    mockedPrisma.medicalBill.findUnique.mockResolvedValueOnce({
+      id: 'bill-1',
+      billNumber: 'INV-2026-0001',
+      caseId: 'case-1',
+      patientId: 'pat-1',
+      totalAmount: 1500,
+      paidAmount: 500,
+      currency: 'USD',
+      status: 'PARTIALLY_PAID',
+      notes: null,
+      case: { id: 'case-1', managerId: 'mgr-1' },
+      patient: { id: 'pat-1', assignedManagerId: 'mgr-1' },
+    });
+    const wireClaim = await payPatientMedicalBill({
       billId: 'bill-1',
       amount: 1000,
       paymentMethod: 'WIRE_TRANSFER',
       referenceNo: 'SWIFT-9988',
       actor: { userId: 'u-pat-1', role: 'PATIENT' },
     });
-    expect(payRes.ok).toBe(true);
-    expect(txUpdate.mock.calls[0][0].data.notes).toContain('WIRE_TRANSFER');
-    expect(txUpdate.mock.calls[0][0].data.notes).toContain('SWIFT-9988');
-    expect(stepUpdateMany).toHaveBeenCalled();
+    expect(wireClaim.ok).toBe(true);
+    if (wireClaim.ok) {
+      expect(wireClaim.status).toBe(202);
+      expect(wireClaim.data).toMatchObject({
+        status: 'PENDING_VERIFICATION',
+        billId: 'bill-1',
+        claimedAmount: 1000,
+        paymentMethod: 'WIRE_TRANSFER',
+        referenceNo: 'SWIFT-9988',
+      });
+    }
+    expect(mockedPrisma.notification.create).toHaveBeenCalledTimes(2);
+    expect(mockedPrisma.medicalBill.update).not.toHaveBeenCalled();
+    expect(mockedPrisma.clinicalStep.updateMany).not.toHaveBeenCalled();
+    expect(
+      mockedPrisma.$transaction.mock.calls.filter(
+        ([, opts]) => opts?.isolationLevel !== 'Serializable'
+      )
+    ).toHaveLength(0);
+
+    // Explicit opt-in simulation mode -> settles atomically with conditional updateMany
+    const prevEnv = process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION;
+    process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION = 'true';
+    try {
+      const txUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+      const txFindUnique = jest
+        .fn()
+        .mockResolvedValueOnce({
+          id: 'bill-1',
+          caseId: 'case-1',
+          patientId: 'pat-1',
+          totalAmount: 1500,
+          paidAmount: 500,
+          currency: 'USD',
+          status: 'PARTIALLY_PAID',
+          notes: null,
+        })
+        .mockResolvedValueOnce({
+          id: 'bill-1',
+          totalAmount: 1500,
+          paidAmount: 1500,
+          status: 'PAID',
+        });
+      const stepUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+      mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
+        fn({
+          medicalBill: {
+            findUnique: txFindUnique,
+            updateMany: txUpdateMany,
+            count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
+          },
+          clinicalStep: { updateMany: stepUpdateMany },
+        })
+      );
+
+      const payRes = await payPatientMedicalBill({
+        billId: 'bill-1',
+        amount: 1000,
+        paymentMethod: 'WIRE_TRANSFER',
+        referenceNo: 'SWIFT-9988',
+        actor: { userId: 'u-pat-1', role: 'PATIENT' },
+      });
+      expect(payRes.ok).toBe(true);
+      expect(txUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'bill-1', status: 'PARTIALLY_PAID', paidAmount: 500 },
+          data: expect.objectContaining({ paidAmount: 1500, status: 'PAID' }),
+        })
+      );
+      expect(txUpdateMany.mock.calls[0][0].data.notes).toContain('[SIMULATED Paid');
+      expect(txUpdateMany.mock.calls[0][0].data.notes).toContain('WIRE_TRANSFER');
+      expect(txUpdateMany.mock.calls[0][0].data.notes).toContain('SWIFT-9988');
+      expect(stepUpdateMany).toHaveBeenCalled();
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION;
+      } else {
+        process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION = prevEnv;
+      }
+    }
   });
 
   it('extracts real itemized charges from uncompressed & FlateDecode PDF streams (PDF_TEXT) and falls back honestly on PNG scans (SCANNED_FALLBACK)', async () => {
@@ -773,40 +872,23 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
     expect(ocrOkBody.data.ocr.extractionMode).toBe('PDF_TEXT');
     expect(ocrOkBody.data.ocr.totalAmount).toBe(900);
 
-    // 4. POST /api/v1/patient/billing/pay returns 200 with PAID bill for owning patient
+    // 4. POST /api/v1/patient/billing/pay rejects unverified CARD self-settlement with 402 by default
     mockedPrisma.patient.findFirst.mockResolvedValueOnce({ id: 'pat-10', userId: 'u-pat-10' });
-    const patStepUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
-    mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
-      fn({
-        medicalBill: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'bill-10',
-            caseId: 'case-10',
-            patientId: 'pat-10',
-            totalAmount: 2500,
-            paidAmount: 500,
-            currency: 'USD',
-            status: 'PARTIALLY_PAID',
-            notes: null,
-          }),
-          update: jest.fn().mockResolvedValue({
-            id: 'bill-10',
-            caseId: 'case-10',
-            patientId: 'pat-10',
-            totalAmount: 2500,
-            paidAmount: 2500,
-            currency: 'USD',
-            status: 'PAID',
-            items: [],
-            hospital: { id: 'hosp-10', name: 'Apollo Hospital', city: 'New Delhi' },
-          }),
-          count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
-        },
-        clinicalStep: { updateMany: patStepUpdateMany },
-      })
-    );
+    mockedPrisma.medicalBill.findUnique.mockResolvedValueOnce({
+      id: 'bill-10',
+      billNumber: 'INV-2026-1010',
+      caseId: 'case-10',
+      patientId: 'pat-10',
+      totalAmount: 2500,
+      paidAmount: 500,
+      currency: 'USD',
+      status: 'PARTIALLY_PAID',
+      notes: null,
+      case: { id: 'case-10', managerId: 'mgr-1' },
+      patient: { id: 'pat-10', assignedManagerId: 'mgr-1' },
+    });
 
-    const patPayOk = await patientBillingPayPost(
+    const patPayBlocked = await patientBillingPayPost(
       new NextRequest('http://localhost/api/v1/patient/billing/pay', {
         method: 'POST',
         headers: {
@@ -821,11 +903,78 @@ describe('Task 1: Billing Service, Dual Settlement & Real PDF Stream OCR', () =>
         }),
       })
     );
-    expect(patPayOk.status).toBe(200);
-    const patPayBody = await patPayOk.json();
-    expect(patPayBody.success).toBe(true);
-    expect(patPayBody.data.bill.status).toBe('PAID');
-    expect(patPayBody.data.bill.paidAmount).toBe(2500);
-    expect(patStepUpdateMany).toHaveBeenCalled();
+    expect(patPayBlocked.status).toBe(402);
+    const patPayBlockedBody = await patPayBlocked.json();
+    expect(patPayBlockedBody.success).toBe(false);
+    expect(patPayBlockedBody.error.code).toBe('PAYMENT_VERIFICATION_REQUIRED');
+
+    // 5. Explicit opt-in simulation settles patient bill to PAID (200) on POST /patient/billing/pay
+    const prevEnv = process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION;
+    process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION = 'true';
+    try {
+      mockedPrisma.patient.findFirst.mockResolvedValueOnce({ id: 'pat-10', userId: 'u-pat-10' });
+      const patStepUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+      const patTxFindUnique = jest
+        .fn()
+        .mockResolvedValueOnce({
+          id: 'bill-10',
+          caseId: 'case-10',
+          patientId: 'pat-10',
+          totalAmount: 2500,
+          paidAmount: 500,
+          currency: 'USD',
+          status: 'PARTIALLY_PAID',
+          notes: null,
+        })
+        .mockResolvedValueOnce({
+          id: 'bill-10',
+          caseId: 'case-10',
+          patientId: 'pat-10',
+          totalAmount: 2500,
+          paidAmount: 2500,
+          currency: 'USD',
+          status: 'PAID',
+          items: [],
+          hospital: { id: 'hosp-10', name: 'Apollo Hospital', city: 'New Delhi' },
+        });
+      mockedPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
+        fn({
+          medicalBill: {
+            findUnique: patTxFindUnique,
+            updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+            count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
+          },
+          clinicalStep: { updateMany: patStepUpdateMany },
+        })
+      );
+
+      const patPayOk = await patientBillingPayPost(
+        new NextRequest('http://localhost/api/v1/patient/billing/pay', {
+          method: 'POST',
+          headers: {
+            ...makeAuthHeaders('u-pat-10', 'PATIENT'),
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            billId: 'bill-10',
+            amount: 2000,
+            paymentMethod: 'CARD',
+            referenceNo: 'VISA-4242',
+          }),
+        })
+      );
+      expect(patPayOk.status).toBe(200);
+      const patPayBody = await patPayOk.json();
+      expect(patPayBody.success).toBe(true);
+      expect(patPayBody.data.bill.status).toBe('PAID');
+      expect(patPayBody.data.bill.paidAmount).toBe(2500);
+      expect(patStepUpdateMany).toHaveBeenCalled();
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION;
+      } else {
+        process.env.ALLOW_DIRECT_PATIENT_PAY_SIMULATION = prevEnv;
+      }
+    }
   });
 });

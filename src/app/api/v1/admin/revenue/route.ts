@@ -1,15 +1,17 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api/auth-helper';
 import {
   convertCurrencyAmount,
   loadExchangeRates,
   roundCurrencyAmount,
 } from '@/lib/services/billing.service';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    const userRole = request.headers.get('x-user-role');
-    if (userRole !== 'ADMIN') {
+    const { user: authUser, error } = requireAuth(request);
+    if (error) return error;
+    if (authUser!.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -24,10 +26,12 @@ export async function GET(request: Request) {
       dateFilter = new Date(now.getFullYear(), 0, 1);
     }
 
-    const invoiceWhere: Record<string, unknown> = { status: { not: 'CANCELLED' } };
+    const invoiceWhere: Record<string, unknown> = {
+      status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
+    };
     if (dateFilter) invoiceWhere.createdAt = { gte: dateFilter };
 
-    // Fetch all non-cancelled invoices
+    // Fetch all realized invoices (excluding DRAFT, CANCELLED, REFUNDED)
     const invoices = await prisma.invoice.findMany({
       where: invoiceWhere,
       include: {
@@ -92,7 +96,7 @@ export async function GET(request: Request) {
         facilitationRevenue += amt;
         totalRevenue += amt;
       } else if (inv.invoiceType === 'LOGISTICS') {
-        const amt = totalAmtInr;
+        const amt = hospComm + htlComm + facFee;
         logisticsRevenue += amt;
         totalRevenue += amt;
       } else {

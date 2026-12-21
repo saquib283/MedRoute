@@ -73,6 +73,37 @@ export interface PublicInquiryResponse {
 const PUBLIC_INQUIRY_WINDOW_MS = 15 * 60 * 1000;
 const PUBLIC_INQUIRY_MAX_PER_WINDOW = 5;
 const publicInquiryIpHits = new Map<string, number[]>();
+const MAX_LEAD_REF_ATTEMPTS = 3;
+const TERMINAL_LEAD_STATUSES: LeadStatus[] = ['CONVERTED', 'LOST', 'CLOSED'];
+
+function isLeadReferenceUniqueCollision(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { code?: unknown; meta?: { target?: unknown } };
+  if (record.code !== 'P2002') return false;
+  const target = record.meta?.target;
+  if (target === undefined) return true;
+  const targetStr = Array.isArray(target) ? target.join(',') : String(target);
+  return targetStr.toLowerCase().includes('reference');
+}
+
+async function createLeadWithReferenceRetry<T>(
+  createFn: (referenceNo: string) => Promise<T>,
+  now: Date = new Date()
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < MAX_LEAD_REF_ATTEMPTS; attempt += 1) {
+    const referenceNo = generateLeadReferenceNo(now);
+    try {
+      return await createFn(referenceNo);
+    } catch (err) {
+      lastError = err;
+      if (!isLeadReferenceUniqueCollision(err) || attempt === MAX_LEAD_REF_ATTEMPTS - 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
 
 const OUTBOUND_ACTIVITY_TYPES = new Set<string>([
   'WHATSAPP',
@@ -272,7 +303,7 @@ async function resolveAssignedCoordinatorId(preferredLanguage?: string | null): 
         fullName: true,
         _count: {
           select: {
-            managedLeads: { where: { status: { notIn: ['CONVERTED', 'LOST'] } } },
+            managedLeads: { where: { status: { notIn: TERMINAL_LEAD_STATUSES } } },
             managedPatients: true,
           },
         },
@@ -398,6 +429,21 @@ export async function capturePublicInquiry(
   input: unknown,
   meta: { ipAddress: string }
 ): Promise<LeadServiceResult<PublicInquiryResponse> & { isHoneypotDrop?: boolean }> {
+  const parsed = publicInquirySchema.safeParse(input);
+
+  // Silent honeypot drop — return convincing 200 before consuming IP rate-limit quota
+  if (parsed.success && parsed.data.websiteUrl && parsed.data.websiteUrl.trim().length > 0) {
+    return {
+      ok: true,
+      isHoneypotDrop: true,
+      data: {
+        referenceNo: generateLeadReferenceNo(),
+        slaMinutes: 60,
+        temperature: 'WARM',
+      },
+    };
+  }
+
   const allowed = checkAndRecordPublicInquiryRateLimit(meta.ipAddress);
   if (!allowed) {
     return {
@@ -408,7 +454,6 @@ export async function capturePublicInquiry(
     };
   }
 
-  const parsed = publicInquirySchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
@@ -420,19 +465,6 @@ export async function capturePublicInquiry(
   }
 
   const data = parsed.data;
-
-  // Silent honeypot drop — return convincing 200 without persisting anything
-  if (data.websiteUrl && data.websiteUrl.trim().length > 0) {
-    return {
-      ok: true,
-      isHoneypotDrop: true,
-      data: {
-        referenceNo: generateLeadReferenceNo(),
-        slaMinutes: 60,
-        temperature: 'WARM',
-      },
-    };
-  }
 
   let referralPartnerId: string | null = null;
   let source: LeadSource = 'WEBSITE_INQUIRY';
@@ -470,37 +502,40 @@ export async function capturePublicInquiry(
   );
   const slaMinutes = getLeadSlaMinutes(data.urgencyLevel, scoreResult.temperature);
   const assignedManagerId = await resolveAssignedCoordinatorId(data.preferredLanguage);
-  const referenceNo = generateLeadReferenceNo(now);
 
-  const lead = await prisma.lead.create({
-    data: {
-      referenceNo,
-      fullName: data.fullName,
-      email: data.email ?? null,
-      phone: data.phone ?? null,
-      whatsappNumber: data.whatsappNumber ?? null,
-      nationality: data.nationality,
-      countryOfResidence: data.countryOfResidence ?? null,
-      preferredLanguage: data.preferredLanguage ?? null,
-      medicalCondition: data.medicalCondition,
-      specialtyInterest: data.specialtyInterest ?? null,
-      urgencyLevel: data.urgencyLevel,
-      hasDiagnosticReports: data.hasDiagnosticReports,
-      passportReady: data.passportReady,
-      preferredTravelWindow: data.preferredTravelWindow ?? null,
-      estimatedBudgetUsd: data.estimatedBudgetUsd ?? null,
-      status: 'NEW',
-      source,
-      leadScore: scoreResult.score,
-      temperature: scoreResult.temperature,
-      assignedManagerId,
-      referralPartnerId,
-      utmSource: data.utmSource ?? null,
-      utmMedium: data.utmMedium ?? null,
-      utmCampaign: data.utmCampaign ?? null,
-      firstResponseDueAt,
-    },
-  });
+  const lead = await createLeadWithReferenceRetry(
+    (referenceNo) =>
+      prisma.lead.create({
+        data: {
+          referenceNo,
+          fullName: data.fullName,
+          email: data.email ?? null,
+          phone: data.phone ?? null,
+          whatsappNumber: data.whatsappNumber ?? null,
+          nationality: data.nationality,
+          countryOfResidence: data.countryOfResidence ?? null,
+          preferredLanguage: data.preferredLanguage ?? null,
+          medicalCondition: data.medicalCondition,
+          specialtyInterest: data.specialtyInterest ?? null,
+          urgencyLevel: data.urgencyLevel,
+          hasDiagnosticReports: data.hasDiagnosticReports,
+          passportReady: data.passportReady,
+          preferredTravelWindow: data.preferredTravelWindow ?? null,
+          estimatedBudgetUsd: data.estimatedBudgetUsd ?? null,
+          status: 'NEW',
+          source,
+          leadScore: scoreResult.score,
+          temperature: scoreResult.temperature,
+          assignedManagerId,
+          referralPartnerId,
+          utmSource: data.utmSource ?? null,
+          utmMedium: data.utmMedium ?? null,
+          utmCampaign: data.utmCampaign ?? null,
+          firstResponseDueAt,
+        },
+      }),
+    now
+  );
 
   if (typeof prisma?.leadActivity?.create === 'function') {
     await prisma.leadActivity.create({
@@ -783,55 +818,58 @@ export async function createStaffLead(
     scoreResult.temperature,
     now
   );
-  const referenceNo = generateLeadReferenceNo(now);
 
-  const created = await prisma.lead.create({
-    data: {
-      referenceNo,
-      fullName: data.fullName,
-      email: data.email ?? null,
-      phone: data.phone ?? null,
-      whatsappNumber: data.whatsappNumber ?? null,
-      nationality: data.nationality,
-      countryOfResidence: data.countryOfResidence ?? null,
-      preferredLanguage: data.preferredLanguage ?? null,
-      medicalCondition: data.medicalCondition,
-      specialtyInterest: data.specialtyInterest ?? null,
-      urgencyLevel: data.urgencyLevel,
-      hasDiagnosticReports: data.hasDiagnosticReports,
-      passportReady: data.passportReady,
-      preferredTravelWindow: data.preferredTravelWindow ?? null,
-      estimatedBudgetUsd: data.estimatedBudgetUsd ?? null,
-      preliminaryQuoteUsd: data.preliminaryQuoteUsd ?? null,
-      preliminaryQuoteNotes: data.preliminaryQuoteNotes ?? null,
-      targetHospitalId: data.targetHospitalId ?? null,
-      targetDoctorId: data.targetDoctorId ?? null,
-      status: 'NEW',
-      source: data.source,
-      leadScore: scoreResult.score,
-      temperature: scoreResult.temperature,
-      assignedManagerId,
-      referralPartnerId: data.referralPartnerId ?? null,
-      utmSource: data.utmSource ?? null,
-      utmMedium: data.utmMedium ?? null,
-      utmCampaign: data.utmCampaign ?? null,
-      firstResponseDueAt,
-      nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
-    },
-    include: {
-      assignedManager: { select: { id: true, fullName: true, email: true } },
-      referralPartner: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          partnerType: true,
-          country: true,
-          ...(actor.role === 'ADMIN' ? { commissionPercent: true } : {}),
+  const created = await createLeadWithReferenceRetry(
+    (referenceNo) =>
+      prisma.lead.create({
+        data: {
+          referenceNo,
+          fullName: data.fullName,
+          email: data.email ?? null,
+          phone: data.phone ?? null,
+          whatsappNumber: data.whatsappNumber ?? null,
+          nationality: data.nationality,
+          countryOfResidence: data.countryOfResidence ?? null,
+          preferredLanguage: data.preferredLanguage ?? null,
+          medicalCondition: data.medicalCondition,
+          specialtyInterest: data.specialtyInterest ?? null,
+          urgencyLevel: data.urgencyLevel,
+          hasDiagnosticReports: data.hasDiagnosticReports,
+          passportReady: data.passportReady,
+          preferredTravelWindow: data.preferredTravelWindow ?? null,
+          estimatedBudgetUsd: data.estimatedBudgetUsd ?? null,
+          preliminaryQuoteUsd: data.preliminaryQuoteUsd ?? null,
+          preliminaryQuoteNotes: data.preliminaryQuoteNotes ?? null,
+          targetHospitalId: data.targetHospitalId ?? null,
+          targetDoctorId: data.targetDoctorId ?? null,
+          status: 'NEW',
+          source: data.source,
+          leadScore: scoreResult.score,
+          temperature: scoreResult.temperature,
+          assignedManagerId,
+          referralPartnerId: data.referralPartnerId ?? null,
+          utmSource: data.utmSource ?? null,
+          utmMedium: data.utmMedium ?? null,
+          utmCampaign: data.utmCampaign ?? null,
+          firstResponseDueAt,
+          nextFollowUpAt: data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null,
         },
-      },
-    },
-  });
+        include: {
+          assignedManager: { select: { id: true, fullName: true, email: true } },
+          referralPartner: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              partnerType: true,
+              country: true,
+              ...(actor.role === 'ADMIN' ? { commissionPercent: true } : {}),
+            },
+          },
+        },
+      }),
+    now
+  );
 
   if (typeof prisma?.leadActivity?.create === 'function') {
     await prisma.leadActivity.create({
@@ -1018,26 +1056,26 @@ function buildLeadFilterClauses(
   if (query.followUpsDue) {
     andClauses.push({
       nextFollowUpAt: { lte: now },
-      status: { notIn: ['CONVERTED', 'LOST'] },
+      status: { notIn: TERMINAL_LEAD_STATUSES },
     });
   }
   if (query.slaState === 'BREACHED') {
     andClauses.push({
       firstRespondedAt: null,
       firstResponseDueAt: { lt: now },
-      status: { notIn: ['CONVERTED', 'LOST'] },
+      status: { notIn: TERMINAL_LEAD_STATUSES },
     });
   } else if (query.slaState === 'DUE_SOON') {
     andClauses.push({
       firstRespondedAt: null,
       firstResponseDueAt: { gte: now, lte: soonCutoff },
-      status: { notIn: ['CONVERTED', 'LOST'] },
+      status: { notIn: TERMINAL_LEAD_STATUSES },
     });
   } else if (query.slaState === 'ATTENTION') {
     andClauses.push({
       firstRespondedAt: null,
       firstResponseDueAt: { lte: soonCutoff },
-      status: { notIn: ['CONVERTED', 'LOST'] },
+      status: { notIn: TERMINAL_LEAD_STATUSES },
     });
   }
   if (query.search && query.search.trim()) {
@@ -1156,7 +1194,7 @@ export async function listLeadsForActor(
           {
             firstRespondedAt: null,
             firstResponseDueAt: { lte: soonCutoff },
-            status: { notIn: ['CONVERTED', 'LOST'] },
+            status: { notIn: TERMINAL_LEAD_STATUSES },
           },
         ],
       },
@@ -1167,7 +1205,7 @@ export async function listLeadsForActor(
           scopeWhere,
           {
             nextFollowUpAt: { lte: now },
-            status: { notIn: ['CONVERTED', 'LOST'] },
+            status: { notIn: TERMINAL_LEAD_STATUSES },
           },
         ],
       },
@@ -1176,7 +1214,7 @@ export async function listLeadsForActor(
       where: {
         AND: [
           scopeWhere,
-          { temperature: 'HOT', status: { notIn: ['CONVERTED', 'LOST'] } },
+          { temperature: 'HOT', status: { notIn: TERMINAL_LEAD_STATUSES } },
         ],
       },
     }),
@@ -1405,7 +1443,7 @@ export async function updateLeadForActor(
     const claimResult = await prisma.lead.updateMany({
       where: {
         id: leadId,
-        status: { notIn: ['CONVERTED', 'LOST'] },
+        status: { notIn: TERMINAL_LEAD_STATUSES },
         ...(actor.role === 'ADMIN'
           ? {}
           : { OR: [{ assignedManagerId: null }, { assignedManagerId: actor.userId }] }),
@@ -1766,22 +1804,25 @@ export async function logLeadActivityForActor(
 
   const isOutboundTouchpoint =
     OUTBOUND_ACTIVITY_TYPES.has(data.activityType) || data.markResponded === true;
+  const isTerminalLead = TERMINAL_LEAD_STATUSES.includes(existing.status);
   const leadUpdateData: Prisma.LeadUncheckedUpdateInput = {};
 
-  if (isOutboundTouchpoint) {
-    leadUpdateData.lastContactedAt = now;
-    if (!existing.firstRespondedAt) {
-      leadUpdateData.firstRespondedAt = now;
+  if (!isTerminalLead) {
+    if (isOutboundTouchpoint) {
+      leadUpdateData.lastContactedAt = now;
+      if (!existing.firstRespondedAt) {
+        leadUpdateData.firstRespondedAt = now;
+      }
+      if (existing.status === 'NEW') {
+        leadUpdateData.status = 'CONTACTED';
+      }
     }
-    if (existing.status === 'NEW') {
-      leadUpdateData.status = 'CONTACTED';
-    }
-  }
 
-  if (data.nextFollowUpAt !== undefined) {
-    leadUpdateData.nextFollowUpAt = data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null;
-  } else if (data.activityType === 'FOLLOW_UP_SCHEDULED' && data.dueAt) {
-    leadUpdateData.nextFollowUpAt = new Date(data.dueAt);
+    if (data.nextFollowUpAt !== undefined) {
+      leadUpdateData.nextFollowUpAt = data.nextFollowUpAt ? new Date(data.nextFollowUpAt) : null;
+    } else if (data.activityType === 'FOLLOW_UP_SCHEDULED' && data.dueAt) {
+      leadUpdateData.nextFollowUpAt = new Date(data.dueAt);
+    }
   }
 
   let updatedLead: Record<string, unknown> = existing as unknown as Record<string, unknown>;

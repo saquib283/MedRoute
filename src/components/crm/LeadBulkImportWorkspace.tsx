@@ -125,8 +125,8 @@ export function parseCsvBooleanPreview(value: unknown): unknown {
   if (typeof value === 'boolean') return value;
   if (typeof value !== 'string') return value;
   const lower = value.trim().toLowerCase();
-  if (['true', '1', 'yes', 'y'].includes(lower)) return true;
-  if (['false', '0', 'no', 'n', ''].includes(lower)) return false;
+  if (['true', '1', 'yes'].includes(lower)) return true;
+  if (['false', '0', 'no', ''].includes(lower)) return false;
   return value;
 }
 
@@ -237,7 +237,7 @@ export function LeadBulkImportWorkspace() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(translateApiError(json, tErrors, t('pipeline.importModal.importFailed')));
+        toast.error(translateApiError(json?.error ?? json, tErrors, t('pipeline.importModal.importFailed')));
         return;
       }
 

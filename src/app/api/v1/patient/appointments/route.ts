@@ -37,6 +37,9 @@ export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient access required', 403);
+    }
 
     const { searchParams } = new URL(request.url);
     const fetchMeta = searchParams.get('meta') === 'true';
@@ -108,6 +111,9 @@ export async function POST(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient access required', 403);
+    }
 
     const body = await request.json();
 
@@ -137,7 +143,6 @@ export async function POST(request: NextRequest) {
       doctorId,
       appointmentType,
       mode,
-      meetingUrl,
       interpreterLanguage,
       scheduledAt,
     } = result.data;
@@ -188,44 +193,56 @@ export async function POST(request: NextRequest) {
 
     const windowStart = new Date(scheduledDate.getTime() - 30 * 60 * 1000);
     const windowEnd = new Date(scheduledDate.getTime() + 30 * 60 * 1000);
-    const conflictingAppointment = await prisma.appointment.findFirst({
-      where: {
-        status: { not: 'CANCELLED' },
-        scheduledAt: { gt: windowStart, lt: windowEnd },
-        OR: [{ doctorId }, { patientId: patient.id }],
+    const txResult = await prisma.$transaction(
+      async (tx) => {
+        const conflictingAppointment = await tx.appointment.findFirst({
+          where: {
+            status: { not: 'CANCELLED' },
+            scheduledAt: { gt: windowStart, lt: windowEnd },
+            OR: [{ doctorId }, { patientId: patient.id }],
+          },
+          select: { id: true, doctorId: true, patientId: true },
+        });
+        if (conflictingAppointment) {
+          return { conflict: conflictingAppointment };
+        }
+
+        // Ignore any patient-supplied meetingUrl; only staff/clinicians assign meeting links
+        const created = await tx.appointment.create({
+          data: {
+            caseId,
+            patientId: patient.id,
+            hospitalId,
+            doctorId,
+            appointmentType,
+            mode: mode ?? 'IN_PERSON',
+            meetingUrl: null,
+            interpreterLanguage: interpreterLanguage?.trim() ? interpreterLanguage.trim() : null,
+            scheduledAt: scheduledDate,
+            createdBy: authUser!.userId,
+            status: 'SCHEDULED',
+          },
+          include: {
+            doctor: { select: { fullName: true } },
+            hospital: { select: { name: true } },
+          },
+        });
+        return { appointment: created };
       },
-      select: { id: true, doctorId: true, patientId: true },
-    });
-    if (conflictingAppointment) {
+      { isolationLevel: 'Serializable' }
+    );
+
+    if ('conflict' in txResult && txResult.conflict) {
       return apiError(
         ERROR_CODES.SLOT_UNAVAILABLE,
-        conflictingAppointment.doctorId === doctorId
+        txResult.conflict.doctorId === doctorId
           ? 'Doctor already has an appointment within 30 minutes of this time'
           : 'You already have an appointment within 30 minutes of this time',
         409
       );
     }
 
-    // Create the appointment record
-    const appointment = await prisma.appointment.create({
-      data: {
-        caseId,
-        patientId: patient.id,
-        hospitalId,
-        doctorId,
-        appointmentType,
-        mode: mode ?? 'IN_PERSON',
-        meetingUrl: meetingUrl?.trim() ? meetingUrl.trim() : null,
-        interpreterLanguage: interpreterLanguage?.trim() ? interpreterLanguage.trim() : null,
-        scheduledAt: scheduledDate,
-        createdBy: authUser!.userId,
-        status: 'SCHEDULED',
-      },
-      include: {
-        doctor: { select: { fullName: true } },
-        hospital: { select: { name: true } },
-      },
-    });
+    const appointment = txResult.appointment!;
 
     const recipientIds = Array.from(
       new Set(
@@ -261,6 +278,9 @@ export async function PUT(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient access required', 403);
+    }
 
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },

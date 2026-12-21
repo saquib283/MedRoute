@@ -64,6 +64,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ specialisation: spec }, undefined, 201);
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2002') {
+      return apiError(ERROR_CODES.CONFLICT, 'A specialisation with this name already exists', 409);
+    }
     console.error('[Admin Specialisations POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to create specialisation', 500);
   }
@@ -85,6 +88,9 @@ export async function PUT(request: NextRequest) {
       where: { id },
       select: { name: true, isActive: true },
     });
+    if (!existing) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Specialisation not found', 404);
+    }
 
     const result = specSchema.partial().safeParse(data);
     if (!result.success) {
@@ -105,6 +111,13 @@ export async function PUT(request: NextRequest) {
 
     return apiSuccess({ specialisation: spec });
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code === 'P2002') {
+      return apiError(ERROR_CODES.CONFLICT, 'A specialisation with this name already exists', 409);
+    }
+    if (code === 'P2025') {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Specialisation not found', 404);
+    }
     console.error('[Admin Specialisations PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update specialisation', 500);
   }
@@ -122,6 +135,14 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get('id');
     if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Specialisation ID required', 400);
 
+    const existing = await prisma.specialisation.findUnique({
+      where: { id },
+      select: { name: true },
+    });
+    if (!existing) {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Specialisation not found', 404);
+    }
+
     const doctorCount = await prisma.doctor.count({
       where: { specialisationId: id, isActive: true },
     });
@@ -133,11 +154,6 @@ export async function DELETE(request: NextRequest) {
         400
       );
     }
-
-    const existing = await prisma.specialisation.findUnique({
-      where: { id },
-      select: { name: true },
-    });
 
     await prisma.specialisation.update({
       where: { id },
@@ -155,6 +171,9 @@ export async function DELETE(request: NextRequest) {
 
     return apiSuccess({ message: 'Specialisation deactivated' });
   } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'P2025') {
+      return apiError(ERROR_CODES.NOT_FOUND, 'Specialisation not found', 404);
+    }
     console.error('[Admin Specialisations DELETE Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to deactivate specialisation', 500);
   }

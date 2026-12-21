@@ -5,7 +5,18 @@
 
 import prisma from '@/lib/prisma';
 import { generateVerificationCode } from '@/lib/legal/crypto-proof';
+import { roundCurrencyAmount, syncCaseInvoiceTotals } from '@/lib/services/billing.service';
 import { calculateSplitBreakdown, createPartnerSettlements } from './commission-engine';
+
+export class DuplicateMilestoneInvoicesError extends Error {
+  readonly status = 409;
+  readonly code = 'CONFLICT';
+
+  constructor(caseId: string) {
+    super(`Milestone invoices already exist for case ${caseId}`);
+    this.name = 'DuplicateMilestoneInvoicesError';
+  }
+}
 
 export interface MilestoneConfig {
   caseId: string;
@@ -15,6 +26,7 @@ export interface MilestoneConfig {
   currency?: string;
   procedureTitle: string;
   createdById: string;
+  allowDuplicates?: boolean;
 }
 
 export async function generate3StageMilestoneInvoices({
@@ -25,10 +37,17 @@ export async function generate3StageMilestoneInvoices({
   currency = 'USD',
   procedureTitle,
   createdById,
+  allowDuplicates = false,
 }: MilestoneConfig) {
-  const m1Amount = Math.round(totalPackageCost * 0.20 * 100) / 100; // 20%
-  const m2Amount = Math.round(totalPackageCost * 0.50 * 100) / 100; // 50%
-  const m3Amount = Math.round((totalPackageCost - m1Amount - m2Amount) * 100) / 100; // 30% remainder
+  if (!Number.isFinite(totalPackageCost) || totalPackageCost <= 0) {
+    throw new Error('totalPackageCost must be a finite positive number');
+  }
+
+  const normalizedCost = roundCurrencyAmount(totalPackageCost);
+  const normalizedCurrency = (currency || 'USD').toUpperCase();
+  const m1Amount = roundCurrencyAmount(normalizedCost * 0.20); // 20%
+  const m2Amount = roundCurrencyAmount(normalizedCost * 0.50); // 50%
+  const m3Amount = roundCurrencyAmount(normalizedCost - m1Amount - m2Amount); // 30% remainder
 
   const now = new Date();
   const m1DueDate = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000); // 5 days
@@ -62,66 +81,103 @@ export async function generate3StageMilestoneInvoices({
     },
   ];
 
-  const generatedInvoices = [];
-
-  for (const m of milestonesData) {
-    const invNumber = generateVerificationCode('MR-INV');
-
-    // Calculate split breakdown for this milestone
-    const lineItems = [
-      {
-        description: m.description,
-        quantity: 1,
-        unitPrice: m.amount,
-        totalPrice: m.amount,
-        category: m.category,
-      },
-    ];
-
-    const breakdown = await calculateSplitBreakdown(lineItems, hospitalId, hotelId, currency);
-
-    const invoice = await prisma.invoice.create({
-      data: {
-        caseId,
-        hospitalId: hospitalId || null,
-        invoiceNumber: invNumber,
-        invoiceType: 'TREATMENT',
-        status: 'SENT',
-        subtotal: m.amount,
-        totalAmount: m.amount,
-        paidAmount: 0,
-        balanceDue: m.amount,
-        currency,
-        milestoneName: m.name,
-        installmentNumber: m.installmentNumber,
-        totalInstallments: 3,
-        commissionRate: breakdown.hospitalShare.commissionRate,
-        commissionAmount: breakdown.hospitalShare.commissionAmount,
-        hotelCommissionRate: breakdown.hotelShare.commissionRate,
-        hotelCommissionAmount: breakdown.hotelShare.commissionAmount,
-        facilitationFeeAmount: breakdown.facilitationFee,
-        notes: `Milestone installment ${m.installmentNumber} of 3 for ${procedureTitle}.`,
-        dueDate: m.dueDate,
-        issuedAt: now,
-        createdBy: createdById,
-        lineItems: {
-          create: lineItems.map((item, idx) => ({
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            totalPrice: item.totalPrice,
-            category: item.category,
-            sortOrder: idx,
-          })),
+  return await prisma.$transaction(async (tx) => {
+    if (!allowDuplicates) {
+      const existingMilestone = await tx.invoice.findFirst({
+        where: {
+          caseId,
+          totalInstallments: { gt: 1 },
+          status: { notIn: ['CANCELLED', 'REFUNDED'] },
         },
-      },
-    });
+        select: { id: true },
+      });
+      if (existingMilestone) {
+        throw new DuplicateMilestoneInvoicesError(caseId);
+      }
+    }
 
-    // Create linked partner settlement vouchers
-    await createPartnerSettlements(invoice.id, breakdown);
+    const taxConfig =
+      typeof tx.systemConfig?.findUnique === 'function'
+        ? await tx.systemConfig.findUnique({ where: { key: 'taxRate' }, select: { value: true } })
+        : null;
+    const parsedTaxRate = taxConfig?.value !== undefined ? Number.parseFloat(taxConfig.value) : NaN;
+    const taxRate =
+      Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 && parsedTaxRate <= 100
+        ? parsedTaxRate
+        : 18;
 
-    generatedInvoices.push(invoice);
-  }
+    const generatedInvoices = [];
 
-  return generatedInvoices;
+    for (const m of milestonesData) {
+      const invNumber = generateVerificationCode('MR-INV');
+      const lineItems = [
+        {
+          description: m.description,
+          quantity: 1,
+          unitPrice: m.amount,
+          totalPrice: m.amount,
+          category: m.category,
+        },
+      ];
+
+      const subtotal = m.amount;
+      const taxAmount = roundCurrencyAmount(subtotal * (taxRate / 100));
+      const totalAmount = roundCurrencyAmount(subtotal + taxAmount);
+
+      const breakdown = await calculateSplitBreakdown(
+        lineItems,
+        hospitalId,
+        hotelId,
+        normalizedCurrency,
+        tx
+      );
+
+      const invoice = await tx.invoice.create({
+        data: {
+          caseId,
+          hospitalId: hospitalId || null,
+          invoiceNumber: invNumber,
+          invoiceType: 'TREATMENT',
+          status: 'SENT',
+          subtotal,
+          taxRate,
+          taxAmount,
+          totalAmount,
+          paidAmount: 0,
+          balanceDue: totalAmount,
+          currency: normalizedCurrency,
+          milestoneName: m.name,
+          installmentNumber: m.installmentNumber,
+          totalInstallments: 3,
+          commissionRate: breakdown.hospitalShare.commissionRate,
+          commissionAmount: breakdown.hospitalShare.commissionAmount,
+          hotelCommissionRate: breakdown.hotelShare.commissionRate,
+          hotelCommissionAmount: breakdown.hotelShare.commissionAmount,
+          facilitationFeeAmount: breakdown.facilitationFee,
+          notes: `Milestone installment ${m.installmentNumber} of 3 for ${procedureTitle}.`,
+          dueDate: m.dueDate,
+          issuedAt: now,
+          createdBy: createdById,
+          lineItems: {
+            create: lineItems.map((item, idx) => ({
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              totalPrice: item.totalPrice,
+              category: item.category,
+              sortOrder: idx,
+            })),
+          },
+        },
+      });
+
+      await createPartnerSettlements(invoice.id, breakdown, tx);
+
+      generatedInvoices.push(invoice);
+    }
+
+    await syncCaseInvoiceTotals(tx, caseId);
+
+    return generatedInvoices;
+  });
 }

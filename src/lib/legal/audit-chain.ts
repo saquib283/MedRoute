@@ -60,7 +60,7 @@ function isRetryableTxError(err: unknown): boolean {
   return code === 'P2034';
 }
 
-async function appendChainedAuditEntry(
+export async function appendChainedAuditEntry(
   tx: Pick<typeof prisma, 'auditLog'>,
   params: ChainedAuditLogParams
 ): Promise<void> {
@@ -125,8 +125,10 @@ async function appendChainedAuditEntry(
  */
 export async function createChainedAuditLog(params: ChainedAuditLogParams): Promise<void> {
   const run = async () => {
+    let lastAttempt = 0;
     try {
       for (let attempt = 1; attempt <= MAX_CHAIN_RETRIES; attempt++) {
+        lastAttempt = attempt;
         try {
           if (typeof prisma.$transaction === 'function') {
             await prisma.$transaction(
@@ -148,8 +150,26 @@ export async function createChainedAuditLog(params: ChainedAuditLogParams): Prom
         }
       }
     } catch (err) {
-      // Do not break the caller transaction if logging fails, but log to error stream
-      console.error('[AuditChain] Failed to create chained audit log:', err);
+      // Do not break the caller transaction if logging fails, but emit a structured critical alert
+      const retriesExhausted = lastAttempt >= MAX_CHAIN_RETRIES && isRetryableTxError(err);
+      console.error(
+        JSON.stringify({
+          level: 'CRITICAL',
+          component: 'AuditChain',
+          event: retriesExhausted ? 'AUDIT_CHAIN_RETRIES_EXHAUSTED' : 'AUDIT_CHAIN_WRITE_FAILED',
+          attempts: lastAttempt,
+          maxRetries: MAX_CHAIN_RETRIES,
+          retriesExhausted,
+          actorId: params.actorId,
+          action: params.action,
+          entityType: params.entityType,
+          entityId: params.entityId,
+          route: params.route ?? null,
+          errorCode: (err as { code?: unknown } | null)?.code ?? null,
+          error: err instanceof Error ? err.message : String(err),
+          timestamp: new Date().toISOString(),
+        })
+      );
     }
   };
 

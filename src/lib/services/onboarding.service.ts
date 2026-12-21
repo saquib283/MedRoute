@@ -9,6 +9,7 @@ import { encrypt } from '@/lib/auth/crypto';
 import { hashPassword } from '@/lib/auth/password';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
+import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 import {
   assertManagerCapacity,
   getSystemSettings,
@@ -46,6 +47,11 @@ async function findActiveManager(managerId: string) {
     return null;
   }
   return manager;
+}
+
+function normalizePhoneDigits(value: string | null | undefined): string {
+  if (!value) return '';
+  return value.replace(/\D/g, '');
 }
 
 async function resolveLeastLoadedManagerId(): Promise<string | null> {
@@ -135,6 +141,9 @@ export async function onboardPatient(
     let matchedLead: {
       id: string;
       referenceNo: string;
+      email: string | null;
+      phone: string | null;
+      whatsappNumber: string | null;
       status: string;
       assignedManagerId: string | null;
       convertedPatientId: string | null;
@@ -149,6 +158,9 @@ export async function onboardPatient(
         select: {
           id: true,
           referenceNo: true,
+          email: true,
+          phone: true,
+          whatsappNumber: true,
           status: true,
           assignedManagerId: true,
           convertedPatientId: true,
@@ -164,7 +176,19 @@ export async function onboardPatient(
         !candidate.convertedCaseId &&
         !candidate.convertedPatientId
       ) {
-        matchedLead = candidate;
+        const candidateEmail = candidate.email?.trim().toLowerCase() || '';
+        const emailMatches = Boolean(candidateEmail && candidateEmail === normalizedEmail);
+        const userPhoneDigits = normalizePhoneDigits(input.phone);
+        const candidatePhones = [
+          normalizePhoneDigits(candidate.phone),
+          normalizePhoneDigits(candidate.whatsappNumber),
+        ].filter((digits) => digits.length >= 7);
+        const phoneMatches = Boolean(
+          userPhoneDigits.length >= 7 && candidatePhones.includes(userPhoneDigits)
+        );
+        if (emailMatches || phoneMatches) {
+          matchedLead = candidate;
+        }
       }
     }
 
@@ -183,7 +207,14 @@ export async function onboardPatient(
         canUseLeadManager = Boolean(leadMgr && leadMgr.role === 'MANAGER' && leadMgr.isActive);
       }
       if (canUseLeadManager) {
-        effectiveManagerId = matchedLead.assignedManagerId;
+        try {
+          const capCheck = await assertManagerCapacity(tx, matchedLead.assignedManagerId, 1);
+          if (capCheck.ok) {
+            effectiveManagerId = matchedLead.assignedManagerId;
+          }
+        } catch {
+          effectiveManagerId = resolvedManagerId;
+        }
       }
     }
 
@@ -263,20 +294,18 @@ export async function onboardPatient(
       })),
     });
 
-    await tx.auditLog.create({
-      data: {
-        actorId: meta?.actorId || user.id,
-        action: AUDIT_ACTIONS.CREATE,
-        entityType: 'Patient',
-        entityId: patient.id,
-        newValue: {
-          userId: user.id,
-          email: user.email,
-          assignedManagerId: effectiveManagerId,
-          initialCaseId: initialCase.id,
-        },
-        ipAddress: meta?.ipAddress ?? null,
+    await appendChainedAuditEntry(tx, {
+      actorId: meta?.actorId || user.id,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'Patient',
+      entityId: patient.id,
+      newValue: {
+        userId: user.id,
+        email: user.email,
+        assignedManagerId: effectiveManagerId,
+        initialCaseId: initialCase.id,
       },
+      ipAddress: meta?.ipAddress ?? null,
     });
 
     if (matchedLead && typeof tx.lead?.updateMany === 'function') {
@@ -293,7 +322,6 @@ export async function onboardPatient(
           convertedPatientId: patient.id,
           convertedCaseId: initialCase.id,
           convertedAt: linkedAt,
-          ...(matchedLead.firstRespondedAt ? {} : { firstRespondedAt: linkedAt }),
           ...(!matchedLead.assignedManagerId && effectiveManagerId
             ? { assignedManagerId: effectiveManagerId }
             : {}),
@@ -477,20 +505,18 @@ export async function createCaseForPatient(input: CreateCaseForPatientInput) {
       })),
     });
 
-    await tx.auditLog.create({
-      data: {
-        actorId: input.actorId,
-        action: AUDIT_ACTIONS.CREATE,
-        entityType: 'Case',
-        entityId: createdCase.id,
-        newValue: {
-          patientId: patient.id,
-          managerId: resolvedManagerId ?? null,
-          status: 'INQUIRY_RECEIVED',
-          isUrgent: Boolean(input.isUrgent),
-        },
-        ipAddress: input.ipAddress ?? null,
+    await appendChainedAuditEntry(tx, {
+      actorId: input.actorId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'Case',
+      entityId: createdCase.id,
+      newValue: {
+        patientId: patient.id,
+        managerId: resolvedManagerId ?? null,
+        status: 'INQUIRY_RECEIVED',
+        isUrgent: Boolean(input.isUrgent),
       },
+      ipAddress: input.ipAddress ?? null,
     });
 
     return {

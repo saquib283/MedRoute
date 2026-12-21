@@ -39,6 +39,9 @@ export interface TreatmentPlanPayload {
   consentAcceptedAt?: string | null;
   consentAcceptedBy?: string | null;
   signerFullName?: string | null;
+  rejectedAt?: string | null;
+  rejectedBy?: string | null;
+  rejectionReason?: string | null;
 }
 
 export const treatmentPlanSchema = z.object({
@@ -58,6 +61,9 @@ export const treatmentPlanSchema = z.object({
   consentAcceptedAt: z.string().nullable().optional(),
   consentAcceptedBy: z.string().nullable().optional(),
   signerFullName: z.string().trim().min(2).max(160).nullable().optional(),
+  rejectedAt: z.string().nullable().optional(),
+  rejectedBy: z.string().nullable().optional(),
+  rejectionReason: z.string().max(2000).nullable().optional(),
 });
 
 export interface TravelLogisticsPayload {
@@ -188,6 +194,15 @@ export const acceptTreatmentPlanMutationSchema = z.object({
   patientNotes: z.string().max(1000).optional(),
 });
 
+export const rejectTreatmentPlanMutationSchema = z.object({
+  action: z.literal('REJECT_TREATMENT_PLAN'),
+  reason: z
+    .string()
+    .trim()
+    .min(2, 'Please provide a reason for rejecting or requesting revisions to the treatment plan')
+    .max(2000),
+});
+
 export const updateTravelLogisticsMutationSchema = z.object({
   action: z.literal('UPDATE_TRAVEL_LOGISTICS'),
   passportExpiry: optionalParseableDateString('passport expiry date'),
@@ -231,6 +246,7 @@ export const lifecycleMutationSchema = z.discriminatedUnion('action', [
   assignClinicalTeamMutationSchema,
   publishTreatmentPlanMutationSchema,
   acceptTreatmentPlanMutationSchema,
+  rejectTreatmentPlanMutationSchema,
   updateTravelLogisticsMutationSchema,
   recordFormCMutationSchema,
   submitFollowUpMutationSchema,
@@ -839,6 +855,11 @@ export interface ValidateCaseStatusTransitionParams {
   unpaidBillCount: number;
   unpaidInvoicesCount?: number;
   overrideReason?: string | null;
+  isAdmin?: boolean;
+  hasDischargeSummary?: boolean;
+  hasInpatientHistory?: boolean;
+  isTransplantCase?: boolean;
+  hasApprovedThota?: boolean;
 }
 
 const VALID_CASE_STATUSES = new Set<string>(CASE_STATUS_ORDER);
@@ -864,11 +885,49 @@ export function validateCaseStatusTransition(
   const hasOverride = Boolean(
     params.overrideReason && params.overrideReason.trim().length > 0
   );
+  const hasEffectiveOverride = params.isAdmin === false ? false : hasOverride;
+  const hasStrictAdminOverride = params.isAdmin === true && hasOverride;
 
-  if (params.currentStatus === 'CLOSED' && !hasOverride) {
+  if (params.currentStatus === 'CLOSED' && !hasEffectiveOverride) {
     return {
       ok: false,
       message: 'Cannot reopen a closed case without an explicit administrative override reason',
+    };
+  }
+
+  const currentIdx = CASE_STATUS_ORDER.indexOf(
+    params.currentStatus as (typeof CASE_STATUS_ORDER)[number]
+  );
+  const nextIdx = CASE_STATUS_ORDER.indexOf(
+    params.nextStatus as (typeof CASE_STATUS_ORDER)[number]
+  );
+
+  if (
+    params.currentStatus !== 'CLOSED' &&
+    currentIdx !== -1 &&
+    nextIdx !== -1 &&
+    nextIdx < currentIdx &&
+    !hasStrictAdminOverride
+  ) {
+    return {
+      ok: false,
+      message:
+        'Cannot move a case backward to an earlier stage without administrator authorization and an explicit override reason',
+    };
+  }
+
+  const inTreatmentIdx = CASE_STATUS_ORDER.indexOf('IN_TREATMENT');
+  if (
+    params.isTransplantCase === true &&
+    nextIdx >= inTreatmentIdx &&
+    params.nextStatus !== 'CLOSED' &&
+    params.hasApprovedThota !== true &&
+    !hasStrictAdminOverride
+  ) {
+    return {
+      ok: false,
+      message:
+        'Cannot advance a transplant case into treatment or recovery without approved THOTA Authorization Committee NOC or an administrative override reason',
     };
   }
 
@@ -880,7 +939,7 @@ export function validateCaseStatusTransition(
     };
   }
 
-  if (params.nextStatus === 'REMOTE_REHAB' && !params.hasClearedFitToFly && !hasOverride) {
+  if (params.nextStatus === 'REMOTE_REHAB' && !params.hasClearedFitToFly && !hasEffectiveOverride) {
     return {
       ok: false,
       message:
@@ -892,7 +951,7 @@ export function validateCaseStatusTransition(
     !INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) &&
     INPATIENT_SURGICAL_STATUSES.has(params.nextStatus) &&
     !params.hasVerifiedPassport &&
-    !hasOverride
+    !hasEffectiveOverride
   ) {
     return {
       ok: false,
@@ -903,7 +962,7 @@ export function validateCaseStatusTransition(
 
   if (params.nextStatus === 'CLOSED') {
     const unpaidInvoicesCount = params.unpaidInvoicesCount ?? 0;
-    if (params.unpaidBillCount > 0 && !hasOverride) {
+    if (params.unpaidBillCount > 0 && !hasEffectiveOverride) {
       return {
         ok: false,
         message:
@@ -911,7 +970,7 @@ export function validateCaseStatusTransition(
       };
     }
 
-    if (unpaidInvoicesCount > 0 && !hasOverride) {
+    if (unpaidInvoicesCount > 0 && !hasEffectiveOverride) {
       return {
         ok: false,
         message:
@@ -922,12 +981,42 @@ export function validateCaseStatusTransition(
     if (
       INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) &&
       !params.hasClearedFitToFly &&
-      !hasOverride
+      !hasEffectiveOverride
     ) {
       return {
         ok: false,
         message:
           'Cannot close an inpatient case before Fit-to-Fly clearance is granted without an explicit override reason',
+      };
+    }
+
+    if (
+      params.hasInpatientHistory === true &&
+      !params.hasClearedFitToFly &&
+      !hasStrictAdminOverride
+    ) {
+      return {
+        ok: false,
+        message:
+          'Cannot close a case with inpatient history before Fit-to-Fly clearance is granted without an administrative override reason',
+      };
+    }
+
+    const isInpatientOrPostTreatmentClosure =
+      INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) ||
+      params.hasInpatientHistory === true ||
+      params.currentStatus === 'FIT_TO_FLY_CLEARED' ||
+      params.currentStatus === 'REMOTE_REHAB';
+
+    if (
+      isInpatientOrPostTreatmentClosure &&
+      params.hasDischargeSummary === false &&
+      !hasStrictAdminOverride
+    ) {
+      return {
+        ok: false,
+        message:
+          'Cannot close an inpatient or post-treatment case without a discharge summary unless an administrator provides an override reason',
       };
     }
   }
@@ -1127,7 +1216,8 @@ export function derivePatientNextActions(
     isPreArrivalPhase &&
     input.treatmentPlan &&
     (input.treatmentPlan.publishedAt || input.treatmentPlan.procedureName) &&
-    !input.treatmentPlan.consentAcceptedAt
+    !input.treatmentPlan.consentAcceptedAt &&
+    !input.treatmentPlan.rejectedAt
   ) {
     const currency = input.treatmentPlan.currency || 'USD';
     actions.push({

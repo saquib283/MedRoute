@@ -429,7 +429,7 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     const getRes = await getFitToFlyRoute(getReq, { params: Promise.resolve({ id: 'case-1' }) });
     expect(getRes.status).toBe(200);
 
-    // Doctor can PUT fit-to-fly via route (JSON) with isCleared: false on REMOTE_REHAB without downgrading status
+    // Doctor can PUT fit-to-fly via route (JSON) with isCleared: false on REMOTE_REHAB, reverting to POST_TREATMENT
     mockedPrisma.case.findUnique.mockResolvedValue({
       ...activeCase,
       status: 'REMOTE_REHAB',
@@ -439,6 +439,10 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
       caseId: 'case-1',
       isCleared: false,
       clearedBy: 'Dr. Ashok Seth',
+    });
+    mockedPrisma.case.update.mockResolvedValueOnce({
+      ...activeCase,
+      status: 'POST_TREATMENT',
     });
     const putReq = new NextRequest('http://localhost/api/v1/cases/case-1/fit-to-fly', {
       method: 'PUT',
@@ -457,7 +461,7 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     const putRes = await putFitToFlyRoute(putReq, { params: Promise.resolve({ id: 'case-1' }) });
     expect(putRes.status).toBe(200);
     const putJson = await putRes.json();
-    expect(putJson.data.caseStatus).toBe('REMOTE_REHAB');
+    expect(putJson.data.caseStatus).toBe('POST_TREATMENT');
 
     // Verify getCaseFitToFly direct call works too
     mockedPrisma.case.findUnique.mockResolvedValueOnce(activeCase);
@@ -492,7 +496,7 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     expect(mockedPrisma.auditLog.create).not.toHaveBeenCalled();
   });
 
-  it('reverts FIT_TO_FLY_CLEARED case to OUTPATIENT_RECUPERATION, marks SIGN_FIT_TO_FLY ACTION_REQUIRED, and omits certificateDocument when isCleared=false', async () => {
+  it('reverts FIT_TO_FLY_CLEARED case to POST_TREATMENT, marks SIGN_FIT_TO_FLY ACTION_REQUIRED, and omits certificateDocument when isCleared=false', async () => {
     const clearedCase = {
       ...activeCase,
       status: 'FIT_TO_FLY_CLEARED',
@@ -522,7 +526,7 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     mockedPrisma.clinicalStep.updateMany.mockResolvedValueOnce({ count: 1 });
     mockedPrisma.case.update.mockResolvedValueOnce({
       ...clearedCase,
-      status: 'OUTPATIENT_RECUPERATION',
+      status: 'POST_TREATMENT',
     });
 
     const holdRes = await upsertCaseFitToFly({
@@ -535,7 +539,7 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
 
     expect(holdRes.ok).toBe(true);
     if (holdRes.ok) {
-      expect(holdRes.data.caseStatus).toBe('OUTPATIENT_RECUPERATION');
+      expect(holdRes.data.caseStatus).toBe('POST_TREATMENT');
       expect(holdRes.data.certificateDocument).toBeNull();
     }
     expect(mockedPrisma.clinicalStep.updateMany).toHaveBeenCalledWith({
@@ -551,13 +555,13 @@ describe('Task 3: Clinical Certificate PDF Generator, Document Verification & Fi
     });
     expect(mockedPrisma.case.update).toHaveBeenCalledWith({
       where: { id: 'case-1' },
-      data: { status: 'OUTPATIENT_RECUPERATION' },
+      data: { status: 'POST_TREATMENT' },
     });
 
     // getCaseFitToFly must return certificateDocument: null when isCleared === false
     mockedPrisma.case.findUnique.mockResolvedValueOnce({
       ...activeCase,
-      status: 'OUTPATIENT_RECUPERATION',
+      status: 'POST_TREATMENT',
       fitToFlyClearance: {
         id: 'ftf-1',
         caseId: 'case-1',

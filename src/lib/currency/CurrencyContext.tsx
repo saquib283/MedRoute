@@ -47,6 +47,7 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   const [currentCurrency, setCurrentCurrencyState] = useState<CurrencyCode>('USD');
   const [currentCountry, setCurrentCountryState] = useState<CountryMeta>(COUNTRIES['US'] || COUNTRIES['IN']);
   const [rates, setRates] = useState<Record<string, number>>(DEFAULT_EXCHANGE_RATES);
+  const [baseRates, setBaseRates] = useState<Record<string, number>>(DEFAULT_EXCHANGE_RATES);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Initialize currency & country from storage or heuristics asynchronously after hydration
@@ -89,6 +90,21 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
           const data = await res.json();
           if (data.success && data.data?.rates) {
             setRates(data.data.rates);
+            if (data.data.baseRates && typeof data.data.baseRates === 'object') {
+              setBaseRates(data.data.baseRates);
+            } else if (Array.isArray(data.data.ratesDetail)) {
+              const derivedBase: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, INR: 1 };
+              for (const row of data.data.ratesDetail as Array<{ toCurrency?: string; rate?: number }>) {
+                const code = row.toCurrency?.toUpperCase();
+                const rateVal = Number(row.rate);
+                if (code && Number.isFinite(rateVal) && rateVal > 0) {
+                  derivedBase[code] = rateVal;
+                }
+              }
+              setBaseRates(derivedBase);
+            } else {
+              setBaseRates(data.data.rates);
+            }
 
             // If user hasn't explicitly chosen yet, update with server-detected country
             const savedCurrency = localStorage.getItem(STORAGE_KEY_CURRENCY);
@@ -156,15 +172,16 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       const target = (targetCurrency || currentCurrency).toUpperCase();
       if (target === source) return num;
 
-      const sourceRate =
-        source === BASE_CURRENCY ? 1 : rates[source] || DEFAULT_EXCHANGE_RATES[source] || 1;
-      const normalizedInr = sourceRate > 0 ? num / sourceRate : num;
+      // Use un-marked-up baseRate when converting foreign -> INR so upward FX spread is not inverted
+      const sourceBaseRate =
+        source === BASE_CURRENCY ? 1 : baseRates[source] || DEFAULT_EXCHANGE_RATES[source] || 1;
+      const normalizedInr = sourceBaseRate > 0 ? num / sourceBaseRate : num;
       if (target === BASE_CURRENCY) return normalizedInr;
 
       const targetRate = rates[target] || DEFAULT_EXCHANGE_RATES[target] || 1;
       return normalizedInr * targetRate;
     },
-    [currentCurrency, rates]
+    [baseRates, currentCurrency, rates]
   );
 
   /**
@@ -234,17 +251,20 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
 
     const target = currencyCode.toUpperCase();
     const meta = getCurrencyMeta(target);
+    const hasFraction = Math.abs(num - Math.trunc(num)) > 1e-9;
+    const preserveCents = hasFraction && ['USD', 'EUR', 'GBP', 'INR'].includes(target);
+    const fractionDigits = preserveCents ? Math.max(meta.decimals, 2) : meta.decimals;
 
     let formattedNumber: string;
     if (target === 'INR') {
       formattedNumber = new Intl.NumberFormat('en-IN', {
-        minimumFractionDigits: meta.decimals,
-        maximumFractionDigits: meta.decimals,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
       }).format(num);
     } else {
       formattedNumber = new Intl.NumberFormat('en-US', {
-        minimumFractionDigits: meta.decimals,
-        maximumFractionDigits: meta.decimals,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
       }).format(num);
     }
 

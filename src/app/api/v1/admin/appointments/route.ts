@@ -9,6 +9,10 @@ import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
+import {
+  isDoctorAvailableOnDate,
+  isValidAppointmentTransition,
+} from '@/lib/validation/booking-helpers';
 import { z } from 'zod';
 
 const updateApptSchema = z.object({
@@ -34,8 +38,10 @@ export async function GET(request: NextRequest) {
     const hospitalId = searchParams.get('hospitalId') || '';
     const dateFrom = searchParams.get('dateFrom') || '';
     const dateTo = searchParams.get('dateTo') || '';
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const rawPage = parseInt(searchParams.get('page') || '1', 10);
+    const rawLimit = parseInt(searchParams.get('limit') || '20', 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : 20;
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
@@ -58,7 +64,7 @@ export async function GET(request: NextRequest) {
       prisma.appointment.findMany({
         where,
         include: {
-          patient: { include: { user: { select: { fullName: true } } } },
+          patient: { select: { id: true, user: { select: { fullName: true } } } },
           doctor: { select: { fullName: true } },
           hospital: { select: { name: true, city: true } },
         },
@@ -92,7 +98,14 @@ export async function PUT(request: NextRequest) {
 
     const { id, ...updateData } = result.data;
 
-    const existing = await prisma.appointment.findUnique({ where: { id } });
+    const existing = await prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        case: { select: { status: true } },
+        patient: { select: { userId: true } },
+        doctor: { select: { userId: true, availableDays: true } },
+      },
+    });
     if (!existing) {
       return apiError(ERROR_CODES.APPOINTMENT_NOT_FOUND, 'Appointment not found', 404);
     }
@@ -101,19 +114,88 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.APPOINTMENT_ALREADY_CANCELLED, 'Appointment already cancelled', 400);
     }
 
+    if (existing.status === 'COMPLETED') {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Cannot modify a completed appointment', 400);
+    }
+
+    if (existing.case?.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot update an appointment on a closed case',
+        400
+      );
+    }
+
+    if (
+      updateData.status &&
+      !isValidAppointmentTransition(existing.status, updateData.status)
+    ) {
+      return apiError(
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        `Invalid appointment status transition from ${existing.status} to ${updateData.status}`,
+        400
+      );
+    }
+
     // Handle cancel
-    if (updateData.status === 'CANCELLED' && !updateData.cancellationReason) {
+    const trimmedReason = updateData.cancellationReason?.trim();
+    if (updateData.status === 'CANCELLED' && !trimmedReason) {
       return apiError(ERROR_CODES.CANCELLATION_REASON_REQUIRED, 'Cancellation reason required', 400);
+    }
+
+    if (updateData.status === 'RESCHEDULED' && !updateData.scheduledAt) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'A new scheduledAt date is required when rescheduling an appointment',
+        400
+      );
     }
 
     const data: Record<string, unknown> = {};
     if (updateData.status) data.status = updateData.status;
-    if (updateData.cancellationReason) data.cancellationReason = updateData.cancellationReason;
+    if (trimmedReason) data.cancellationReason = trimmedReason;
+    let parsedScheduledDate: Date | undefined;
     if (updateData.scheduledAt) {
       const scheduledDate = new Date(updateData.scheduledAt);
-      if (isNaN(scheduledDate.getTime())) {
+      if (Number.isNaN(scheduledDate.getTime())) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid scheduled date', 400);
       }
+      if (scheduledDate.getTime() <= Date.now()) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Rescheduled date must be in the future', 400);
+      }
+      if (
+        existing.doctor?.availableDays &&
+        !isDoctorAvailableOnDate(existing.doctor.availableDays, scheduledDate)
+      ) {
+        return apiError(
+          ERROR_CODES.SLOT_UNAVAILABLE,
+          'Doctor is not available on the selected day (IST)',
+          400
+        );
+      }
+      if (typeof prisma.appointment.findFirst === 'function') {
+        const windowStart = new Date(scheduledDate.getTime() - 30 * 60 * 1000);
+        const windowEnd = new Date(scheduledDate.getTime() + 30 * 60 * 1000);
+        const conflict = await prisma.appointment.findFirst({
+          where: {
+            id: { not: id },
+            status: { not: 'CANCELLED' },
+            scheduledAt: { gt: windowStart, lt: windowEnd },
+            OR: [{ doctorId: existing.doctorId }, { patientId: existing.patientId }],
+          },
+          select: { id: true, doctorId: true },
+        });
+        if (conflict) {
+          return apiError(
+            ERROR_CODES.SLOT_UNAVAILABLE,
+            conflict.doctorId === existing.doctorId
+              ? 'Doctor already has an appointment within 30 minutes of this time'
+              : 'Patient already has an appointment within 30 minutes of this time',
+            409
+          );
+        }
+      }
+      parsedScheduledDate = scheduledDate;
       data.scheduledAt = scheduledDate;
     }
     if (updateData.clinicalNotes !== undefined) data.clinicalNotes = updateData.clinicalNotes;
@@ -132,6 +214,50 @@ export async function PUT(request: NextRequest) {
       newValue: updateData,
       ipAddress: getClientIP(request),
     });
+
+    const statusChanged = Boolean(updateData.status && updateData.status !== existing.status);
+    if (
+      (statusChanged || parsedScheduledDate) &&
+      typeof prisma.notification?.createMany === 'function'
+    ) {
+      const recipientIds = Array.from(
+        new Set(
+          [existing.patient?.userId, existing.doctor?.userId].filter(
+            (uid): uid is string => Boolean(uid && uid !== authUser!.userId)
+          )
+        )
+      );
+      if (recipientIds.length > 0) {
+        try {
+          const title =
+            updateData.status === 'CANCELLED'
+              ? 'Appointment Cancelled'
+              : updateData.status === 'RESCHEDULED' || parsedScheduledDate
+              ? 'Appointment Rescheduled'
+              : `Appointment ${appointment.status.replace(/_/g, ' ')}`;
+          const body =
+            updateData.status === 'CANCELLED'
+              ? `Your appointment has been cancelled. Reason: ${trimmedReason}`
+              : `Your appointment status is now ${appointment.status}${
+                  parsedScheduledDate ? ` for ${parsedScheduledDate.toISOString()}` : ''
+                }.`;
+          await prisma.notification.createMany({
+            data: recipientIds.map((recipientId) => ({
+              userId: recipientId,
+              channel: 'IN_APP',
+              title,
+              body,
+              triggerEvent:
+                updateData.status === 'CANCELLED'
+                  ? 'APPOINTMENT_CANCELLED'
+                  : 'APPOINTMENT_UPDATED',
+            })),
+          });
+        } catch {
+          // Non-fatal: notification failure must not break appointment update
+        }
+      }
+    }
 
     return apiSuccess({ appointment });
   } catch (err) {

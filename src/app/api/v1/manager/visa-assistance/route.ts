@@ -37,7 +37,14 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
     if (caseId) where.caseId = caseId;
-    if (userRole === 'MANAGER') where.case = { managerId: userId };
+    if (userRole === 'MANAGER') {
+      where.case = {
+        OR: [
+          { managerId: userId },
+          { patient: { assignedManagerId: userId } },
+        ],
+      };
+    }
 
     const records = await prisma.visaAssistance.findMany({
       where,
@@ -87,13 +94,43 @@ export async function POST(request: NextRequest) {
     const { caseId, hospitalId, patientFullName, passportNumber, nationality, treatmentDescription, estimatedArrival, estimatedDeparture, attendantCount, attendantDetails, notes } = parsed.data;
 
     // Verify case access
-    const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: caseId },
+      include: {
+        patient: {
+          select: { assignedManagerId: true },
+        },
+      },
+    });
     if (!caseRecord) return NextResponse.json({ error: 'Case not found' }, { status: 404 });
-    if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
+    if (
+      userRole === 'MANAGER' &&
+      caseRecord.managerId !== userId &&
+      caseRecord.patient?.assignedManagerId !== userId
+    ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
     if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
       return NextResponse.json({ error: 'Cannot create visa assistance for a closed case' }, { status: 400 });
+    }
+
+    if (hospitalId) {
+      const hospital = await prisma.hospital.findUnique({
+        where: { id: hospitalId },
+        select: { id: true, isActive: true },
+      });
+      if (!hospital) {
+        return NextResponse.json({ error: 'Hospital not found' }, { status: 404 });
+      }
+      if (!hospital.isActive) {
+        return NextResponse.json({ error: 'Selected hospital is not active' }, { status: 400 });
+      }
+      if (caseRecord.hospitalId && caseRecord.hospitalId !== hospitalId) {
+        return NextResponse.json(
+          { error: 'Hospital does not match the hospital assigned to this case' },
+          { status: 400 }
+        );
+      }
     }
 
     const arrivalDateObj = estimatedArrival ? new Date(estimatedArrival) : undefined;

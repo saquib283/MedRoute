@@ -300,8 +300,8 @@ describe('Task 3: Email Campaign Sanitizer, Placeholder Interpolation & CSV Hard
     expect(procRes.status).toBe(200);
     expect(procJson.data).toEqual({ processedCampaigns: 1, notificationsCreated: 1 });
     expect(mockedPrisma.emailCampaign.updateMany).toHaveBeenCalledWith({
-      where: { id: 'camp-q1', status: 'QUEUED' },
-      data: { status: 'SENT', sentAt: expect.any(Date) },
+      where: { id: 'camp-q1', status: 'QUEUED', sentAt: null },
+      data: { sentAt: expect.any(Date) },
     });
     expect(mockedPrisma.notification.createMany).toHaveBeenLastCalledWith({
       data: [

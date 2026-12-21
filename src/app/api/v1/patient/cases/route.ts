@@ -15,6 +15,10 @@ export async function GET(request: NextRequest) {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
+
     // Find the patient record
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },

@@ -67,6 +67,11 @@ export async function GET(request: NextRequest) {
           notes: true,
           createdAt: true,
           updatedAt: true,
+          invoice: {
+            select: {
+              invoiceNumber: true,
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -107,9 +112,27 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const totalSettledInr = settlements
-      .filter((s) => s.status === 'PROCESSED' || s.status === 'APPROVED')
-      .reduce((acc, s) => acc + Number(s.netPayable), 0);
+    const totalsByCurrency: Record<
+      string,
+      { gross: number; commission: number; netPayable: number; count: number }
+    > = {};
+    for (const s of settlements) {
+      if (s.status !== 'PROCESSED') continue;
+      const code = (s.currency || 'INR').toUpperCase();
+      if (!totalsByCurrency[code]) {
+        totalsByCurrency[code] = { gross: 0, commission: 0, netPayable: 0, count: 0 };
+      }
+      totalsByCurrency[code].gross = roundUsd(totalsByCurrency[code].gross + Number(s.grossAmount));
+      totalsByCurrency[code].commission = roundUsd(
+        totalsByCurrency[code].commission + Number(s.commissionAmount)
+      );
+      totalsByCurrency[code].netPayable = roundUsd(
+        totalsByCurrency[code].netPayable + Number(s.netPayable)
+      );
+      totalsByCurrency[code].count += 1;
+    }
+
+    const totalSettledInr = totalsByCurrency.INR?.netPayable ?? 0;
 
     return apiSuccess({
       hotel: {
@@ -126,16 +149,21 @@ export async function GET(request: NextRequest) {
         completedGrossUsd: roundUsd(completedGrossUsd),
         completedNetUsd: roundUsd(completedGrossUsd - completedCommissionUsd),
         totalSettledInr: roundUsd(totalSettledInr),
+        totalsByCurrency,
         settlementCount: settlements.length,
       },
       bookings: ledgerBookings,
-      settlements: settlements.map((s) => ({
-        ...s,
-        grossAmount: Number(s.grossAmount),
-        commissionRate: Number(s.commissionRate),
-        commissionAmount: Number(s.commissionAmount),
-        netPayable: Number(s.netPayable),
-      })),
+      settlements: settlements.map((s) => {
+        const { invoice, ...rest } = s;
+        return {
+          ...rest,
+          invoiceRef: invoice?.invoiceNumber ?? null,
+          grossAmount: Number(s.grossAmount),
+          commissionRate: Number(s.commissionRate),
+          commissionAmount: Number(s.commissionAmount),
+          netPayable: Number(s.netPayable),
+        };
+      }),
     });
   } catch (err) {
     console.error('[Hotel Finance GET Error]', err);

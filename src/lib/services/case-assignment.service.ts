@@ -6,6 +6,7 @@
 import prisma from '@/lib/prisma';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
+import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 import { assertManagerCapacity } from '@/lib/services/system-settings.service';
 
 export interface AssignPatientCoordinatorInput {
@@ -90,21 +91,19 @@ export async function assignPatientCoordinator({
         data: { managerId },
       });
 
-      await tx.auditLog.create({
-        data: {
-          actorId,
-          action: AUDIT_ACTIONS.REASSIGN,
-          entityType: 'Patient',
-          entityId: patientId,
-          oldValue: {
-            assignedManagerId: patient.assignedManagerId,
-            openCaseIds: openCases.map((c) => c.id),
-          },
-          newValue: {
-            assignedManagerId: managerId,
-          },
-          ipAddress: ipAddress ?? null,
+      await appendChainedAuditEntry(tx, {
+        actorId,
+        action: AUDIT_ACTIONS.REASSIGN,
+        entityType: 'Patient',
+        entityId: patientId,
+        oldValue: {
+          assignedManagerId: patient.assignedManagerId,
+          openCaseIds: openCases.map((c) => c.id),
         },
+        newValue: {
+          assignedManagerId: managerId,
+        },
+        ipAddress: ipAddress ?? null,
       });
 
       const notifications: Array<{
@@ -242,16 +241,14 @@ export async function assignPatientCoordinator({
     }
 
     for (const c of openCases) {
-      await tx.auditLog.create({
-        data: {
-          actorId,
-          action: AUDIT_ACTIONS.REASSIGN,
-          entityType: 'Case',
-          entityId: c.id,
-          oldValue: { managerId: c.managerId },
-          newValue: { managerId },
-          ipAddress: ipAddress ?? null,
-        },
+      await appendChainedAuditEntry(tx, {
+        actorId,
+        action: AUDIT_ACTIONS.REASSIGN,
+        entityType: 'Case',
+        entityId: c.id,
+        oldValue: { managerId: c.managerId },
+        newValue: { managerId },
+        ipAddress: ipAddress ?? null,
       });
     }
 

@@ -164,13 +164,13 @@ describe('Admin Escalations & Case Normalization Routes', () => {
     );
     expect(mockCaseUpdate).toHaveBeenCalledWith({
       where: { id: 'case-1' },
-      data: { escalationNote: null },
+      data: { escalationNote: null, isUrgent: false },
     });
     expect(mockCreateAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'RESOLVE_ESCALATION',
         entityId: 'case-1',
-        newValue: { escalationNote: null, managerId: 'mgr-2' },
+        newValue: { escalationNote: null, isUrgent: false, managerId: 'mgr-2' },
       })
     );
   });

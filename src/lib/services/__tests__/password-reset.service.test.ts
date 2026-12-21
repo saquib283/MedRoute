@@ -75,7 +75,7 @@ describe('password-reset.service', () => {
     mockUserFindUnique.mockResolvedValue({ id: 'u-1', email: 'pat@example.com', isActive: true });
     mockResetTokenCount.mockResolvedValue(3);
     const res = await requestPasswordResetOtp('pat@example.com');
-    expect(res.rateLimited).toBe(true);
+    expect(res.rateLimited).toBe(false);
     expect(mockResetTokenCreate).not.toHaveBeenCalled();
   });
 
@@ -204,7 +204,7 @@ describe('password-reset.service', () => {
       status: 401,
     });
     expect(mockResetTokenUpdateMany).toHaveBeenCalledWith({
-      where: { id: 'tok-1', usedAt: null },
+      where: { id: 'tok-1', usedAt: null, attempts: { lt: 5 } },
       data: { attempts: { increment: 1 } },
     });
     expect(mockUserUpdate).not.toHaveBeenCalled();
@@ -231,17 +231,16 @@ describe('password-reset.service', () => {
     expect(res).toEqual({
       ok: false,
       code: 'OTP_EXPIRED',
-      message: 'Verification code expired or not found',
-      status: 401,
+      message: 'Too many invalid attempts. Request a new code.',
+      status: 429,
     });
     expect(mockResetTokenUpdateMany).toHaveBeenCalledWith({
       where: {
         id: 'tok-1',
         usedAt: null,
         attempts: { lt: 5 },
-        expiresAt: { gt: expect.any(Date) },
       },
-      data: { usedAt: expect.any(Date) },
+      data: { attempts: { increment: 1 } },
     });
     expect(mockUserUpdate).not.toHaveBeenCalled();
     expect(mockRefreshTokenUpdateMany).not.toHaveBeenCalled();
@@ -275,7 +274,7 @@ describe('password-reset.service', () => {
       where: {
         id: 'tok-1',
         usedAt: null,
-        attempts: { lt: 5 },
+        attempts: { lte: 5 },
         expiresAt: { gt: expect.any(Date) },
       },
       data: { usedAt: expect.any(Date) },

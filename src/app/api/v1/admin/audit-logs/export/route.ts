@@ -5,7 +5,8 @@
 
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { generateCSV, csvResponse } from '@/lib/api/csv-helper';
@@ -46,6 +47,23 @@ export async function GET(request: NextRequest) {
     ]);
 
     const csv = generateCSV(headers, rows);
+
+    await createAuditLog({
+      actorId: authUser!.userId,
+      action: AUDIT_ACTIONS.EXPORT,
+      entityType: 'AuditLog',
+      entityId: 'export',
+      newValue: {
+        entityType: entityType || null,
+        action: action || null,
+        exportedCount: logs.length,
+      },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
+      requestMethod: 'GET',
+      route: '/api/v1/admin/audit-logs/export',
+    });
+
     return csvResponse(csv, `audit-logs-${new Date().toISOString().split('T')[0]}.csv`);
   } catch (err) {
     console.error('[Audit Export Error]', err);

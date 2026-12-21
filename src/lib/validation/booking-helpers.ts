@@ -88,7 +88,28 @@ export function previewHotelStayCost(
   }
 }
 
-const UTC_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+const IST_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Kolkata',
+  weekday: 'short',
+});
+
+export const ALLOWED_APPOINTMENT_TRANSITIONS: Record<string, readonly string[]> = {
+  SCHEDULED: ['CONFIRMED', 'IN_PROGRESS', 'RESCHEDULED', 'CANCELLED'],
+  CONFIRMED: ['IN_PROGRESS', 'COMPLETED', 'RESCHEDULED', 'CANCELLED'],
+  RESCHEDULED: ['CONFIRMED', 'IN_PROGRESS', 'RESCHEDULED', 'CANCELLED'],
+  IN_PROGRESS: ['COMPLETED', 'CANCELLED'],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export function isValidAppointmentTransition(
+  currentStatus: string,
+  nextStatus: string
+): boolean {
+  if (currentStatus === nextStatus) return true;
+  const allowed = ALLOWED_APPOINTMENT_TRANSITIONS[currentStatus];
+  return Array.isArray(allowed) && allowed.includes(nextStatus);
+}
 
 export function formatDoctorDisplayName(fullName: string): string {
   const trimmed = (fullName || '').trim();
@@ -106,13 +127,15 @@ export function isDoctorAvailableOnDate(
   if (!Array.isArray(availableDays) || availableDays.length === 0) {
     return true;
   }
+  if (!(scheduledAt instanceof Date) || Number.isNaN(scheduledAt.getTime())) {
+    return false;
+  }
   const normalized = availableDays
     .filter((d): d is string => typeof d === 'string')
     .map((d) => d.trim().toUpperCase());
   if (normalized.length === 0) return true;
-  const utcDay = UTC_DAYS[scheduledAt.getUTCDay()];
-  const localDay = UTC_DAYS[scheduledAt.getDay()];
-  return normalized.includes(utcDay) || normalized.includes(localDay);
+  const istDay = IST_WEEKDAY_FORMATTER.format(scheduledAt).toUpperCase().slice(0, 3);
+  return normalized.includes(istDay);
 }
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
