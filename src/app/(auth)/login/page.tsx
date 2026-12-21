@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { toast } from '@/components/ui/Toast';
 import {
   ShieldCheck,
@@ -16,11 +15,14 @@ import {
   EyeOff,
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
   const t = useTranslations('auth.login');
+  const tShell = useTranslations('auth.shell');
   const tErrors = useTranslations('errors');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -225,15 +227,26 @@ export default function LoginPage() {
       {/* STEP 1: Credentials */}
       {step === 'credentials' && (
         <div className="space-y-6">
-          <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
-            {t('title')}
-          </h1>
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-50 border border-primary-100 text-primary-700 text-[11px] font-semibold tracking-wide">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary-500" aria-hidden="true" />
+              <span>{tShell('portalBadge')}</span>
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-[26px] leading-tight font-semibold text-surface-900 tracking-[-0.02em]">
+                {t('title')}
+              </h1>
+              <p className="text-sm text-surface-500 leading-relaxed">
+                {t('subtitle')}
+              </p>
+            </div>
+          </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
             {reasonNotice && (
               <div
                 role="status"
-                className="bg-warning-50 border border-warning-200 text-warning-900 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
+                className="bg-warning-50 border border-warning-200/80 text-warning-900 px-3.5 py-3 rounded-xl text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{t(reasonNotice)}</span>
@@ -243,38 +256,72 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
+                className="bg-danger-50 border border-danger-200/80 text-danger-800 px-3.5 py-3 rounded-xl text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
-            <Input
-              label={t('emailLabel')}
-              type="email"
-              placeholder={t('emailPlaceholder')}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              icon={<Mail className="w-4 h-4" />}
-            />
+            <div className="space-y-1.5">
+              <label
+                htmlFor="login-email"
+                className="block text-[13px] font-medium text-surface-700"
+              >
+                {t('emailLabel')}
+              </label>
+              <div className="relative group">
+                <Mail
+                  className="pointer-events-none w-4 h-4 text-surface-400 group-focus-within:text-primary-600 transition-colors absolute top-1/2 -translate-y-1/2 start-3.5"
+                  aria-hidden="true"
+                />
+                <input
+                  id="login-email"
+                  type="email"
+                  placeholder={t('emailPlaceholder')}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                  className="w-full h-12 ps-10 pe-4 text-sm text-surface-900 placeholder:text-surface-400 bg-surface-50/70 hover:bg-surface-50 focus:bg-white border border-surface-200 hover:border-surface-300 focus:border-primary-600 rounded-xl transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-primary-500/12"
+                />
+              </div>
+            </div>
 
-            <Input
-              label={t('passwordLabel')}
-              type={showPassword ? 'text' : 'password'}
-              placeholder={t('passwordPlaceholder')}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-              icon={<Lock className="w-4 h-4" />}
-              endAdornment={
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="login-password"
+                  className="block text-[13px] font-medium text-surface-700"
+                >
+                  {t('passwordLabel')}
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-[12.5px] font-medium text-primary-700 hover:text-primary-800 transition-colors rounded px-0.5 py-0.5"
+                >
+                  {t('forgotPassword')}
+                </Link>
+              </div>
+              <div className="relative group">
+                <Lock
+                  className="pointer-events-none w-4 h-4 text-surface-400 group-focus-within:text-primary-600 transition-colors absolute top-1/2 -translate-y-1/2 start-3.5"
+                  aria-hidden="true"
+                />
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={t('passwordPlaceholder')}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  className="w-full h-12 ps-10 pe-12 text-sm text-surface-900 placeholder:text-surface-400 bg-surface-50/70 hover:bg-surface-50 focus:bg-white border border-surface-200 hover:border-surface-300 focus:border-primary-600 rounded-xl transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-primary-500/12"
+                />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors rounded-md"
+                  className="w-11 h-11 absolute top-1/2 -translate-y-1/2 end-0.5 flex items-center justify-center text-surface-400 hover:text-surface-700 transition-colors rounded-lg"
                   aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                 >
                   {showPassword ? (
@@ -283,31 +330,43 @@ export default function LoginPage() {
                     <Eye className="w-4 h-4" aria-hidden="true" />
                   )}
                 </button>
-              }
-            />
+              </div>
+            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px]">
-              <label className="min-h-[44px] inline-flex items-center gap-2 cursor-pointer font-medium text-surface-600">
+            <div className="pt-0.5">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none text-[13px] text-surface-600 hover:text-surface-800 transition-colors py-1">
                 <input
                   type="checkbox"
                   checked={rememberEmail}
                   onChange={(e) => setRememberEmail(e.target.checked)}
-                  className="w-4 h-4 rounded border-surface-400 bg-white text-primary-600 focus:ring-primary-500 focus:ring-offset-0"
+                  className="w-4 h-4 rounded border-surface-300 accent-primary-600 text-primary-600 cursor-pointer"
                 />
                 <span>{t('rememberEmailShort')}</span>
               </label>
-              <Link
-                href="/forgot-password"
-                className="min-h-[44px] inline-flex items-center font-medium text-primary-700 hover:text-primary-800 transition-colors"
-              >
-                {t('forgotPassword')}
-              </Link>
             </div>
 
-            <Button type="submit" fullWidth isLoading={isLoading} size="lg">
-              {t('signInButton')}
-            </Button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="group w-full h-12 rounded-xl bg-gradient-to-b from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(20,108,98,0.55)] hover:shadow-[0_10px_22px_-8px_rgba(16,70,65,0.6)] transition-all duration-150 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+              ) : null}
+              <span>{t('signInButton')}</span>
+              {!isLoading && (
+                <ArrowRight
+                  className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl-flip"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
           </form>
+
+          <div className="border-t border-surface-100 pt-4 flex items-center justify-center gap-2 text-xs text-surface-500">
+            <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+            <span>{tShell('securityBadge')}</span>
+          </div>
         </div>
       )}
 
@@ -346,7 +405,7 @@ export default function LoginPage() {
                 required
                 autoFocus
                 autoComplete="one-time-code"
-                className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
+                className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-surface-50/70 focus:bg-white border border-surface-200 hover:border-surface-300 rounded-xl focus:outline-none focus:border-primary-600 focus:ring-4 focus:ring-primary-500/12 transition-all tabular-nums"
                 maxLength={6}
               />
             </div>
@@ -459,7 +518,7 @@ export default function LoginPage() {
                   required
                   autoFocus
                   autoComplete="one-time-code"
-                  className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 rounded-md focus:outline-none focus:border-primary-600 transition-colors tabular-nums"
+                  className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-surface-50/70 focus:bg-white border border-surface-200 hover:border-surface-300 rounded-xl focus:outline-none focus:border-primary-600 focus:ring-4 focus:ring-primary-500/12 transition-all tabular-nums"
                   maxLength={6}
                 />
               </div>

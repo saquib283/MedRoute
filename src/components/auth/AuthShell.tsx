@@ -19,7 +19,7 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
     pathname?.startsWith('/register') || pathname?.startsWith('/inquiry');
   const resolvedMaxWidth = maxWidth ?? (isWideRoute ? 'lg' : 'md');
   const containerMaxWidthClass =
-    resolvedMaxWidth === 'lg' ? 'max-w-2xl' : 'max-w-[420px]';
+    resolvedMaxWidth === 'lg' ? 'max-w-2xl' : 'max-w-[440px]';
 
   return (
     <div className="relative min-h-screen flex flex-col bg-surface-50 font-sans antialiased overflow-x-clip">
@@ -240,8 +240,12 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
         className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-4 sm:py-8"
       >
         <div
-          className={`w-full ${containerMaxWidthClass} bg-white/95 backdrop-blur-[2px] border border-surface-200 shadow-sm rounded-lg p-6 sm:p-8`}
+          className={`relative w-full ${containerMaxWidthClass} overflow-hidden bg-white/95 backdrop-blur-md border border-surface-200/80 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.10),0_2px_8px_-2px_rgba(15,23,42,0.04)] rounded-2xl p-7 sm:p-9`}
         >
+          <div
+            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-primary-700 via-primary-500 to-primary-400"
+            aria-hidden="true"
+          />
           {children}
         </div>
       </main>
