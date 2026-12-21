@@ -4,43 +4,23 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
+import { translateApiError } from '@/lib/i18n/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { toast } from '@/components/ui/Toast';
 import {
-  User,
-  Briefcase,
   ShieldCheck,
-  Building2,
-  Stethoscope,
-  Hotel as HotelIcon,
   Mail,
   Lock,
   Eye,
   EyeOff,
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
 } from 'lucide-react';
-
-const SHOW_DEMO_ACCOUNTS =
-  process.env.NODE_ENV !== 'production' ||
-  process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === 'true';
-
-const DEMO_ACCOUNTS = [
-  { roleKey: 'PATIENT', email: 'patient@afzalhealthcare.in', pass: 'Patient@123', icon: User },
-  { roleKey: 'MANAGER', email: 'manager@afzalhealthcare.in', pass: 'Manager@123', icon: Briefcase },
-  { roleKey: 'DOCTOR', email: 'doctor@afzalhealthcare.in', pass: 'Doctor@123', icon: Stethoscope },
-  { roleKey: 'HOSPITAL', email: 'fortis.ips@mediroute.in', pass: 'Hospital@123', icon: Building2 },
-  { roleKey: 'HOTEL', email: 'taj.concierge@afzalhealthcare.in', pass: 'Hotel@123', icon: HotelIcon },
-  { roleKey: 'ADMIN', email: 'admin@afzalhealthcare.in', pass: 'Admin@123', icon: ShieldCheck },
-];
 
 export default function LoginPage() {
   const router = useRouter();
   const t = useTranslations('auth.login');
-  const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -80,12 +60,6 @@ export default function LoginPage() {
     }, 0);
     return () => clearTimeout(timer);
   }, []);
-
-  const fillDemoAccount = (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError('');
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -334,57 +308,6 @@ export default function LoginPage() {
               {t('signInButton')}
             </Button>
           </form>
-
-          <div className="border-t border-surface-200 pt-4 text-center text-[13px] text-surface-600 space-y-0.5">
-            <p className="flex flex-wrap items-center justify-center gap-x-1">
-              <span>{t('newPatientPrompt')}</span>
-              <Link
-                href="/register"
-                className="inline-flex items-center min-h-[44px] px-1 font-medium text-primary-700 hover:text-primary-800 transition-colors"
-              >
-                {t('createAccount')}
-              </Link>
-            </p>
-            <Link
-              href="/inquiry"
-              className="inline-flex items-center justify-center gap-1 min-h-[44px] px-2 font-medium text-surface-600 hover:text-primary-700 transition-colors"
-            >
-              <span>{t('inquiryShortCta')}</span>
-              <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
-            </Link>
-          </div>
-
-          {/* Developer / QA Demo Role Credentials Disclosure (non-production or explicitly enabled) */}
-          {SHOW_DEMO_ACCOUNTS && (
-            <details className="border-t border-surface-200 pt-2 group">
-              <summary className="cursor-pointer list-none min-h-[44px] flex items-center justify-between text-[13px] font-medium text-surface-600 hover:text-surface-900 select-none">
-                <span>{t('demoAccountsHeading')}</span>
-                <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
-                <span className="text-surface-500 font-medium hidden group-open:inline">{t('hide')}</span>
-              </summary>
-              <div className="pt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                {DEMO_ACCOUNTS.map((acc) => {
-                  const IconComponent = acc.icon;
-                  const isSelected = email === acc.email;
-                  return (
-                    <button
-                      key={acc.roleKey}
-                      type="button"
-                      onClick={() => fillDemoAccount(acc.email, acc.pass)}
-                      className={`min-h-[44px] px-2 py-1.5 rounded-md text-[13px] font-medium border transition-colors flex items-center justify-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-white text-surface-700 hover:bg-surface-100 border-surface-300'
-                      }`}
-                    >
-                      <IconComponent className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{localizeEnumLabel(acc.roleKey, tEnums, 'role')}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
-          )}
         </div>
       )}
 
