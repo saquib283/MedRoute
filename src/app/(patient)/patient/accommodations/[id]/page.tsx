@@ -20,6 +20,7 @@ import { PriceTag } from '@/components/ui/PriceTag';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   getDefaultStayDates,
   previewHotelStayCost,
@@ -70,6 +71,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const t = useTranslations('patient.accommodations');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
+  const { format } = useCurrency();
 
   const roomOptions = useMemo(
     () => [
@@ -282,7 +284,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <span className="text-sm">{t('partnerHotelTag')}</span>
             </div>
           )}
-          <div className="absolute top-3 left-3 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
+          <div className="absolute top-3 start-3 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-success-400" /> {t('accreditedBadge')}
           </div>
         </div>
@@ -293,6 +295,8 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               <button
                 key={idx}
                 type="button"
+                aria-pressed={activeImageIndex === idx}
+                aria-label={`${hotel.name} #${idx + 1}`}
                 onClick={() => setActiveImageIndex(idx)}
                 className={`h-24 sm:h-28 rounded-lg overflow-hidden relative border-2 transition-colors ${
                   activeImageIndex === idx ? 'border-primary-600' : 'border-transparent opacity-75 hover:opacity-100'
@@ -485,7 +489,10 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-danger-700 bg-danger-50 border border-danger-200 rounded-md px-3 py-2">
+                <p
+                  role="alert"
+                  className="text-sm text-danger-700 bg-danger-50 border border-danger-200 rounded-md px-3 py-2"
+                >
                   {stayPreview.error || t('selectValidDatesError')}
                 </p>
               )}
@@ -514,10 +521,9 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           },
           {
             label: t('confirmGuestsTotal'),
-            value: `${Number(numGuests) || 2} · USD ${stayPreview.totalUsd.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })} (${selectedRoomType})`,
+            value: `${Number(numGuests) || 2} · ${format(stayPreview.totalUsd, undefined, {
+              sourceCurrency: 'USD',
+            })} (${roomOptions.find((o) => o.value === selectedRoomType)?.label || selectedRoomType})`,
           },
         ] satisfies ConfirmDialogDetail[]}
         confirmLabel={t('confirmReservationBtn')}

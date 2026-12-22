@@ -103,7 +103,7 @@ export function ReadinessChecklistCard({
               </span>
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded text-[11px] font-medium shrink-0 ${
+              className={`px-1.5 py-0.5 rounded text-xs font-medium shrink-0 ${
                 item.required
                   ? 'bg-primary-50 text-primary-700'
                   : 'bg-surface-100 text-surface-600'

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Noto_Sans, Noto_Sans_Arabic, Noto_Sans_Bengali } from "next/font/google";
+import { Plus_Jakarta_Sans, Noto_Sans } from "next/font/google";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import "./globals.css";
 import { GlobalProviders } from "@/components/GlobalProviders";
@@ -15,18 +15,6 @@ const notoSansCyrillic = Noto_Sans({
   subsets: ["latin", "latin-ext", "cyrillic"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-cyrillic",
-  display: "swap",
-});
-
-const notoSansArabic = Noto_Sans_Arabic({
-  subsets: ["arabic"],
-  variable: "--font-arabic",
-  display: "swap",
-});
-
-const notoSansBengali = Noto_Sans_Bengali({
-  subsets: ["bengali"],
-  variable: "--font-bengali",
   display: "swap",
 });
 
@@ -60,7 +48,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       data-scroll-behavior="smooth"
-      className={`${plusJakartaSans.variable} ${notoSansCyrillic.variable} ${notoSansArabic.variable} ${notoSansBengali.variable}`}
+      className={`${plusJakartaSans.variable} ${notoSansCyrillic.variable}`}
     >
       <body className="font-sans antialiased">
         <a

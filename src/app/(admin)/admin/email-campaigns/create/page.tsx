@@ -365,7 +365,7 @@ export default function CreateEmailCampaignPage() {
                     ? tCampaigns('warnScheduledTitle')
                     : tCampaigns('warnImmediateTitle')}
                 </p>
-                <p className="text-xs text-warning-700 mt-0.5 leading-relaxed">
+                <p className="text-xs text-warning-700 mt-0.5 leading-relaxed tabular-nums">
                   {deliveryMode === 'SCHEDULED'
                     ? scheduledAt
                       ? tCampaigns('warnScheduledBody', {

@@ -35,7 +35,7 @@
   "dashboard": {
     "welcomeBack": "Xush kelibsiz, {name}",
     "careOverview": "Davolanish sharhi",
-    "subtitle": "Keyingi muhim qadamlar, davolovchi jamoa kontaktlari va klinik bosqichlarni kuzating.",
+    "subtitle": "Keyingi qadamlar, davolovchi jamoangiz va davolanish bosqichlaringizni bir joyda koʻring.",
     "phaseProgress": "{total} bosqichdan {current}-bosqich",
     "gettingStarted": "Boshlangʻich bosqich",
     "upcomingVisitsSummary": "{appointments} ta rejalashtirilgan qabul · {documents} ta hujjat saqlangan",
@@ -48,7 +48,7 @@
     "loadErrorHeading": "Soʻnggi maʼlumotlarni yuklab boʻlmadi",
     "retryButton": "Qayta urinish",
     "assignedCareTeamTitle": "Biriktirilgan tibbiy jamoa",
-    "assignedCareTeamSubtitle": "Sizning koordinatoringiz, hamkor shifoxona va davolovchi mutaxassis.",
+    "assignedCareTeamSubtitle": "Koordinatoringiz, hamkor shifoxona va davolovchi shifokoringiz.",
     "coordinatorAssigning": "Ishingizga maxsus tibbiy koordinator biriktirilmoqda.",
     "assignedHospitalLabel": "Biriktirilgan shifoxona",
     "evaluatingHospitalMatch": "Mos shifoxona tanlanmoqda",
@@ -57,17 +57,37 @@
     "fallbackJourneyTitle": "Davolanish yoʻl xaritangiz",
     "fallbackJourneySubtitle": "Dastlabki koʻrikdan tiklanish va uyga qaytishgacha boʻlgan barcha bosqichlar.",
     "currentStageLabel": "Joriy bosqich:",
-    "preparingCaseTitle": "Tibbiy ishingiz tayyorlanmoqda",
-    "preparingCaseDesc": "Mutaxassislar rejangizni yakunlashi uchun yuqoridagi Keyingi harakatlar boʻlimini bajaring.",
+    "preparingCaseTitle": "Davolash rejangiz tayyorlanmoqda",
+    "preparingCaseDesc": "Shifokorlar rejangizni yakunlashi uchun yuqoridagi Keyingi harakatlar qadamlarini bajaring.",
     "coordinatorUpdateLabel": "Koordinator izohi",
     "phaseLabels": {
-      "INITIAL_REVIEW": { "label": "Koʻrib chiqish", "desc": "Kasallik tarixi va smeta" },
-      "PRE_OP": { "label": "Safar oldi", "desc": "Tibbiy viza va parvoz" },
-      "ADMISSION": { "label": "Davolanish", "desc": "Qabul va amaliyot" },
-      "ICU_WARD": { "label": "Statsionar", "desc": "Reanimatsiya va palata" },
-      "DISCHARGE": { "label": "Parvozga ruxsat", "desc": "Mehmonxona va Fit-to-Fly" },
-      "FOLLOW_UP": { "label": "Kuzatuv", "desc": "Masofaviy nazorat" }
-    }
+      "INITIAL_REVIEW": {
+        "label": "Koʻrib chiqish",
+        "desc": "Kasallik tarixi va smeta"
+      },
+      "PRE_OP": {
+        "label": "Safar oldi",
+        "desc": "Tibbiy viza va parvoz"
+      },
+      "ADMISSION": {
+        "label": "Davolanish",
+        "desc": "Qabul va amaliyot"
+      },
+      "ICU_WARD": {
+        "label": "Statsionar",
+        "desc": "Reanimatsiya va palatada tiklanish"
+      },
+      "DISCHARGE": {
+        "label": "Parvozga ruxsat",
+        "desc": "Mehmonxona va Fit-to-Fly"
+      },
+      "FOLLOW_UP": {
+        "label": "Kuzatuv",
+        "desc": "Uyga qaytgach onlayn nazorat"
+      }
+    },
+    "selectCaseAria": "Faol davolanish keysini tanlang",
+    "switchingCaseStatus": "Keys ma’lumotlari yangilanmoqda…"
   },
   "journey": {
     "title": "Mening tibbiy safarim",
@@ -78,7 +98,7 @@
     "noCasesDesc": "Siz uchun tibbiy ish ochilgach, davolanish xronologiyasi shu yerda koʻrinadi.",
     "defaultSubtitle": "Davolanish va tiklanish jarayonining qadamma-qadam koʻrinishi",
     "messageCoordinator": "{name} bilan bogʻlanish",
-    "planAcceptedToast": "Davolash rejasi qonuniy ravishda qabul qilindi va tasdiqlandi!",
+    "planAcceptedToast": "Davolash rejasi qabul qilindi va tasdiqlandi!",
     "planDeclinedToast": "Davolash rejasi rad etildi",
     "planActionFailed": "Amalni bajarib boʻlmadi",
     "planResponseError": "Javobingizni qayta ishlashda xatolik",
@@ -114,7 +134,7 @@
       "phases": {
         "review": "Ishni koʻrib chiqish va davolash rejasi",
         "travel": "Viza, parvoz va mehmonxona",
-        "care": "Operatsiyadan oldingi koʻrik va amaliyot",
+        "care": "Amaliyot oldi koʻrik va muolaja",
         "recovery": "Shifoxonada tiklanish va chiqish",
         "home": "Uyga qaytish va keyingi nazorat"
       },
@@ -132,12 +152,12 @@
         "recoveryDone": "Tiklanish va chiqish yakunlandi",
         "recoveryPending": "Amaliyotdan keyin boshlanadi",
         "homeDone": "Parvozga ruxsat berildi",
-        "homePending": "Ketishdan oldin rasmiylashtiriladi"
+        "homePending": "Jo‘nashdan oldin tasdiqlangan"
       },
       "items": {
         "inquiryReceived": "Tibbiy murojaat qabul qilindi",
         "reviewedWithHospital": "{hospital} bilan koʻrib chiqildi",
-        "initialReviewStarted": "Dastlabki klinik tahlil boshlandi",
+        "initialReviewStarted": "Dastlabki shifokor koʻrigi boshlandi",
         "planConfirmed": "Davolash rejasi tasdiqlandi",
         "planReadyForSign": "Koʻrib chiqish va imzolashingiz uchun tayyor",
         "planFinalizing": "Mutaxassislar jamoasi tomonidan tayyorlanmoqda",
@@ -156,19 +176,19 @@
         "hospitalAdmission": "Shifoxonaga yotqizish va amaliyot",
         "attendingSpecialist": "Davolovchi shifokor: {doctor}",
         "confirmedAfterEval": "Operatsiyadan oldingi koʻrikdan soʻng tasdiqlanadi",
-        "icuMonitoring": "Reanimatsiya / intensiv nazorat",
-        "postTreatmentObs": "Amaliyotdan keyingi kuzatuv",
-        "wardRecoveryTitle": "Shifoxona palatasida tiklanish",
-        "clinicalMonitoringAt": "{hospital} klinikasida tibbiy kuzatuv",
+        "icuMonitoring": "Reanimatsiyada yaqin nazorat",
+        "postTreatmentObs": "Muolajadan keyingi kuzatuv va palataga oʻtish",
+        "wardRecoveryTitle": "Shifoxona xonasida tiklanish",
+        "clinicalMonitoringAt": "{hospital} klinikasida shifokor kuzatuvi",
         "dailyRounds": "Shifokorlarning kunlik koʻrigi va koʻrsatkichlar nazorati",
         "postOpReview": "Amaliyotdan keyingi shifokor koʻrigi",
         "dischargeTitle": "Shifoxonadan chiqish xulosasi",
         "dischargeCondition": "Holati: {condition}",
         "dischargeUpcomingTitle": "Chiqish xulosasi va tavsiyalar",
-        "dischargeUpcomingSubtitle": "Mehmonxonada tiklanishga oʻtishdan oldin shifokor tomonidan beriladi",
+        "dischargeUpcomingSubtitle": "Mehmonxonada dam olishdan oldin shifokoringiz tomonidan beriladi",
         "fitToFlyTitle": "Parvozga tibbiy ruxsatnoma (Fit-to-Fly)",
         "fitToFlyCleared": "Shifokor uyga qaytish parvozi uchun tibbiy ruxsatnoma imzoladi",
-        "fitToFlyPending": "Qaytish parvozidan oldin shifokor tomonidan imzolanadi",
+        "fitToFlyPending": "Parvozdan oldin imzolangan tibbiy ruxsatnoma",
         "followUpsTitle": "{count} ta qaytishdan keyingi nazorat uchrashuvi",
         "nextFollowUp": "Keyingisi: {type}"
       },
@@ -190,24 +210,24 @@
       "doctorCol": "Shifokor",
       "costCol": "Narxi",
       "totalEstimatedCost": "Jami taxminiy xarajat",
-      "acceptanceRequired": "Rasmiy koʻrib chiqish va yuridik rozilik imzosi talab qilinadi",
+      "acceptanceRequired": "Rejani koʻrib chiqib, tasdiqlash uchun imzolang",
       "declinePlan": "Rejani rad etish",
       "signAcceptPlan": "Imzolash va qabul qilish",
-      "proofTitle": "Davolash rejasi rasman qabul qilindi",
-      "proofDesc": "Sizning elektron imzoingiz va SHA-256 hujjat xeshi tizimga doimiy muhrlandi.",
+      "proofTitle": "Davolash rejasi imzolandi va saqlandi",
+      "proofDesc": "Elektron imzoingiz va hujjatning oʻzgartirishdan himoya izi xavfsiz saqlandi.",
       "proofCode": "Tasdiq kodi: {code}",
       "viewCertificate": "Rasmiy sertifikatni koʻrish",
       "dismiss": "Yopish",
-      "modalTitle": "Raqamli rozilik va elektron imzo",
-      "modalSubtitle": "IT Act § 10A va HIPAA standartlari asosida yuridik tasdiq",
+      "modalTitle": "Davolash rejasini imzolash va qabul qilish",
+      "modalSubtitle": "Davolanish va viza taklifnomasini boshlash uchun qonuniy kuchga ega raqamli tasdiq.",
       "signerLabel": "Imzolovchining toʻliq ismi",
       "signerPlaceholder": "Elektron imzo uchun toʻliq ismingizni kiriting",
       "confirmAcceptanceBtn": "Imzolash va tasdiqlash",
       "planLabel": "Reja: {title}",
       "totalEstimatedCostLabel": "Jami taxminiy xarajat:",
-      "consent1": "Men Afzal Healthcare (MediRoute India) tibbiy koordinator va safar tashkilotchisi ekanligini, klinik masʼuliyat esa faqat davolovchi shifoxona zimmasida boʻlishini tasdiqlayman.",
-      "consent2": "Men Afzal Healthcare (MediRoute India) kompaniyasiga tibbiy hujjatlarim va diagnostik tasvirlarimni shifoxona konsiliumiga yuborishga ruxsat beraman.",
-      "consent3Prefix": "Men taxminiy xarajatlar smetasiga roziman va yakuniy hisob-kitob shifoxonadagi tekshiruvlardan soʻng ",
+      "consent1": "Men Afzal Healthcare (MediRoute India) faqat safar va jarayonni muvofiqlashtirishini, tibbiy davolash uchun masʼuliyat esa faqat davolovchi shifoxona zimmasida boʻlishini tushunaman.",
+      "consent2": "Men Afzal Healthcare (MediRoute India) ga davolash rejamni koʻrib chiqishlari uchun tibbiy hujjatlarim va tasvirlarimni shifoxona shifokorlariga yuborishga ruxsat beraman.",
+      "consent3Prefix": "Men ushbu taxminiy smetaga roziman va yakuniy hisob shifoxonadagi tekshiruvlardan soʻng belgilanishini tushunaman — ",
       "termsLinkText": "Foydalanish shartlari",
       "consent3Suffix": " ga muvofiq belgilanishini tushunaman.",
       "cancelBtn": "Bekor qilish",
@@ -263,11 +283,12 @@
       "followUpsHeading": "Rejalashtirilgan keyingi koʻriklar",
       "withDoctor": "Shifokor: {doctor}",
       "doctorTbd": "Shifokor tayinlanmoqda"
-    }
+    },
+    "selectCaseAria": "Faol davolanish keysini tanlang"
   },
   "roadmap": {
     "heading": "Davolanish va tiklanish bosqichlari",
-    "subheading": "Safar oldi koʻrigidan shifoxona muolajasi va uyga qaytish ruxsatigacha boʻlgan klinik qadamlar.",
+    "subheading": "Dastlabki koʻrikdan shifoxona davolanishi va uyga xavfsiz qaytishgacha boʻlgan barcha qadamlar.",
     "completedCount": "{total} tadan {completed} tasi bajarildi",
     "collapseCompleted": "Yakunlanganlarini yigʻish",
     "expandAll": "Barchasini ochish",
@@ -278,14 +299,14 @@
     "signedBy": "Imzolagan shifokor:",
     "attendingSpecialistDefault": "Davolovchi mutaxassis shifokor",
     "travelGuidance": "Safar boʻyicha tavsiya:",
-    "fitToFlyPendingDesc": "Jarayondan keyingi koʻrikdan soʻng davolovchi shifokoringiz Fit-to-Fly sertifikatini beradi.",
+    "fitToFlyPendingDesc": "Muolajadan keyingi koʻrikdan soʻng shifokoringiz Fit-to-Fly (parvozga ruxsat) sertifikatini imzolaydi.",
     "currentStageBadge": "Joriy bosqich",
     "completedDate": "Bajarildi: {date}",
     "noteLabel": "Izoh:",
     "stages": {
-      "PRE_OP": "Amaliyotdan oldingi koʻrik va ruxsat",
+      "PRE_OP": "Amaliyotdan oldingi koʻrik",
       "TREATMENT": "Shifoxonaga yotqizish va amaliyot",
-      "POST_OP": "Shifoxonada tiklanish va kuzatuv",
+      "POST_OP": "Shifoxonada tiklanish va parvarish",
       "DEFAULT": "Parvoz ruxsati va keyingi kuzatuv"
     },
     "outcomes": {
@@ -301,6 +322,19 @@
       "IN_PROGRESS": "Jarayonda",
       "ACTION_REQUIRED": "Harakat kerak",
       "PENDING": "Kelgusi"
+    },
+    "actions": {
+      "WAITING_ON_HOSPITAL": "Shifoxona javobi kutilmoqda",
+      "ISSUE_VIL": "Viza taklifnomasini yuklab olish",
+      "SIGN_FIT_TO_FLY": "Uchishga ruxsatnoma (Fit-to-Fly)",
+      "DISCHARGE_SUMMARY": "Chiqarish xulosasi",
+      "REVIEW_INVOICE": "Hisob-fakturani ko‘rish",
+      "VIEW_TREATMENT_PLAN": "Davolash rejasini ko‘rish",
+      "REVIEW_TREATMENT_PLAN": "Davolash rejasini ko‘rib chiqish",
+      "TRAVEL_ATTENDANTS": "Sayohat va hamrohlar",
+      "RECOVERY_CHECKIN": "Tiklanish tekshiruvi",
+      "VIEW_APPOINTMENTS": "Uchrashuvlarni ko‘rish",
+      "UPLOAD_RECORDS": "Hujjatlarni yuklash"
     }
   },
   "nextActions": {
@@ -316,8 +350,8 @@
     "allDoneActive": "Klinik jamoa va shaxsiy koordinatoringiz davolanishning keyingi bosqichini koʻrib chiqmoqda.",
     "viewTreatmentPlan": "Davolash rejasini koʻrish",
     "medicalProfile": "Tibbiy profil",
-    "consentErrorThreeBoxes": "Tasdiqlashdan oldin uchta huquqiy va klinik rozilik bandining barchasini belgilang.",
-    "consentErrorNameLength": "Elektron imzo uchun toʻliq qonuniy ism-sharifingizni (kamida 2 ta harf) kiriting.",
+    "consentErrorThreeBoxes": "Rejani qabul qilishdan oldin quyidagi uchta katakchani oʻqib belgilang.",
+    "consentErrorNameLength": "Imzolash uchun toʻliq ismingizni (kamida 2 ta harf) kiriting.",
     "consentErrorSubmit": "Davolash rejasi roziligini tasdiqlab boʻlmadi.",
     "consentErrorNetwork": "Davolash rejasini tasdiqlashda tarmoq xatoligi. Qayta urinib koʻring.",
     "consentSuccessToast": "Davolash rejasi tasdiqlandi! Endi koordinatoringiz viza taklifnomasini rasmiylashtirishi mumkin.",
@@ -325,7 +359,7 @@
     "followUpErrorNetwork": "Hisobotni yuborishda tarmoq xatoligi. Qayta urinib koʻring.",
     "followUpSuccessToast": "{milestone} davolovchi shifokor koʻrigi uchun yuborildi.",
     "planModalTitle": "Shifoxona davolash rejasi va smetasi",
-    "planModalSubtitle": "Viza taklifnomasi berilishidan oldin IT Act § 10A va HIPAA standartlari boʻyicha huquqiy tasdiqlash.",
+    "planModalSubtitle": "Viza taklifnomangizni (VIL) soʻrashimiz uchun ushbu rejani tasdiqlang.",
     "partnerHospitalLabel": "Hamkor shifoxona",
     "assignedPartnerHospital": "Biriktirilgan hamkor shifoxona",
     "attendingSpecialistLabel": "Masʼul shifokor",
@@ -335,17 +369,17 @@
     "hospitalStayLabel": "Shifoxonada yotish",
     "recoveryStayLabel": "Mehmonxonada tiklanish",
     "nightsUnit": "{count} tun",
-    "allInEstimateLabel": "Umumiy taxminiy smeta",
+    "allInEstimateLabel": "Umumiy smeta",
     "bookingDepositLabel": "Bandlov depoziti:",
     "packageInclusionsLabel": "Paketga kiritilgan",
     "exclusionsLabel": "Kiritilmagan",
     "specialistNotesLabel": "Mutaxassis shifokor izohi",
-    "consentConfirmedTitle": "Xabardor rozilik tasdiqlandi",
+    "consentConfirmedTitle": "Reja qabul qilindi va tasdiqlandi",
     "consentConfirmedDesc": "Tasdiqlangan sana: {date} ({by}). Endi koordinatoringiz shifoxonadan viza taklifnomasini chiqarishi mumkin.",
     "acceptedByClause": "imzolagan: {name}",
-    "consentCheckbox1": "Men Afzal Healthcare (MediRoute India) tibbiy koordinator ekanligini va klinik masʼuliyat toʻliq davolovchi shifoxona zimmasida boʻlishini tasdiqlayman.",
-    "consentCheckbox2": "Men Afzal Healthcare (MediRoute India) tizimiga tibbiy hujjatlarim va diagnostik tasvirlarimni shifoxona konsiliumiga yuborishga ruxsat beraman.",
-    "consentCheckbox3Prefix": "Men taxminiy xarajatlar smetasiga roziman va yakuniy hisob shifoxonadagi koʻrikdan soʻng aniqlanishini tushunaman: ",
+    "consentCheckbox1": "Men Afzal Healthcare (MediRoute India) faqat safar va jarayonni muvofiqlashtirishini, tibbiy davolash uchun masʼuliyat esa faqat davolovchi shifoxona zimmasida boʻlishini tushunaman.",
+    "consentCheckbox2": "Men Afzal Healthcare (MediRoute India) ga davolash rejamni koʻrib chiqishlari uchun tibbiy hujjatlarim va tasvirlarimni shifoxona shifokorlariga yuborishga ruxsat beraman.",
+    "consentCheckbox3Prefix": "Men ushbu taxminiy smetaga roziman va yakuniy hisob shifoxonadagi tekshiruvlardan soʻng belgilanishini tushunaman — ",
     "termsOfServiceLink": "Xizmat koʻrsatish shartlari",
     "signerLabel": "Imzolovchining toʻliq ism-sharifi",
     "signerPlaceholder": "Elektron imzo uchun toʻliq ismingizni yozing",
@@ -370,11 +404,26 @@
     "painScale10": "10 (Kuchli)",
     "woundStatusLabel": "Operatsiya joyi / jarohat bitish holati",
     "woundOptions": {
-      "CLEAN_DRY": { "label": "Toza, quruq va yaxshi bitmoqda", "desc": "Kesma atrofida qizarish, shish yoki ajralma yoʻq" },
-      "MILD_SWELLING": { "label": "Yengil shish yoki sezuvchanlik", "desc": "Isitmasiz operatsiyadan keyingi odatiy noqulaylik" },
-      "REDNESS_WARMTH": { "label": "Sezilarli qizarish yoki qizish", "desc": "Mutaxassis tomonidan jarohatni koʻrib chiqishni talab qiladi" },
-      "DRAINAGE_FEVER": { "label": "Ajralma, qon ketish yoki isitma (Shoshilinch)", "desc": "Zudlik bilan shifokor va koordinator eʼtiborini talab qiladi" },
-      "NOT_APPLICABLE": { "label": "Tegishli emas (jarrohliksiz tiklanish)", "desc": "Terapevtik / onkologik / konservativ kuzatuv" }
+      "CLEAN_DRY": {
+        "label": "Toza, quruq va yaxshi bitmoqda",
+        "desc": "Kesma atrofida qizarish, shish yoki ajralma yoʻq"
+      },
+      "MILD_SWELLING": {
+        "label": "Yengil shish yoki sezuvchanlik",
+        "desc": "Isitmasiz operatsiyadan keyingi odatiy noqulaylik"
+      },
+      "REDNESS_WARMTH": {
+        "label": "Sezilarli qizarish yoki qizish",
+        "desc": "Mutaxassis tomonidan jarohatni koʻrib chiqishni talab qiladi"
+      },
+      "DRAINAGE_FEVER": {
+        "label": "Ajralma, qon ketish yoki isitma (Shoshilinch)",
+        "desc": "Zudlik bilan shifokor va koordinator eʼtiborini talab qiladi"
+      },
+      "NOT_APPLICABLE": {
+        "label": "Tegishli emas (jarrohliksiz tiklanish)",
+        "desc": "Dori-darmon, onkologiya yoki jarrohliksiz kuzatuv"
+      }
     },
     "emergencyTitle": "Zudlik bilan shifokorga murojaat qiling",
     "emergencyDesc": "Isitma, jarohatdan ajralma/qon ketish yoki kuchli ogʻriq (9–10/10) boʻlsa, ushbu shaklni kutmasdan darhol shifokor koʻrigiga boring yoki 24/7 klinika raqamiga qoʻngʻiroq qiling.",
@@ -383,7 +432,34 @@
     "recoveryNotesLabel": "Tiklanish va harakatchanlik haqida izohlar",
     "recoveryNotesPlaceholder": "Oʻzingizni qanday his qilayotganingiz, harakatlanish, ishtaha, dorilar yoki savollaringizni yozing...",
     "submitFollowUpAlertBtn": "Shifokorni shoshilinch ogohlantirish uchun yuborish",
-    "submitFollowUpBtn": "Tiklanish hisobotini yuborish"
+    "submitFollowUpBtn": "Tiklanish hisobotini yuborish",
+    "dynamic": {
+      "reuploadRejectedTitle": "Rad etilgan hujjatni almashtiring: {category}",
+      "reuploadRejectedWithNoteDesc": "Koordinator izohi: {note}",
+      "reuploadRejectedDesc": "Yuklangan {category} o‘rniga aniqroq nusxa kerak.",
+      "reuploadRejectedCta": "Hujjatni almashtirish",
+      "acceptPlanTitle": "Davolash rejasini ko‘rib chiqing va tasdiqlang",
+      "acceptPlanDesc": "{procedureName} — Umumiy smeta {currency} {amount} ({hospitalDays} kun shifoxona + {recoveryDays} kun tiklanish).",
+      "acceptPlanCta": "Davolash rejasini ko‘rish",
+      "uploadDiagnosticsTitle": "Diagnostika natijalari va tasvirlarni yuklang",
+      "uploadDiagnosticsDesc": "Shifokor davolash rejasini tuzishi uchun MRT/KT xulosalari, laboratoriya tahlillari yoki kardiologiya natijalarini yuklang.",
+      "uploadDiagnosticsCta": "Tibbiy hujjatlarni yuklash",
+      "uploadPassportTitle": "Pasportning asosiy sahifasini yuklang",
+      "uploadPassportDesc": "Shifoxonadan viza taklifnomasi (VIL) olish uchun kamida 6 oy amal qiladigan pasport sahifasi kerak.",
+      "uploadPassportCta": "Pasportni yuklash",
+      "uploadVisaTitle": "Tasdiqlangan e-Medical vizani (MED) yuklang",
+      "uploadVisaDesc": "Tasdiqlangan Hindiston tibbiy vizangizni yuklang — koordinator shifoxonaga yotqizish va kelish roʻyxatini tayyorlaydi.",
+      "uploadVisaCta": "Vizani yuklash",
+      "submitFlightTitle": "Parvoz ma’lumotlari va MED-X hamrohlarini kiriting",
+      "submitFlightDesc": "Aeroportda kutib olish uchun kelish reysi va hamrohlik qiluvchi shaxslar ma’lumotlarini yuboring.",
+      "submitFlightCta": "Sayohat ma’lumotlarini qo‘shish",
+      "settleBillsTitle": "{count} ta kutilayotgan shifoxona hisobini koʻrib chiqing va toʻlang",
+      "settleBillsDesc": "Yakuniy chiqarish va uchishga ruxsat olishdan oldin shifoxona hisob-kitobini yopish kerak.",
+      "settleBillsCta": "To‘lovlarni ko‘rish",
+      "followUpTitle": "{label} tekshiruvini to‘ldiring",
+      "followUpDesc": "Davolovchi shifokor uchun og‘riq darajasi, jarohat bitishi va tiklanish holatingizni kiriting.",
+      "followUpCta": "Tiklanish hisobotini yuborish"
+    }
   },
   "accommodations": {
     "title": "Tiklanish mehmonxonalari va hamkor maskanlar",
@@ -402,7 +478,7 @@
     "cancelReservation": "Bandlovni bekor qilish",
     "nearbyHotels": "Shifoxona yaqinidagi hamkor mehmonxonalar ({count})",
     "noHotelsTitle": "Hozircha hamkor mehmonxonalar qoʻshilmagan",
-    "noHotelsDesc": "Shifoxonangiz yaqinidagi tavsiya etilgan mehmonxonalar uchun koordinatoringizga yozing.",
+    "noHotelsDesc": "Shifoxonangiz yaqinidagi hamkor mehmonxonalar bo‘yicha koordinatoringizga yozing.",
     "distanceFromHospital": "Shifoxonadan {km} km",
     "nightlyRate": "Tungi narx",
     "detailsBtn": "Batafsil",
@@ -441,9 +517,9 @@
     "accreditedBadge": "Akkreditatsiyali tiklanish mehmonxonasi",
     "partnerHotelTag": "Hamkor tiklanish mehmonxonasi",
     "overviewHeading": "Mehmonxona haqida umumiy maʼlumot",
-    "defaultDescription": "Toʻsiqsiz tiklanish xonalari, maxsus tibbiy konsyerj va shifoxonaga qulay transfer xizmatiga ega hamkor mehmonxona.",
+    "defaultDescription": "Toʻsiqsiz tiklanish xonalari, bemorlarga yordam va shifoxonaga qulay transfer xizmatiga ega hamkor mehmonxona.",
     "hospitalityTitle": "Tiklanish uchun mos mehmondoʻstlik",
-    "hospitalityDesc": "Toʻsiqsiz xonalar, parhez ovqatlanishni muvofiqlashtirish va FRRO Form 'C' roʻyxat yordami.",
+    "hospitalityDesc": "Toʻsiqsiz xonalar, shifokor tavsiyasiga mos ovqatlanish va kelish roʻyxati (Form 'C') boʻyicha yordam.",
     "shuttleTitle": "Shifoxonagacha yaqin masofa",
     "shuttleDesc": "{hospital}dan {km} km uzoqlikda.",
     "amenitiesHeading": "Bemor va hamrohlar uchun sharoitlar",
@@ -461,16 +537,25 @@
     "selectValidDatesError": "Toʻgʻri sanalarni tanlang.",
     "confirmedStayTotal": "Tasdiqlangan umumiy summa",
     "confirmHotelStayBtn": "Mehmonxonani tasdiqlash",
-    "freeCancelNote": "Kelishdan oldin bepul bekor qilish.",
+    "freeCancelNote": "Joylashishdan oldin bepul bekor qilish.",
     "confirmBookingTitle": "Tiklanish mehmonxonasi bandlovi tasdiqlansinmi?",
-    "confirmBookingMsg": "Tasdiqlash hamkor mehmonxonada xonani band qiladi va vaucherni tibbiy ishingizga biriktiradi. Kelishdan oldin bepul bekor qilish mavjud.",
+    "confirmBookingMsg": "Tasdiqlash hamkor mehmonxonada ushbu xonani band qiladi va vaucheringizni davolanish keysingizga bog‘laydi. Joylashishdan oldin bepul bekor qilish mumkin.",
     "confirmHotelName": "Mehmonxona nomi",
     "confirmCheckInOut": "Kirish → Chiqish",
     "confirmGuestsTotal": "Mehmonlar / Taxminiy summa",
     "roomTypes": {
-      "deluxe": { "value": "Reklinerli Deluxe tibbiy lyuks", "desc": "Toʻsiqsiz yuvinish xonasi, elektr rekliner va hamshira chaqiruv tugmasi" },
-      "executive": { "value": "Hamroh va oila uchun Executive lyuks", "desc": "Alohida hamroh yotoqxonasi va kichik oshxona" },
-      "standard": { "value": "Standart tiklanish xonasi", "desc": "Shifoxona yaqinidagi liftli tinch qavat" }
+      "deluxe": {
+        "value": "Reklinerli Deluxe tibbiy lyuks",
+        "desc": "Toʻsiqsiz yuvinish xonasi, elektr rekliner va hamshira chaqiruv tugmasi"
+      },
+      "executive": {
+        "value": "Hamroh va oila uchun Executive lyuks",
+        "desc": "Alohida hamroh yotoqxonasi va kichik oshxona"
+      },
+      "standard": {
+        "value": "Standart tiklanish xonasi",
+        "desc": "Shifoxona yaqinidagi liftli tinch qavat"
+      }
     }
   },
   "billing": {
@@ -479,9 +564,9 @@
     "copiedToast": "{label} nusxalandi ({value}).",
     "copyError": "{label} nusxalab boʻlmadi.",
     "swiftLabel": "SWIFT kodi",
-    "escrowLabel": "Eskrou hisob raqami",
+    "escrowLabel": "Himoyalangan (eskrou) hisob raqami",
     "swiftCopyAria": "SWIFT kodini nusxalash",
-    "escrowCopyAria": "Eskrou hisob raqamini nusxalash",
+    "escrowCopyAria": "Hisob raqamini nusxalash",
     "fetchError": "Shifoxona hisob-fakturalarini yuklab boʻlmadi.",
     "fetchConnectionError": "Toʻlov xizmatiga ulanib boʻlmadi. Aloqani tekshirib qayta urinib koʻring.",
     "validationInvalidAmount": "Noldan katta toʻgʻri toʻlov summasini kiriting.",
@@ -492,7 +577,7 @@
     "loadErrorTitle": "Hisob-fakturalarni yuklab boʻlmadi",
     "retry": "Qayta urinish",
     "emptyTitle": "Hozircha shifoxona hisob-fakturalari chiqarilmagan",
-    "emptyDesc": "Davolash rejangiz tasdiqlanishi bilan shaxsiy koordinatoringiz dastlabki smeta va batafsil hisoblarni shu yerda joylaydi.",
+    "emptyDesc": "Davolash rejangiz tayyorlanishi bilan koordinatoringiz taxminiy smetalar va batafsil shifoxona hisoblarini shu yerda joylaydi.",
     "issuedDate": "Chiqarildi: {date}",
     "totalInvoice": "Jami summa",
     "balanceDue": "Toʻlanadigan qoldiq:",
@@ -506,12 +591,12 @@
     "colQty": "Soni",
     "colUnitRate": "Birlik narxi",
     "colAmount": "Summa",
-    "netInvoicedTotal": "Hisob-faktura boʻyicha jami",
+    "netInvoicedTotal": "Jami hisob",
     "notePrefix": "Izoh:",
-    "officialFooter": "Rasmiy shifoxona hisoboti — toʻlov tasdiqlangach kvitansiya yangilanadi",
+    "officialFooter": "Rasmiy shifoxona hisobi — toʻlov tasdiqlangach kvitansiya yangilanadi",
     "downloadPdf": "PDF hisob-fakturani yuklash",
     "payBalance": "Qoldiqni toʻlash",
-    "modalTitle": "Shifoxona hisob-fakturasini toʻlash",
+    "modalTitle": "Shifoxona hisobini toʻlash",
     "remainingDue": "Toʻlanadigan qolgan summa",
     "paymentAmountLegend": "Toʻlov miqdori",
     "fullBalanceOption": "Toʻliq qolgan summa",
@@ -520,16 +605,16 @@
     "installmentAmountLabel": "Toʻlov summasi ({currency})",
     "upToPlaceholder": "Maksimal {max}",
     "settlementMethodLabel": "Toʻlov usuli",
-    "wireDetailsTitle": "Xalqaro bank oʻtkazmasi rekvizitlari",
+    "wireDetailsTitle": "Qabul qiluvchi bank rekvizitlari (xalqaro oʻtkazma)",
     "beneficiaryLabel": "Qabul qiluvchi",
     "beneficiaryValue": "Afzal Healthcare Escrow",
     "bankBranchLabel": "Bank va filial",
     "bankBranchValue": "HDFC Bank, Fort Mumbai",
     "swiftCodeLabel": "SWIFT / BIC kodi",
-    "escrowAccountLabel": "Eskrou hisob raqami",
+    "escrowAccountLabel": "Himoyalangan hisob (eskrou)",
     "wireMemoNotePrefix": "Oʻtkazma izohiga hisob-faktura raqamini kiriting: ",
-    "wireMemoNoteSuffix": ", soʻngra moliya boʻlimini xabardor qilish uchun quyida bank UTR/SWIFT raqamini yozing.",
-    "insuranceNote": "Shifoxona hisob-kitobi uchun sugʻurta kompaniyangizning Toʻlov kafolati (GOP) yoki daʼvo raqamini quyida kiriting.",
+    "wireMemoNoteSuffix": ", soʻng moliya jamoamiz tezda topishi uchun quyida bank oʻtkazmasi raqamini kiriting.",
+    "insuranceNote": "Shifoxona sugʻurta qoplamasini tekshirishi uchun quyida sugʻurta kafolat xati (GOP) yoki daʼvo raqamini kiriting.",
     "refLabelWire": "SWIFT / Bank oʻtkazmasi raqami",
     "refLabelInsurance": "Sugʻurta polisi / Kafolat xati raqami",
     "refLabelCard": "Toʻlov maʼlumotnomasi (Ixtiyoriy)",
@@ -540,7 +625,7 @@
     "confirmCardBtn": "Karta orqali toʻlovni tasdiqlash",
     "submitRefBtn": "Oʻtkazma raqamini yuborish",
     "confirmTitle": "Hisob-faktura toʻlovi tasdiqlansinmi?",
-    "confirmMessage": "Ushbu toʻlovni yuborish shifoxona hisoboti boʻyicha toʻlovni qayd etadi va rasmiy kvitansiyangizni yangilaydi.",
+    "confirmMessage": "Ushbu toʻlov shifoxona hisobingizga kiritiladi va rasmiy kvitansiyangizni yangilaydi.",
     "confirmDetailInvoice": "Hisob-faktura #",
     "confirmDetailAmount": "Valyuta va toʻlanadigan summa",
     "confirmDetailMethod": "Toʻlov usuli",
@@ -574,17 +659,33 @@
       },
       "WIRE_TRANSFER": {
         "label": "Xalqaro bank oʻtkazmasi (SWIFT / IBAN)",
-        "desc": "Shifoxona eskrou hisobiga toʻgʻridan-toʻgʻri oʻtkazma"
+        "desc": "Shifoxonaning himoyalangan hisobiga xalqaro bank oʻtkazmasi"
       },
       "INSURANCE_DIRECT": {
         "label": "Sugʻurta kompaniyasi orqali toʻlov",
         "desc": "Sugʻurtalovchining kafolat xati boʻyicha"
+      },
+      "UPI": {
+        "label": "UPI (Mavjud emas)"
       }
-    }
+    },
+    "gatewayUnavailableOptionDesc": "Toʻgʻridan-toʻgʻri onlayn toʻlov hozircha yoqilmagan",
+    "gatewayUnavailableNotice": "Toʻgʻridan-toʻgʻri karta va UPI toʻlovlari hozircha mavjud emas. Koordinatoringiz tasdiqlashi uchun bank oʻtkazmasi yoki sugʻurta kafolati raqamini yuboring.",
+    "pendingVerificationToast": "{ref} raqami koordinator tasdiqlashi uchun yuborildi. Balans tasdiqlangandan keyin yangilanadi.",
+    "pendingVerificationTitle": "To‘lov ma’lumotnomasi yuborildi — Tasdiqlash kutilmoqda",
+    "pendingVerificationDesc": "{statementNo} bo‘yicha yuborgan raqamingiz koordinator tekshiruviga kiritildi. Mablag‘ tasdiqlanmaguncha balans va kvitansiya o‘zgarmaydi.",
+    "claimRefLabel": "Ariza raqami:",
+    "claimRefCopyLabel": "Ariza raqami",
+    "claimRefCopyAria": "Ariza raqamini nusxalash",
+    "copyBtn": "Nusxalash",
+    "wireConfirmWithCoordinatorNote": "Xalqaro oʻtkazma yuborishdan oldin qabul qiluvchi bank rekvizitlarini rasmiy PDF hisobda yoki koordinatoringiz bilan tekshirib oling.",
+    "confirmTitleVerification": "To‘lov raqamini tekshiruvga yuborasizmi?",
+    "confirmMessageVerification": "Bank oʻtkazmalari va sugʻurta kafolat xatlari avval moliya jamoamiz tomonidan tekshiriladi. Mablagʻ tasdiqlangach balans va rasmiy kvitansiya yangilanadi.",
+    "confirmBtnVerification": "Tekshiruvga yuborish"
   },
   "messages": {
     "title": "Koordinator bilan xabarlashuv",
-    "subtitle": "Biriktirilgan Afzal Healthcare koordinatoringiz bilan bevosita himoyalangan muloqot.",
+    "subtitle": "Afzal Healthcare koordinatoringiz bilan bevosita himoyalangan chat.",
     "loadErrorFallback": "Yozishmalar tarixini yuklab boʻlmadi.",
     "loadNetworkError": "Koordinator chatiga ulanib boʻlmadi. Aloqani tekshirib qayta urinib koʻring.",
     "noCoordinatorError": "Hali shaxsiy koordinator biriktirilmagan.",
@@ -594,7 +695,7 @@
     "assignedBadge": "Biriktirilgan",
     "coordinatorSubline": "Shaxsiy koordinator • {email} • Odatda 2–4 soat ichida javob beradi",
     "coordinatorAwaitingDesc": "Koordinator tayinlanishi bilan shu yerda aloqaga chiqadi.",
-    "encryptedChannel": "Shifrlangan aloqa kanali",
+    "encryptedChannel": "Himoyalangan chat",
     "refreshAria": "Xabarlarni yangilash",
     "retry": "Qayta urinish",
     "emptyTitle": "Koordinator bilan toʻgʻridan-toʻgʻri aloqa",
@@ -617,20 +718,20 @@
     }
   },
   "grievance": {
-    "title": "Yordam, murojaatlar va shikoyatlarni koʻrib chiqish",
-    "subtitle": "NABH Bemor huquqlari standartlari doirasida davolanish, toʻlov yoki turar joy boʻyicha murojaat yuboring.",
+    "title": "Yordam va murojaatlar",
+    "subtitle": "Davolanish, toʻlov yoki turar joy bilan bogʻliq har qanday muammoni yozing. Biz NABH bemor huquqlari muddatlari asosida javob beramiz.",
     "fetchError": "Murojaatlar roʻyxatini yuklab boʻlmadi",
     "submitSuccessToast": "Murojaat roʻyxatga olindi: {ticket}",
     "submitErrorFallback": "Murojaatni yuborib boʻlmadi",
     "networkError": "Murojaat yuborishda tarmoq xatoligi. Qayta urinib koʻring.",
     "missingFieldsError": "Yuborishdan oldin mavzu va batafsil tavsifni kiriting.",
     "emergencyBannerTitle": "Shoshilinch tibbiy holat — javob kutib oʻtirmang",
-    "slaBannerTitle": "Rejali xizmat koʻrsatish muddati (48 soatda javob · 7 kunda yechim)",
-    "emergencyBannerDesc": "Bu yerdagi murojaatlar 48 soat ichida koʻrib chiqiladi va shoshilinch yordam uchun moʻljallanmagan. Kuchli ogʻriq, qon ketishi, nafas qisilishi yoki yuqori isitmada darhol tez yordamga murojaat qiling.",
+    "slaBannerTitle": "Javob berish muddatlari (Rejali: 48 soatda javob · 7 kunda yechim)",
+    "emergencyBannerDesc": "Bu yerdagi murojaatlar 48 soat ichida oʻqiladi va favqulodda holatlar uchun moʻljallanmagan. Agar bemorda kuchli ogʻriq, qon ketish, nafas qisilishi, koʻkrak ogʻrigʻi yoki yuqori isitma boʻlsa, darhol tez yordamga qoʻngʻiroq qiling yoki eng yaqin shifoxonaning shoshilinch boʻlimiga boring.",
     "slaBannerDesc": "Ushbu boʻlim muvofiqlashtirish, mehmonxona, viza yoki hisob-fakturalar boʻyicha murojaatlarni 48 soat ichida koʻrib chiqadi. Shoshilinch holatlarda 24/7 klinika raqamiga qoʻngʻiroq qiling.",
     "emergencyCall112": "Hindiston tez yordam: 112",
     "clinicalDeskCall": "24/7 Klinik boʻlim: +91 11 4050 1122",
-    "trackedSla": "SLA nazorati",
+    "trackedSla": "Javob muddati",
     "formTitle": "Yangi murojaat yuborish",
     "categoryLabel": "Yoʻnalish",
     "severityLabel": "Muhimlik darajasi",
@@ -638,14 +739,14 @@
     "subjectPlaceholder": "Murojaatning qisqa mazmuni...",
     "descriptionLabel": "Batafsil tavsif",
     "descriptionPlaceholder": "Nima boʻlganini, sanalarni, shifoxona nomini va qanday yordam kerakligini yozing...",
-    "submitEmergencyBtn": "Shoshilinch eskalatsiyani yuborish (Rejali navbat)",
+    "submitEmergencyBtn": "Shoshilinch soʻrov yuborish (favqulodda holatlar uchun emas)",
     "submitTicketBtn": "Murojaat yuborish",
     "categories": {
       "CLINICAL_COORDINATION": "Klinik va shifokor muvofiqlashtiruvi",
       "BILLING_TRANSPARENCY": "Toʻlov va hisob-fakturalar shaffofligi",
       "ACCOMMODATION_TRANSPORT": "Mehmonxona va transferlar",
-      "VISA_DELAYS": "Viza va Hindistonda roʻyxat (FRRO)",
-      "STAFF_CONDUCT": "Xodimlar muomalasi va xizmat koʻrsatish",
+      "VISA_DELAYS": "Viza va Hindistonda roʻyxatdan oʻtish",
+      "STAFF_CONDUCT": "Xodimlar muomalasi va xizmat sifati",
       "PRIVACY_DATA": "Maʼlumotlar maxfiyligi va hujjatlar"
     },
     "severities": {
@@ -660,18 +761,20 @@
     "resolutionSummaryLabel": "Koʻrib chiqish natijasi:",
     "filedDate": "Yuborildi: {date}",
     "resLeftHours": "7 kunlik muddatdan {hours} soat qoldi",
-    "resOverdue": "Hal etish muddati oʻtgan — ustuvor koʻrib chiqish",
+    "resOverdue": "7 kundan oshdi — jamoamiz ustuvor koʻrib chiqmoqda",
     "acknowledged": "Qabul qilindi",
-    "ackWithinHours": "{hours} soat ichida tasdiq",
-    "ackOverdue": "48 soatlik tasdiqlash muddati oʻtdi",
-    "confirmCriticalTitle": "Jiddiy murojaat yuborilsinmi (Shoshilinch boʻlim emas)?",
+    "ackWithinHours": "{hours} soat ichida javob kutilmoqda",
+    "ackOverdue": "48 soatlik javob muddati oʻtdi",
+    "confirmCriticalTitle": "Jiddiy murojaat yuborilsinmi (favqulodda liniya emas)?",
     "confirmHighTitle": "Yuqori ustuvorlikdagi murojaat yuborilsinmi?",
     "confirmMessage": "Muhim eslatma: Bu yerdagi murojaatlar 48 soat ichida koʻrib chiqiladi va shoshilinch tibbiy yordam uchun moʻljallanmagan. Agar bemorda kuchli ogʻriq, qon ketish yoki nafas qisilishi boʻlsa, darhol tez yordamga (112) qoʻngʻiroq qiling.",
     "confirmDetailSeverity": "Muhimlik darajasi",
     "confirmDetailCategorySubject": "Yoʻnalish / Mavzu",
-    "confirmSeverityCritical": "Jiddiy — Klinik ogohlantirish",
+    "confirmSeverityCritical": "Jiddiy — Salomatlik masalasi (favqulodda liniya emas)",
     "confirmSeverityHigh": "Yuqori — Shoshilinch muvofiqlashtirish masalasi",
-    "confirmBtn": "Tasdiqlash va yuborish"
+    "confirmBtn": "Murojaatni yuborish",
+    "loadErrorTitle": "Murojaatlaringizni yuklab bo‘lmadi",
+    "retryBtn": "Qayta urinish"
   },
   "privacy": {
     "title": "Maxfiylik, roziliklar va maʼlumotlarni yuklash",
@@ -681,32 +784,38 @@
     "exportError": "Hozir shaxsiy maʼlumotlar arxivini yaratib boʻlmadi.",
     "exportSuccessToast": "Salomatlik va maxfiylik hujjatlaringiz arxivi yuklab olindi.",
     "exportNetworkError": "Maʼlumotlarni tayyorlashda tarmoq xatoligi. Qayta urinib koʻring.",
-    "bannerTitlePrefix": "Hindiston DPDP qonuni va HIPAA himoyasida ",
-    "dsarGlossaryLabel": "(Kirish huquqi)",
-    "bannerDesc": "Siz shaxsiy va tibbiy yozuvlaringizni koʻrish, yuklab olish, tuzatish yoki rozilikni qaytarib olish huquqiga egasiz. Pasport kabi nozik maʼlumotlar AES-256 bilan shifrlangan.",
-    "card1Title": "AES-256 shifrlash",
-    "card1Desc": "Pasport raqamlari va shaxsiy maʼlumotlar alohida shifrlash kalitlari bilan himoyalangan holda saqlanadi.",
-    "card2Title": "Kirish auditi jurnali",
-    "card2Desc": "Har bir koʻrik, konsultatsiya va fayl yuklab olish HIPAA § 164.312(b) boʻyicha audit jurnaliga yoziladi.",
-    "card3Title": "Faqat biriktirilgan shifoxona bilan almashish",
+    "bannerTitlePrefix": "Tibbiy maxfiyligingiz himoyalangan ",
+    "dsarGlossaryLabel": "(Nusxa olish huquqingiz)",
+    "bannerDesc": "Siz shaxsiy va tibbiy yozuvlaringizni istalgan vaqtda koʻrish, yuklab olish, tuzatish yoki rozilikni qaytarib olishingiz mumkin. Pasport kabi shaxsiy maʼlumotlar shifrlangan holda xavfsiz saqlanadi.",
+    "card1Title": "Kuchli shifrlash",
+    "card1Desc": "Pasport raqami va shaxsiy maʼlumotlaringiz alohida noyob kalitlar bilan shifrlanadi — ularni begona hech kim oʻqiy olmaydi.",
+    "card2Title": "Kirishlar tarixi",
+    "card2Desc": "Har safar kimdir hujjatingizni koʻrsa, qabul oʻtkazsa yoki fayl yuklab olsa, bu avtomatik qayd etiladi.",
+    "card3Title": "Faqat jamoangiz bilan ulashiladi",
     "card3Desc": "Tibbiy yozuvlar faqat sizning davolanishingizga masʼul shifoxona va koordinatorlarga koʻrinadi.",
     "consentsTitle": "Imzolangan roziliklar va sertifikatlar",
-    "consentsSubtitle": "Davolanish davomida elektron imzolangan ruxsatnomalar",
+    "consentsSubtitle": "Davolanish davomida imzolagan ruxsatnomalaringiz",
     "emptyTitle": "Imzolangan roziliklar mavjud emas",
     "emptyDesc": "Raqamli roziliklar imzolangandan soʻng shu yerda paydo boʻladi.",
-    "signedMeta": "Imzolangan: {date} · Nazorat xeshi: {hash}…",
+    "signedMeta": "Imzolangan: {date} · Tekshiruv kodi: {hash}…",
     "verifyProof": "Haqiqiyligini tekshirish",
-    "dpoTitle": "Rozilikni bekor qilish va maxfiylik soʻrovlari",
+    "dpoTitle": "Rozilikni bekor qilish va maxfiylik yordami",
     "dpoPrefix": "Maʼlumotlarni himoya qilish boʻlimiga yozing: ",
     "dpoSuffix": " yoki shaxsiy koordinatoringizga xabar qoldiring.",
     "privacyPolicyLink": "Maxfiylik siyosati",
-    "confirmTitle": "Shifrlanmagan tibbiy maʼlumotlar eksporti yuklab olinsinmi?",
-    "confirmMessage": "Maxfiylik eslatmasi: Yuklab olinayotgan DSAR faylida shifrlanmagan shaxsiy tibbiy maʼlumotlar (PHI), kasallik tarixi va roziliklar mavjud. Faylni himoyalangan qurilmada saqlang va umumiy kompyuterlarda qoldirmang.",
+    "confirmTitle": "Tibbiy maʼlumotlaringizning ochiq nusxasini yuklab olasizmi?",
+    "confirmMessage": "Iltimos, bu faylni ehtiyotkorlik bilan saqlang: unda shaxsiy tibbiy maʼlumotlaringiz, kasallik tarixingiz va imzolangan roziliklaringiz ochiq holda boʻladi. Uni faqat oʻz qurilmangizdagi yopiq papkada saqlang va umumiy kompyuterlarga yuklab olmang.",
     "confirmDetailTypeLabel": "Eksport turi",
-    "confirmDetailTypeValue": "Shaxsiy tibbiy va roziliklar DSAR eksporti (Shifrlanmagan PHI)",
+    "confirmDetailTypeValue": "Tibbiy maʼlumotlar va roziliklar (ochiq nusxa)",
     "confirmDetailFormatLabel": "Format",
     "confirmDetailFormatValue": "JSON (.json)",
-    "confirmButton": "Shifrlanmagan JSON yuklab olish"
+    "confirmButton": "Ochiq nusxani yuklab olish (JSON)",
+    "loadErrorTitle": "Maxfiylik roziliklarini yuklab bo‘lmadi",
+    "retryBtn": "Qayta urinish",
+    "signedDateMeta": "Imzolangan: {date} · Tekshiruv kodi:",
+    "revokeConfirmTitle": "Rozilikni bekor qilish so‘rovini yuborasizmi?",
+    "revokeConfirmMessage": "Bu ushbu rozilikni bekor qilish uchun maʼlumotlarni himoya qilish boʻyicha masʼulga ustuvor soʻrov yuboradi. Jamoamiz soʻrovni koʻrib chiqib yakunlamaguncha imzolangan roziligingiz faol boʻlib qoladi.",
+    "revokeConfirmBtn": "Bekor qilish so‘rovini yuborish"
   },
   "profile": {
     "defaultTitle": "Tibbiy profil",
@@ -832,12 +941,12 @@
       "General Surgery": "Umumiy jarrohlik"
     },
     "unsavedStickyMsg": "Saqlanmagan oʻzgarishlar bor. Saqlash uchun «Tibbiy profilni saqlash» tugmasini bosing.",
-    "encryptedFooterNote": "AES-256 shifrlangan saqlash va TLS himoyalangan uzatish bilan himoyalangan",
+    "encryptedFooterNote": "Tibbiy maʼlumotlaringiz saqlanganda ham, uzatilganda ham shifrlangan holda himoyalanadi",
     "savingChanges": "Saqlanmoqda…",
     "saveProfileBtn": "Tibbiy profilni saqlash",
     "deleteDialogTitle": "{category} yozuvini oʻchirasizmi?",
     "deleteDialogTitleFallback": "Klinik yozuvni oʻchirasizmi?",
-    "deleteDialogMessage": "Ushbu yozuvni oʻchirish qoralamangizni yangilaydi. Oʻzgarishni kartangizga muhrlash uchun «Tibbiy profilni saqlash» tugmasini bosishni unutmang.",
+    "deleteDialogMessage": "Bu yozuv qoralamangizdan oʻchiriladi. Oʻzgarishni saqlash uchun «Tibbiy profilni saqlash» tugmasini bosing.",
     "deleteCategoryLabel": "Turkum",
     "deleteItemLabel": "Nomi",
     "deleteConfirmBtn": "Yozuvni oʻchirish",
@@ -845,7 +954,8 @@
       "Allergy": "Allergiya",
       "Medication": "Dori",
       "Surgery": "Jarrohlik amaliyoti"
-    }
+    },
+    "localConfirmationNote": "Bu belgi faqat hozirgi ekrandagi toʻliqlik koʻrsatkichini yangilaydi — tibbiy kartangizga saqlanmaydi."
   },
   "appointments": {
     "title": "Konsultatsiyalar va qabul jadvali",
@@ -904,8 +1014,8 @@
     "bookNetworkError": "Soʻrov yuborishda tarmoq xatoligi. Qayta urinib koʻring.",
     "hospitalLabel": "Hamkor shifoxona",
     "hospitalPlaceholder": "Shifoxonani tanlang...",
-    "specialistLabel": "Masʼul mutaxassis",
-    "specialistDefaultDesc": "Davolovchi mutaxassis",
+    "specialistLabel": "Shifokor",
+    "specialistDefaultDesc": "Mutaxassis shifokor",
     "specialistHospitalSelectedPlaceholder": "Ushbu shifoxonadagi mutaxassisni tanlang...",
     "specialistAnyHospitalPlaceholder": "Mutaxassisni tanlang (shifoxona avtomatik tanlanadi)...",
     "sessionTypeLabel": "Qabul turi",
@@ -927,8 +1037,8 @@
     "modeLabel": "Konsultatsiya formati",
     "modes": {
       "TELECONSULTATION": {
-        "label": "Video telekonsultatsiya",
-        "desc": "Safardan oldin yoki uyga qaytgach masofaviy video qabul"
+        "label": "Video qabul",
+        "desc": "Safardan oldin yoki qaytib kelgandan keyin shifokor bilan onlayn video muloqot"
       },
       "IN_PERSON": {
         "label": "Shifoxonada shaxsan qabul",
@@ -954,7 +1064,11 @@
     "rescheduleHint": "Uchrashuvni saqlab, faqat vaqtini oʻzgartirmoqchimisiz?",
     "rescheduleLink": "Vaqtni koʻchirish uchun koordinatorga yozing →",
     "keepAppointmentBtn": "Qoldirish",
-    "confirmCancellationBtn": "Bekor qilishni tasdiqlash"
+    "confirmCancellationBtn": "Bekor qilishni tasdiqlash",
+    "istHospitalSuffix": "IST (Shifoxona)",
+    "timezoneIstLabel": "IST (Asia/Kolkata)",
+    "availableDaysNotice": "Qabul kunlari (IST): {days}",
+    "doctorUnavailableOnDay": "Tanlangan shifokor faqat quyidagi kunlarda qabul qiladi: {days} (IST). Boshqa kunni tanlang."
   },
   "documents": {
     "title": "Safar va tibbiy hujjatlar ombori",
@@ -970,13 +1084,13 @@
     "tabDocuments": "Tibbiy hujjatlar va yuklash",
     "tabTravel": "Viza, hamrohlar va reyslar",
     "rejectedBannerTitle": "Harakat talab qilinadi: Rad etilgan {count, plural, one {hujjatni} other {hujjatlarni}} almashtiring",
-    "rejectedBannerDesc": "Tekshiruv davom etishi uchun koordinatoringiz {count} ta hujjatni qayta yuklashni soʻradi.",
+    "rejectedBannerDesc": "Jarayon davom etishi uchun koordinatoringiz {count} ta hujjatning aniqroq nusxasini yuklashni soʻradi.",
     "rejectedDefaultNote": "Koordinator tekshiruvi uchun aniqroq, chetlari qirqilmagan skan yuklang.",
     "replaceDocumentBtn": "Hujjatni almashtirish",
     "preTravelTitle": "Safar oldi va tibbiy viza roʻyxati",
-    "preTravelSubtitle": "Hindiston tibbiy vizasi (M-Visa) va shifoxonaga yotqizish uchun talab qilinadi",
+    "preTravelSubtitle": "Hindiston tibbiy vizasi va shifoxonaga yotish uchun kerak",
     "dischargePackTitle": "Shifoxonadan chiqish va qaytish toʻplami",
-    "dischargePackSubtitle": "Statsionardan chiqish, FRRO chiqish qoidalari va uyga parvoz uchun kerak",
+    "dischargePackSubtitle": "Shifoxonadan chiqish, roʻyxatdan oʻtishni yakunlash va uyga uchish uchun kerak",
     "checklistAria": "Hujjatlar roʻyxati bosqichi",
     "preTravelTabBtn": "Safar oldi va viza",
     "dischargeTabBtn": "Chiqish va qaytish toʻplami",
@@ -1000,7 +1114,7 @@
     "changeFileBtn": "Faylni almashtirish",
     "removeBtn": "Olib tashlash",
     "dropzoneTitle": "Fayllarni tanlang yoki shu yerga tortib keling",
-    "dropzoneSubtitle": "PDF, PNG yoki JPG, 25 MB gacha (DICOM tasvirlarni PDF yoki JPEG/PNG qilib eksport qiling)",
+    "dropzoneSubtitle": "PDF, PNG yoki JPG, 25 MB gacha (shifoxona disklari va tasvirlarini PDF, JPG yoki PNG koʻrinishida saqlang)",
     "uploadingBtn": "Yuklanmoqda…",
     "uploadBtn": "Tekshiruvga yuklash",
     "validationNoFile": "Yuklash uchun fayl tanlang.",
@@ -1047,8 +1161,8 @@
         "desc": "Xalqaro sugʻurta qoplamasi sertifikati"
       },
       "FRRO_REGISTRATION": {
-        "label": "FRRO / Form C roʻyxatga olish",
-        "desc": "Migratsiya xizmatida kelish roʻyxatidan oʻtish (odatda koordinator/shifoxona bajaradi)"
+        "label": "Kelish roʻyxati (Form 'C')",
+        "desc": "Chet ellik bemorlar uchun majburiy kelish roʻyxati (odatda mehmonxona yoki koordinator bajaradi)"
       }
     },
     "searchAria": "Ombor hujjatlaridan qidirish",
@@ -1073,62 +1187,64 @@
     "statusBadges": {
       "ISSUED_BY_HOSPITAL": "Shifoxona hujjati",
       "VERIFIED": "Tasdiqlangan",
-      "REJECTED": "Qayta yuklash kerak",
+      "REJECTED": "Yangi nusxa kerak",
       "PENDING": "Tekshiruvda"
     },
     "deleteConfirmTitle": "Hujjat ombordan oʻchirilsinmi?",
     "deleteConfirmMessage": "'{name}' hujjatlar omboringizdan butunlay oʻchiriladi.",
     "keepDocBtn": "Hujjatni qoldirish",
-    "removeDocBtn": "Hujjatni oʻchirish"
+    "removeDocBtn": "Hujjatni oʻchirish",
+    "collapseChecklistAria": "Tayyorgarlik ro‘yxatini yig‘ish",
+    "expandChecklistAria": "Tayyorgarlik ro‘yxatini ochish"
   },
   "glossary": {
     "FRRO": {
-      "term": "FRRO Form C",
-      "plain": "Chet ellik bemorlarni Hindiston Migratsiya xizmati (FRRO) da majburiy roʻyxatga olish (kelgandan keyin 24 soat ichida mehmonxona va koordinator tomonidan bajariladi)."
+      "term": "Form 'C' (Kelish roʻyxati)",
+      "plain": "Chet ellik bemorlar uchun Hindistonda majburiy kelish roʻyxati. Uni kelganingizdan keyin 24 soat ichida mehmonxona va koordinatoringiz rasmiylashtiradi."
     },
     "THOTA": {
-      "term": "THOTA muvofiqligi",
-      "plain": "Transplantatsiyadan oldin qarindosh donorlik qonuniyligini tasdiqlovchi Hindiston davlat komissiyasi ruxsatnomasi."
+      "term": "Organ donorligi ruxsatnomasi (THOTA)",
+      "plain": "Transplantatsiya operatsiyasidan oldin donor qonuniy qarindosh ekanligini tasdiqlovchi Hindiston davlat ruxsatnomasi."
     },
     "PAC": {
-      "term": "PAC (Anesteziolog koʻrigi)",
-      "plain": "Jarrohlikdan oldin yurak, oʻpka va qon tahlillarining narkozga tayyorligini tekshiruvchi standart koʻrik."
+      "term": "Operatsiyadan oldingi anesteziya koʻrigi",
+      "plain": "Operatsiyadan oldin yurak, oʻpka va qon tahlillaringiz narkoz uchun xavfsiz ekanligini tekshiruvchi odatiy koʻrik."
     },
     "VIL": {
-      "term": "VIL (Viza taklifnomasi)",
-      "plain": "Hindiston elchixonasida tibbiy viza olish uchun shifoxona muhri bilan beriladigan rasmiy taklifnoma."
+      "term": "Viza taklifnomasi (VIL)",
+      "plain": "Hindistondagi shifoxonangizdan beriladigan muhrli rasmiy xat. Tibbiy viza olish uchun uni Hindiston elchixonasiga topshirasiz."
     },
     "MDT": {
-      "term": "MDT konsiliumi",
-      "plain": "Jarrohlar, terapevtlar va anesteziologlar hamkorligida davolash rejasini tasdiqlovchi koʻp tarmoqli shifokorlar yigʻilishi."
+      "term": "Shifokorlar jamoasi koʻrigi",
+      "plain": "Jarroh, terapevt va anesteziolog birgalikda siz uchun eng xavfsiz davolash rejasini kelishib oladigan uchrashuv."
     },
     "DICOM": {
-      "term": "DICOM tasvirlari",
-      "plain": "Yuqori aniqlikdagi KT, MRT yoki rentgen tekshiruvlarining asl raqamli fayllari."
+      "term": "Asl tasvir fayllari (KT / MRT)",
+      "plain": "Shifoxona diskidagi yuqori sifatli KT yoki MRT tasvirlari. Xulosa va rasmlarni PDF yoki aniq surat koʻrinishida ham yuklashingiz mumkin."
     },
     "DAPT": {
-      "term": "DAPT terapiyasi",
-      "plain": "Yurak stentlashdan keyin tomirlar ochiq qolishi uchun buyuriladigan ikki tomonlama qon suyultiruvchi dori kursi."
+      "term": "Ikki xil qon suyultiruvchi dori",
+      "plain": "Yurak stenti qoʻyilgandan keyin qon tomirini ochiq tutish uchun buyuriladigan kunlik ikkita dori (qogʻozlarda baʼzan DAPT deb yoziladi)."
     },
     "DES": {
-      "term": "DES (Dori qoplamali stent)",
-      "plain": "Toraygan yurak arteriyasini ochiq tutish va qayta torayishini oldini olish uchun oʻrnatiladigan dori qoplamali stent."
+      "term": "Dori qoplamali yurak stenti",
+      "plain": "Qon bemalol oqishi uchun toraygan yurak tomiriga qoʻyiladigan mitti dori qoplamali naycha (baʼzan DES deb yoziladi)."
     },
     "WCHR": {
-      "term": "Aeroport yordami kodlari (WCHR / WCHS / WCHC / MEDA)",
-      "plain": "Aviakompaniyalarning nogironlar aravachasi (WCHR–WCHC) yoki tibbiy kislorod (MEDA) xizmati kodlari."
+      "term": "Aeroportda yordam belgilari",
+      "plain": "Aviakompaniya xodimlariga qanday yordam kerakligini bildiruvchi belgilar — nogironlar aravachasidan tortib bortdagi qoʻshimcha parvarish yoki kislorodgacha."
     },
     "DSAR": {
-      "term": "Shaxsiy tibbiy maʼlumotlar eksporti",
-      "plain": "Tizimda saqlangan barcha tibbiy hujjatlar, roziliklar va tarixingizning yuklab olinadigan arxivi."
+      "term": "Maʼlumotlaringizning yuklab olinadigan nusxasi",
+      "plain": "Saytdagi barcha tibbiy hujjatlaringiz, imzolangan roziliklaringiz va tarixingiz jamlangan bitta fayl."
     },
     "FIT_TO_FLY": {
-      "term": "Fit-to-Fly ruxsatnomasi (IATA MEDIF)",
-      "plain": "Davolovchi shifokorning tiklanishdan soʻng tijorat reysida uyga uchishingiz xavfsiz ekanligini tasdiqlovchi hujjati."
+      "term": "Fit-to-Fly (parvozga ruxsat) xati",
+      "plain": "Davolanishdan keyin oddiy samolyotda uyga uchishingiz xavfsiz ekanligini tasdiqlovchi shifokor imzolagan xat."
     },
     "ePHI": {
-      "term": "Himoyalangan tibbiy maʼlumotlar (ePHI)",
-      "plain": "Qatʼiy tibbiy maxfiylik nazorati ostida shifrlangan holda saqlanadigan tibbiy hisobotlar va pasport maʼlumotlaringiz."
+      "term": "Maxfiy tibbiy maʼlumotlar",
+      "plain": "Tibbiy xulosalaringiz, retseptlaringiz va pasport maʼlumotlaringiz — faqat davolovchi jamoangiz koʻra oladigan himoyalangan holda saqlanadi."
     }
   }
 }

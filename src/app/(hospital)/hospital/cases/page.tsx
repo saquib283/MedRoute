@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Tabs } from '@/components/ui/Tabs';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -20,6 +21,7 @@ import { toast } from '@/components/ui/Toast';
 import {
   formatLocalizedDate,
   localizeEnumLabel,
+  translateApiError,
 } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
@@ -94,9 +96,11 @@ export default function HospitalCasesPage() {
   const t = useTranslations('portals.hospital.cases');
   const tActions = useTranslations('common.actions');
   const tEnums = useTranslations('enums');
+  const tErrors = useTranslations('errors');
 
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [quoteFilter, setQuoteFilter] = useState<'ALL' | 'NEEDS_QUOTE' | 'QUOTED'>('ALL');
   const [expandedCaseIds, setExpandedCaseIds] = useState<Record<string, boolean>>({});
@@ -109,18 +113,25 @@ export default function HospitalCasesPage() {
   const fetchCases = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const caseRes = await fetch('/api/v1/hospital/cases');
-      const caseJson = await caseRes.json();
+      const caseJson = await caseRes.json().catch(() => ({}));
 
-      if (caseJson.success && caseJson.data?.cases) {
+      if (caseRes.ok && caseJson.success && Array.isArray(caseJson.data?.cases)) {
         setCases(caseJson.data.cases);
+      } else {
+        const msg = translateApiError(caseJson.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('loadError'));
+      const msg = t('loadError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchCases());
@@ -153,24 +164,17 @@ export default function HospitalCasesPage() {
         ]}
       />
 
-      {!loading && cases.length > 0 && (
+      {!loading && !errorMessage && cases.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex rounded-lg bg-surface-100 p-1 text-[13px] font-medium border border-surface-200 self-start">
-            {(['ALL', 'NEEDS_QUOTE', 'QUOTED'] as const).map((tabId) => (
-              <button
-                key={tabId}
-                type="button"
-                onClick={() => setQuoteFilter(tabId)}
-                className={`min-h-10 px-3 py-1.5 rounded-md transition-colors ${
-                  quoteFilter === tabId
-                    ? 'bg-white text-surface-900 shadow-xs font-semibold'
-                    : 'text-surface-600 hover:text-surface-900'
-                }`}
-              >
-                {t(`filters.${tabId}`)}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            variant="pills"
+            activeTab={quoteFilter}
+            onChange={(val) => setQuoteFilter(val as 'ALL' | 'NEEDS_QUOTE' | 'QUOTED')}
+            tabs={(['ALL', 'NEEDS_QUOTE', 'QUOTED'] as const).map((tabId) => ({
+              id: tabId,
+              label: t(`filters.${tabId}`),
+            }))}
+          />
 
           <div className="relative w-full sm:w-72">
             <Search
@@ -191,6 +195,15 @@ export default function HospitalCasesPage() {
 
       {loading ? (
         <PageLoader />
+      ) : errorMessage ? (
+        <Card className="p-5 border-danger-200 bg-danger-50/50">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchCases()}>
+              {t('retry')}
+            </Button>
+          </div>
+        </Card>
       ) : filteredCases.length === 0 ? (
         <EmptyState
           icon={<FileSpreadsheet className="w-6 h-6" />}
@@ -335,7 +348,7 @@ export default function HospitalCasesPage() {
                 {isExpanded && (
                   <div className="pt-3.5 border-t border-surface-200 space-y-3.5">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-sm">
-                      <div className="p-3 bg-surface-50 rounded-md border border-surface-200 space-y-1">
+                      <div className="p-3 bg-surface-50 rounded-md space-y-1">
                         <span className="font-semibold text-surface-600 text-xs block">
                           {t('conditionHeading')}
                         </span>
@@ -349,7 +362,7 @@ export default function HospitalCasesPage() {
                         )}
                       </div>
 
-                      <div className="p-3 bg-surface-50 rounded-md border border-surface-200 space-y-1">
+                      <div className="p-3 bg-surface-50 rounded-md space-y-1">
                         <span className="font-semibold text-surface-600 text-xs block">
                           {t('allergiesMedsHeading')}
                         </span>
@@ -358,7 +371,7 @@ export default function HospitalCasesPage() {
                         </p>
                       </div>
 
-                      <div className="p-3 bg-surface-50 rounded-md border border-surface-200 space-y-1.5">
+                      <div className="p-3 bg-surface-50 rounded-md space-y-1.5">
                         <span className="font-semibold text-surface-600 text-xs block">
                           {t('docsHeading')}
                         </span>
@@ -369,8 +382,8 @@ export default function HospitalCasesPage() {
                                 key={d.id}
                                 href={d.fileUrl}
                                 target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 min-h-10 text-xs font-medium text-primary-700 bg-white px-2.5 py-1 rounded-md border border-primary-200 hover:bg-primary-50 transition-colors"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 min-h-11 text-xs font-medium text-primary-700 bg-white px-2.5 py-1 rounded-md border border-primary-200 hover:bg-primary-50 transition-colors"
                               >
                                 <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate max-w-[180px]">{d.fileName}</span>
@@ -384,7 +397,7 @@ export default function HospitalCasesPage() {
                     </div>
 
                     {c.hospitalQuotes.length > 0 && (
-                      <div className="p-3.5 bg-surface-50 rounded-md border border-surface-200 space-y-2.5 text-sm">
+                      <div className="p-3.5 bg-surface-50 rounded-md space-y-2.5 text-sm">
                         <span className="text-xs font-semibold text-surface-700 block">
                           {t('submittedQuotesHeading')}
                         </span>

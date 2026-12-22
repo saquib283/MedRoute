@@ -63,22 +63,6 @@ interface ClinicalRoadmapTreeProps {
   onOpenAction?: (action: 'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL') => void;
 }
 
-const CLINICAL_OUTCOME_LABELS: Record<string, string> = {
-  APPROVED_FOR_SURGERY: 'Cleared for Procedure',
-  FIT_FOR_ANESTHESIA: 'Anesthesia Cleared',
-  UNCOMPLICATED_PROCEDURE: 'Completed Smoothly',
-  STABLE_STEARN_HEMODYNAMICS: 'Vital Signs Stable',
-  NORMAL_RECOVERY_TRACK: 'On-Track Recovery',
-  FIT_TO_FLY_GRANTED: 'Cleared for Return Travel',
-};
-
-const STEP_STATUS_LABELS: Record<string, string> = {
-  COMPLETED: 'Completed',
-  IN_PROGRESS: 'In progress',
-  ACTION_REQUIRED: 'Action needed',
-  PENDING: 'Upcoming',
-};
-
 function cleanStageHeading(rawName: string): string {
   return rawName.replace(/^Stage\s*\d+\s*:\s*/i, '').trim() || rawName;
 }
@@ -190,15 +174,21 @@ export function ClinicalRoadmapTree({
       hasTreatmentPlan,
       treatmentPlanAccepted,
       hasPendingFollowUp,
+      includeI18nKeys: true,
     });
 
     if (!actionState) return null;
+
+    const resolvedActionLabel =
+      actionState.labelKey && t.has(actionState.labelKey)
+        ? t(actionState.labelKey)
+        : actionState.label;
 
     if (actionState.kind === 'WAITING_ON_HOSPITAL') {
       return (
         <span className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-surface-100 text-surface-600 border border-surface-200 rounded-md text-xs font-medium shrink-0">
           <Clock className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
-          <span>{actionState.label}</span>
+          <span>{resolvedActionLabel}</span>
         </span>
       );
     }
@@ -214,7 +204,7 @@ export function ClinicalRoadmapTree({
           ) : (
             <Download className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
           )}
-          <span>{actionState.label}</span>
+          <span>{resolvedActionLabel}</span>
         </Link>
       );
     }
@@ -234,7 +224,7 @@ export function ClinicalRoadmapTree({
             ) : (
               <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
             )}
-            <span>{actionState.label}</span>
+            <span>{resolvedActionLabel}</span>
           </button>
         );
       }
@@ -243,7 +233,7 @@ export function ClinicalRoadmapTree({
           href={fallbackHref}
           className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-white hover:bg-surface-100 text-surface-800 border border-surface-400 rounded-md text-xs font-medium transition-colors shrink-0"
         >
-          <span>{actionState.label}</span>
+          <span>{resolvedActionLabel}</span>
         </Link>
       );
     }
@@ -255,7 +245,7 @@ export function ClinicalRoadmapTree({
           className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 bg-primary-600 hover:bg-primary-700 text-white rounded-md text-xs font-medium transition-colors shrink-0"
         >
           <UploadCloud className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{actionState.label}</span>
+          <span>{resolvedActionLabel}</span>
         </Link>
       );
     }
@@ -272,7 +262,7 @@ export function ClinicalRoadmapTree({
         ) : (
           <CreditCard className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
         )}
-        <span>{actionState.label}</span>
+        <span>{resolvedActionLabel}</span>
       </Link>
     );
   };
@@ -420,7 +410,7 @@ export function ClinicalRoadmapTree({
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => toggleStage(stageGroup.stageName)}
-                className="w-full min-h-14 px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-surface-50 transition-colors"
+                className="w-full min-h-14 px-5 py-3.5 text-start flex items-center justify-between gap-4 hover:bg-surface-50 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
@@ -474,7 +464,7 @@ export function ClinicalRoadmapTree({
                     const outcomeLabel = step.decisionBranch
                       ? t.has(`outcomes.${step.decisionBranch}`)
                         ? t(`outcomes.${step.decisionBranch}`)
-                        : CLINICAL_OUTCOME_LABELS[step.decisionBranch]
+                        : step.decisionBranch.replace(/_/g, ' ')
                       : null;
                     const actionButton = renderActionButton(step);
 
@@ -530,13 +520,13 @@ export function ClinicalRoadmapTree({
                               {!isCompleted && <Clock className="w-3 h-3" aria-hidden="true" />}
                               {t.has(`status.${step.status}`)
                                 ? t(`status.${step.status}`)
-                                : STEP_STATUS_LABELS[step.status] || step.status.replace(/_/g, ' ')}
+                                : step.status.replace(/_/g, ' ')}
                             </span>
                           </div>
                         </div>
 
                         {(step.doctorNotes || actionButton) && (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pl-7">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 ps-7">
                             {step.doctorNotes ? (
                               <p className="text-xs text-surface-600 leading-relaxed">
                                 <span className="font-medium text-surface-800">{t('noteLabel')}</span>{' '}

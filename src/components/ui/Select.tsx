@@ -7,7 +7,7 @@
 
 import React, { useState, useRef, useEffect, useId, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, Check, Search, X } from 'lucide-react';
+import { ChevronDown, Check, Search, X, AlertCircle } from 'lucide-react';
 import { resolveNextActiveOptionIndex } from '@/lib/ui/combobox';
 
 export interface SelectOption {
@@ -32,6 +32,7 @@ interface SelectProps {
   className?: string;
   required?: boolean;
   ariaLabel?: string;
+  'aria-label'?: string;
 }
 
 export function Select({
@@ -48,7 +49,9 @@ export function Select({
   className = '',
   required = false,
   ariaLabel,
+  'aria-label': ariaLabelAttr,
 }: SelectProps) {
+  const resolvedAriaLabel = ariaLabel ?? ariaLabelAttr;
   const tCommon = useTranslations('common');
   const resolvedPlaceholder = placeholder ?? tCommon('selectPlaceholder');
   const [isOpen, setIsOpen] = useState(false);
@@ -90,8 +93,15 @@ export function Select({
 
   useEffect(() => {
     if (!isOpen) return;
+    const containerEl = containerRef.current;
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        closeDropdown(false);
+      }
+    };
+    const handleFocusOut = (event: FocusEvent) => {
+      const nextTarget = event.relatedTarget as Node | null;
+      if (nextTarget && containerRef.current && !containerRef.current.contains(nextTarget)) {
         closeDropdown(false);
       }
     };
@@ -104,9 +114,11 @@ export function Select({
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleDocumentKeyDown, true);
+    containerEl?.addEventListener('focusout', handleFocusOut);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleDocumentKeyDown, true);
+      containerEl?.removeEventListener('focusout', handleFocusOut);
     };
   }, [isOpen, closeDropdown]);
 
@@ -202,7 +214,7 @@ export function Select({
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
         <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
-          {label} {required && <span className="text-danger-600">*</span>}
+          {label} {required && <span className="text-danger-600" aria-hidden="true">*</span>}
         </label>
       )}
 
@@ -221,13 +233,13 @@ export function Select({
           }}
           onKeyDown={handleComboboxKeyDown}
           disabled={disabled}
-          role="combobox"
+          role={searchable ? undefined : 'combobox'}
           aria-expanded={isOpen}
-          aria-controls={listboxId}
+          aria-controls={isOpen ? listboxId : undefined}
           aria-haspopup="listbox"
-          aria-activedescendant={activeOptionId}
+          aria-activedescendant={!searchable ? activeOptionId : undefined}
           aria-labelledby={label ? labelId : undefined}
-          aria-label={!label ? ariaLabel : undefined}
+          aria-label={!label ? resolvedAriaLabel : undefined}
           aria-invalid={error ? 'true' : 'false'}
           aria-describedby={error || helperText ? descId : undefined}
           className={`
@@ -272,6 +284,7 @@ export function Select({
                   <input
                     type="text"
                     role="combobox"
+                    aria-autocomplete="list"
                     aria-expanded={isOpen}
                     aria-controls={listboxId}
                     aria-activedescendant={activeOptionId}
@@ -279,7 +292,7 @@ export function Select({
                     placeholder={tCommon('filterOptionsPlaceholder')}
                     value={searchTerm}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    className="w-full ps-8 pe-10 py-2 min-h-[44px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                    className="w-full ps-8 pe-10 py-2 min-h-[44px] bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:border-primary-600"
                     autoFocus
                   />
                   {searchTerm && (
@@ -358,8 +371,9 @@ export function Select({
       </div>
 
       {error && (
-        <p id={descId} role="alert" className="text-[13px] text-danger-600 mt-1">
-          {error}
+        <p id={descId} role="alert" className="text-[13px] text-danger-600 mt-1 flex items-center gap-1">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
       {!error && helperText && (

@@ -175,7 +175,7 @@ export default function EmailTemplatesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -202,7 +202,7 @@ export default function EmailTemplatesPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Select
           value={localeFilter}
@@ -255,14 +255,14 @@ export default function EmailTemplatesPage() {
                   const tplLocale = normalizeLocale(tpl.locale);
                   return (
                     <TableRow key={tpl.id}>
-                      <TableCell className="px-5 py-3.5 font-medium text-surface-900">{tpl.name}</TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thName')} className="px-5 py-3.5 font-medium text-surface-900">{tpl.name}</TableCell>
+                      <TableCell dataLabel={t('thLanguage')} className="px-5 py-3.5">
                         <Badge variant="default" size="sm">{LOCALE_META[tplLocale].nativeName}</Badge>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5 text-surface-600 max-w-[240px] truncate">{tpl.subject}</TableCell>
-                      <TableCell className="px-5 py-3.5"><Badge variant="primary">{getCategoryLabel(tpl.category)}</Badge></TableCell>
-                      <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(tpl.updatedAt, locale, 'short')}</TableCell>
-                      <TableCell align="end" className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thSubject')} className="px-5 py-3.5 text-surface-600 max-w-[240px] truncate">{tpl.subject}</TableCell>
+                      <TableCell dataLabel={t('thCategory')} className="px-5 py-3.5"><Badge variant="primary">{getCategoryLabel(tpl.category)}</Badge></TableCell>
+                      <TableCell dataLabel={t('thUpdated')} numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(tpl.updatedAt, locale, 'short')}</TableCell>
+                      <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1">
                           <Button variant="ghost" size="sm" onClick={() => openEdit(tpl)}>{t('editBtn')}</Button>
                           <Button
@@ -304,7 +304,7 @@ export default function EmailTemplatesPage() {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
             <div className="space-y-1.5">
-              <label htmlFor={nameId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={nameId} className="block text-[13px] font-medium text-surface-700">
                 {t('labelName')}
               </label>
               <input
@@ -313,7 +313,7 @@ export default function EmailTemplatesPage() {
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                 placeholder={t('placeholderName')}
               />
             </div>
@@ -334,7 +334,7 @@ export default function EmailTemplatesPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={subjectId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={subjectId} className="block text-[13px] font-medium text-surface-700">
               {t('labelSubject')}
             </label>
             <input
@@ -343,14 +343,14 @@ export default function EmailTemplatesPage() {
               required
               value={form.subject}
               onChange={(e) => setForm({ ...form, subject: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               placeholder={t('placeholderSubject', { placeholder: '{{fullName}}' })}
             />
           </div>
 
           {/* Placeholder Hints */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-surface-500 mr-1">{t('insertPlaceholder')}</span>
+            <span className="text-xs font-medium text-surface-500 me-1">{t('insertPlaceholder')}</span>
             {PLACEHOLDER_HINTS.map((ph) => (
               <button
                 key={ph}
@@ -365,7 +365,7 @@ export default function EmailTemplatesPage() {
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={bodyId} className="block text-xs font-medium text-surface-700">
+              <label htmlFor={bodyId} className="block text-[13px] font-medium text-surface-700">
                 {t('labelBody')}
               </label>
               <button
@@ -388,14 +388,14 @@ export default function EmailTemplatesPage() {
                 value={form.body}
                 onChange={(e) => setForm({ ...form, body: e.target.value })}
                 rows={7}
-                className="w-full min-h-[150px] p-3 border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 resize-y"
+                className="w-full min-h-[150px] p-3 border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 resize-y"
                 placeholder={t('bodyPlaceholder', { placeholder: '{{fullName}}' })}
               />
             )}
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={placeholdersId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={placeholdersId} className="block text-[13px] font-medium text-surface-700">
               {t('labelTrackedPlaceholders')}
             </label>
             <input
@@ -403,7 +403,7 @@ export default function EmailTemplatesPage() {
               type="text"
               value={form.placeholders}
               onChange={(e) => setForm({ ...form, placeholders: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               placeholder={t('placeholderTracked')}
             />
           </div>

@@ -334,7 +334,7 @@ export default function AdminCasesPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Button
@@ -361,7 +361,7 @@ export default function AdminCasesPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full sm:flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="w-full sm:flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Select
           value={statusFilter}
@@ -412,21 +412,23 @@ export default function AdminCasesPage() {
               ) : (
                 cases.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-900">{c.patient.user.fullName}</p>
-                      <p className="text-xs text-surface-500">{c.patient.user.email}</p>
+                    <TableCell dataLabel={t('thPatient')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-900">{c.patient.user.fullName}</p>
+                        <p className="text-xs text-surface-500">{c.patient.user.email}</p>
+                      </div>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">{c.manager?.fullName || '—'}</TableCell>
-                    <TableCell className="px-5 py-3.5"><Badge variant={STATUS_BADGE[c.status] || 'default'}>{localizeEnumLabel(c.status, tEnums, 'status')}</Badge></TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-600">{c._count.appointments}</TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-xs text-surface-600">{formatLocalizedDate(c.createdAt, locale, 'short')}</TableCell>
-                    <TableCell className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thCoordinator')} className="px-5 py-3.5 text-surface-600">{c.manager?.fullName || '—'}</TableCell>
+                    <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5"><Badge variant={STATUS_BADGE[c.status] || 'default'}>{localizeEnumLabel(c.status, tEnums, 'status')}</Badge></TableCell>
+                    <TableCell dataLabel={t('thAppts')} numeric className="px-5 py-3.5 text-surface-600">{c._count.appointments}</TableCell>
+                    <TableCell dataLabel={t('thCreated')} numeric className="px-5 py-3.5 text-xs text-surface-600">{formatLocalizedDate(c.createdAt, locale, 'short')}</TableCell>
+                    <TableCell dataLabel={t('thFlags')} className="px-5 py-3.5">
                       <div className="flex gap-1">
                         {c.isUrgent && <Badge variant="danger" dot>{t('urgentLabel')}</Badge>}
                         {c.escalationNote && <Badge variant="warning" dot>{t('escalatedBadge')}</Badge>}
                       </div>
                     </TableCell>
-                    <TableCell align="end" className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                       <div className="inline-flex items-center justify-end gap-2">
                         <Link
                           href={`/admin/cases/${c.id}`}
@@ -567,7 +569,7 @@ export default function AdminCasesPage() {
 
                     {targetStatus !== 'FIT_TO_FLY_CLEARED' && (
                       <div className="space-y-1 pt-1">
-                        <label htmlFor={overrideFieldId} className="block text-xs font-medium text-surface-700">
+                        <label htmlFor={overrideFieldId} className="block text-[13px] font-medium text-surface-700">
                           {tWorkspace('triage.overrideField')}
                         </label>
                         <input
@@ -576,9 +578,9 @@ export default function AdminCasesPage() {
                           value={overrideReason}
                           onChange={(e) => setOverrideReason(e.target.value)}
                           placeholder={tWorkspace('triage.overridePlaceholder')}
-                          className="w-full min-h-10 px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                          className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                         />
-                        <p className="text-[11px] text-surface-600">{tWorkspace('triage.overrideHelper')}</p>
+                        <p className="text-xs text-surface-600">{tWorkspace('triage.overrideHelper')}</p>
                       </div>
                     )}
                   </div>
@@ -601,7 +603,7 @@ export default function AdminCasesPage() {
 
               <label
                 htmlFor={urgentCheckboxId}
-                className="flex items-center gap-2.5 min-h-10 cursor-pointer select-none"
+                className="flex items-center gap-2.5 min-h-11 cursor-pointer select-none"
               >
                 <input
                   id={urgentCheckboxId}

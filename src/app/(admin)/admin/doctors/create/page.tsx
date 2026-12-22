@@ -420,7 +420,7 @@ export default function AdminCreateDoctorPage() {
                   setFullName(e.target.value);
                   clearFieldError('fullName');
                 }}
-                placeholder="Dr. Rajeshwari Devi"
+                placeholder={tCreate('doctors.placeholderFullName')}
                 error={errors.fullName}
                 required
               />
@@ -430,7 +430,7 @@ export default function AdminCreateDoctorPage() {
                 icon={<GraduationCap className="w-4 h-4" />}
                 value={qualification}
                 onChange={(e) => setQualification(e.target.value)}
-                placeholder="MBBS, MD, DM (Cardiology)"
+                placeholder={tCreate('doctors.placeholderQualification')}
               />
             </div>
 

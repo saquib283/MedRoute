@@ -490,7 +490,7 @@ export default function AdminCreateReferralPartnerPage() {
                   {tCreate('referralPartners.feeExampleTitle')}
                 </span>
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-lg font-bold tabular-nums text-primary-700">
+                  <span className="text-lg font-semibold tabular-nums text-primary-700">
                     $
                     {examplePayoutUsd.toLocaleString('en-US', {
                       minimumFractionDigits: 2,

@@ -19,6 +19,7 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  Car,
   MessageSquare,
   Receipt,
 } from 'lucide-react';
@@ -130,6 +131,7 @@ export default function ManagerLayout({
           { label: t('nav.appointments'), href: '/manager/appointments', icon: <Calendar className="w-4 h-4" /> },
           { label: t('nav.billing'), href: '/manager/billing', icon: <Receipt className="w-4 h-4" /> },
           { label: t('nav.accommodations'), href: '/manager/accommodations', icon: <Building2 className="w-4 h-4" /> },
+          { label: t('nav.transfers'), href: '/manager/transfers', icon: <Car className="w-4 h-4" /> },
         ],
       },
       {
@@ -164,6 +166,15 @@ export default function ManagerLayout({
     if (pathname.startsWith('/manager/leads/')) {
       return t('layout.breadcrumbs.leadDossier');
     }
+    if (pathname.startsWith('/manager/billing/create')) {
+      return t('layout.breadcrumbs.createBill');
+    }
+    if (pathname.startsWith('/manager/appointments/create')) {
+      return t('layout.breadcrumbs.createAppointment');
+    }
+    if (pathname.startsWith('/manager/transfers')) {
+      return t('layout.breadcrumbs.transfers');
+    }
     return undefined;
   }, [pathname, t]);
 
@@ -188,7 +199,7 @@ export default function ManagerLayout({
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}
       headerActions={
         <Link
-          href="/manager/appointments?book=1"
+          href="/manager/appointments/create"
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
         >
           <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

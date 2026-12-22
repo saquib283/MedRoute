@@ -842,7 +842,7 @@ export function PartnerHotelCreateForm() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
                 <div className="p-3 bg-white border border-surface-200 rounded-md">
                   <span className="text-xs text-surface-500 block">{t('patientRateRow')}</span>
-                  <span className="text-base font-bold text-surface-900 block mt-0.5">
+                  <span className="text-base font-semibold text-surface-900 block mt-0.5">
                     ${commercials.nightlyRateUsd.toFixed(2)}
                   </span>
                 </div>
@@ -851,14 +851,14 @@ export function PartnerHotelCreateForm() {
                   <span className="text-xs text-surface-500 block">
                     {t('platformFeeRow', { pct: commercials.commissionPercent })}
                   </span>
-                  <span className="text-base font-bold text-primary-700 block mt-0.5">
+                  <span className="text-base font-semibold text-primary-700 block mt-0.5">
                     +${commercials.commissionPerNightUsd.toFixed(2)}
                   </span>
                 </div>
 
                 <div className="p-3 bg-white border border-surface-200 rounded-md">
                   <span className="text-xs text-surface-500 block">{t('hotelNetRow')}</span>
-                  <span className="text-base font-bold text-success-700 block mt-0.5">
+                  <span className="text-base font-semibold text-success-700 block mt-0.5">
                     ${commercials.partnerNetPerNightUsd.toFixed(2)}
                   </span>
                 </div>
@@ -1150,12 +1150,14 @@ export function PartnerHotelCreateForm() {
                       key={`${url}-${idx}`}
                       className="border border-surface-200 rounded-lg overflow-hidden bg-white flex flex-col"
                     >
-                      <div className="relative h-36 bg-surface-100 border-b border-surface-200">
+                      <div className="relative aspect-[16/10] bg-surface-100 border-b border-surface-200 overflow-hidden">
                         {safeImg && (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
                             src={safeImg}
                             alt={`${name || 'Partner hotel'} #${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-full object-cover"
                             onError={() =>
                               setBrokenImages((prev) => ({ ...prev, [url]: true }))
@@ -1381,7 +1383,7 @@ export function PartnerHotelCreateForm() {
                     </span>
                   </span>
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[11px] font-medium shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-medium shrink-0 ${
                       item.required
                         ? 'bg-primary-50 text-primary-700'
                         : 'bg-surface-100 text-surface-600'

@@ -15,10 +15,10 @@ interface StatCardProps {
 
 const variantStyles = {
   default: 'bg-white border-surface-200',
-  primary: 'bg-white border-surface-200 border-t-2 border-t-primary-600',
-  success: 'bg-white border-surface-200 border-t-2 border-t-success-600',
-  warning: 'bg-white border-warning-200/90 border-t-2 border-t-warning-500',
-  danger: 'bg-white border-danger-200/90 border-t-2 border-t-danger-600',
+  primary: 'bg-white border-surface-200',
+  success: 'bg-white border-surface-200',
+  warning: 'bg-white border-warning-200/90',
+  danger: 'bg-white border-danger-200/90',
 };
 
 const iconStyles = {
@@ -35,7 +35,7 @@ export function StatCard({ title, value, subtitle, icon, trend, variant = 'defau
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
           <p className="text-[13px] font-medium text-surface-600 leading-snug">{title}</p>
-          <div className="text-2xl font-bold text-surface-900 tracking-tight tabular-nums leading-tight">{value}</div>
+          <div className="text-2xl font-semibold text-surface-900 tracking-tight tabular-nums leading-tight">{value}</div>
           {subtitle && (
             <p className="text-xs text-surface-500 leading-relaxed">{subtitle}</p>
           )}

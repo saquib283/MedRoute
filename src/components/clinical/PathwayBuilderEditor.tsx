@@ -577,7 +577,12 @@ export function PathwayBuilderEditor({
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
-        <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+        <div
+          role="status"
+          className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+        >
+          <span className="sr-only">{t('loading')}</span>
+        </div>
         <p className="text-xs font-medium text-surface-500">{t('loading')}</p>
       </div>
     );
@@ -590,7 +595,7 @@ export function PathwayBuilderEditor({
           href={backHref}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
+          <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" /> {backLabel}
         </Link>
         <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-1.5">
           <h2 className="text-sm sm:text-base font-semibold text-danger-900">{t('unableTitle')}</h2>
@@ -653,9 +658,9 @@ export function PathwayBuilderEditor({
               href={backHref}
               className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 hover:text-surface-900 mb-1 transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> {backLabel}
+              <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" /> {backLabel}
             </Link>
-            <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+            <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
               {t('pageTitle')}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -721,7 +726,7 @@ export function PathwayBuilderEditor({
                 type="button"
                 disabled={isClosed}
                 onClick={() => applyPresetTemplate(tpl)}
-                className="p-3.5 rounded-md bg-white border border-surface-200 hover:border-primary-400 text-left transition-colors shadow-2xs space-y-1 disabled:opacity-50"
+                className="p-3.5 rounded-md bg-white border border-surface-200 hover:border-primary-400 text-start transition-colors shadow-2xs space-y-1 disabled:opacity-50"
               >
                 <h3 className="text-xs font-semibold text-surface-900">{tpl.specialtyName}</h3>
                 <p className="text-xs text-surface-500 line-clamp-2 leading-relaxed">
@@ -745,7 +750,7 @@ export function PathwayBuilderEditor({
                   t('quickAdd.complicationNotes')
                 )
               }
-              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+              className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
             >
               {t('quickAdd.complicationBtn')}
             </button>
@@ -759,7 +764,7 @@ export function PathwayBuilderEditor({
                   t('quickAdd.chemoNotes')
                 )
               }
-              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+              className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
             >
               {t('quickAdd.chemoBtn')}
             </button>
@@ -773,7 +778,7 @@ export function PathwayBuilderEditor({
                   t('quickAdd.revisionNotes')
                 )
               }
-              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+              className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
             >
               {t('quickAdd.revisionBtn')}
             </button>
@@ -787,7 +792,7 @@ export function PathwayBuilderEditor({
                   t('quickAdd.icuNotes')
                 )
               }
-              className="min-h-10 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-300 disabled:opacity-50"
+              className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium transition-colors border border-surface-400 disabled:opacity-50"
             >
               {t('quickAdd.icuBtn')}
             </button>
@@ -819,7 +824,7 @@ export function PathwayBuilderEditor({
                 onClick={() =>
                   setExpandedStages((prev) => ({ ...prev, [stageIdx]: !prev[stageIdx] }))
                 }
-                className="flex items-center gap-3 flex-1 min-h-10 text-left group"
+                className="flex items-center gap-3 flex-1 min-h-11 text-start group"
               >
                 <span
                   className={`w-7 h-7 rounded-md font-semibold text-xs tabular-nums flex items-center justify-center shrink-0 border ${
@@ -846,7 +851,7 @@ export function PathwayBuilderEditor({
                 {isExpanded ? (
                   <ChevronDown className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
                 ) : (
-                  <ChevronRight className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-surface-400 shrink-0 rtl-flip" aria-hidden="true" />
                 )}
               </button>
 
@@ -855,7 +860,7 @@ export function PathwayBuilderEditor({
                   type="button"
                   onClick={() => moveStageUp(stageIdx)}
                   disabled={stageIdx === 0 || isClosed}
-                  className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
                   aria-label={t('moveUpAria', { order: stageIdx + 1 })}
                   title={t('moveUpTitle')}
                 >
@@ -865,7 +870,7 @@ export function PathwayBuilderEditor({
                   type="button"
                   onClick={() => moveStageDown(stageIdx)}
                   disabled={stageIdx === stages.length - 1 || isClosed}
-                  className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
+                  className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 hover:bg-surface-100 rounded-md disabled:opacity-30"
                   aria-label={t('moveDownAria', { order: stageIdx + 1 })}
                   title={t('moveDownTitle')}
                 >
@@ -885,7 +890,7 @@ export function PathwayBuilderEditor({
                   <button
                     type="button"
                     onClick={() => removeStage(stageIdx)}
-                    className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
+                    className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                     aria-label={t('deleteStageAria', { order: stageIdx + 1 })}
                     title={t('deleteStageTitle')}
                   >
@@ -898,7 +903,7 @@ export function PathwayBuilderEditor({
             {isExpanded && (
               <div className="pt-3 border-t border-surface-200 space-y-3">
                 <div>
-                  <label className="text-xs font-medium text-surface-600 block mb-1">
+                  <label className="text-[13px] font-medium text-surface-600 block mb-1">
                     {t('stageNameLabel')}
                   </label>
                   <input
@@ -907,7 +912,7 @@ export function PathwayBuilderEditor({
                     value={stage.stageName}
                     onChange={(e) => updateStageName(stageIdx, e.target.value)}
                     disabled={isClosed}
-                    className="w-full min-h-10 text-sm font-medium text-surface-900 bg-white border border-surface-300 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                    className="w-full min-h-11 text-sm font-medium text-surface-900 bg-white border border-surface-400 rounded-md px-3 py-1.5 focus:outline-none focus:border-primary-600 disabled:opacity-60"
                     placeholder={t('stageNamePlaceholder')}
                   />
                 </div>
@@ -987,7 +992,7 @@ export function PathwayBuilderEditor({
                                   target: step.title || String(stepIdx + 1),
                                 })}
                                 title={t('deleteMilestoneTitle')}
-                                className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
+                                className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
                               >
                                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                               </button>
@@ -1004,7 +1009,7 @@ export function PathwayBuilderEditor({
                     >
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                         <div className="md:col-span-5 space-y-1">
-                          <label className="text-xs font-medium text-surface-600 block">
+                          <label className="text-[13px] font-medium text-surface-600 block">
                             {t('milestoneTitleLabel')}
                           </label>
                           <input
@@ -1013,7 +1018,7 @@ export function PathwayBuilderEditor({
                             value={step.title}
                             onChange={(e) => updateSubStep(stageIdx, stepIdx, 'title', e.target.value)}
                             disabled={lockCompletedRestricted}
-                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600 disabled:opacity-60"
                             placeholder={t('milestoneTitlePlaceholder')}
                             required
                           />
@@ -1051,7 +1056,7 @@ export function PathwayBuilderEditor({
                           <button
                             type="button"
                             onClick={() => setEditingStepKey(null)}
-                            className="inline-flex items-center justify-center w-10 h-10 text-primary-700 hover:bg-primary-50 rounded-md"
+                            className="inline-flex items-center justify-center w-11 h-11 text-primary-700 hover:bg-primary-50 rounded-md"
                             title={t('doneStepBtn')}
                             aria-label={t('doneStepBtn')}
                           >
@@ -1065,7 +1070,7 @@ export function PathwayBuilderEditor({
                                 target: step.title || String(stepIdx + 1),
                               })}
                               title={t('deleteMilestoneTitle')}
-                              className="inline-flex items-center justify-center w-10 h-10 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
+                              className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md"
                             >
                               <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
@@ -1117,7 +1122,7 @@ export function PathwayBuilderEditor({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-surface-600 block">
+                          <label className="text-[13px] font-medium text-surface-600 block">
                             {t('notesLabel')}
                           </label>
                           <input
@@ -1128,7 +1133,7 @@ export function PathwayBuilderEditor({
                               updateSubStep(stageIdx, stepIdx, 'doctorNotes', e.target.value)
                             }
                             disabled={lockRestrictedFields}
-                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+                            className="w-full min-h-11 px-3 py-1.5 bg-white border border-surface-400 rounded-md text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 disabled:opacity-60"
                             placeholder={t('notesPlaceholder')}
                           />
                         </div>

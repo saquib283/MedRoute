@@ -205,6 +205,7 @@ export const publicInquirySchema = z
     utmSource: optionalTrimmedString(120),
     utmMedium: optionalTrimmedString(120),
     utmCampaign: optionalTrimmedString(120),
+    inquiryType: z.enum(['PATIENT', 'B2B_PARTNER']).optional(),
     websiteUrl: z.string().max(200).optional(), // Silent honeypot field
   })
   .superRefine((data, ctx) => {

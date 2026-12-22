@@ -75,6 +75,7 @@ export default function AdminCreateHospitalPage() {
   const [isActive, setIsActive] = useState(true);
 
   const [errors, setErrors] = useState<Partial<Record<HospitalFieldErrorKey, string>>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
 
@@ -194,10 +195,12 @@ export default function AdminCreateHospitalPage() {
     setCustomDeptInput('');
     setIsActive(true);
     setErrors({});
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
 
     const nextErrors: Partial<Record<HospitalFieldErrorKey, string>> = {};
     if (!name.trim()) nextErrors.name = t('labelName');
@@ -212,6 +215,7 @@ export default function AdminCreateHospitalPage() {
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
+      setSubmitError(t('saveFailed'));
       toast.error(t('saveFailed'));
       return;
     }
@@ -237,7 +241,9 @@ export default function AdminCreateHospitalPage() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error(translateApiError(data.error ?? data, tErrors, t('saveFailed')));
+        const msg = translateApiError(data.error ?? data, tErrors, t('saveFailed'));
+        setSubmitError(msg);
+        toast.error(msg);
         return;
       }
 
@@ -258,6 +264,7 @@ export default function AdminCreateHospitalPage() {
       router.push('/admin/hospitals');
     } catch (err) {
       console.error(err);
+      setSubmitError(t('saveError'));
       toast.error(t('saveError'));
     } finally {
       setSubmitting(false);
@@ -330,6 +337,14 @@ export default function AdminCreateHospitalPage() {
         noValidate
         className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
       >
+        {submitError && (
+          <div
+            role="alert"
+            className="lg:col-span-12 px-4 py-3 rounded-md bg-danger-50 border border-danger-200 text-sm font-medium text-danger-800"
+          >
+            {submitError}
+          </div>
+        )}
         {/* Left Main Form Column */}
         <div className="lg:col-span-8 space-y-6">
           {/* 1. Hospital Identity & Accreditation */}
@@ -346,7 +361,7 @@ export default function AdminCreateHospitalPage() {
                   setName(e.target.value);
                   clearFieldError('name');
                 }}
-                placeholder="Apollo Hospitals Greams Road"
+                placeholder={tCreate('hospitals.placeholderName')}
                 error={errors.name}
                 required
               />
@@ -359,7 +374,7 @@ export default function AdminCreateHospitalPage() {
                   setCity(e.target.value);
                   clearFieldError('city');
                 }}
-                placeholder="Chennai"
+                placeholder={tCreate('hospitals.placeholderCity')}
                 error={errors.city}
                 required
               />
@@ -401,7 +416,7 @@ export default function AdminCreateHospitalPage() {
                 icon={<ShieldCheck className="w-4 h-4" />}
                 value={accreditation}
                 onChange={(e) => setAccreditation(e.target.value)}
-                placeholder="JCI, NABH"
+                placeholder={tCreate('hospitals.placeholderAccreditation')}
               />
 
               <div className="flex flex-wrap items-center gap-2">
@@ -467,7 +482,7 @@ export default function AdminCreateHospitalPage() {
                 icon={<UserCheck className="w-4 h-4" />}
                 value={contactPerson}
                 onChange={(e) => setContactPerson(e.target.value)}
-                placeholder="International Patient Services Desk"
+                placeholder={tCreate('hospitals.placeholderContactPerson')}
               />
             </div>
 
@@ -487,7 +502,7 @@ export default function AdminCreateHospitalPage() {
                       pct: effectiveCommissionPct,
                     })}
                   </span>
-                  <span className="text-base font-bold text-primary-700 block mt-0.5">
+                  <span className="text-base font-semibold text-primary-700 block mt-0.5">
                     $
                     {settlementPreview.platformFee.toLocaleString('en-US', {
                       minimumFractionDigits: 2,
@@ -500,7 +515,7 @@ export default function AdminCreateHospitalPage() {
                   <span className="text-xs text-surface-500 block">
                     {tCreate('hospitals.feePreviewHospital')}
                   </span>
-                  <span className="text-base font-bold text-success-700 block mt-0.5">
+                  <span className="text-base font-semibold text-success-700 block mt-0.5">
                     $
                     {settlementPreview.hospitalPayout.toLocaleString('en-US', {
                       minimumFractionDigits: 2,

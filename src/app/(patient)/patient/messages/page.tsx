@@ -260,7 +260,7 @@ export default function SecureMessagesPage() {
               </div>
               <span
                 aria-hidden="true"
-                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                className={`absolute bottom-0 end-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
                   manager ? 'bg-success-600' : 'bg-surface-300'
                 }`}
               />
@@ -304,6 +304,10 @@ export default function SecureMessagesPage() {
         {/* Message Feed */}
         <div
           ref={feedRef}
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label={t('title')}
           className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-surface-50/50"
         >
           {loadError && (
@@ -464,8 +468,12 @@ export default function SecureMessagesPage() {
                 <span>{t('sendBtn')}</span>
               </Button>
             </div>
-            <p className="text-xs text-surface-500">
-              {t('emergencyFooterPrefix')}<a href="tel:112" className="text-danger-700 font-semibold underline">112</a>{t('emergencyFooterMid')}<a href="tel:+911140501122" className="text-primary-700 font-semibold underline">+91 11 4050 1122</a>{t('emergencyFooterSuffix')}
+            <p className="text-xs text-surface-500 flex flex-wrap items-center gap-x-1">
+              <span>{t('emergencyFooterPrefix')}</span>
+              <a href="tel:112" className="text-danger-700 font-semibold underline min-h-11 inline-flex items-center px-1">112</a>
+              <span>{t('emergencyFooterMid')}</span>
+              <a href="tel:+911140501122" className="text-primary-700 font-semibold underline min-h-11 inline-flex items-center px-1">+91 11 4050 1122</a>
+              <span>{t('emergencyFooterSuffix')}</span>
             </p>
           </form>
         </div>

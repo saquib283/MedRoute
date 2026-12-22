@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { translateApiError } from '@/lib/i18n/format';
+import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { toast } from '@/components/ui/Toast';
 import {
@@ -16,7 +18,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Loader2,
 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -35,6 +36,7 @@ export default function LoginPage() {
   const [tempSessionId, setTempSessionId] = useState('');
   const [totpSecret, setTotpSecret] = useState('');
   const [totpUri, setTotpUri] = useState('');
+  const [totpQrCode, setTotpQrCode] = useState('');
   const [isFetchingSecret, setIsFetchingSecret] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedUri, setCopiedUri] = useState(false);
@@ -154,6 +156,7 @@ export default function LoginPage() {
       if (data.success) {
         setTotpSecret(data.data.secret);
         setTotpUri(data.data.totpUri || '');
+        setTotpQrCode(data.data.qrCodeDataUrl || '');
       } else {
         setError(translateApiError(data.error, tErrors, tErrors('INTERNAL_ERROR')));
       }
@@ -222,31 +225,40 @@ export default function LoginPage() {
     }
   };
 
+  const handleCopyText = (text: string, onSuccess: () => void) => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+      toast.error(tErrors('INTERNAL_ERROR'));
+      return;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        onSuccess();
+      })
+      .catch(() => {
+        toast.error(tErrors('INTERNAL_ERROR'));
+      });
+  };
+
   return (
     <div className="space-y-5">
       {/* STEP 1: Credentials */}
       {step === 'credentials' && (
         <div className="space-y-6">
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-50 border border-primary-100 text-primary-700 text-[11px] font-semibold tracking-wide">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary-500" aria-hidden="true" />
-              <span>{tShell('portalBadge')}</span>
-            </div>
-            <div className="space-y-1.5">
-              <h1 className="text-[26px] leading-tight font-semibold text-surface-900 tracking-[-0.02em]">
-                {t('title')}
-              </h1>
-              <p className="text-sm text-surface-500 leading-relaxed">
-                {t('subtitle')}
-              </p>
-            </div>
+          <div className="space-y-1.5">
+            <h1 className="text-2xl leading-tight font-semibold text-surface-900 tracking-[-0.015em]">
+              {t('title')}
+            </h1>
+            <p className="text-sm text-surface-600 leading-relaxed">
+              {t('subtitle')}
+            </p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
             {reasonNotice && (
               <div
                 role="status"
-                className="bg-warning-50 border border-warning-200/80 text-warning-900 px-3.5 py-3 rounded-xl text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
+                className="bg-warning-50 border border-warning-200 text-warning-900 px-3.5 py-3 rounded-md text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{t(reasonNotice)}</span>
@@ -256,72 +268,40 @@ export default function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="bg-danger-50 border border-danger-200/80 text-danger-800 px-3.5 py-3 rounded-xl text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
+                className="bg-danger-50 border border-danger-200 text-danger-800 px-3.5 py-3 rounded-md text-[13px] leading-snug flex items-start gap-2.5 animate-slide-down"
               >
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-email"
-                className="block text-[13px] font-medium text-surface-700"
-              >
-                {t('emailLabel')}
-              </label>
-              <div className="relative group">
-                <Mail
-                  className="pointer-events-none w-4 h-4 text-surface-400 group-focus-within:text-primary-600 transition-colors absolute top-1/2 -translate-y-1/2 start-3.5"
-                  aria-hidden="true"
-                />
-                <input
-                  id="login-email"
-                  type="email"
-                  placeholder={t('emailPlaceholder')}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                  className="w-full h-12 ps-10 pe-4 text-sm text-surface-900 placeholder:text-surface-400 bg-surface-50/70 hover:bg-surface-50 focus:bg-white border border-surface-200 hover:border-surface-300 focus:border-primary-600 rounded-xl transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-primary-500/12"
-                />
-              </div>
-            </div>
+            <Input
+              id="login-email"
+              label={t('emailLabel')}
+              type="email"
+              placeholder={t('emailPlaceholder')}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              icon={<Mail className="w-4 h-4" />}
+            />
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="login-password"
-                  className="block text-[13px] font-medium text-surface-700"
-                >
-                  {t('passwordLabel')}
-                </label>
-                <Link
-                  href="/forgot-password"
-                  className="text-[12.5px] font-medium text-primary-700 hover:text-primary-800 transition-colors rounded px-0.5 py-0.5"
-                >
-                  {t('forgotPassword')}
-                </Link>
-              </div>
-              <div className="relative group">
-                <Lock
-                  className="pointer-events-none w-4 h-4 text-surface-400 group-focus-within:text-primary-600 transition-colors absolute top-1/2 -translate-y-1/2 start-3.5"
-                  aria-hidden="true"
-                />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder={t('passwordPlaceholder')}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete="current-password"
-                  className="w-full h-12 ps-10 pe-12 text-sm text-surface-900 placeholder:text-surface-400 bg-surface-50/70 hover:bg-surface-50 focus:bg-white border border-surface-200 hover:border-surface-300 focus:border-primary-600 rounded-xl transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-primary-500/12"
-                />
+            <Input
+              id="login-password"
+              label={t('passwordLabel')}
+              type={showPassword ? 'text' : 'password'}
+              placeholder={t('passwordPlaceholder')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              icon={<Lock className="w-4 h-4" />}
+              endAdornment={
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="w-11 h-11 absolute top-1/2 -translate-y-1/2 end-0.5 flex items-center justify-center text-surface-400 hover:text-surface-700 transition-colors rounded-lg"
+                  className="w-11 h-11 flex items-center justify-center text-surface-500 hover:text-surface-800 transition-colors rounded-md"
                   aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                 >
                   {showPassword ? (
@@ -330,40 +310,37 @@ export default function LoginPage() {
                     <Eye className="w-4 h-4" aria-hidden="true" />
                   )}
                 </button>
-              </div>
-            </div>
+              }
+            />
 
-            <div className="pt-0.5">
-              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none text-[13px] text-surface-600 hover:text-surface-800 transition-colors py-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="min-h-[44px] inline-flex items-center gap-2.5 cursor-pointer select-none text-[13px] text-surface-600 hover:text-surface-900 transition-colors">
                 <input
                   type="checkbox"
                   checked={rememberEmail}
                   onChange={(e) => setRememberEmail(e.target.checked)}
-                  className="w-4 h-4 rounded border-surface-300 accent-primary-600 text-primary-600 cursor-pointer"
+                  className="w-4 h-4 rounded border-surface-400 accent-primary-600 text-primary-600 cursor-pointer"
                 />
                 <span>{t('rememberEmailShort')}</span>
               </label>
+
+              <Link
+                href="/forgot-password"
+                className="min-h-[44px] inline-flex items-center px-1 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors rounded-md"
+              >
+                {t('forgotPassword')}
+              </Link>
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="group w-full h-12 rounded-xl bg-gradient-to-b from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(20,108,98,0.55)] hover:shadow-[0_10px_22px_-8px_rgba(16,70,65,0.6)] transition-all duration-150 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {isLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-              ) : null}
+            <Button type="submit" fullWidth isLoading={isLoading} size="lg">
               <span>{t('signInButton')}</span>
               {!isLoading && (
-                <ArrowRight
-                  className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5 rtl-flip"
-                  aria-hidden="true"
-                />
+                <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
               )}
-            </button>
+            </Button>
           </form>
 
-          <div className="border-t border-surface-100 pt-4 flex items-center justify-center gap-2 text-xs text-surface-500">
+          <div className="border-t border-surface-200 pt-4 flex items-center justify-center gap-2 text-xs text-surface-500">
             <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
             <span>{tShell('securityBadge')}</span>
           </div>
@@ -374,20 +351,23 @@ export default function LoginPage() {
       {step === '2fa' && (
         <div className="space-y-5 animate-fade-in">
           <div className="w-10 h-10 bg-surface-100 border border-surface-200 rounded-md flex items-center justify-center text-primary-600">
-            <ShieldCheck className="w-5 h-5" />
+            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
           </div>
 
           <div>
             <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaTitle')}</h1>
-            <p className="text-sm text-surface-500 mt-1">
+            <p className="text-sm text-surface-600 mt-1">
               {t('twoFaSubtitle')}
             </p>
           </div>
 
           <form onSubmit={handle2FAVerify} className="space-y-4">
             {error && (
-              <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down">
-                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
+              >
+                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
@@ -399,13 +379,14 @@ export default function LoginPage() {
               <input
                 id="totp-verify-input"
                 type="text"
+                inputMode="numeric"
                 placeholder="000000"
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 required
                 autoFocus
                 autoComplete="one-time-code"
-                className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-surface-50/70 focus:bg-white border border-surface-200 hover:border-surface-300 rounded-xl focus:outline-none focus:border-primary-600 focus:ring-4 focus:ring-primary-500/12 transition-all tabular-nums"
+                className="w-full min-h-[44px] h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 hover:border-surface-600 rounded-md focus:border-primary-600 transition-colors tabular-nums placeholder:text-surface-500"
                 maxLength={6}
               />
             </div>
@@ -421,9 +402,10 @@ export default function LoginPage() {
                 setError('');
                 setTotpCode('');
               }}
-              className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
+              className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5 rounded-md"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> {t('backToSignIn')}
+              <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+              <span>{t('backToSignIn')}</span>
             </button>
           </form>
         </div>
@@ -433,76 +415,130 @@ export default function LoginPage() {
       {step === '2fa-setup' && (
         <div className="space-y-5 animate-fade-in">
           <div className="w-10 h-10 bg-warning-50 border border-warning-200 rounded-md flex items-center justify-center text-warning-700">
-            <ShieldCheck className="w-5 h-5" />
+            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
           </div>
 
           <div>
             <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaSetupTitle')}</h1>
-            <p className="text-sm text-surface-500 mt-1 leading-relaxed">
+            <p className="text-sm text-surface-600 mt-1 leading-relaxed">
               {t('twoFaSetupSubtitle')}
             </p>
           </div>
 
           {isFetchingSecret ? (
-            <div className="flex flex-col items-center justify-center py-6 gap-2">
-              <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm text-surface-500 font-medium">{t('generatingSecret')}</p>
+            <div role="status" className="flex flex-col items-center justify-center py-6 gap-2">
+              <div
+                aria-hidden="true"
+                className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+              />
+              <p className="text-sm text-surface-600 font-medium">{t('generatingSecret')}</p>
             </div>
           ) : (
             <form onSubmit={handle2FAVerify} className="space-y-4">
               {error && (
-                <div className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down">
-                  <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" />
+                <div
+                  role="alert"
+                  className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
+                >
+                  <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{error}</span>
                 </div>
               )}
 
-              {totpSecret && (
-                <div className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-surface-700">{t('secretKeyLabel')}</label>
-                  <p className="text-[13px] text-surface-500">
-                    {t('secretKeyHint')}
-                  </p>
-                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between font-mono text-[13px] tracking-wider text-surface-800">
-                    <span className="select-all break-all pe-2">{totpSecret.replace(/(.{4})/g, '$1 ').trim()}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(totpSecret);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                      className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
-                    >
-                      {copied ? t('copied') : t('copy')}
-                    </button>
+              {totpQrCode && (
+                <div className="flex flex-col items-center gap-2.5 rounded-lg border border-surface-200 bg-surface-50 p-4 text-center">
+                  <div className="inline-flex items-center justify-center rounded-md border border-surface-200 bg-white p-2.5 shadow-2xs">
+                    <Image
+                      src={totpQrCode}
+                      alt={t('qrCodeAlt')}
+                      width={184}
+                      height={184}
+                      unoptimized
+                      className="block h-[184px] w-[184px]"
+                    />
                   </div>
+                  <p className="text-[13px] text-surface-600 leading-relaxed max-w-[30ch]">
+                    {t('qrScanHint')}
+                  </p>
                 </div>
               )}
 
-              {totpUri && (
-                <div className="space-y-1.5">
-                  <label className="block text-[13px] font-medium text-surface-700">{t('setupUriLabel')}</label>
-                  <div className="bg-surface-50 border border-surface-200 p-3 rounded-md flex items-center justify-between gap-2 text-[13px]">
-                    <a
-                      href={totpUri}
-                      className="font-mono text-primary-700 hover:text-primary-800 underline break-all"
-                    >
-                      {t('openAuthenticator')}
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(totpUri);
-                        setCopiedUri(true);
-                        setTimeout(() => setCopiedUri(false), 2000);
-                      }}
-                      className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0"
-                    >
-                      {copiedUri ? t('copied') : t('copyUri')}
-                    </button>
+              {(totpSecret || totpUri) && (
+                <details className="rounded-md border border-surface-200 bg-surface-50/60 group">
+                  <summary className="cursor-pointer list-none min-h-11 px-3 flex items-center justify-between text-[13px] font-medium text-surface-700 hover:text-surface-900 select-none">
+                    <span>{t('manualEntryHeading')}</span>
+                    <span className="text-primary-700 font-semibold group-open:hidden">{t('show')}</span>
+                    <span className="text-surface-500 font-medium hidden group-open:inline">{t('hide')}</span>
+                  </summary>
+                  <div className="space-y-3 border-t border-surface-200 p-3">
+                    {totpSecret && (
+                      <div className="space-y-1.5">
+                        <label htmlFor="totp-secret-value" className="block text-[13px] font-medium text-surface-700">
+                          {t('secretKeyLabel')}
+                        </label>
+                        <p className="text-xs text-surface-600">
+                          {t('secretKeyHint')}
+                        </p>
+                        <div className="bg-white border border-surface-200 p-2 rounded-md flex items-center justify-between gap-2">
+                          <input
+                            id="totp-secret-value"
+                            type="text"
+                            readOnly
+                            value={totpSecret.replace(/(.{4})/g, '$1 ').trim()}
+                            className="min-w-0 flex-1 bg-transparent px-1 font-mono text-[13px] tracking-wider text-surface-800 select-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(totpSecret, () => {
+                                setCopied(true);
+                                setTimeout(() => setCopied(false), 2000);
+                              })
+                            }
+                            className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0 rounded-md"
+                          >
+                            {copied ? t('copied') : t('copy')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {totpUri && (
+                      <div className="space-y-1.5">
+                        <label htmlFor="totp-uri-value" className="block text-[13px] font-medium text-surface-700">
+                          {t('setupUriLabel')}
+                        </label>
+                        <div className="bg-white border border-surface-200 p-2 rounded-md flex items-center justify-between gap-2 text-[13px]">
+                          <input
+                            id="totp-uri-value"
+                            type="text"
+                            readOnly
+                            value={totpUri}
+                            className="min-w-0 flex-1 bg-transparent px-1 font-mono text-xs text-surface-700 truncate select-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(totpUri, () => {
+                                setCopiedUri(true);
+                                setTimeout(() => setCopiedUri(false), 2000);
+                              })
+                            }
+                            className="min-h-11 px-3 text-[13px] font-medium text-primary-700 hover:text-primary-800 transition-colors shrink-0 rounded-md"
+                          >
+                            {copiedUri ? t('copied') : t('copyUri')}
+                          </button>
+                        </div>
+                        <a
+                          href={totpUri}
+                          className="inline-flex items-center min-h-11 px-1 text-[13px] font-medium text-primary-700 hover:text-primary-800 underline"
+                        >
+                          {t('openAuthenticator')}
+                        </a>
+                      </div>
+                    )}
                   </div>
-                </div>
+                </details>
               )}
 
               <div className="space-y-1.5">
@@ -512,13 +548,14 @@ export default function LoginPage() {
                 <input
                   id="totp-setup-input"
                   type="text"
+                  inputMode="numeric"
                   placeholder="000000"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   required
                   autoFocus
                   autoComplete="one-time-code"
-                  className="w-full h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-surface-50/70 focus:bg-white border border-surface-200 hover:border-surface-300 rounded-xl focus:outline-none focus:border-primary-600 focus:ring-4 focus:ring-primary-500/12 transition-all tabular-nums"
+                  className="w-full min-h-[44px] h-12 text-center text-xl font-mono tracking-[0.4em] font-semibold bg-white border border-surface-400 hover:border-surface-600 rounded-md focus:border-primary-600 transition-colors tabular-nums placeholder:text-surface-500"
                   maxLength={6}
                 />
               </div>
@@ -534,9 +571,10 @@ export default function LoginPage() {
                   setError('');
                   setTotpCode('');
                 }}
-                className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5"
+                className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5 rounded-md"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> {t('backToSignIn')}
+                <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                <span>{t('backToSignIn')}</span>
               </button>
             </form>
           )}

@@ -127,7 +127,11 @@ export function GuestStayPassCard({
               <BedDouble className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />
               {t('roomSuiteLabel')}
             </p>
-            <p className="font-semibold text-surface-900 mt-1">{entry.roomLabel}</p>
+            <p className="font-semibold text-surface-900 mt-1">
+              {entry.alert && !entry.booking
+                ? localizeEnumLabel(entry.alert.visaType, tEnums, 'label')
+                : entry.roomLabel}
+            </p>
             {booking?.roomNumber && (
               <p className="text-xs text-surface-600 mt-0.5 font-mono tabular-nums">
                 {t('roomNoPrefix', { no: booking.roomNumber })}
@@ -168,7 +172,7 @@ export function GuestStayPassCard({
           </div>
 
           {booking && (
-            <div className="col-span-2 pt-2 border-t border-surface-100 flex items-center justify-between gap-2">
+            <div className="sm:col-span-2 pt-2 border-t border-surface-100 flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-surface-500">
                 {t('estimatedTariffLabel')}
               </span>

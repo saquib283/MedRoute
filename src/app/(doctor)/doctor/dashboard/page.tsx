@@ -13,6 +13,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import {
   formatLocalizedDate,
   localizeEnumLabel,
@@ -24,8 +26,6 @@ import {
   ClipboardCheck,
   Activity,
   BriefcaseMedical,
-  Building2,
-  Stethoscope,
   ArrowRight,
   Plane,
   AlertTriangle,
@@ -143,9 +143,9 @@ export default function DoctorDashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div role="status" aria-busy="true" className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
           <span className="text-sm font-medium text-surface-500">{t('loading')}</span>
         </div>
       </div>
@@ -155,7 +155,7 @@ export default function DoctorDashboardPage() {
   if (errorState) {
     return (
       <Card className="p-5 border-danger-200 bg-danger-50/50">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm font-medium text-danger-800">
             {translateApiError(errorState.raw, tErrors, t(errorState.fallbackKey))}
           </p>
@@ -170,47 +170,35 @@ export default function DoctorDashboardPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Flat Institutional Specialist Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-surface-200">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-            {t('welcome', { name: formatDoctorDisplayName(doctorProfile?.fullName || '') })}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-surface-500">
-            {doctorProfile?.specialisation?.name && (
-              <span className="inline-flex items-center gap-1.5">
-                <Stethoscope className="w-4 h-4 text-surface-400" />
-                {doctorProfile.specialisation.name}
-              </span>
-            )}
-            {doctorProfile?.hospital?.name && (
-              <span className="inline-flex items-center gap-1.5">
-                <Building2 className="w-4 h-4 text-surface-400" />
-                {doctorProfile.hospital.name}
-                {doctorProfile.hospital.city ? `, ${doctorProfile.hospital.city}` : ''}
-              </span>
-            )}
-            {doctorProfile?.qualification && (
-              <span className="text-surface-500">{doctorProfile.qualification}</span>
-            )}
+      <PageHeader
+        title={t('welcome', { name: formatDoctorDisplayName(doctorProfile?.fullName || '') })}
+        subtitle={[
+          doctorProfile?.specialisation?.name,
+          doctorProfile?.hospital?.name
+            ? `${doctorProfile.hospital.name}${doctorProfile.hospital.city ? `, ${doctorProfile.hospital.city}` : ''}`
+            : null,
+          doctorProfile?.qualification,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/doctor/appointments"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+            >
+              <Calendar className="w-4 h-4" aria-hidden="true" />
+              {t('viewSchedule')}
+            </Link>
+            <Link
+              href="/doctor/patients"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
+            >
+              {t('myPatients')}
+            </Link>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link
-            href="/doctor/appointments"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
-          >
-            <Calendar className="w-4 h-4" />
-            {t('viewSchedule')}
-          </Link>
-          <Link
-            href="/doctor/patients"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
-          >
-            {t('myPatients')}
-          </Link>
-        </div>
-      </div>
+        }
+      />
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -223,7 +211,7 @@ export default function DoctorDashboardPage() {
               {metrics?.todayAppointments ?? 0}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-600 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-surface-100 flex items-center justify-center text-surface-600 shrink-0" aria-hidden="true">
             <Calendar className="w-4 h-4" />
           </div>
         </Card>
@@ -237,7 +225,7 @@ export default function DoctorDashboardPage() {
               {metrics?.pendingAssessments ?? 0}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-600 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-surface-100 flex items-center justify-center text-surface-600 shrink-0" aria-hidden="true">
             <ClipboardCheck className="w-4 h-4" />
           </div>
         </Card>
@@ -251,7 +239,7 @@ export default function DoctorDashboardPage() {
               {metrics?.upcomingSurgeries ?? 0}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-600 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-surface-100 flex items-center justify-center text-surface-600 shrink-0" aria-hidden="true">
             <Activity className="w-4 h-4" />
           </div>
         </Card>
@@ -265,7 +253,7 @@ export default function DoctorDashboardPage() {
               {metrics?.activeCases ?? 0}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-md bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-600 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-surface-100 flex items-center justify-center text-surface-600 shrink-0" aria-hidden="true">
             <BriefcaseMedical className="w-4 h-4" />
           </div>
         </Card>
@@ -286,22 +274,24 @@ export default function DoctorDashboardPage() {
               href="/doctor/appointments"
               className="min-h-11 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
-              {t('allAppointments')} <ArrowRight className="w-3.5 h-3.5" />
+              {t('allAppointments')} <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
             </Link>
           </div>
 
           {upcomingSchedule.length === 0 ? (
-            <div className="py-10 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-              {t('noUpcoming')}
-            </div>
+            <EmptyState
+              icon={<Calendar className="w-6 h-6" aria-hidden="true" />}
+              title={t('noUpcoming')}
+              className="py-8"
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-surface-200">
               {upcomingSchedule.map((appt) => {
                 const targetCaseId = appt.case?.id || appt.caseId;
                 return (
                   <div
                     key={appt.id}
-                    className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -360,16 +350,18 @@ export default function DoctorDashboardPage() {
               href="/doctor/patients"
               className="min-h-11 text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center gap-1"
             >
-              {t('patientRoster')} <ArrowRight className="w-3.5 h-3.5" />
+              {t('patientRoster')} <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
             </Link>
           </div>
 
           {pendingCases.length === 0 ? (
-            <div className="py-10 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-              {t('noActiveCases')}
-            </div>
+            <EmptyState
+              icon={<BriefcaseMedical className="w-6 h-6" aria-hidden="true" />}
+              title={t('noActiveCases')}
+              className="py-8"
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-surface-200">
               {pendingCases.map((c) => {
                 const doctorPendingSteps = c.clinicalSteps.filter(
                   (s) => !s.requiredRole || s.requiredRole === 'DOCTOR'
@@ -377,7 +369,7 @@ export default function DoctorDashboardPage() {
                 return (
                   <div
                     key={c.id}
-                    className="p-3.5 rounded-lg border border-surface-200 bg-surface-50/50 space-y-3"
+                    className="py-3.5 first:pt-1 last:pb-1 space-y-3"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-1.5">

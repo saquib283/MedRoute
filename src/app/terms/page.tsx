@@ -24,24 +24,24 @@ export const metadata: Metadata = {
 export default async function TermsPage() {
   const t = await getTranslations('auth.legalPages');
   return (
-    <div className="min-h-screen bg-surface-100 font-sans text-surface-800">
+    <div className="min-h-screen bg-surface-50 font-sans text-surface-800">
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-white border-b border-surface-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 min-h-[44px]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
+          <Link href="/" className="flex items-center gap-2 min-h-11">
             <Image src={logoImg} alt="Afzal Healthcare (MediRoute India)" className="h-8 w-auto object-contain" priority />
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <LanguageSwitcher variant="compact" />
             <Link
               href="/inquiry"
-              className="inline-flex items-center min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-primary-700 hover:text-primary-800"
+              className="inline-flex items-center min-h-11 px-2 text-xs sm:text-sm font-semibold text-primary-700 hover:text-primary-800"
             >
               {t('requestEstimate')}
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-md transition-colors"
+              className="inline-flex items-center min-h-11 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-md transition-colors"
             >
               {t('signIn')}
             </Link>
@@ -52,7 +52,7 @@ export default async function TermsPage() {
       {/* Document Header */}
       <section className="bg-white border-b border-surface-200 py-10 sm:py-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
-          <h1 className="text-3xl font-bold text-surface-900 tracking-tight">
+          <h1 className="text-3xl font-semibold text-surface-900 tracking-tight">
             {t('termsTitle')}
           </h1>
           <p className="text-sm sm:text-base text-surface-600 max-w-prose leading-relaxed">
@@ -74,7 +74,7 @@ export default async function TermsPage() {
         <div className="p-5 bg-warning-50 border border-warning-300 rounded-lg flex items-start gap-3.5">
           <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1.5 max-w-prose">
-            <h2 className="text-sm font-bold text-warning-900">
+            <h2 className="text-sm font-semibold text-warning-900">
               Medical Disclaimer &amp; Nature of Services
             </h2>
             <p className="text-sm text-warning-800 leading-relaxed">
@@ -87,13 +87,13 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-7 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Building2 className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">1. Scope of Medical Coordination Services</h2>
+            <h2 className="text-lg font-semibold text-surface-900">1. Scope of Medical Coordination Services</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
               Afzal Healthcare (MediRoute India) connects international and domestic patients with accredited Indian healthcare institutions (JCI &amp; NABH accredited), specialist physicians, and clinical travel support services. Our services cover:
             </p>
-            <ul className="list-disc pl-5 space-y-1.5 text-surface-700">
+            <ul className="list-disc ps-5 space-y-1.5 text-surface-700">
               <li>Coordinating specialist clinical reviews and pre-travel treatment cost estimates with partner hospitals.</li>
               <li>Preparing hospital requests for official Visa Invitation Letters (VIL) required for Indian Medical Visas (MED &amp; MED-X).</li>
               <li>Airport transfers, local transport bookings, and partner medical hotel accommodations.</li>
@@ -106,7 +106,7 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <CreditCard className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">2. Financial Terms, Cost Estimates &amp; Currency Conversion</h2>
+            <h2 className="text-lg font-semibold text-surface-900">2. Financial Terms, Cost Estimates &amp; Currency Conversion</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
@@ -125,7 +125,7 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Plane className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">3. Travel, Medical Visas &amp; FRRO Compliance</h2>
+            <h2 className="text-lg font-semibold text-surface-900">3. Travel, Medical Visas &amp; FRRO Compliance</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
@@ -141,11 +141,11 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Shield className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">4. Patient Responsibilities &amp; Medical Records</h2>
+            <h2 className="text-lg font-semibold text-surface-900">4. Patient Responsibilities &amp; Medical Records</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>Patients and authorized caregivers agree to:</p>
-            <ul className="list-disc pl-5 space-y-1.5 text-surface-700">
+            <ul className="list-disc ps-5 space-y-1.5 text-surface-700">
               <li>Provide accurate, genuine, and complete medical histories, previous surgeries, and medication records.</li>
               <li>Maintain valid passports with at least 6 months validity from the date of intended departure.</li>
               <li>Abide by all hospital admission rules, doctor advisories, and post-operative recovery schedules.</li>
@@ -158,7 +158,7 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <Lock className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">5. Limitation of Liability &amp; Medical Malpractice</h2>
+            <h2 className="text-lg font-semibold text-surface-900">5. Limitation of Liability &amp; Medical Malpractice</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-3 max-w-prose">
             <p>
@@ -174,7 +174,7 @@ export default async function TermsPage() {
         <section className="space-y-3 bg-white p-6 sm:p-8 rounded-lg border border-surface-200 shadow-xs">
           <div className="flex items-center gap-2.5 text-primary-700">
             <HelpCircle className="w-5 h-5" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-surface-900">6. Governing Law &amp; Dispute Resolution</h2>
+            <h2 className="text-lg font-semibold text-surface-900">6. Governing Law &amp; Dispute Resolution</h2>
           </div>
           <div className="text-sm text-surface-600 leading-relaxed space-y-2 max-w-prose">
             <p>
@@ -192,15 +192,15 @@ export default async function TermsPage() {
             </a>
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-            <Link href="/privacy" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
+            <Link href="/privacy" className="inline-flex items-center min-h-11 text-primary-600 hover:underline px-1">
               {t('privacyTitle')}
             </Link>
             <span aria-hidden="true">•</span>
-            <Link href="/inquiry" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
+            <Link href="/inquiry" className="inline-flex items-center min-h-11 text-primary-600 hover:underline px-1">
               {t('inquireTreatment')}
             </Link>
             <span aria-hidden="true">•</span>
-            <Link href="/login" className="inline-flex items-center min-h-10 text-primary-600 hover:underline px-1">
+            <Link href="/login" className="inline-flex items-center min-h-11 text-primary-600 hover:underline px-1">
               {t('portalSignIn')}
             </Link>
           </div>

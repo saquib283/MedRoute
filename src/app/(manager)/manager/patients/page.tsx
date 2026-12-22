@@ -13,8 +13,10 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { CaseStatusBadge } from '@/components/ui/Badge';
+import { PageLoader } from '@/components/ui/PageLoader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
-import { Search } from 'lucide-react';
+import { IdCard, Search } from 'lucide-react';
 
 interface Document {
   id: string;
@@ -181,21 +183,14 @@ export default function PatientsRoster() {
   }, [patients, searchQuery, urgencyFilter]);
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader label={t('loading')} />;
   }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
             {t('subtitle')}
           </p>
@@ -248,7 +243,7 @@ export default function PatientsRoster() {
               <TableBody>
                 {filteredPatients.length === 0 ? (
                   <TableRow hover={false}>
-                    <TableCell colSpan={5} align="center" className="px-5 py-10 text-xs text-surface-500">
+                    <TableCell colSpan={5} align="center" dataLabel={t('colName')} className="px-5 py-10 text-xs text-surface-500">
                       {patients.length === 0 ? t('emptyAssigned') : t('emptyFilter')}
                     </TableCell>
                   </TableRow>
@@ -258,11 +253,11 @@ export default function PatientsRoster() {
                       key={patient.id}
                       className={selectedPatient?.id === patient.id ? 'bg-primary-50/40' : ''}
                     >
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('colName')} className="px-5 py-3.5">
                         <button
                           type="button"
                           onClick={() => setSelectedPatient(patient)}
-                          className="text-start group"
+                          className="min-h-11 text-start group flex flex-col justify-center min-w-0"
                         >
                           <p className="text-sm font-semibold text-surface-900 group-hover:text-primary-700 transition-colors">
                             {patient.user.fullName}
@@ -270,9 +265,9 @@ export default function PatientsRoster() {
                           <p className="text-xs text-surface-500">{patient.user.email}</p>
                         </button>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5 text-surface-700 font-medium">{patient.nationality}</TableCell>
-                      <TableCell className="px-5 py-3.5 text-surface-600">{patient.primaryLanguage || '—'}</TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('colNationality')} className="px-5 py-3.5 text-surface-700 font-medium">{patient.nationality}</TableCell>
+                      <TableCell dataLabel={t('colLanguage')} className="px-5 py-3.5 text-surface-600">{patient.primaryLanguage || '—'}</TableCell>
+                      <TableCell dataLabel={t('colUrgency')} className="px-5 py-3.5">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border ${
                             patient.urgencyLevel === 'URGENT'
@@ -285,7 +280,7 @@ export default function PatientsRoster() {
                           {localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
                         </span>
                       </TableCell>
-                      <TableCell align="center" className="px-5 py-3.5">
+                      <TableCell align="center" dataLabel={t('colActions')} className="px-5 py-3.5">
                         <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedPatient(patient)}>
                           {t('viewDossierBtn')}
                         </Button>
@@ -467,14 +462,12 @@ export default function PatientsRoster() {
               </div>
             </Card>
           ) : (
-            <Card className="bg-surface-50 border border-dashed border-surface-400 text-center py-16 px-6 shadow-none sticky top-6">
-              <svg className="w-9 h-9 text-surface-500 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
-              </svg>
-              <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noSelectedTitle')}</h2>
-              <p className="text-xs text-surface-500 max-w-xs mx-auto">
-                {t('noSelectedSubtitle')}
-              </p>
+            <Card className="bg-surface-50 border border-dashed border-surface-400 shadow-none sticky top-6">
+              <EmptyState
+                icon={<IdCard className="w-6 h-6" aria-hidden="true" />}
+                title={t('noSelectedTitle')}
+                description={t('noSelectedSubtitle')}
+              />
             </Card>
           )}
         </div>

@@ -467,7 +467,8 @@ export async function capturePublicInquiry(
   const data = parsed.data;
 
   let referralPartnerId: string | null = null;
-  let source: LeadSource = 'WEBSITE_INQUIRY';
+  let source: LeadSource =
+    data.inquiryType === 'B2B_PARTNER' ? 'B2B_PARTNER' : 'WEBSITE_INQUIRY';
 
   if (data.referralCode && typeof prisma?.referralPartner?.findUnique === 'function') {
     const partner = await prisma.referralPartner.findUnique({

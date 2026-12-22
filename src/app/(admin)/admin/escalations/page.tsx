@@ -90,7 +90,7 @@ export default function AdminEscalationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
       </div>
@@ -102,9 +102,9 @@ export default function AdminEscalationsPage() {
           placeholder={t('searchPlaceholder')}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
-        <label className="inline-flex items-center gap-2 min-h-11 px-3 rounded-md border border-surface-300 bg-white text-xs font-medium text-surface-700 cursor-pointer select-none">
+        <label className="inline-flex items-center gap-2 min-h-11 px-3 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 cursor-pointer select-none">
           <input
             type="checkbox"
             checked={urgentOnly}

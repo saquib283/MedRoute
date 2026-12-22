@@ -10,6 +10,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { toast } from '@/components/ui/Toast';
@@ -88,28 +89,38 @@ export default function DoctorPatientsPage() {
 
   const [patients, setPatients] = useState<DoctorPatient[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
 
   const loadPatients = useCallback(async (isCancelled?: () => boolean) => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const res = await fetch('/api/v1/doctor/patients');
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (isCancelled?.()) return;
 
       if (!res.ok || !json.success) {
-        toast.error(
-          translateApiError(json, tErrorsRef.current, tRef.current('loadFailed'))
+        const msg = translateApiError(
+          json,
+          tErrorsRef.current,
+          tRef.current('loadFailed')
         );
+        setErrorMessage(msg);
+        toast.error(msg);
         return;
       }
       setPatients(json.data?.patients ?? []);
     } catch (err) {
       if (!isCancelled?.()) {
-        toast.error(
-          translateApiError(err, tErrorsRef.current, tRef.current('loadNetworkError'))
+        const msg = translateApiError(
+          err,
+          tErrorsRef.current,
+          tRef.current('loadNetworkError')
         );
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } finally {
       if (!isCancelled?.()) {
@@ -178,12 +189,21 @@ export default function DoctorPatientsPage() {
       />
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
+        <div role="status" aria-busy="true" className="flex items-center justify-center py-20">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             <span className="text-sm font-medium text-surface-500">{t('loading')}</span>
           </div>
         </div>
+      ) : errorMessage ? (
+        <Card className="p-5 border-danger-200 bg-danger-50/50">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void loadPatients()}>
+              {t('retry')}
+            </Button>
+          </div>
+        </Card>
       ) : filteredPatients.length === 0 ? (
         <Card className="p-10 text-center text-sm text-surface-500">
           {searchQuery ? t('emptySearch') : t('emptyDefault')}
@@ -261,7 +281,7 @@ export default function DoctorPatientsPage() {
                   </div>
 
                   {/* Collapsible Medical History & Chronic Conditions Toggle */}
-                  <div className="rounded-md border border-surface-200 bg-surface-50/70 overflow-hidden">
+                  <div className="rounded-md bg-surface-50 overflow-hidden">
                     <button
                       type="button"
                       aria-expanded={isHistoryExpanded}
@@ -271,7 +291,7 @@ export default function DoctorPatientsPage() {
                           [patient.id]: !isHistoryExpanded,
                         }))
                       }
-                      className="w-full min-h-10 px-3 py-2 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:bg-surface-100/80 transition-colors text-start"
+                      className="w-full min-h-11 px-3 py-2 flex items-center justify-between gap-2 text-xs font-medium text-surface-700 hover:bg-surface-100/80 transition-colors text-start"
                     >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
                         <span className="inline-flex items-center gap-1">
@@ -301,8 +321,8 @@ export default function DoctorPatientsPage() {
                     </button>
 
                     {isHistoryExpanded && (
-                      <div className="p-3 border-t border-surface-200 bg-white grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                      <div className="p-3 border-t border-surface-200 bg-surface-50 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-md bg-white space-y-1">
                           <p className="font-semibold text-surface-700 flex items-center gap-1.5">
                             <HeartPulse className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                             <span>{t('chronicLabel')}</span>
@@ -312,7 +332,7 @@ export default function DoctorPatientsPage() {
                           </p>
                         </div>
 
-                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                        <div className="p-2.5 rounded-md bg-white space-y-1">
                           <p className="font-semibold text-surface-700 flex items-center gap-1.5">
                             <Pill className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                             <span>{t('medicationsLabel')}</span>
@@ -322,7 +342,7 @@ export default function DoctorPatientsPage() {
                           </p>
                         </div>
 
-                        <div className="p-2.5 rounded-md bg-surface-50 border border-surface-200 space-y-1">
+                        <div className="p-2.5 rounded-md bg-white space-y-1">
                           <p className="font-semibold text-surface-700 flex items-center gap-1.5">
                             <Scissors className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                             <span>{t('surgeriesLabel')}</span>
@@ -348,7 +368,7 @@ export default function DoctorPatientsPage() {
                       {activeCases.map((c) => (
                         <div
                           key={c.id}
-                          className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md bg-surface-50 border border-surface-200"
+                          className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md bg-surface-50"
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
                             <CaseStatusBadge status={c.status} />
@@ -368,7 +388,7 @@ export default function DoctorPatientsPage() {
                             className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-800 border border-surface-300 text-[13px] font-medium transition-colors"
                           >
                             <span>{t('openCase')}</span>
-                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                           </Link>
                         </div>
                       ))}

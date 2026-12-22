@@ -79,6 +79,7 @@ export default function CreateMasterInvoicePage() {
   const [isMilestoneMode, setIsMilestoneMode] = useState(false);
   const [procedureTitle, setProcedureTitle] = useState('Inpatient Surgical & Hospital Care');
   const procedureTitleId = useId();
+  const lineItemsIdPrefix = useId();
 
   // Line items
   const [lineItems, setLineItems] = useState<LineItem[]>([
@@ -301,8 +302,8 @@ export default function CreateMasterInvoicePage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Top Configuration Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4 lg:col-span-2">
-            <h2 className="text-base font-bold text-surface-900 flex items-center gap-2">
+          <Card padding="lg" className="space-y-4 lg:col-span-2">
+            <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
               <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('sectionAssociation')}
             </h2>
 
@@ -377,7 +378,7 @@ export default function CreateMasterInvoicePage() {
                     onChange={(e) => setIsMilestoneMode(e.target.checked)}
                     className="sr-only peer"
                   />
-                  <div className="relative w-11 h-6 bg-surface-300 peer-focus:ring-2 peer-focus:ring-primary-500/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform transition-colors peer-checked:bg-primary-900"></div>
+                  <div className="relative w-11 h-6 bg-surface-300 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-600 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-surface-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform transition-colors peer-checked:bg-primary-900"></div>
                 </label>
               </div>
 
@@ -400,7 +401,7 @@ export default function CreateMasterInvoicePage() {
                         ? t('placeholderProcedureTitle')
                         : 'e.g. Inpatient Surgical & Hospital Care'
                     }
-                    className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                    className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   />
                 </div>
               )}
@@ -408,7 +409,7 @@ export default function CreateMasterInvoicePage() {
           </Card>
 
           {/* Live Commission Margins Widget */}
-          <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-3 lg:col-span-1">
+          <Card padding="lg" className="space-y-3 lg:col-span-1">
             <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-1.5">
               <Calculator className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('previewHeading')}
             </h2>
@@ -470,23 +471,28 @@ export default function CreateMasterInvoicePage() {
         </div>
 
         {/* Line Items Card */}
-        <Card className="p-6 bg-white border border-surface-200 shadow-sm space-y-4">
+        <Card padding="lg" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-100">
             <div>
               <h2 className="text-base font-semibold text-surface-900">{t('itemsHeading')}</h2>
               <p className="text-xs text-surface-500">{t('itemsSubtitle')}</p>
             </div>
             <Button type="button" size="sm" variant="secondary" onClick={addLineItem}>
-              <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {t('addLineItemBtn')}
+              <Plus className="w-3.5 h-3.5 me-1" aria-hidden="true" /> {t('addLineItemBtn')}
             </Button>
           </div>
 
           <div className="space-y-3">
-            {lineItems.map((item, idx) => (
+            {lineItems.map((item, idx) => {
+              const descId = `${lineItemsIdPrefix}-desc-${idx}`;
+              const qtyId = `${lineItemsIdPrefix}-qty-${idx}`;
+              const priceId = `${lineItemsIdPrefix}-price-${idx}`;
+              return (
               <div key={idx} className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
                 <div className="md:col-span-5">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
+                  <label htmlFor={descId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
                   <input
+                    id={descId}
                     type="text"
                     value={item.description}
                     onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
@@ -510,8 +516,9 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-1">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelQty')}</label>
+                  <label htmlFor={qtyId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelQty')}</label>
                   <input
+                    id={qtyId}
                     type="number"
                     min="1"
                     value={item.quantity}
@@ -522,8 +529,9 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-surface-600 mb-1">{t('labelUnitPrice', { currency })}</label>
+                  <label htmlFor={priceId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelUnitPrice', { currency })}</label>
                   <input
+                    id={priceId}
                     type="number"
                     min="0"
                     step="0.01"
@@ -545,11 +553,12 @@ export default function CreateMasterInvoicePage() {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="pt-4 border-t border-surface-200 flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-surface-800">{t('totalPackageAmount')}</span>
+            <span className="text-sm font-semibold text-surface-800">{t('totalPackageAmount')}</span>
             <PriceTag
               amountInINR={subtotal}
               sourceCurrency={currency}
@@ -568,7 +577,7 @@ export default function CreateMasterInvoicePage() {
             {t('cancelBtn')}
           </Link>
           <Button type="submit" isLoading={submitting} disabled={submitting} size="lg">
-            <Save className="w-4 h-4 mr-2" aria-hidden="true" />
+            <Save className="w-4 h-4 me-2" aria-hidden="true" />
             {isMilestoneMode ? t('generateMilestonesBtn') : t('issueMasterBtn')}
           </Button>
         </div>

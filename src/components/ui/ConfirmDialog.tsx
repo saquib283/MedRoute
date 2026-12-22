@@ -8,6 +8,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
+import { acquireBodyScrollLock } from './Modal';
 
 export interface ConfirmDialogDetail {
   label: string;
@@ -42,8 +43,14 @@ export function ConfirmDialog({
   const tActions = useTranslations('common.actions');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const closingRef = useRef(false);
   const titleId = useId();
   const descId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    return acquireBodyScrollLock();
+  }, [open]);
 
   const confirmColor =
     variant === 'danger'
@@ -57,6 +64,7 @@ export function ConfirmDialog({
     if (!dialog) return;
 
     if (open) {
+      closingRef.current = false;
       if (!dialog.open) {
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
@@ -66,6 +74,7 @@ export function ConfirmDialog({
       }
       cancelBtnRef.current?.focus();
     } else if (dialog.open) {
+      closingRef.current = true;
       if (typeof dialog.close === 'function') {
         dialog.close();
       } else {
@@ -80,15 +89,20 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       aria-describedby={descId}
       onCancel={(e) => {
-        if (loading) {
-          e.preventDefault();
+        e.preventDefault();
+        if (loading || closingRef.current) {
           return;
         }
+        closingRef.current = true;
         onCancel();
       }}
       onClose={() => {
         if (dialogRef.current) {
           dialogRef.current.returnValue = '';
+        }
+        if (closingRef.current) {
+          closingRef.current = false;
+          return;
         }
         if (open && !loading) {
           onCancel();
@@ -141,14 +155,14 @@ export function ConfirmDialog({
           </dl>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-100">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-surface-100">
           <button
             ref={cancelBtnRef}
             type="button"
             autoFocus
             onClick={onCancel}
             disabled={loading}
-            className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 disabled:opacity-50"
+            className="min-h-[44px] px-4 py-2 rounded-md text-sm font-medium bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 active:scale-[0.97] transition-[background-color,border-color,color,transform] duration-150 disabled:opacity-50"
           >
             {cancelLabel ?? tActions('cancel')}
           </button>

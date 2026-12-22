@@ -239,7 +239,7 @@ export default function CurrencySettingsPage() {
             isLoading={syncing}
             disabled={syncing}
           >
-            <RefreshCw className="w-4 h-4 mr-2" /> {t('syncBtn')}
+            <RefreshCw className="w-4 h-4 me-2" aria-hidden="true" /> {t('syncBtn')}
           </Button>
         }
       />
@@ -276,24 +276,24 @@ export default function CurrencySettingsPage() {
       </div>
 
       {/* Rates Table Card */}
-      <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
+      <Card padding="lg" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-surface-100">
           <div>
-            <h2 className="text-base font-bold text-surface-900">{t('ratesHeading')}</h2>
+            <h2 className="text-base font-semibold text-surface-900">{t('ratesHeading')}</h2>
             <p className="text-xs text-surface-500">
               {t('ratesSubtitle')}
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
+            <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
             <input
               type="text"
               aria-label={t('searchAria')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full min-h-11 pl-9 pr-3 py-2 text-sm rounded-md bg-white border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 outline-none transition-colors"
+              className="w-full min-h-11 ps-9 pe-3 py-2 text-sm rounded-md bg-white border border-surface-400 text-surface-900 placeholder:text-surface-500 focus:border-primary-600 outline-none transition-colors"
             />
           </div>
         </div>
@@ -323,12 +323,12 @@ export default function CurrencySettingsPage() {
                 return (
                   <TableRow key={r.toCurrency} className={isCisKey ? 'bg-primary-50/25' : ''}>
                     {/* Currency Name & Flag */}
-                    <TableCell className="font-semibold text-surface-900">
+                    <TableCell dataLabel={t('thCurrency')} className="font-semibold text-surface-900">
                       <div className="flex items-center gap-2">
                         <span className="text-lg">{meta?.flag || 'FX'}</span>
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <p className="font-bold text-surface-900">{r.toCurrency}</p>
+                            <p className="font-semibold text-surface-900">{r.toCurrency}</p>
                             {isCisKey && (
                               <Badge variant="primary" size="sm">{t('priorityBadge')}</Badge>
                             )}
@@ -339,12 +339,12 @@ export default function CurrencySettingsPage() {
                     </TableCell>
 
                     {/* Symbol */}
-                    <TableCell className="font-mono text-surface-600 font-bold">
+                    <TableCell dataLabel={t('thSymbol')} className="font-mono text-surface-600 font-semibold">
                       {meta?.symbol || '—'}
                     </TableCell>
 
                     {/* Rate (1 INR = X Target) */}
-                    <TableCell align="end" className="font-mono font-medium">
+                    <TableCell dataLabel={t('thOneInr')} align="end" className="font-mono font-medium">
                       {isEditing ? (
                         <input
                           type="number"
@@ -352,7 +352,7 @@ export default function CurrencySettingsPage() {
                           aria-label={t('rateAria', { code: r.toCurrency })}
                           value={editRate}
                           onChange={(e) => setEditRate(e.target.value)}
-                          className="w-28 min-h-11 text-right px-2 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
+                          className="w-28 min-h-11 text-end px-2 py-1 text-xs border border-primary-500 rounded-md outline-none focus:border-primary-600"
                         />
                       ) : (
                         <span className="text-surface-900 font-semibold tabular-nums">{r.rate}</span>
@@ -360,12 +360,12 @@ export default function CurrencySettingsPage() {
                     </TableCell>
 
                     {/* Inverse Rate (1 Target = Y INR) */}
-                    <TableCell align="end" numeric className="font-mono font-bold text-primary-700">
+                    <TableCell dataLabel={t('thOneTarget')} align="end" numeric className="font-mono font-semibold text-primary-700">
                       {r.rate > 0 ? `₹${(1 / r.rate).toFixed(2)}` : '—'}
                     </TableCell>
 
                     {/* Markup Buffer */}
-                    <TableCell align="center">
+                    <TableCell dataLabel={t('thMarkup')} align="center">
                       {isEditing ? (
                         <input
                           type="number"
@@ -373,7 +373,7 @@ export default function CurrencySettingsPage() {
                           aria-label={t('markupAria', { code: r.toCurrency })}
                           value={editMarkup}
                           onChange={(e) => setEditMarkup(e.target.value)}
-                          className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md focus:ring-2 focus:ring-primary-500/20 outline-none"
+                          className="w-20 min-h-11 text-center px-1.5 py-1 text-xs border border-primary-500 rounded-md outline-none focus:border-primary-600"
                         />
                       ) : r.markupPercent > 0 ? (
                         <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-50 text-warning-800 border border-warning-200 tabular-nums">
@@ -385,14 +385,14 @@ export default function CurrencySettingsPage() {
                     </TableCell>
 
                     {/* Source */}
-                    <TableCell align="center">
+                    <TableCell dataLabel={t('thSource')} align="center">
                       <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
                         {getSourceLabel(r.source)}
                       </span>
                     </TableCell>
 
                     {/* Lock Status */}
-                    <TableCell align="center">
+                    <TableCell dataLabel={t('thLock')} align="center">
                       <button
                         type="button"
                         aria-label={r.isLocked ? t('unlockAria', { code: r.toCurrency }) : t('lockAria', { code: r.toCurrency })}
@@ -410,7 +410,7 @@ export default function CurrencySettingsPage() {
                     </TableCell>
 
                     {/* Actions */}
-                    <TableCell align="end">
+                    <TableCell dataLabel={t('thActions')} align="end">
                       {isEditing ? (
                         <div className="flex items-center justify-end gap-1">
                           <Button

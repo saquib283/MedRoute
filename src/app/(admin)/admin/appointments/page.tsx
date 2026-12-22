@@ -47,6 +47,30 @@ const STATUS_BADGE: Record<string, 'primary' | 'success' | 'warning' | 'danger' 
   RESCHEDULED: 'warning',
 };
 
+function formatIsoAsIstDateTimeInput(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
+function parseIstDateTimeInputToIso(istDateTime: string): string | null {
+  const trimmed = istDateTime.trim();
+  const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}:00+05:30`)
+    : new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export default function AdminAppointmentsPage() {
   const t = useTranslations('admin.appointments');
   const tEnums = useTranslations('enums');
@@ -215,6 +239,11 @@ export default function AdminAppointmentsPage() {
       toast.error(t('dateTimeRequired'));
       return;
     }
+    const scheduledAtIso = parseIstDateTimeInputToIso(rescheduleModal.dateStr);
+    if (!scheduledAtIso) {
+      toast.error(t('dateTimeRequired'));
+      return;
+    }
     setActionLoading(true);
     try {
       const res = await fetch('/api/v1/admin/appointments', {
@@ -223,7 +252,7 @@ export default function AdminAppointmentsPage() {
         body: JSON.stringify({
           id: rescheduleModal.id,
           status: 'RESCHEDULED',
-          scheduledAt: new Date(rescheduleModal.dateStr).toISOString(),
+          scheduledAt: scheduledAtIso,
         }),
       });
       const data = await res.json();
@@ -247,7 +276,7 @@ export default function AdminAppointmentsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Button
@@ -275,7 +304,7 @@ export default function AdminAppointmentsPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Select
           value={statusFilter}
@@ -339,23 +368,27 @@ export default function AdminAppointmentsPage() {
               ) : (
                 appointments.map((a) => (
                   <TableRow key={a.id}>
-                    <TableCell className="px-5 py-3.5 font-medium text-surface-900">{a.patient.user.fullName}</TableCell>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-900">{formatDoctorDisplayName(a.doctor.fullName)}</p>
-                      <p className="text-xs text-surface-500">
-                        {a.hospital.name}, {a.hospital.city}
-                      </p>
+                    <TableCell dataLabel={t('thPatient')} className="px-5 py-3.5 font-medium text-surface-900">{a.patient.user.fullName}</TableCell>
+                    <TableCell dataLabel={t('thDoctorHospital')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-900">{formatDoctorDisplayName(a.doctor.fullName)}</p>
+                        <p className="text-xs text-surface-500">
+                          {a.hospital.name}, {a.hospital.city}
+                        </p>
+                      </div>
                     </TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-700">
-                      <p>{formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}</p>
-                      <p className="text-xs text-surface-500 mt-0.5">{getTypeLabel(a.appointmentType)}</p>
+                    <TableCell dataLabel={t('thDateTime')} numeric className="px-5 py-3.5 text-surface-700">
+                      <div className="space-y-0.5 min-w-0">
+                        <p>{formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}</p>
+                        <p className="text-xs text-surface-500 mt-0.5">{getTypeLabel(a.appointmentType)}</p>
+                      </div>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
                       <Badge variant={STATUS_BADGE[a.status] || 'default'}>
                         {getStatusLabel(a.status)}
                       </Badge>
                     </TableCell>
-                    <TableCell align="end" className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                       <Button variant="ghost" size="sm" onClick={() => openDetailModal(a)}>
                         {t('manageBtn')}
                       </Button>
@@ -443,7 +476,7 @@ export default function AdminAppointmentsPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor={clinicalNotesId} className="block text-xs font-medium text-surface-700">
+                <label htmlFor={clinicalNotesId} className="block text-[13px] font-medium text-surface-700">
                   {t('labelClinicalNotes')}
                 </label>
                 <textarea
@@ -452,7 +485,7 @@ export default function AdminAppointmentsPage() {
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder={t('notesPlaceholder')}
-                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                 />
                 <div className="flex justify-end">
                   <Button
@@ -531,7 +564,7 @@ export default function AdminAppointmentsPage() {
                     className="flex-1"
                     onClick={() => {
                       const apptId = selectedAppt.id;
-                      const dtStr = new Date(selectedAppt.scheduledAt).toISOString().slice(0, 16);
+                      const dtStr = formatIsoAsIstDateTimeInput(selectedAppt.scheduledAt);
                       setSelectedAppt(null);
                       setRescheduleModal({
                         open: true,
@@ -563,7 +596,7 @@ export default function AdminAppointmentsPage() {
       >
         <form onSubmit={handleCancel} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={cancelReasonId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={cancelReasonId} className="block text-[13px] font-medium text-surface-700">
               {t('cancelReasonLabel')}
             </label>
             <textarea
@@ -573,7 +606,7 @@ export default function AdminAppointmentsPage() {
               required
               rows={3}
               placeholder={t('cancelReasonPlaceholder')}
-              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="flex gap-3 pt-2">

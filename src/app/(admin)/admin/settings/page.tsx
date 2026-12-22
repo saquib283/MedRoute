@@ -8,6 +8,7 @@
 import { useState, useEffect, useId, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { AlertTriangle } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -117,9 +118,7 @@ export default function AdminSettingsPage() {
     return (
       <div className="max-w-md mx-auto text-center py-16 animate-fade-in">
         <div className="w-12 h-12 rounded-md bg-danger-50 border border-danger-200 text-danger-600 flex items-center justify-center mx-auto mb-4">
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
+          <AlertTriangle className="w-6 h-6" aria-hidden="true" />
         </div>
         <h2 className="text-base font-semibold text-surface-900">{t('accessDeniedTitle')}</h2>
         <p className="text-sm text-surface-500 mt-1.5">{t('accessDeniedDesc')}</p>
@@ -131,7 +130,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
       </div>
@@ -181,20 +180,20 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionThresholds')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={maxPatientsId} className="block text-xs font-medium text-surface-700">{t('maxPatientsLabel')}</label>
+                <label htmlFor={maxPatientsId} className="block text-[13px] font-medium text-surface-700">{t('maxPatientsLabel')}</label>
                 <input
                   id={maxPatientsId}
                   type="number"
                   required
                   value={settings.maxPatientsPerManager}
                   onChange={(e) => setSettings({ ...settings, maxPatientsPerManager: parseInt(e.target.value, 10) })}
-                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('maxPatientsHint')}</p>
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={defaultCommId} className="block text-xs font-medium text-surface-700">{t('defaultCommLabel')}</label>
+                <label htmlFor={defaultCommId} className="block text-[13px] font-medium text-surface-700">{t('defaultCommLabel')}</label>
                 <input
                   id={defaultCommId}
                   type="number"
@@ -202,7 +201,7 @@ export default function AdminSettingsPage() {
                   required
                   value={settings.defaultCommissionRate}
                   onChange={(e) => setSettings({ ...settings, defaultCommissionRate: parseFloat(e.target.value) })}
-                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('defaultCommHint')}</p>
               </div>
@@ -213,14 +212,14 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSecurity')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={sessionTimeoutId} className="block text-xs font-medium text-surface-700">{t('sessionTimeoutLabel')}</label>
+                <label htmlFor={sessionTimeoutId} className="block text-[13px] font-medium text-surface-700">{t('sessionTimeoutLabel')}</label>
                 <input
                   id={sessionTimeoutId}
                   type="number"
                   required
                   value={settings.sessionTimeoutMinutes}
                   onChange={(e) => setSettings({ ...settings, sessionTimeoutMinutes: parseInt(e.target.value, 10) })}
-                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('sessionTimeoutHint')}</p>
               </div>
@@ -233,7 +232,7 @@ export default function AdminSettingsPage() {
                     : 'bg-surface-100 border-surface-200'
                 }`}
               >
-                <div className="space-y-0.5 pr-4">
+                <div className="space-y-0.5 pe-4">
                   <p className="text-sm font-medium text-surface-900">{t('maintenanceTitle')}</p>
                   <p className="text-xs text-surface-600">
                     {settings.maintenanceMode
@@ -262,13 +261,13 @@ export default function AdminSettingsPage() {
             <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSchedule')}</h2>
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor={alertBannerId} className="block text-xs font-medium text-surface-700">{t('alertBannerLabel')}</label>
+                <label htmlFor={alertBannerId} className="block text-[13px] font-medium text-surface-700">{t('alertBannerLabel')}</label>
                 <input
                   id={alertBannerId}
                   type="text"
                   value={settings.alertBannerText}
                   onChange={(e) => setSettings({ ...settings, alertBannerText: e.target.value })}
-                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                  className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   placeholder={t('alertBannerPlaceholder')}
                 />
                 <p className="text-xs text-surface-500">{t('alertBannerHint')}</p>

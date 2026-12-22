@@ -35,39 +35,59 @@
   "dashboard": {
     "welcomeBack": "Welcome back, {name}",
     "careOverview": "Care Overview",
-    "subtitle": "Review your priority next actions, care team contacts, and clinical milestones.",
+    "subtitle": "See what to do next, who is caring for you, and where you are in your treatment.",
     "phaseProgress": "Phase {current} of {total}",
     "gettingStarted": "Getting Started",
     "upcomingVisitsSummary": "{appointments} upcoming {appointments, plural, one {visit} other {visits}} · {documents} {documents, plural, one {document} other {documents}} in vault",
     "careTeamTitle": "Your Care Team",
     "coordinatorRole": "Case Coordinator",
     "hospitalRole": "Treating Hospital",
-    "doctorRole": "Attending Specialist",
-    "assignedSoon": "Assigned upon case confirmation",
+    "doctorRole": "Your Specialist",
+    "assignedSoon": "Assigned once your case is confirmed",
     "loadError": "We could not load your care overview due to a connection interruption. Your medical records are safe — please try again.",
     "loadErrorHeading": "Unable to load your latest care updates",
     "retryButton": "Retry",
     "assignedCareTeamTitle": "Assigned Care Team",
-    "assignedCareTeamSubtitle": "Your coordinator, partner hospital, and attending specialist.",
+    "assignedCareTeamSubtitle": "Your coordinator, hospital, and specialist doctor.",
     "coordinatorAssigning": "A dedicated care coordinator is being assigned to your case.",
     "assignedHospitalLabel": "Assigned Hospital",
     "evaluatingHospitalMatch": "Evaluating hospital match",
     "assigningSpecialist": "Assigning specialist",
     "openCoordinatorChat": "Open Coordinator Chat",
     "fallbackJourneyTitle": "Your Care Journey",
-    "fallbackJourneySubtitle": "Progress across each stage from initial review through recovery and return home.",
+    "fallbackJourneySubtitle": "Follow each step from your first review through recovery and going home.",
     "currentStageLabel": "Current stage:",
-    "preparingCaseTitle": "Your clinical case is being prepared",
-    "preparingCaseDesc": "Follow your Next Actions card above so our care team can finalize your specialist plan.",
+    "preparingCaseTitle": "We're preparing your care plan",
+    "preparingCaseDesc": "Complete the steps in Next Actions above so your doctors can finish your plan.",
     "coordinatorUpdateLabel": "Coordinator Update",
     "phaseLabels": {
-      "INITIAL_REVIEW": { "label": "Case Review", "desc": "Medical history & cost estimate" },
-      "PRE_OP": { "label": "Pre-Op Clearance", "desc": "Medical visa & travel setup" },
-      "ADMISSION": { "label": "Treatment", "desc": "Hospital admission & procedure" },
-      "ICU_WARD": { "label": "Hospital Care", "desc": "ICU & inpatient recovery" },
-      "DISCHARGE": { "label": "Fit-to-Fly", "desc": "Hotel recovery & clearance" },
-      "FOLLOW_UP": { "label": "Home Rehab", "desc": "Remote post-return check-ins" }
-    }
+      "INITIAL_REVIEW": {
+        "label": "Case Review",
+        "desc": "Medical history & cost estimate"
+      },
+      "PRE_OP": {
+        "label": "Before-Surgery Check",
+        "desc": "Medical visa & travel setup"
+      },
+      "ADMISSION": {
+        "label": "Treatment",
+        "desc": "Hospital admission & procedure"
+      },
+      "ICU_WARD": {
+        "label": "Hospital Care",
+        "desc": "Intensive care & hospital room recovery"
+      },
+      "DISCHARGE": {
+        "label": "Fit-to-Fly",
+        "desc": "Hotel recovery & clearance"
+      },
+      "FOLLOW_UP": {
+        "label": "Home Rehab",
+        "desc": "Follow-up check-ins from home"
+      }
+    },
+    "selectCaseAria": "Select active care case",
+    "switchingCaseStatus": "Updating case overview…"
   },
   "journey": {
     "title": "My Medical Journey",
@@ -78,7 +98,7 @@
     "noCasesDesc": "Your medical journey will appear here once a case is created for you.",
     "defaultSubtitle": "Step-by-step view of your treatment and recovery",
     "messageCoordinator": "Message {name}",
-    "planAcceptedToast": "Treatment plan legally accepted and confirmed!",
+    "planAcceptedToast": "Treatment plan accepted and confirmed!",
     "planDeclinedToast": "Treatment plan declined",
     "planActionFailed": "Action failed",
     "planResponseError": "Error processing your response",
@@ -114,8 +134,8 @@
       "phases": {
         "review": "Case Review & Care Plan",
         "travel": "Visa, Travel & Hotel Stay",
-        "care": "Pre-Op & Hospital Procedure",
-        "recovery": "In-Hospital Recovery & Discharge",
+        "care": "Hospital Checkup & Procedure",
+        "recovery": "Hospital Recovery & Going Home",
         "home": "Return Travel & Follow-Up Care"
       },
       "completedSteps": "{count} {count, plural, one {step} other {steps}} completed",
@@ -132,12 +152,12 @@
         "recoveryDone": "Recovery & discharge completed",
         "recoveryPending": "Begins after procedure",
         "homeDone": "Cleared for home & rehab",
-        "homePending": "Cleared prior to departure"
+        "homePending": "Cleared before departure"
       },
       "items": {
         "inquiryReceived": "Medical inquiry received",
         "reviewedWithHospital": "Reviewed with {hospital}",
-        "initialReviewStarted": "Initial clinical review started",
+        "initialReviewStarted": "First doctor review started",
         "planConfirmed": "Treatment plan confirmed",
         "planReadyForSign": "Ready for your review and acceptance",
         "planFinalizing": "Being finalized by your specialist team",
@@ -154,21 +174,21 @@
         "travelPlaceholderSubtitle": "Scheduled once treatment plan is confirmed",
         "procedureAt": "Procedure at {hospital}",
         "hospitalAdmission": "Hospital admission & procedure",
-        "attendingSpecialist": "Attending specialist: {doctor}",
-        "confirmedAfterEval": "Confirmed after pre-op evaluation",
-        "icuMonitoring": "ICU / critical care monitoring",
-        "postTreatmentObs": "Post-treatment observation & step-down",
-        "wardRecoveryTitle": "In-hospital ward recovery",
-        "clinicalMonitoringAt": "Clinical monitoring at {hospital}",
+        "attendingSpecialist": "Your doctor: {doctor}",
+        "confirmedAfterEval": "Confirmed after your checkup before surgery",
+        "icuMonitoring": "Intensive care monitoring",
+        "postTreatmentObs": "Recovery check and move to a regular room",
+        "wardRecoveryTitle": "Recovery in your hospital room",
+        "clinicalMonitoringAt": "Doctor care at {hospital}",
         "dailyRounds": "Daily medical team rounds and vitals checks",
-        "postOpReview": "Post-op doctor review",
+        "postOpReview": "Follow-up doctor checkup",
         "dischargeTitle": "Hospital discharge summary",
         "dischargeCondition": "Condition: {condition}",
         "dischargeUpcomingTitle": "Discharge summary & care instructions",
-        "dischargeUpcomingSubtitle": "Issued by your attending doctor before hotel recuperation",
+        "dischargeUpcomingSubtitle": "Given by your doctor before you rest at your hotel",
         "fitToFlyTitle": "Fit-to-Fly medical travel clearance",
         "fitToFlyCleared": "Doctor signed travel clearance for return flight",
-        "fitToFlyPending": "Medical clearance signed prior to departure flight",
+        "fitToFlyPending": "Medical clearance signed before departure flight",
         "followUpsTitle": "{count} post-return follow-up {count, plural, one {check-in} other {check-ins}}",
         "nextFollowUp": "Next: {type}"
       },
@@ -190,24 +210,24 @@
       "doctorCol": "Doctor",
       "costCol": "Cost",
       "totalEstimatedCost": "Total Estimated Cost",
-      "acceptanceRequired": "Formal review and legally binding acceptance required",
+      "acceptanceRequired": "Please review and sign to confirm this plan",
       "declinePlan": "Decline Plan",
       "signAcceptPlan": "Sign & Accept Plan",
-      "proofTitle": "Treatment Plan Legally Accepted & Recorded",
-      "proofDesc": "Your electronic signature and SHA-256 document digest have been permanently logged.",
+      "proofTitle": "Treatment Plan Signed & Saved",
+      "proofDesc": "Your digital signature and a tamper-check record have been saved safely.",
       "proofCode": "Proof Code: {code}",
       "viewCertificate": "View Official Certificate",
       "dismiss": "Dismiss",
-      "modalTitle": "Digital Acceptance & E-Signature",
-      "modalSubtitle": "Legal confirmation under IT Act § 10A & HIPAA Standards",
+      "modalTitle": "Sign & Accept Your Treatment Plan",
+      "modalSubtitle": "Legally binding digital confirmation to get your treatment and Visa Letter started.",
       "signerLabel": "Signer Full Legal Name",
       "signerPlaceholder": "Type your full legal name to e-sign",
       "confirmAcceptanceBtn": "Sign & Confirm Acceptance",
       "planLabel": "Plan: {title}",
       "totalEstimatedCostLabel": "Total Estimated Cost:",
-      "consent1": "I acknowledge that Afzal Healthcare (MediRoute India) is a medical facilitator and concierge, and clinical responsibility rests solely with the treating hospital.",
-      "consent2": "I authorize Afzal Healthcare (MediRoute India) to transmit my medical records and diagnostic scans to the hospital medical board for clinical facilitation.",
-      "consent3Prefix": "I agree to the estimated cost breakdown and understand final billing is determined after in-person hospital diagnostics per the ",
+      "consent1": "I understand that Afzal Healthcare (MediRoute India) coordinates my trip and care, and only the treating hospital is responsible for my medical treatment.",
+      "consent2": "I give Afzal Healthcare (MediRoute India) permission to share my medical records and scans with the hospital's doctors to review my care.",
+      "consent3Prefix": "I agree to this cost estimate and understand the final bill will be confirmed after my in-person tests at the hospital, under the ",
       "termsLinkText": "Terms of Service",
       "consent3Suffix": ".",
       "cancelBtn": "Cancel",
@@ -251,7 +271,7 @@
       "emptyTitle": "Discharge Summary Not Available",
       "emptyDesc": "Your discharge summary will be available after treatment is completed.",
       "heading": "Discharge Summary",
-      "attendingDoctor": "Attending Doctor",
+      "attendingDoctor": "Your Doctor",
       "dischargeDate": "Discharge Date",
       "diagnosis": "Diagnosis",
       "procedure": "Procedure Performed",
@@ -263,11 +283,12 @@
       "followUpsHeading": "Scheduled Follow-ups",
       "withDoctor": "With {doctor}",
       "doctorTbd": "Doctor TBD"
-    }
+    },
+    "selectCaseAria": "Select active care case"
   },
   "roadmap": {
     "heading": "Care & Recovery Milestones",
-    "subheading": "Clinical steps from pre-travel review through hospital care and return travel clearance.",
+    "subheading": "Every step from your first review through hospital care and flying home safely.",
     "completedCount": "{completed} of {total} completed",
     "collapseCompleted": "Collapse completed",
     "expandAll": "Expand all",
@@ -276,16 +297,16 @@
     "pendingReview": "Pending Review",
     "issuedDate": "Issued {date}",
     "signedBy": "Signed by:",
-    "attendingSpecialistDefault": "Attending Specialist Physician",
+    "attendingSpecialistDefault": "Your Specialist Doctor",
     "travelGuidance": "Travel guidance:",
-    "fitToFlyPendingDesc": "Your attending physician will issue your Fit-to-Fly certificate following your post-procedure evaluation.",
+    "fitToFlyPendingDesc": "Your doctor will sign your Fit-to-Fly certificate after your checkup following treatment.",
     "currentStageBadge": "Current stage",
     "completedDate": "Completed {date}",
     "noteLabel": "Note:",
     "stages": {
-      "PRE_OP": "Pre-Procedure Assessment & Clearance",
+      "PRE_OP": "Checkup Before Your Procedure",
       "TREATMENT": "Hospital Admission & Procedure",
-      "POST_OP": "In-Hospital Recovery & Monitoring",
+      "POST_OP": "Hospital Recovery & Care",
       "DEFAULT": "Travel Clearance & Follow-Up Care"
     },
     "outcomes": {
@@ -301,11 +322,24 @@
       "IN_PROGRESS": "In progress",
       "ACTION_REQUIRED": "Action needed",
       "PENDING": "Upcoming"
+    },
+    "actions": {
+      "WAITING_ON_HOSPITAL": "Waiting on Hospital",
+      "ISSUE_VIL": "Download Visa Letter",
+      "SIGN_FIT_TO_FLY": "Fit-to-Fly Certificate",
+      "DISCHARGE_SUMMARY": "Discharge Summary",
+      "REVIEW_INVOICE": "Review Invoice",
+      "VIEW_TREATMENT_PLAN": "View Treatment Plan",
+      "REVIEW_TREATMENT_PLAN": "Review Treatment Plan",
+      "TRAVEL_ATTENDANTS": "Travel & Attendants",
+      "RECOVERY_CHECKIN": "Recovery Check-In",
+      "VIEW_APPOINTMENTS": "View Appointments",
+      "UPLOAD_RECORDS": "Upload Records"
     }
   },
   "nextActions": {
     "heading": "Your Next Care Actions",
-    "subheading": "Stage-specific actions to keep your visa, hospital scheduling, and recovery on track.",
+    "subheading": "Simple steps to keep your visa, hospital visits, and recovery moving smoothly.",
     "actionsNeeded": "{count} {count, plural, one {Action} other {Actions}} Needed",
     "upToDate": "Up to Date",
     "urgentBadge": "Urgent",
@@ -316,8 +350,8 @@
     "allDoneActive": "Your clinical team and case coordinator are actively reviewing the next stage of your care.",
     "viewTreatmentPlan": "View Treatment Plan",
     "medicalProfile": "Medical Profile",
-    "consentErrorThreeBoxes": "Please review and confirm all three legal & clinical consent acknowledgements before accepting.",
-    "consentErrorNameLength": "Please type your full legal name (at least 2 characters) as your electronic signature.",
+    "consentErrorThreeBoxes": "Please read and check all three boxes below before accepting your plan.",
+    "consentErrorNameLength": "Please type your full name (at least 2 letters) to sign.",
     "consentErrorSubmit": "Could not confirm treatment plan consent.",
     "consentErrorNetwork": "Network error while accepting treatment plan. Please try again.",
     "consentSuccessToast": "Treatment plan accepted! Your coordinator can now issue your Visa Letter.",
@@ -325,27 +359,27 @@
     "followUpErrorNetwork": "Network error while submitting recovery check-in. Please try again.",
     "followUpSuccessToast": "{milestone} submitted for your specialist's review.",
     "planModalTitle": "Hospital Treatment Plan & Cost Estimate",
-    "planModalSubtitle": "Legal confirmation under IT Act § 10A & HIPAA Standards prior to Visa Letter issuance.",
+    "planModalSubtitle": "Please confirm this plan so we can request your Visa Invitation Letter (VIL).",
     "partnerHospitalLabel": "Partner Hospital",
     "assignedPartnerHospital": "Assigned Partner Hospital",
-    "attendingSpecialistLabel": "Attending Specialist",
-    "assignedSpecialistDoctor": "Assigned Specialist Physician",
-    "clinicalDiagnosisLabel": "Clinical Diagnosis",
+    "attendingSpecialistLabel": "Your Doctor",
+    "assignedSpecialistDoctor": "Assigned Specialist",
+    "clinicalDiagnosisLabel": "Diagnosis",
     "proposedProcedureLabel": "Proposed Procedure",
     "hospitalStayLabel": "Hospital Stay",
     "recoveryStayLabel": "Hotel / Recovery Stay",
     "nightsUnit": "{count} nights",
-    "allInEstimateLabel": "All-In Estimate",
+    "allInEstimateLabel": "Total Estimate",
     "bookingDepositLabel": "Booking deposit:",
     "packageInclusionsLabel": "Package Inclusions",
     "exclusionsLabel": "Exclusions",
     "specialistNotesLabel": "Specialist Clinical Notes",
-    "consentConfirmedTitle": "Informed Consent Confirmed",
+    "consentConfirmedTitle": "Plan Accepted & Confirmed",
     "consentConfirmedDesc": "Accepted {by}on {date}. Your case coordinator can now issue your Hospital Visa Invitation Letter.",
     "acceptedByClause": "by {name} ",
-    "consentCheckbox1": "I acknowledge that Afzal Healthcare (MediRoute India) is a medical facilitator and concierge, and clinical responsibility rests solely with the treating hospital.",
-    "consentCheckbox2": "I authorize Afzal Healthcare (MediRoute India) to transmit my medical records and diagnostic scans to the hospital medical board for clinical facilitation.",
-    "consentCheckbox3Prefix": "I agree to the estimated cost breakdown and understand final billing is determined after in-person hospital diagnostics per the ",
+    "consentCheckbox1": "I understand that Afzal Healthcare (MediRoute India) coordinates my trip and care, and only the treating hospital is responsible for my medical treatment.",
+    "consentCheckbox2": "I give Afzal Healthcare (MediRoute India) permission to share my medical records and scans with the hospital's doctors to review my care.",
+    "consentCheckbox3Prefix": "I agree to this cost estimate and understand the final bill will be confirmed after my in-person tests at the hospital, under the ",
     "termsOfServiceLink": "Terms of Service",
     "signerLabel": "Signer Full Legal Name",
     "signerPlaceholder": "Type your full legal name to e-sign",
@@ -370,11 +404,26 @@
     "painScale10": "10 (Severe)",
     "woundStatusLabel": "Surgical Site / Wound Healing Status",
     "woundOptions": {
-      "CLEAN_DRY": { "label": "Clean, dry & healing well", "desc": "No redness, swelling, or discharge around incision" },
-      "MILD_SWELLING": { "label": "Mild swelling or tenderness", "desc": "Expected post-op soreness without fever" },
-      "REDNESS_WARMTH": { "label": "Noticeable redness or warmth", "desc": "Requires specialist review of incision site" },
-      "DRAINAGE_FEVER": { "label": "Discharge, bleeding, or fever (Urgent)", "desc": "Immediate coordinator and clinical team attention" },
-      "NOT_APPLICABLE": { "label": "Not applicable (non-surgical recovery)", "desc": "Medical / oncology / conservative follow-up" }
+      "CLEAN_DRY": {
+        "label": "Clean, dry & healing well",
+        "desc": "No redness, swelling, or discharge around incision"
+      },
+      "MILD_SWELLING": {
+        "label": "Mild swelling or tenderness",
+        "desc": "Normal soreness after surgery, with no fever"
+      },
+      "REDNESS_WARMTH": {
+        "label": "Noticeable redness or warmth",
+        "desc": "Requires specialist review of incision site"
+      },
+      "DRAINAGE_FEVER": {
+        "label": "Discharge, bleeding, or fever (Urgent)",
+        "desc": "Immediate coordinator and clinical team attention"
+      },
+      "NOT_APPLICABLE": {
+        "label": "Not applicable (non-surgical recovery)",
+        "desc": "Medication, cancer care, or non-surgical follow-up"
+      }
     },
     "emergencyTitle": "Seek Immediate Medical Attention",
     "emergencyDesc": "Fever, wound discharge/bleeding, or severe pain (9–10/10) should be evaluated immediately by a doctor in person—not via this check-in form. Go to the nearest Emergency Room or call our 24/7 clinical desk now.",
@@ -383,7 +432,34 @@
     "recoveryNotesLabel": "Recovery Notes & Mobility Update",
     "recoveryNotesPlaceholder": "Describe how you are feeling, mobility progress, appetite, medications, or any questions for your specialist...",
     "submitFollowUpAlertBtn": "Log Check-In for Doctor Alert",
-    "submitFollowUpBtn": "Submit Recovery Check-In"
+    "submitFollowUpBtn": "Submit Recovery Check-In",
+    "dynamic": {
+      "reuploadRejectedTitle": "Replace Rejected {category}",
+      "reuploadRejectedWithNoteDesc": "Coordinator note: {note}",
+      "reuploadRejectedDesc": "Your uploaded {category} requires a clearer replacement copy.",
+      "reuploadRejectedCta": "Replace Document",
+      "acceptPlanTitle": "Review & Accept Hospital Treatment Plan",
+      "acceptPlanDesc": "{procedureName} — Total estimate {currency} {amount} ({hospitalDays}d hospital + {recoveryDays}d recovery stay).",
+      "acceptPlanCta": "Review Treatment Plan",
+      "uploadDiagnosticsTitle": "Upload Diagnostic Reports & Scans",
+      "uploadDiagnosticsDesc": "Share recent MRI/CT summaries, lab reports, or cardiology evaluations so your assigned specialist can prepare a treatment plan.",
+      "uploadDiagnosticsCta": "Upload Medical Records",
+      "uploadPassportTitle": "Upload Passport Bio-Page",
+      "uploadPassportDesc": "Required with at least 6 months validity to sponsor your official Hospital Visa Invitation Letter (VIL).",
+      "uploadPassportCta": "Upload Passport",
+      "uploadVisaTitle": "Upload Approved e-Medical Visa (MED)",
+      "uploadVisaDesc": "Upload your approved Indian Medical Visa once you get it so your coordinator can set up hospital admission and arrival registration.",
+      "uploadVisaCta": "Upload Visa",
+      "submitFlightTitle": "Submit Flight Itinerary & MED-X Companion Details",
+      "submitFlightDesc": "Share your inbound flight schedule and any accompanying medical attendants for airport reception.",
+      "submitFlightCta": "Add Travel Details",
+      "settleBillsTitle": "Review & Pay {count} Pending Hospital {count, plural, one {Bill} other {Bills}}",
+      "settleBillsDesc": "Hospital bills need to be paid before discharge and your flight-home approval.",
+      "settleBillsCta": "Review Billing",
+      "followUpTitle": "Complete {label}",
+      "followUpDesc": "Log your current pain level, surgical site healing status, and recovery notes for your treating specialist.",
+      "followUpCta": "Submit Recovery Check-In"
+    }
   },
   "accommodations": {
     "title": "Recovery Stays & Partner Hotels",
@@ -402,7 +478,7 @@
     "cancelReservation": "Cancel Reservation",
     "nearbyHotels": "Nearby Partner Hotels ({count})",
     "noHotelsTitle": "No partner hotels listed yet",
-    "noHotelsDesc": "Message your care coordinator for curated partner hotel recommendations near your hospital.",
+    "noHotelsDesc": "Message your care coordinator for partner hotels near your hospital.",
     "distanceFromHospital": "{km} km from hospital",
     "nightlyRate": "Nightly rate",
     "detailsBtn": "Details",
@@ -441,9 +517,9 @@
     "accreditedBadge": "Accredited Recovery Hotel",
     "partnerHotelTag": "Partner recovery hotel",
     "overviewHeading": "Partner Hotel Overview",
-    "defaultDescription": "Partner hotel offering step-free recovery suites, dedicated medical concierge support, and coordinated hospital transfers.",
+    "defaultDescription": "Partner hotel with step-free recovery rooms, friendly patient support, and rides to and from the hospital.",
     "hospitalityTitle": "Recovery-Ready Hospitality",
-    "hospitalityDesc": "Step-free suites, clinical dietary coordination, and FRRO Form 'C' desk support.",
+    "hospitalityDesc": "Step-free rooms, meals tailored to your doctor's advice, and help with arrival registration (Form 'C').",
     "shuttleTitle": "Hospital Shuttle Proximity",
     "shuttleDesc": "{km} km from {hospital}.",
     "amenitiesHeading": "Patient & Companion Amenities",
@@ -453,7 +529,7 @@
     "execSuiteTitle": "Executive Attendant Family Suite",
     "execSuiteDesc": "Separate companion living room and custom therapeutic meal service.",
     "perNightWord": "per night",
-    "flatRateWord": "contracted flat rate",
+    "flatRateWord": "fixed partner rate",
     "partnerHotelBadge": "Partner Hotel",
     "linkedCaseLabel": "Linked Medical Case",
     "caseOption": "Case {id} ({status})",
@@ -461,16 +537,25 @@
     "selectValidDatesError": "Select valid stay dates.",
     "confirmedStayTotal": "Confirmed Stay Total",
     "confirmHotelStayBtn": "Confirm Hotel Stay",
-    "freeCancelNote": "Free cancellation prior to check-in.",
+    "freeCancelNote": "Free cancellation before check-in.",
     "confirmBookingTitle": "Confirm Recovery Hotel Reservation?",
-    "confirmBookingMsg": "Confirming reserves this recovery suite at the partner hotel desk and links your accommodation voucher to your medical care case. Free cancellation applies prior to check-in.",
+    "confirmBookingMsg": "Confirming reserves this recovery suite at the partner hotel desk and links your voucher to your medical care case. Free cancellation applies before check-in.",
     "confirmHotelName": "Hotel Name",
     "confirmCheckInOut": "Check-In → Check-Out",
     "confirmGuestsTotal": "Guests / Estimated Total",
     "roomTypes": {
-      "deluxe": { "value": "Deluxe Medical Suite with Recliner", "desc": "Step-free bath, motorized recliner & nurse call bell" },
-      "executive": { "value": "Executive Attendant Family Suite", "desc": "Separate companion bedroom & kitchenette" },
-      "standard": { "value": "Standard Recovery Room", "desc": "Quiet floor with elevator access near hospital" }
+      "deluxe": {
+        "value": "Deluxe Medical Suite with Recliner",
+        "desc": "Step-free bath, motorized recliner & nurse call bell"
+      },
+      "executive": {
+        "value": "Executive Attendant Family Suite",
+        "desc": "Separate companion bedroom & kitchenette"
+      },
+      "standard": {
+        "value": "Standard Recovery Room",
+        "desc": "Quiet floor with elevator access near hospital"
+      }
     }
   },
   "billing": {
@@ -479,9 +564,9 @@
     "copiedToast": "{label} copied ({value}).",
     "copyError": "Could not copy {label}.",
     "swiftLabel": "SWIFT code",
-    "escrowLabel": "Escrow account number",
+    "escrowLabel": "Protected (escrow) account number",
     "swiftCopyAria": "Copy SWIFT code",
-    "escrowCopyAria": "Copy escrow account number",
+    "escrowCopyAria": "Copy account number",
     "fetchError": "Unable to load your hospital invoices.",
     "fetchConnectionError": "Could not connect to the billing service. Please check your connection and retry.",
     "validationInvalidAmount": "Please enter a valid payment amount greater than zero.",
@@ -492,13 +577,13 @@
     "loadErrorTitle": "Could not load your invoices",
     "retry": "Retry",
     "emptyTitle": "No hospital invoices issued yet",
-    "emptyDesc": "Your case coordinator will post pro-forma cost estimates and itemized hospital bills here as your care plan is finalized.",
+    "emptyDesc": "Your coordinator will share cost estimates and itemized hospital bills here as your care plan comes together.",
     "issuedDate": "Issued {date}",
     "totalInvoice": "Total Invoice",
     "balanceDue": "Balance due:",
     "paidInFull": "Paid in full (0.00 due)",
-    "settlementProgress": "Settlement Progress",
-    "percentSettledPrefix": "{percent}% settled (",
+    "settlementProgress": "Payment Progress",
+    "percentSettledPrefix": "{percent}% paid (",
     "ofWord": "of",
     "itemizedCharges": "Itemized Department Charges",
     "colDescription": "Description",
@@ -506,12 +591,12 @@
     "colQty": "Qty",
     "colUnitRate": "Unit Rate",
     "colAmount": "Amount",
-    "netInvoicedTotal": "Net Invoiced Total",
+    "netInvoicedTotal": "Total Bill",
     "notePrefix": "Note:",
-    "officialFooter": "Official hospital statement · receipts update upon settlement",
+    "officialFooter": "Official hospital bill · receipts update once payment is confirmed",
     "downloadPdf": "Download PDF Invoice",
     "payBalance": "Pay Balance",
-    "modalTitle": "Settle Hospital Invoice",
+    "modalTitle": "Pay Hospital Bill",
     "remainingDue": "Remaining Balance Due",
     "paymentAmountLegend": "Payment Amount",
     "fullBalanceOption": "Full Remaining Balance",
@@ -519,35 +604,35 @@
     "customDepositDesc": "Enter partial installment",
     "installmentAmountLabel": "Installment Amount ({currency})",
     "upToPlaceholder": "Up to {max}",
-    "settlementMethodLabel": "Settlement Method",
-    "wireDetailsTitle": "International Wire Beneficiary Details",
-    "beneficiaryLabel": "Beneficiary",
+    "settlementMethodLabel": "Payment Method",
+    "wireDetailsTitle": "Recipient Bank Details (International Transfer)",
+    "beneficiaryLabel": "Recipient",
     "beneficiaryValue": "Afzal Healthcare Escrow",
     "bankBranchLabel": "Bank & Branch",
     "bankBranchValue": "HDFC Bank, Fort Mumbai",
     "swiftCodeLabel": "SWIFT / BIC Code",
-    "escrowAccountLabel": "Escrow Account",
+    "escrowAccountLabel": "Protected Account (Escrow)",
     "wireMemoNotePrefix": "Include invoice reference ",
-    "wireMemoNoteSuffix": " in the transfer memo, then enter your bank UTR/SWIFT reference below to notify our finance team.",
-    "insuranceNote": "Enter your insurer's Guarantee of Payment (GOP) or pre-authorization claim number below so hospital billing can reconcile coverage directly.",
+    "wireMemoNoteSuffix": " in the payment note, then enter your bank transfer reference number below so our finance team can match it.",
+    "insuranceNote": "Enter your insurance approval letter (GOP) or claim number below so the hospital can check your coverage directly.",
     "refLabelWire": "SWIFT / Bank Wire Reference",
-    "refLabelInsurance": "Policy / Pre-Authorization Claim Number",
+    "refLabelInsurance": "Insurance Approval / Claim Number",
     "refLabelCard": "Payment Reference (Optional)",
     "refPlaceholderWire": "e.g. SWIFT-882190",
     "refPlaceholderInsurance": "e.g. GOP-AXA-44109",
-    "refPlaceholderCard": "Optional card receipt or authorization code",
+    "refPlaceholderCard": "Optional card receipt or approval code",
     "submitting": "Submitting…",
     "confirmCardBtn": "Confirm Card Payment",
-    "submitRefBtn": "Submit Settlement Reference",
+    "submitRefBtn": "Send Payment Reference",
     "confirmTitle": "Confirm Final Invoice Payment?",
-    "confirmMessage": "Submitting this payment authorizes settlement against your hospital statement and updates your official billing receipt.",
+    "confirmMessage": "Sending this payment applies it to your hospital bill and updates your official receipt.",
     "confirmDetailInvoice": "Invoice #",
     "confirmDetailAmount": "Exact Currency & Payable Amount",
     "confirmDetailMethod": "Payment Method",
     "confirmMethodRefSuffix": "Ref {ref}",
     "confirmBtn": "Confirm & Submit Payment",
     "statusLabels": {
-      "PAID": "Settled in Full",
+      "PAID": "Paid in Full",
       "PARTIALLY_PAID": "Deposit Received",
       "OVERDUE": "Payment Overdue",
       "CANCELLED": "Cancelled",
@@ -570,21 +655,37 @@
     "paymentMethods": {
       "CARD": {
         "label": "International Card (Credit / Debit)",
-        "desc": "Visa, Mastercard, or Amex settlement"
+        "desc": "Pay with Visa, Mastercard, or Amex"
       },
       "WIRE_TRANSFER": {
         "label": "Bank Wire Transfer (SWIFT / IBAN)",
-        "desc": "International bank transfer to hospital escrow"
+        "desc": "International bank transfer to protected hospital account"
       },
       "INSURANCE_DIRECT": {
-        "label": "Insurance Direct Settlement",
+        "label": "Direct Insurance Payment",
         "desc": "Pre-authorized insurer guarantee letter"
+      },
+      "UPI": {
+        "label": "UPI (Unavailable)"
       }
-    }
+    },
+    "gatewayUnavailableOptionDesc": "Direct online payment isn't turned on yet",
+    "gatewayUnavailableNotice": "Direct online card and UPI payments aren't available yet. Please share a bank transfer or insurance guarantee reference so your coordinator can confirm it.",
+    "pendingVerificationToast": "Reference {ref} submitted for coordinator verification. Balance updates after confirmation.",
+    "pendingVerificationTitle": "Payment Reference Submitted — Pending Verification",
+    "pendingVerificationDesc": "Your reference for {statementNo} has been logged for coordinator verification. Your balance and official receipt will not change until funds are confirmed.",
+    "claimRefLabel": "Claim Reference:",
+    "claimRefCopyLabel": "Claim reference",
+    "claimRefCopyAria": "Copy claim reference number",
+    "copyBtn": "Copy",
+    "wireConfirmWithCoordinatorNote": "Before sending an international transfer, please double-check the recipient bank details on your official hospital PDF bill or with your coordinator.",
+    "confirmTitleVerification": "Submit Payment Reference for Verification?",
+    "confirmMessageVerification": "Bank transfers and insurance letters are checked by our finance team first. Your balance and official receipt will update once the payment is confirmed.",
+    "confirmBtnVerification": "Submit Reference for Verification"
   },
   "messages": {
     "title": "Coordinator Messages",
-    "subtitle": "Direct encrypted messaging with your assigned Afzal Healthcare coordinator.",
+    "subtitle": "Private chat with your Afzal Healthcare coordinator.",
     "loadErrorFallback": "Unable to load your conversation history.",
     "loadNetworkError": "Could not connect to Coordinator Chat. Please check your connection and retry.",
     "noCoordinatorError": "A care coordinator has not been assigned yet.",
@@ -594,7 +695,7 @@
     "assignedBadge": "Assigned",
     "coordinatorSubline": "Case Coordinator • {email} • Typical reply within 2–4 hours",
     "coordinatorAwaitingDesc": "Your coordinator will connect here as soon as assigned.",
-    "encryptedChannel": "Encrypted Channel",
+    "encryptedChannel": "Private Chat",
     "refreshAria": "Refresh messages",
     "retry": "Retry",
     "emptyTitle": "Direct Coordinator Channel",
@@ -617,20 +718,20 @@
     }
   },
   "grievance": {
-    "title": "Help, Concerns & Grievance Redressal",
-    "subtitle": "Report clinical coordination, billing, or stay concerns tracked under NABH Patient Rights response commitments.",
+    "title": "Help & Concerns",
+    "subtitle": "Share any issue with your care, bills, or stay. We follow NABH patient-rights timelines to get back to you.",
     "fetchError": "Failed to load your support tickets",
     "submitSuccessToast": "Support ticket registered: {ticket}",
     "submitErrorFallback": "Failed to submit concern",
     "networkError": "Network error while submitting ticket. Please try again.",
     "missingFieldsError": "Please enter both a summary and description before submitting.",
     "emergencyBannerTitle": "Medical Emergency — Do Not Wait for Ticket Review",
-    "slaBannerTitle": "Non-Emergency Service SLA (48h Response · 7-Day Resolution)",
-    "emergencyBannerDesc": "Tickets submitted here are reviewed within 48 hours and cannot triage live emergencies. If the patient has severe pain, heavy bleeding, breathing trouble, chest pain, or high fever, call emergency services or go to the nearest Emergency Room right now.",
-    "slaBannerDesc": "This desk handles coordination, hotel, visa, or billing complaints within 48 hours. For urgent medical symptoms or emergencies, use the 24/7 clinical hotline instead.",
+    "slaBannerTitle": "Response Times (Non-Emergency: 48h reply · 7-day goal)",
+    "emergencyBannerDesc": "Messages here are read within 48 hours and aren't checked for live emergencies. If the patient has severe pain, heavy bleeding, breathing trouble, chest pain, or high fever, call emergency services or go to the nearest Emergency Room right now.",
+    "slaBannerDesc": "We review care, hotel, visa, or billing concerns within 48 hours. For urgent medical symptoms, please call our 24/7 hotline right away.",
     "emergencyCall112": "India Emergency: 112",
     "clinicalDeskCall": "24/7 Clinical Desk: +91 11 4050 1122",
-    "trackedSla": "Tracked SLA",
+    "trackedSla": "Response Goal",
     "formTitle": "Submit New Concern",
     "categoryLabel": "Category",
     "severityLabel": "Urgency Level",
@@ -638,21 +739,21 @@
     "subjectPlaceholder": "Brief summary of your concern...",
     "descriptionLabel": "Description",
     "descriptionPlaceholder": "Describe what happened, relevant dates, hospital name, and how we can help...",
-    "submitEmergencyBtn": "Submit Urgent Escalation (Non-ER Queue)",
+    "submitEmergencyBtn": "Send Urgent Request (Not for Emergencies)",
     "submitTicketBtn": "Submit Support Ticket",
     "categories": {
       "CLINICAL_COORDINATION": "Clinical & Doctor Coordination",
       "BILLING_TRANSPARENCY": "Billing & Financial Transparency",
       "ACCOMMODATION_TRANSPORT": "Accommodation & Transfers",
-      "VISA_DELAYS": "Visa & India Stay (FRRO) Support",
-      "STAFF_CONDUCT": "Staff Conduct & Facilitation",
+      "VISA_DELAYS": "Visa & Stay Registration",
+      "STAFF_CONDUCT": "Staff & Service Experience",
       "PRIVACY_DATA": "Data Privacy & Medical Records"
     },
     "severities": {
       "LOW": "Low — General Question",
       "MEDIUM": "Medium — Service Delay",
       "HIGH": "High — Urgent Coordination Issue",
-      "CRITICAL": "Critical — Clinical Alert (Use Hotline First)"
+      "CRITICAL": "Critical — Health Concern (Call Hotline First)"
     },
     "listTitle": "Your Registered Tickets",
     "emptyTitle": "No active support tickets",
@@ -660,18 +761,20 @@
     "resolutionSummaryLabel": "Resolution Summary:",
     "filedDate": "Filed: {date}",
     "resLeftHours": "{hours}h left in 7-day target",
-    "resOverdue": "Resolution SLA overdue — priority review",
+    "resOverdue": "Taking longer than 7 days — our team is prioritizing this",
     "acknowledged": "Acknowledged",
-    "ackWithinHours": "Ack within {hours}h",
-    "ackOverdue": "48h Ack Target Exceeded",
-    "confirmCriticalTitle": "Submit Critical Grievance (Non-Emergency Desk)?",
-    "confirmHighTitle": "Submit High-Urgency Grievance?",
-    "confirmMessage": "Non-Emergency Medical Notice: Grievances submitted here are reviewed within 48 hours and are NOT monitored for live medical emergencies. If you or the patient are experiencing severe pain, bleeding, breathing trouble, or a life-threatening emergency, contact local emergency medical services (112) or visit the nearest hospital Emergency Room (ER) immediately.",
+    "ackWithinHours": "Reply expected within {hours}h",
+    "ackOverdue": "Reply overdue (past 48h)",
+    "confirmCriticalTitle": "Send Critical Concern (Not an Emergency Line)?",
+    "confirmHighTitle": "Send High-Urgency Concern?",
+    "confirmMessage": "Important: Concerns sent here are read within 48 hours and are NOT monitored for live medical emergencies. If you or the patient have severe pain, bleeding, breathing trouble, or any life-threatening symptom, call local emergency services (112) or go to the nearest hospital Emergency Room immediately.",
     "confirmDetailSeverity": "Severity",
     "confirmDetailCategorySubject": "Category / Subject",
-    "confirmSeverityCritical": "Critical — Clinical Alert (Non-ER Queue)",
+    "confirmSeverityCritical": "Critical — Health Concern (Not for Emergencies)",
     "confirmSeverityHigh": "High — Urgent Coordination Issue",
-    "confirmBtn": "Confirm & Submit Grievance"
+    "confirmBtn": "Send Concern",
+    "loadErrorTitle": "Failed to load your support tickets",
+    "retryBtn": "Retry"
   },
   "privacy": {
     "title": "Privacy, Consents & Data Exports",
@@ -681,32 +784,38 @@
     "exportError": "Unable to generate your personal data export right now.",
     "exportSuccessToast": "Your health and privacy records packet has been downloaded.",
     "exportNetworkError": "Network error while preparing your privacy data export. Please retry.",
-    "bannerTitlePrefix": "Protected under Indian DPDP Act & HIPAA ",
-    "dsarGlossaryLabel": "(Right of Access)",
-    "bannerDesc": "You have the full right to review, download, correct, or withdraw consent for your personal and medical records. Sensitive identity fields such as passport details are encrypted at rest (AES-256).",
-    "card1Title": "AES-256 Encryption",
-    "card1Desc": "Passport records and sensitive fields are encrypted at rest with per-record initialization vectors.",
-    "card2Title": "Access Audit Trail",
-    "card2Desc": "Clinical views, consultations, and file downloads are recorded in an audit log per HIPAA § 164.312(b).",
-    "card3Title": "Hospital-Scoped Sharing",
+    "bannerTitlePrefix": "Your Health Privacy Is Protected ",
+    "dsarGlossaryLabel": "(Your Right to a Copy)",
+    "bannerDesc": "You can view, download, correct, or withdraw consent for your personal and medical records anytime. Sensitive details like your passport number are locked and encrypted while stored.",
+    "card1Title": "Strong Encryption",
+    "card1Desc": "Your passport number and personal details are scrambled with unique keys so nobody else can read them.",
+    "card2Title": "Activity History",
+    "card2Desc": "Every time someone views your record, joins a visit, or downloads a file, we keep a record of it.",
+    "card3Title": "Shared Only With Your Care Team",
     "card3Desc": "Medical records are shared only with partner hospitals and coordinators assigned to your care.",
     "consentsTitle": "Signed Consents & Proofs",
-    "consentsSubtitle": "Electronic authorizations attested during your care journey",
+    "consentsSubtitle": "Permissions you've signed during your care",
     "emptyTitle": "No signed consents on file",
     "emptyDesc": "Digital consent records will appear here once signed.",
-    "signedMeta": "Signed: {date} · Verification Hash: {hash}…",
+    "signedMeta": "Signed: {date} · Security Code: {hash}…",
     "verifyProof": "Verify Proof",
-    "dpoTitle": "Consent Revocation & Privacy Requests",
+    "dpoTitle": "Withdraw Permission & Privacy Help",
     "dpoPrefix": "Contact our Data Protection Officer at ",
     "dpoSuffix": " or message your assigned care coordinator.",
     "privacyPolicyLink": "Privacy Policy",
-    "confirmTitle": "Download Unencrypted PHI Data Export?",
-    "confirmMessage": "Important Privacy Notice: The downloaded DSAR file contains unencrypted personal health information (PHI), clinical history, and signed consent records. Store this file securely in an encrypted or private folder and avoid saving it on shared devices.",
+    "confirmTitle": "Download a Readable Copy of Your Health Info?",
+    "confirmMessage": "Please keep this file safe: it contains readable personal health information, your medical history, and signed agreements. Save it in a private folder on your own device and avoid shared computers.",
     "confirmDetailTypeLabel": "Export Type",
-    "confirmDetailTypeValue": "Personal Health & Consent DSAR Export (Unencrypted PHI)",
+    "confirmDetailTypeValue": "Your Health Records & Agreements (Readable Copy)",
     "confirmDetailFormatLabel": "Format",
     "confirmDetailFormatValue": "JSON (.json)",
-    "confirmButton": "Download Unencrypted JSON"
+    "confirmButton": "Download Readable Copy (JSON)",
+    "loadErrorTitle": "Failed to load your privacy consents",
+    "retryBtn": "Retry",
+    "signedDateMeta": "Signed: {date} · Security Code:",
+    "revokeConfirmTitle": "Submit Consent Revocation Request?",
+    "revokeConfirmMessage": "This sends a priority request to our Data Protection Officer to cancel this agreement. Your signed permission stays active until our privacy team reviews and completes your request.",
+    "revokeConfirmBtn": "Submit Revocation Request"
   },
   "profile": {
     "defaultTitle": "Medical Profile",
@@ -832,12 +941,12 @@
       "General Surgery": "General Surgery"
     },
     "unsavedStickyMsg": "You have unsaved changes. Click Save Medical Profile to save them.",
-    "encryptedFooterNote": "Protected with AES-256 encrypted storage and TLS in transit",
+    "encryptedFooterNote": "Your health details stay encrypted when saved and while being sent",
     "savingChanges": "Saving Changes…",
     "saveProfileBtn": "Save Medical Profile",
     "deleteDialogTitle": "Delete {category} Record?",
     "deleteDialogTitleFallback": "Delete Clinical Record?",
-    "deleteDialogMessage": "Removing this clinical entry updates your medical profile draft. Remember to click Save Medical Profile to persist the change to your chart.",
+    "deleteDialogMessage": "This removes the item from your draft. Remember to click Save Medical Profile to save the change.",
     "deleteCategoryLabel": "Category",
     "deleteItemLabel": "Item Name",
     "deleteConfirmBtn": "Delete Record",
@@ -845,7 +954,8 @@
       "Allergy": "Allergy",
       "Medication": "Medication",
       "Surgery": "Surgery"
-    }
+    },
+    "localConfirmationNote": "This check box only updates the progress bar on your screen right now — it isn't saved to your medical record."
   },
   "appointments": {
     "title": "Consultations & Care Schedule",
@@ -904,8 +1014,8 @@
     "bookNetworkError": "Network error requesting appointment. Please try again.",
     "hospitalLabel": "Partner Hospital",
     "hospitalPlaceholder": "Choose accredited hospital...",
-    "specialistLabel": "Attending Specialist",
-    "specialistDefaultDesc": "Attending Specialist",
+    "specialistLabel": "Doctor",
+    "specialistDefaultDesc": "Specialist Doctor",
     "specialistHospitalSelectedPlaceholder": "Select specialist at this hospital...",
     "specialistAnyHospitalPlaceholder": "Select specialist (hospital auto-fills)...",
     "sessionTypeLabel": "Session Type",
@@ -916,19 +1026,19 @@
         "desc": "Initial clinical assessment and treatment review"
       },
       "PRE_OP_ASSESSMENT": {
-        "label": "Pre-Procedure Assessment",
+        "label": "Checkup Before Your Procedure",
         "desc": "Anesthesia & surgical readiness clearance"
       },
       "POST_OP_REVIEW": {
-        "label": "Post-Procedure Follow-Up",
+        "label": "Follow-Up After Your Procedure",
         "desc": "Recovery checkup and Fit-to-Fly evaluation"
       }
     },
     "modeLabel": "Consultation Mode",
     "modes": {
       "TELECONSULTATION": {
-        "label": "Video Teleconsultation",
-        "desc": "Remote video consultation prior to travel or after return"
+        "label": "Video Visit",
+        "desc": "Talk with your doctor by video before you travel or once you're home"
       },
       "IN_PERSON": {
         "label": "In-Person Visit",
@@ -954,7 +1064,11 @@
     "rescheduleHint": "Want to keep your slot and adjust the time?",
     "rescheduleLink": "Message Coordinator to Reschedule →",
     "keepAppointmentBtn": "Keep Appointment",
-    "confirmCancellationBtn": "Confirm Cancellation"
+    "confirmCancellationBtn": "Confirm Cancellation",
+    "istHospitalSuffix": "IST (Hospital)",
+    "timezoneIstLabel": "IST (Asia/Kolkata)",
+    "availableDaysNotice": "Clinic days (IST): {days}",
+    "doctorUnavailableOnDay": "Selected specialist is only available on: {days} (IST). Please choose another day."
   },
   "documents": {
     "title": "Travel & Medical Document Vault",
@@ -970,13 +1084,13 @@
     "tabDocuments": "Medical Documents & Upload",
     "tabTravel": "Visa, Attendants & Flights",
     "rejectedBannerTitle": "Action Required: Replace Rejected {count, plural, one {Document} other {Documents}}",
-    "rejectedBannerDesc": "Your coordinator flagged {count} {count, plural, one {document} other {documents}} for re-upload before clearance can proceed.",
+    "rejectedBannerDesc": "Your coordinator asked for a clearer copy of {count} {count, plural, one {document} other {documents}} before moving forward.",
     "rejectedDefaultNote": "Please upload a clearer, uncropped scan for coordinator review.",
     "replaceDocumentBtn": "Replace Document",
     "preTravelTitle": "Pre-Travel & Medical Visa Checklist",
-    "preTravelSubtitle": "Required for Indian Medical Visa (M-Visa) & hospital admission",
+    "preTravelSubtitle": "Needed for your Indian Medical Visa and hospital check-in",
     "dischargePackTitle": "Hospital Discharge & Return Travel Pack",
-    "dischargePackSubtitle": "Required for inpatient discharge, FRRO exit compliance, and return flight",
+    "dischargePackSubtitle": "Needed when leaving the hospital, completing arrival registration, and flying home",
     "checklistAria": "Checklist phase view",
     "preTravelTabBtn": "Pre-Travel & Visa",
     "dischargeTabBtn": "Discharge & Return Pack",
@@ -1000,7 +1114,7 @@
     "changeFileBtn": "Change File",
     "removeBtn": "Remove",
     "dropzoneTitle": "Browse files or drag & drop here",
-    "dropzoneSubtitle": "PDF, PNG, or JPG up to 25 MB (export DICOM imaging as PDF or JPEG/PNG)",
+    "dropzoneSubtitle": "PDF, PNG, or JPG up to 25 MB (save hospital scan discs as PDF, JPG, or PNG)",
     "uploadingBtn": "Uploading…",
     "uploadBtn": "Upload for Verification",
     "validationNoFile": "Please select a file to upload.",
@@ -1036,7 +1150,7 @@
       },
       "MEDICAL_REPORT": {
         "label": "Medical Diagnostic Report / Scan",
-        "desc": "MRI, CT Scan, Angiography, ECG, or Lab Panel"
+        "desc": "MRI, CT scan, angiography, ECG, or blood tests"
       },
       "PRESCRIPTION": {
         "label": "Doctor Prescription",
@@ -1047,8 +1161,8 @@
         "desc": "International coverage certificate"
       },
       "FRRO_REGISTRATION": {
-        "label": "FRRO / Form C Registration",
-        "desc": "Bureau of Immigration arrival registration (usually filed by coordinator/hospital)"
+        "label": "Arrival Registration (Form 'C')",
+        "desc": "Mandatory arrival registration for foreign patients (usually handled by your hotel or coordinator)"
       }
     },
     "searchAria": "Search vault documents",
@@ -1073,62 +1187,64 @@
     "statusBadges": {
       "ISSUED_BY_HOSPITAL": "Hospital Official",
       "VERIFIED": "Verified",
-      "REJECTED": "Re-upload Needed",
+      "REJECTED": "Upload a New Copy",
       "PENDING": "Under Review"
     },
     "deleteConfirmTitle": "Remove document from vault?",
     "deleteConfirmMessage": "'{name}' will be permanently removed from your document vault.",
     "keepDocBtn": "Keep Document",
-    "removeDocBtn": "Remove Document"
+    "removeDocBtn": "Remove Document",
+    "collapseChecklistAria": "Collapse readiness checklist",
+    "expandChecklistAria": "Expand readiness checklist"
   },
   "glossary": {
     "FRRO": {
-      "term": "FRRO Form C",
-      "plain": "Mandatory foreign patient registration with India’s Foreigners Regional Registration Office (handled by your hospital & coordinator within 24 hours of arrival)."
+      "term": "Form 'C' (Arrival Registration)",
+      "plain": "A required arrival registration for international patients in India. Your hotel and coordinator take care of it within 24 hours after you arrive."
     },
     "THOTA": {
-      "term": "THOTA Compliance",
-      "plain": "Government approval under India’s Transplantation of Human Organs and Tissues Act verifying legal family-donor eligibility before transplant surgery."
+      "term": "Organ Donor Approval (THOTA)",
+      "plain": "Official government approval in India confirming that an organ donor is a verified, eligible family member before transplant surgery."
     },
     "PAC": {
-      "term": "PAC (Pre-Anaesthesia Check)",
-      "plain": "Standard fitness exam with the anaesthesiologist before surgery to confirm heart, lung, and blood test readiness."
+      "term": "Pre-Surgery Anesthesia Check",
+      "plain": "A routine visit with the anesthesia doctor before surgery to make sure your heart, lungs, and blood tests look safe for sleep medicine."
     },
     "VIL": {
-      "term": "VIL (Visa Invitation Letter)",
-      "plain": "Official stamped letter from your Indian hospital needed by the Indian Embassy to issue your Medical Visa."
+      "term": "Visa Invitation Letter (VIL)",
+      "plain": "An official stamped letter from your hospital in India. You give it to the Indian Embassy when applying for your Medical Visa."
     },
     "MDT": {
-      "term": "MDT Review",
-      "plain": "Multi-disciplinary team review where surgeons, physicians, and anaesthesiologists jointly verify your treatment plan."
+      "term": "Doctor Team Review",
+      "plain": "When your surgeon, heart or medical doctor, and anesthesia doctor meet together to agree on the safest treatment plan for you."
     },
     "DICOM": {
-      "term": "DICOM Scans",
-      "plain": "Original high-resolution CT, MRI, or X-ray hospital imaging files (or exported PDF/image copies of your scan reports)."
+      "term": "Original Scan Files (CT / MRI)",
+      "plain": "The full-quality image files from a hospital scan disc. You can also upload PDF or clear photo copies of your scan reports."
     },
     "DAPT": {
-      "term": "DAPT",
-      "plain": "Dual Antiplatelet Therapy — two blood-thinning medicines prescribed after heart stents to keep arteries open."
+      "term": "Two Blood-Thinner Medicines",
+      "plain": "A pair of daily medicines (sometimes called DAPT on papers) given after a heart stent to help keep the blood vessel open."
     },
     "DES": {
-      "term": "DES (Drug-Eluting Stent)",
-      "plain": "A tiny medicine-coated mesh tube placed inside a narrowed heart artery to restore healthy blood flow."
+      "term": "Medicine-Coated Heart Stent",
+      "plain": "A tiny mesh tube coated with medicine (sometimes called DES) placed inside a narrow heart artery to keep blood flowing smoothly."
     },
     "WCHR": {
-      "term": "Airport Assistance Codes (WCHR / WCHS / WCHC / MEDA)",
-      "plain": "Standard airline assistance codes ranging from ramp wheelchair help (WCHR) to full cabin support or medical oxygen clearance (MEDA)."
+      "term": "Airport Wheelchair & Help Codes",
+      "plain": "Special airline tags that tell airport staff what help you need — from a wheelchair between gates to extra support on board or oxygen."
     },
     "DSAR": {
-      "term": "Personal Health Data Export",
-      "plain": "A downloadable archive of all records, consents, and case history stored on the platform for your personal review."
+      "term": "Your Data Download Copy",
+      "plain": "A single file you can download anytime with all your health records, signed agreements, and case history from this site."
     },
     "FIT_TO_FLY": {
-      "term": "Fit-to-Fly Clearance (IATA MEDIF)",
-      "plain": "Your treating surgeon’s written medical clearance confirming you are safe to fly home commercially after recovery."
+      "term": "Fit-to-Fly Letter",
+      "plain": "A signed letter from your doctor confirming it is safe for you to take a regular flight home after treatment."
     },
     "ePHI": {
-      "term": "Protected Health Information (ePHI)",
-      "plain": "Your encrypted medical reports, prescriptions, and passport identity stored with strict healthcare privacy controls."
+      "term": "Private Health Information",
+      "plain": "Your medical reports, prescriptions, and passport details — kept locked, private, and visible only to your care team."
     }
   }
 }

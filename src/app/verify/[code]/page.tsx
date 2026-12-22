@@ -5,7 +5,7 @@
  * Verifies authenticity of legal consents, treatment plan e-signatures, and cross-border authorizations.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
@@ -70,13 +70,30 @@ export default function VerificationPage({
   const tVerify = useTranslations('auth.verify');
   const tEnums = useTranslations('enums');
   const [error, setError] = useState('');
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const verifyCode = useCallback((targetCode: string) => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLoading(true);
     setError('');
-    fetch(`/api/v1/legal/verify/${encodeURIComponent(targetCode)}`)
+    fetch(`/api/v1/legal/verify/${encodeURIComponent(targetCode)}`, {
+      signal: controller.signal,
+    })
       .then((res) => res.json())
       .then((json) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
         if (json.success && json.data?.verification) {
           setData(json.data.verification);
         } else {
@@ -89,19 +106,35 @@ export default function VerificationPage({
           );
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        if (
+          !mountedRef.current ||
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
         setData(null);
         setError('__REGISTRY_ERROR__');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (mountedRef.current && !controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     params.then((p) => {
+      if (cancelled || !mountedRef.current) return;
       setCode(p.code);
       setLookupInput(p.code);
       verifyCode(p.code);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [params, verifyCode]);
 
   const handleManualLookup = (e: React.FormEvent) => {
@@ -122,10 +155,10 @@ export default function VerificationPage({
   };
 
   return (
-    <div className="min-h-screen bg-surface-100 font-sans text-surface-900 pb-16">
+    <div className="min-h-screen bg-surface-50 font-sans text-surface-900 pb-16">
       {/* Top Brand Bar */}
       <header className="bg-white border-b border-surface-200 print:hidden">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2 min-h-11">
             <Image
               src={logoImg}
@@ -134,7 +167,7 @@ export default function VerificationPage({
               priority
             />
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <LanguageSwitcher variant="compact" />
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-50 text-success-700 text-xs font-semibold border border-success-200">
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -157,7 +190,7 @@ export default function VerificationPage({
               <div className="w-12 h-12 rounded-md bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-surface-900">{tVerify('failedHeading')}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{tVerify('failedHeading')}</h1>
               <p className="text-sm text-surface-600 mt-1 max-w-md mx-auto">
                 {error === '__CERT_NOT_FOUND__'
                   ? tVerify('certNotFound')
@@ -170,7 +203,7 @@ export default function VerificationPage({
 
             <form
               onSubmit={handleManualLookup}
-              className="max-w-md mx-auto flex flex-col sm:flex-row items-stretch sm:items-end gap-2 text-left pt-2 border-t border-surface-100"
+              className="max-w-md mx-auto flex flex-col sm:flex-row items-stretch sm:items-end gap-2 text-start pt-2 border-t border-surface-100"
             >
               <div className="flex-1">
                 <Input
@@ -216,7 +249,7 @@ export default function VerificationPage({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+                    <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
                       {tVerify('certificateTitle')}
                     </h1>
                     {data.isValid ? (
@@ -236,12 +269,12 @@ export default function VerificationPage({
                   </p>
                 </div>
 
-                <div className="text-left sm:text-right shrink-0">
+                <div className="text-start sm:text-end shrink-0">
                   <span className="text-xs font-medium text-surface-500 block">
                     {tVerify('verificationCodeLabel')}
                   </span>
                   <span
-                    className={`text-base font-mono font-bold tabular-nums ${
+                    className={`text-base font-mono font-semibold tabular-nums ${
                       data.isValid ? 'text-primary-700' : 'text-danger-700'
                     }`}
                   >
@@ -271,7 +304,7 @@ export default function VerificationPage({
                   </span>
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 text-primary-600" aria-hidden="true" />
-                    <span className="font-bold text-surface-900">{data.signerFullName}</span>
+                    <span className="font-semibold text-surface-900">{data.signerFullName}</span>
                   </div>
                   <span className="text-xs text-surface-500 ps-6 block">
                     <span className="font-mono">{data.signerEmailMasked}</span> ({localizeEnumLabel(data.signerRole, tEnums, 'role')})
@@ -284,7 +317,7 @@ export default function VerificationPage({
                   </span>
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-primary-600" aria-hidden="true" />
-                    <span className="font-bold text-surface-900 tabular-nums">
+                    <span className="font-semibold text-surface-900 tabular-nums">
                       {formatLocalizedDate(data.signedAt, locale, 'dateTime')}
                     </span>
                   </div>

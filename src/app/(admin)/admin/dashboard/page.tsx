@@ -135,7 +135,7 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
             {t('opsTitle')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
@@ -344,7 +344,7 @@ export default function AdminDashboardPage() {
                   return (
                     <div
                       key={d.status}
-                      className="h-full transition-opacity hover:opacity-90 first:rounded-l-full last:rounded-r-full"
+                      className="h-full transition-opacity hover:opacity-90 first:rounded-s-full last:rounded-e-full"
                       style={{ width: `${pct}%`, backgroundColor: color }}
                       title={t('segmentTooltip', { label: getShortStatus(d.status), count: d.count, pct: Math.round(pct) })}
                     />
@@ -374,11 +374,11 @@ export default function AdminDashboardPage() {
                           {getShortStatus(d.status)}
                         </span>
                       </div>
-                      <div className="text-right shrink-0 ml-2">
+                      <div className="text-end shrink-0 ms-2">
                         <span className="text-xs font-semibold tabular-nums text-surface-900">
                           {d.count}
                         </span>
-                        <span className="text-xs text-surface-500 tabular-nums ml-1">({pct}%)</span>
+                        <span className="text-xs text-surface-500 tabular-nums ms-1">({pct}%)</span>
                       </div>
                     </div>
                   );
@@ -467,17 +467,17 @@ export default function AdminDashboardPage() {
             {data?.topHospitals && data.topHospitals.length > 0 ? (
               data.topHospitals.map((h) => (
                 <TableRow key={h.id}>
-                  <TableCell className="px-5 py-3.5 font-medium text-surface-900">{h.name}</TableCell>
-                  <TableCell className="px-5 py-3.5 text-surface-600">
+                  <TableCell dataLabel={t('thHospitalName')} className="px-5 py-3.5 font-medium text-surface-900">{h.name}</TableCell>
+                  <TableCell dataLabel={t('thCityLocation')} className="px-5 py-3.5 text-surface-600">
                     <span className="inline-flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-surface-400" aria-hidden="true" />{' '}
                       {h.city}
                     </span>
                   </TableCell>
-                  <TableCell numeric className="px-5 py-3.5 text-surface-900 font-semibold">
+                  <TableCell dataLabel={t('thTotalAppts')} numeric className="px-5 py-3.5 text-surface-900 font-semibold">
                     {h.appointments}
                   </TableCell>
-                  <TableCell numeric className="px-5 py-3.5 text-surface-600">
+                  <TableCell dataLabel={t('thActiveDoctors')} numeric className="px-5 py-3.5 text-surface-600">
                     {t('doctorsCount', { count: h.doctors })}
                   </TableCell>
                 </TableRow>
@@ -504,7 +504,7 @@ export default function AdminDashboardPage() {
         <div className="p-5 relative">
           {data?.recentActivity && data.recentActivity.length > 0 ? (
             <div className="space-y-4 relative">
-              <div className="absolute top-4 bottom-4 left-6 w-px bg-surface-200" />
+              <div className="absolute top-4 bottom-4 start-6 w-px bg-surface-200" />
               {data.recentActivity.map((log) => {
                 const isSystemAction = ['DEACTIVATE', 'DELETE', 'ESCALATION'].some((act) =>
                   log.action.includes(act)
@@ -538,7 +538,7 @@ export default function AdminDashboardPage() {
                             {log.action}
                           </span>
                         </p>
-                        <span className="text-xs text-surface-500 tabular-nums sm:text-right">
+                        <span className="text-xs text-surface-500 tabular-nums sm:text-end">
                           {formatLocalizedDate(log.createdAt, locale, 'time')} •{' '}
                           {formatLocalizedDate(log.createdAt, locale, 'short')}
                         </span>

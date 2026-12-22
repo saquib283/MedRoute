@@ -124,6 +124,8 @@ export default function ForgotPasswordPage() {
             <Input
               label={t('codeLabel')}
               type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               placeholder={t('otpPlaceholder')}
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -169,7 +171,7 @@ export default function ForgotPasswordPage() {
       {step === 'success' && (
         <div className="space-y-4">
           <div className="w-10 h-10 bg-success-50 border border-success-200 rounded-md flex items-center justify-center text-success-700">
-            <CheckCircle2 className="w-5 h-5" />
+            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
             <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('successHeading')}</h1>
@@ -194,7 +196,7 @@ export default function ForgotPasswordPage() {
             href="/login"
             className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> {t('backToLogin')}
+            <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" /> {t('backToLogin')}
           </Link>
         </div>
       )}

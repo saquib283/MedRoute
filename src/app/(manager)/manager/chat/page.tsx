@@ -10,6 +10,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageLoader } from '@/components/ui/PageLoader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { ArrowLeft, MessageSquare, Search } from 'lucide-react';
@@ -242,14 +244,7 @@ export default function ChatCenter() {
   }, [threads, threadSearch]);
 
   if (loadingThreads) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader label={t('loading')} />;
   }
 
   return (
@@ -277,7 +272,7 @@ export default function ChatCenter() {
                 value={threadSearch}
                 onChange={(e) => setThreadSearch(e.target.value)}
                 placeholder={t('searchPlaceholder')}
-                className="w-full min-h-10 ps-8 pe-3 py-1.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                className="w-full min-h-11 ps-8 pe-3 py-1.5 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
           </div>
@@ -337,7 +332,7 @@ export default function ChatCenter() {
                 <button
                   type="button"
                   onClick={() => setSelectedThread(null)}
-                  className="md:hidden inline-flex items-center gap-1.5 min-h-10 px-2.5 -ms-1.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-surface-700 text-xs font-medium transition-colors shrink-0"
+                  className="md:hidden inline-flex items-center gap-1.5 min-h-11 px-2.5 -ms-1.5 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-surface-700 text-xs font-medium transition-colors shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                   <span>{tCommonActions('back')}</span>
@@ -355,7 +350,12 @@ export default function ChatCenter() {
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-surface-50/30">
                 {loadingMessages ? (
                   <div className="flex justify-center items-center h-full">
-                    <div className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+                    <div
+                      role="status"
+                      className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+                    >
+                      <span className="sr-only">{t('loading')}</span>
+                    </div>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-surface-500 font-medium">
@@ -373,7 +373,7 @@ export default function ChatCenter() {
                               : 'bg-white text-surface-800 border-surface-200'
                           }`}
                         >
-                          <p>{msg.body}</p>
+                          <p className="tabular-nums">{msg.body}</p>
                           <p
                             className={`text-xs mt-1 text-end block tabular-nums ${
                               isSelf ? 'text-primary-100' : 'text-surface-500'
@@ -407,13 +407,12 @@ export default function ChatCenter() {
               </form>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full p-6 text-center">
-              <MessageSquare className="w-10 h-10 text-surface-500 mb-3" strokeWidth={1.5} aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-surface-700 mb-1">{t('noActiveTitle')}</h2>
-              <p className="text-xs text-surface-500 max-w-xs mx-auto">
-                {t('noActiveSubtitle')}
-              </p>
-            </div>
+            <EmptyState
+              className="h-full"
+              icon={<MessageSquare className="w-6 h-6" aria-hidden="true" />}
+              title={t('noActiveTitle')}
+              description={t('noActiveSubtitle')}
+            />
           )}
         </Card>
       </div>

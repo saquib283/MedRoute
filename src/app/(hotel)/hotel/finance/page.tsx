@@ -5,9 +5,10 @@
  * Separates USD stay commission economics from INR remittance vouchers under clear view tabs.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Download, Landmark, Receipt } from 'lucide-react';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -68,6 +69,10 @@ interface FinancePayload {
     completedGrossUsd: number;
     completedNetUsd: number;
     totalSettledInr: number;
+    totalsByCurrency?: Record<
+      string,
+      { gross: number; commission: number; netPayable: number; count: number }
+    >;
     settlementCount: number;
   };
   bookings: LedgerBooking[];
@@ -88,25 +93,55 @@ export default function HotelFinancePage() {
   const t = useTranslations('portals.hotel.finance');
   const tNav = useTranslations('portals.hotel.nav');
   const tErrors = useTranslations('errors');
+  const { formatExact } = useCurrency();
 
   const [data, setData] = useState<FinancePayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'ledger' | 'vouchers'>('ledger');
+
+  const loadFinance = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch('/api/v1/hotel/finance');
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        setData(json.data as FinancePayload);
+      } else {
+        const msg = translateApiError(json.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
+      }
+    } catch {
+      const msg = t('networkError');
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [t, tErrors]);
 
   useEffect(() => {
     let active = true;
     fetch('/api/v1/hotel/finance')
-      .then((res) => res.json())
-      .then((json) => {
+      .then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
         if (!active) return;
-        if (json.success && json.data) {
+        if (ok && json.success && json.data) {
           setData(json.data as FinancePayload);
         } else {
-          toast.error(translateApiError(json.error, tErrors, t('loadError')));
+          const msg = translateApiError(json.error, tErrors, t('loadError'));
+          setErrorMessage(msg);
+          toast.error(msg);
         }
       })
       .catch(() => {
-        if (active) toast.error(t('networkError'));
+        if (active) {
+          const msg = t('networkError');
+          setErrorMessage(msg);
+          toast.error(msg);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -159,11 +194,24 @@ export default function HotelFinancePage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div role="status" aria-busy="true" aria-label={t('title')} className="space-y-6">
         <div className="h-16 bg-surface-150 rounded-lg animate-pulse" />
         <div className="h-24 bg-surface-150 rounded-lg animate-pulse" />
         <div className="h-72 bg-surface-150 rounded-lg animate-pulse" />
       </div>
+    );
+  }
+
+  if (errorMessage && !data) {
+    return (
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadFinance()}>
+            {t('retry')}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
@@ -176,6 +224,11 @@ export default function HotelFinancePage() {
   }
 
   const { hotel, summary, bookings, settlements } = data;
+  const settledInrCount =
+    summary.totalsByCurrency?.INR?.count ??
+    settlements.filter(
+      (s) => s.status === 'PROCESSED' && (s.currency || 'INR').toUpperCase() === 'INR'
+    ).length;
 
   return (
     <div className="space-y-6">
@@ -207,7 +260,13 @@ export default function HotelFinancePage() {
             <div className="bg-white px-5 py-4">
               <p className="text-xs font-medium text-surface-500">{t('grossTariff')}</p>
               <div className="mt-1.5">
-                <PriceTag amountInINR={summary.totalGrossUsd} sourceCurrency="USD" size="lg" />
+                <PriceTag
+                  amountInINR={summary.totalGrossUsd}
+                  sourceCurrency="USD"
+                  currency="USD"
+                  showCode
+                  size="lg"
+                />
               </div>
               <p className="text-xs text-surface-500 mt-1">
                 {t('grossSub', {
@@ -223,6 +282,8 @@ export default function HotelFinancePage() {
                 <PriceTag
                   amountInINR={summary.totalCommissionUsd}
                   sourceCurrency="USD"
+                  currency="USD"
+                  showCode
                   size="lg"
                 />
               </div>
@@ -237,7 +298,10 @@ export default function HotelFinancePage() {
                 <PriceTag
                   amountInINR={summary.totalNetPayoutUsd}
                   sourceCurrency="USD"
+                  currency="USD"
+                  showCode
                   size="lg"
+                  className="text-success-700"
                 />
               </div>
               <p className="text-xs text-surface-500 mt-1">{t('netSub')}</p>
@@ -246,11 +310,17 @@ export default function HotelFinancePage() {
             <div className="bg-white px-5 py-4">
               <p className="text-xs font-medium text-surface-500">{t('completedNetLabel')}</p>
               <div className="mt-1.5">
-                <PriceTag amountInINR={summary.completedNetUsd} sourceCurrency="USD" size="lg" />
+                <PriceTag
+                  amountInINR={summary.completedNetUsd}
+                  sourceCurrency="USD"
+                  currency="USD"
+                  showCode
+                  size="lg"
+                />
               </div>
               <p className="text-xs text-surface-500 mt-1 tabular-nums">
                 {t('completedGrossSub', {
-                  amount: `$${summary.completedGrossUsd.toFixed(2)}`,
+                  amount: `${formatExact(summary.completedGrossUsd, 'USD')} USD`,
                 })}
               </p>
             </div>
@@ -269,10 +339,16 @@ export default function HotelFinancePage() {
             <div>
               <p className="text-xs font-medium text-surface-600">{t('settledTotalLabel')}</p>
               <div className="mt-1.5">
-                <PriceTag amountInINR={summary.totalSettledInr} sourceCurrency="INR" size="lg" />
+                <PriceTag
+                  amountInINR={summary.totalSettledInr}
+                  sourceCurrency="INR"
+                  currency="INR"
+                  showCode
+                  size="lg"
+                />
               </div>
               <p className="text-xs text-surface-600 mt-1">
-                {t('vouchersSub', { count: summary.settlementCount })}
+                {t('vouchersSubProcessed', { count: settledInrCount })}
               </p>
             </div>
             <div className="p-2.5 rounded-md bg-white border border-surface-200 text-primary-700 shrink-0" aria-hidden="true">
@@ -318,7 +394,7 @@ export default function HotelFinancePage() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow hover={false}>
                     <TableHead>{t('colBooking')}</TableHead>
                     <TableHead>{t('colGuest')}</TableHead>
                     <TableHead>{t('colStayNights')}</TableHead>
@@ -360,6 +436,8 @@ export default function HotelFinancePage() {
                         <PriceTag
                           amountInINR={b.totalAmountUsd}
                           sourceCurrency="USD"
+                          currency="USD"
+                          showCode
                           size="sm"
                         />
                       </TableCell>
@@ -367,11 +445,20 @@ export default function HotelFinancePage() {
                         <PriceTag
                           amountInINR={b.commissionAmountUsd}
                           sourceCurrency="USD"
+                          currency="USD"
+                          showCode
                           size="sm"
                         />
                       </TableCell>
                       <TableCell dataLabel={t('colNetPayout')} align="end" className="py-3.5 font-semibold text-success-700">
-                        <PriceTag amountInINR={b.netPartnerPayoutUsd ?? 0} sourceCurrency="USD" size="sm" />
+                        <PriceTag
+                          amountInINR={b.netPartnerPayoutUsd ?? 0}
+                          sourceCurrency="USD"
+                          currency="USD"
+                          showCode
+                          size="sm"
+                          className="text-success-700"
+                        />
                       </TableCell>
                       <TableCell dataLabel={t('colStatus')} className="py-3.5">
                         <StatusBadge status={b.status} size="sm" />
@@ -394,18 +481,20 @@ export default function HotelFinancePage() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow hover={false}>
                     <TableHead>{t('colVoucherNo')}</TableHead>
                     <TableHead>{t('colInvoiceRef')}</TableHead>
-                    <TableHead align="end">{t('colGrossInr')}</TableHead>
+                    <TableHead align="end">{t('colGrossAmount')}</TableHead>
                     <TableHead align="end">{t('colCommission')}</TableHead>
-                    <TableHead align="end">{t('colNetPayableInr')}</TableHead>
+                    <TableHead align="end">{t('colNetPayable')}</TableHead>
                     <TableHead>{t('colUtrRef')}</TableHead>
                     <TableHead>{t('colStatus')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {settlements.map((s) => (
+                  {settlements.map((s) => {
+                    const rowCurrency = (s.currency || 'INR').toUpperCase();
+                    return (
                     <TableRow key={s.id}>
                       <TableCell dataLabel={t('colVoucherNo')} className="py-3.5 font-mono text-xs font-semibold text-surface-900 tabular-nums">
                         {s.settlementNumber}
@@ -413,10 +502,12 @@ export default function HotelFinancePage() {
                       <TableCell dataLabel={t('colInvoiceRef')} className="py-3.5 font-mono text-xs text-surface-600 tabular-nums">
                         {s.invoiceRef || '—'}
                       </TableCell>
-                      <TableCell dataLabel={t('colGrossInr')} align="end" className="py-3.5">
+                      <TableCell dataLabel={t('colGrossAmount')} align="end" className="py-3.5">
                         <PriceTag
                           amountInINR={s.grossAmount}
-                          sourceCurrency={s.currency || 'INR'}
+                          sourceCurrency={rowCurrency}
+                          currency={rowCurrency}
+                          showCode
                           size="sm"
                         />
                       </TableCell>
@@ -425,17 +516,22 @@ export default function HotelFinancePage() {
                           {s.commissionRate}% (
                           <PriceTag
                             amountInINR={s.commissionAmount}
-                            sourceCurrency={s.currency || 'INR'}
+                            sourceCurrency={rowCurrency}
+                            currency={rowCurrency}
+                            showCode
                             size="sm"
                           />
                           )
                         </span>
                       </TableCell>
-                      <TableCell dataLabel={t('colNetPayableInr')} align="end" className="py-3.5 font-semibold text-success-700">
+                      <TableCell dataLabel={t('colNetPayable')} align="end" className="py-3.5 font-semibold text-success-700">
                         <PriceTag
                           amountInINR={s.netPayable}
-                          sourceCurrency={s.currency || 'INR'}
+                          sourceCurrency={rowCurrency}
+                          currency={rowCurrency}
+                          showCode
                           size="sm"
+                          className="text-success-700"
                         />
                       </TableCell>
                       <TableCell dataLabel={t('colUtrRef')} className="py-3.5 text-xs text-surface-600">
@@ -449,7 +545,8 @@ export default function HotelFinancePage() {
                         <StatusBadge status={s.status} size="sm" />
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}

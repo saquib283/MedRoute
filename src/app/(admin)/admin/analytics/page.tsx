@@ -249,7 +249,7 @@ export default function AnalyticsPage() {
       {/* Header (Preserving Task 4 Hub Cross-Links) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
             {t('title')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
@@ -444,7 +444,7 @@ export default function AnalyticsPage() {
                   const pct = Math.round((n.count / maxNationality) * 100);
                   return (
                     <div key={n.nationality} className="flex items-center gap-3">
-                      <span className="text-xs font-medium tabular-nums text-surface-400 w-5 text-right">
+                      <span className="text-xs font-medium tabular-nums text-surface-400 w-5 text-end">
                         {i + 1}
                       </span>
                       <div className="flex-1">
@@ -888,7 +888,7 @@ export default function AnalyticsPage() {
                             key={item.reason}
                             className="flex items-center justify-between p-2 rounded-md bg-surface-100 border border-surface-200 text-xs"
                           >
-                            <span className="text-surface-700 font-medium truncate pr-2">
+                            <span className="text-surface-700 font-medium truncate pe-2">
                               {localizeEnumLabel(item.reason, tEnums, 'label')}
                             </span>
                             <span className="font-semibold tabular-nums text-surface-900 shrink-0">
@@ -937,38 +937,42 @@ export default function AnalyticsPage() {
                     ) : (
                       funnel.partnerPerformance.map((partner) => (
                         <TableRow key={partner.id}>
-                          <TableCell className="px-5 py-3.5">
-                            <p className="font-medium text-surface-900">{partner.name}</p>
-                            <p className="text-xs font-mono text-surface-500">{partner.code}</p>
+                          <TableCell dataLabel={t('thPartner')} className="px-5 py-3.5">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="font-medium text-surface-900">{partner.name}</p>
+                              <p className="text-xs font-mono text-surface-500">{partner.code}</p>
+                            </div>
                           </TableCell>
-                          <TableCell className="px-5 py-3.5 text-surface-600">
+                          <TableCell dataLabel={t('thCountry')} className="px-5 py-3.5 text-surface-600">
                             {partner.country}
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 font-medium text-surface-700">
+                          <TableCell dataLabel={t('thCommPct')} align="end" numeric className="px-5 py-3.5 font-medium text-surface-700">
                             {partner.commissionPercent.toFixed(1)}%
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                          <TableCell dataLabel={t('thLeads')} align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
                             {partner.totalLeads}
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
-                            <span className="font-semibold text-surface-900">
-                              {partner.convertedLeads}
-                            </span>{' '}
-                            <span className="text-xs text-surface-500">
-                              ({partner.conversionRatePercent}%)
-                            </span>
+                          <TableCell dataLabel={t('thConverted')} align="end" numeric className="px-5 py-3.5 text-surface-700">
+                            <div className="inline-flex items-baseline gap-1">
+                              <span className="font-semibold text-surface-900">
+                                {partner.convertedLeads}
+                              </span>
+                              <span className="text-xs text-surface-500">
+                                ({partner.conversionRatePercent}%)
+                              </span>
+                            </div>
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                          <TableCell dataLabel={t('thCases')} align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
                             {partner.attributedCases}
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                          <TableCell dataLabel={t('thAttrRevenue')} align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
                             <PriceTag
                               amountInINR={partner.attributedRevenueUsd}
                               sourceCurrency="USD"
                               size="sm"
                             />
                           </TableCell>
-                          <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-primary-800">
+                          <TableCell dataLabel={t('thEstComm')} align="end" numeric className="px-5 py-3.5 font-semibold text-primary-800">
                             <PriceTag
                               amountInINR={partner.estimatedPartnerCommissionUsd}
                               sourceCurrency="USD"
@@ -1079,7 +1083,7 @@ export default function AnalyticsPage() {
                     const displayRate = h.effectiveCommissionRate ?? h.commissionRate;
                     return (
                       <TableRow key={h.id}>
-                        <TableCell className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thHospital')} className="px-5 py-3.5">
                           <div className="flex items-center gap-2.5">
                             <span className="w-6 h-6 rounded-md bg-surface-100 border border-surface-200 text-surface-600 flex items-center justify-center text-xs font-medium tabular-nums shrink-0">
                               {i + 1}
@@ -1095,19 +1099,21 @@ export default function AnalyticsPage() {
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className="px-5 py-3.5 text-surface-600">{h.city}</TableCell>
-                        <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
+                        <TableCell dataLabel={t('thCity')} className="px-5 py-3.5 text-surface-600">{h.city}</TableCell>
+                        <TableCell dataLabel={t('thDoctors')} align="end" numeric className="px-5 py-3.5 text-surface-700">
                           {h.doctors}
                         </TableCell>
-                        <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700">
-                          <span>{displayRate}%</span>
-                          {h.hasActiveOverride && (
-                            <span className="block text-xs text-warning-700 font-medium">
-                              {t('overrideBaseNote', { rate: h.commissionRate })}
-                            </span>
-                          )}
+                        <TableCell dataLabel={t('thComm')} align="end" numeric className="px-5 py-3.5 text-surface-700">
+                          <div className="space-y-0.5 min-w-0">
+                            <span>{displayRate}%</span>
+                            {h.hasActiveOverride && (
+                              <span className="block text-xs text-warning-700 font-medium">
+                                {t('overrideBaseNote', { rate: h.commissionRate })}
+                              </span>
+                            )}
+                          </div>
                         </TableCell>
-                        <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                        <TableCell dataLabel={t('thAppts')} align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
                           {h.appointments}
                         </TableCell>
                       </TableRow>
@@ -1147,7 +1153,7 @@ export default function AnalyticsPage() {
                         {d.appointments}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden ml-8">
+                    <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden ms-8">
                       <div
                         className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
                         style={{ width: `${pct}%` }}

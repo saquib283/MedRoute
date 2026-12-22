@@ -152,7 +152,7 @@ export default function EmailCampaignsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -230,21 +230,23 @@ export default function EmailCampaignsPage() {
               ) : (
                 campaigns.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-900">{c.name}</p>
-                      <p className="text-xs text-surface-500">{c.template.name}</p>
+                    <TableCell dataLabel={t('thCampaign')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-900">{c.name}</p>
+                        <p className="text-xs text-surface-500">{c.template.name}</p>
+                      </div>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></TableCell>
-                    <TableCell className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></TableCell>
-                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{c.sentCount}</TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">
+                    <TableCell dataLabel={t('thAudience')} className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></TableCell>
+                    <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></TableCell>
+                    <TableCell dataLabel={t('thSent')} align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{c.sentCount}</TableCell>
+                    <TableCell dataLabel={t('thDate')} numeric className="px-5 py-3.5 text-surface-500 text-xs">
                       {c.sentAt
                         ? formatLocalizedDate(c.sentAt, locale, 'dateTime')
                         : c.scheduledAt
                           ? t('scheduledPrefix', { date: formatLocalizedDate(c.scheduledAt, locale, 'dateTime') })
                           : formatLocalizedDate(c.createdAt, locale, 'short')}
                     </TableCell>
-                    <TableCell align="end" className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setViewingCampaign(c)}>{t('viewBtn')}</Button>
                         {c.status === 'QUEUED' && (

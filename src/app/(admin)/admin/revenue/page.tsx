@@ -147,8 +147,8 @@ export default function RevenueDashboardPage() {
           {/* Revenue Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Commission Breakdown */}
-            <Card className="p-6 bg-white border border-surface-200">
-              <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
+            <Card padding="lg">
+              <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
                 <PieChart className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('breakdownHeading')}
               </h3>
               <div className="space-y-4">
@@ -173,7 +173,7 @@ export default function RevenueDashboardPage() {
                           style={{ width: `${Math.min(100, Math.max(pct, item.value > 0 ? 2 : 0))}%` }}
                         />
                       </div>
-                      <p className="text-xs text-surface-500 text-right font-medium tabular-nums">{pct.toFixed(1)}%</p>
+                      <p className="text-xs text-surface-500 text-end font-medium tabular-nums">{pct.toFixed(1)}%</p>
                     </div>
                   );
                 })}
@@ -181,8 +181,8 @@ export default function RevenueDashboardPage() {
             </Card>
 
             {/* Invoice Status Distribution */}
-            <Card className="p-6 bg-white border border-surface-200">
-              <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
+            <Card padding="lg">
+              <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('invoiceStatusHeading')}
               </h3>
               {invoiceStats.length === 0 ? (
@@ -194,7 +194,7 @@ export default function RevenueDashboardPage() {
                       <div className="flex items-center gap-3">
                         <StatusBadge status={stat.status} size="md" />
                       </div>
-                      <span className="text-lg font-bold text-surface-900 tabular-nums">{stat.count}</span>
+                      <span className="text-lg font-semibold text-surface-900 tabular-nums">{stat.count}</span>
                     </div>
                   ))}
                 </div>
@@ -203,8 +203,8 @@ export default function RevenueDashboardPage() {
           </div>
 
           {/* Revenue by Hospital */}
-          <Card className="p-6 bg-white border border-surface-200">
-            <h3 className="text-sm font-bold text-surface-900 mb-5 flex items-center gap-2">
+          <Card padding="lg">
+            <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('byHospitalHeading')}
             </h3>
             {revenueByHospital.length === 0 ? (
@@ -222,10 +222,10 @@ export default function RevenueDashboardPage() {
                 <TableBody className="divide-surface-100">
                   {revenueByHospital.map((h, idx) => (
                     <TableRow key={idx}>
-                      <TableCell className="font-semibold text-surface-900">{h.name}</TableCell>
-                      <TableCell align="end" className="text-surface-700"><PriceTag amountInINR={h.billed} sourceCurrency={reportingCurrency} size="xs" /></TableCell>
-                      <TableCell align="end" className="font-bold text-success-700"><PriceTag amountInINR={h.commission} sourceCurrency={reportingCurrency} size="xs" className="text-success-700" /></TableCell>
-                      <TableCell align="end" numeric className="text-surface-500">{h.billed > 0 ? `${(h.commission / h.billed * 100).toFixed(1)}%` : '—'}</TableCell>
+                      <TableCell dataLabel={t('colHospital')} className="font-semibold text-surface-900">{h.name}</TableCell>
+                      <TableCell dataLabel={t('colTotalBilled')} align="end" className="text-surface-700"><PriceTag amountInINR={h.billed} sourceCurrency={reportingCurrency} size="xs" /></TableCell>
+                      <TableCell dataLabel={t('colCommissionEarned')} align="end" className="font-semibold text-success-700"><PriceTag amountInINR={h.commission} sourceCurrency={reportingCurrency} size="xs" className="text-success-700" /></TableCell>
+                      <TableCell dataLabel={t('colMargin')} align="end" numeric className="text-surface-500">{h.billed > 0 ? `${(h.commission / h.billed * 100).toFixed(1)}%` : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

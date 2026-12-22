@@ -592,7 +592,7 @@ export default function DocumentVaultPage() {
                     role="tab"
                     aria-selected={checklistTab === 'PRE_TRAVEL'}
                     onClick={() => setChecklistTab('PRE_TRAVEL')}
-                    className={`min-h-10 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                    className={`min-h-11 px-2.5 rounded-md text-xs font-medium transition-colors ${
                       checklistTab === 'PRE_TRAVEL'
                         ? 'bg-white text-surface-900 shadow-2xs'
                         : 'text-surface-600 hover:text-surface-900'
@@ -605,7 +605,7 @@ export default function DocumentVaultPage() {
                     role="tab"
                     aria-selected={checklistTab === 'DISCHARGE_RETURN'}
                     onClick={() => setChecklistTab('DISCHARGE_RETURN')}
-                    className={`min-h-10 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                    className={`min-h-11 px-2.5 rounded-md text-xs font-medium transition-colors ${
                       checklistTab === 'DISCHARGE_RETURN'
                         ? 'bg-white text-surface-900 shadow-2xs'
                         : 'text-surface-600 hover:text-surface-900'
@@ -621,9 +621,15 @@ export default function DocumentVaultPage() {
                   aria-expanded={isChecklistOpen}
                   aria-controls="readiness-checklist-strip"
                   aria-label={
-                    checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')
+                    isChecklistOpen
+                      ? t.has('collapseChecklistAria')
+                        ? t('collapseChecklistAria')
+                        : 'Collapse readiness checklist'
+                      : t.has('expandChecklistAria')
+                      ? t('expandChecklistAria')
+                      : 'Expand readiness checklist'
                   }
-                  className="inline-flex items-center justify-center min-h-10 min-w-10 rounded-md border border-surface-200 bg-white hover:bg-surface-50 text-surface-600 hover:text-surface-900 transition-colors"
+                  className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 text-surface-600 hover:text-surface-900 transition-colors"
                 >
                   <ChevronDown
                     className={`w-4 h-4 transition-transform duration-150 ${
@@ -670,7 +676,7 @@ export default function DocumentVaultPage() {
                             <span className="text-xs font-medium text-surface-900 block truncate">
                               {docLabel}
                             </span>
-                            <span className="text-[11px] text-surface-500 block truncate">
+                            <span className="text-xs text-surface-500 block truncate">
                               {isPending ? t('awaitingReviewStatus') : t(`roles.${doc.roleKey}`)}
                             </span>
                           </div>
@@ -701,7 +707,7 @@ export default function DocumentVaultPage() {
                           <span className="text-xs font-medium text-surface-900 block truncate">
                             {docLabel}
                           </span>
-                          <span className="text-[11px] text-surface-500 block truncate">
+                          <span className="text-xs text-surface-500 block truncate">
                             {isVerified
                               ? t('verifiedStatus')
                               : isPending
@@ -745,7 +751,7 @@ export default function DocumentVaultPage() {
           <div className="flex items-center gap-2 shrink-0">
             <div className="relative flex-1 sm:flex-initial">
               <Search
-                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none"
+                className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -754,7 +760,7 @@ export default function DocumentVaultPage() {
                 placeholder={t('searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-56 min-h-11 pl-9 pr-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                className="w-full sm:w-56 min-h-11 ps-9 pe-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
             </div>
 
@@ -884,7 +890,7 @@ export default function DocumentVaultPage() {
               <TableBody className="divide-surface-100">
                 {filteredDocuments.map((doc) => (
                   <TableRow key={doc.id}>
-                    <TableCell className="py-3.5 font-medium text-surface-900">
+                    <TableCell dataLabel={t('colDocName')} className="py-3.5 font-medium text-surface-900">
                       <div className="flex items-center gap-2">
                         <FileText
                           className="w-4 h-4 text-surface-400 shrink-0"
@@ -893,17 +899,19 @@ export default function DocumentVaultPage() {
                         <span className="truncate max-w-xs">{doc.fileName}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="py-3.5 text-surface-600">
+                    <TableCell dataLabel={t('colCategory')} className="py-3.5 text-surface-600">
                       {localizeEnumLabel(doc.category, tEnums, 'label')}
                     </TableCell>
-                    <TableCell className="py-3.5">{renderStatusBadge(doc.verificationStatus)}</TableCell>
-                    <TableCell numeric className="py-3.5 text-surface-500">
+                    <TableCell dataLabel={t('colStatus')} className="py-3.5">
+                      {renderStatusBadge(doc.verificationStatus)}
+                    </TableCell>
+                    <TableCell dataLabel={t('colSize')} numeric className="py-3.5 text-surface-500">
                       {formatFileSize(doc.fileSize)}
                     </TableCell>
-                    <TableCell numeric className="py-3.5 text-surface-500">
+                    <TableCell dataLabel={t('colUploaded')} numeric className="py-3.5 text-surface-500">
                       {formatLocalizedDate(doc.createdAt, locale, 'short')}
                     </TableCell>
-                    <TableCell align="end" className="py-3.5">
+                    <TableCell dataLabel={t('colActions')} align="end" className="py-3.5">
                       <div className="flex items-center justify-end gap-1">
                         <a
                           href={doc.fileUrl}
@@ -988,11 +996,21 @@ export default function DocumentVaultPage() {
             <input
               ref={fileInputRef}
               type="file"
+              aria-label={t('documentFileLabel')}
               onChange={handleFileChange}
               accept=".jpg,.jpeg,.png,.pdf"
               className="sr-only"
               tabIndex={-1}
             />
+            <p role="status" aria-live="polite" className="sr-only">
+              {isUploading
+                ? t('uploadingBtn')
+                : fileToUpload
+                ? t('readyToUpload', {
+                    size: `${fileToUpload.name} (${formatFileSize(fileToUpload.size)})`,
+                  })
+                : ''}
+            </p>
 
             {fileToUpload ? (
               <div

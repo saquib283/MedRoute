@@ -243,9 +243,11 @@ export default function AdminHospitalsPage() {
   };
 
   const executeSaveHospital = async () => {
+    if (!editing) return;
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
+        id: editing.id,
         name: form.name,
         city: form.city,
         address: form.address,
@@ -260,10 +262,9 @@ export default function AdminHospitalsPage() {
           : [],
         isActive: form.isActive,
       };
-      if (editing) payload.id = editing.id;
 
       const res = await fetch('/api/v1/admin/hospitals', {
-        method: editing ? 'PUT' : 'POST',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -272,7 +273,7 @@ export default function AdminHospitalsPage() {
         toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
         return;
       }
-      toast.success(editing ? t('updatedSuccess') : t('createdSuccess'));
+      toast.success(t('updatedSuccess'));
       setShowModal(false);
       fetchHospitals();
     } catch (err) {
@@ -348,7 +349,7 @@ export default function AdminHospitalsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Link
@@ -395,7 +396,7 @@ export default function AdminHospitalsPage() {
               placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
             <input
               type="text"
@@ -403,7 +404,7 @@ export default function AdminHospitalsPage() {
               placeholder={t('cityPlaceholder')}
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
             <Button variant="secondary" size="sm" onClick={() => fetchHospitals()}>
               {t('searchBtn')}
@@ -500,7 +501,7 @@ export default function AdminHospitalsPage() {
               {selectedHospitalId && (
                 <form onSubmit={handleAddOverride} className="space-y-4 animate-fade-in">
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideRateId} className="block text-xs font-medium text-surface-700">{t('overrideRateLabel')}</label>
+                    <label htmlFor={overrideRateId} className="block text-[13px] font-medium text-surface-700">{t('overrideRateLabel')}</label>
                     <input
                       id={overrideRateId}
                       type="number"
@@ -509,7 +510,7 @@ export default function AdminHospitalsPage() {
                       placeholder={t('overrideRatePlaceholder')}
                       value={overrideForm.rate}
                       onChange={(e) => setOverrideForm({ ...overrideForm, rate: e.target.value })}
-                      className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                      className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                     />
                   </div>
 
@@ -530,13 +531,13 @@ export default function AdminHospitalsPage() {
                   />
 
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideNotesId} className="block text-xs font-medium text-surface-700">{t('overrideNotesLabel')}</label>
+                    <label htmlFor={overrideNotesId} className="block text-[13px] font-medium text-surface-700">{t('overrideNotesLabel')}</label>
                     <textarea
                       id={overrideNotesId}
                       placeholder={t('overrideNotesPlaceholder')}
                       value={overrideForm.notes}
                       onChange={(e) => setOverrideForm({ ...overrideForm, notes: e.target.value })}
-                      className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 min-h-[80px]"
+                      className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 min-h-[80px]"
                     />
                   </div>
 
@@ -575,12 +576,12 @@ export default function AdminHospitalsPage() {
                   </TableHeader>
                   <TableBody>
                     {overrides.map((o) => (
-                      <TableRow key={o.id}>
-                        <TableCell numeric className="px-5 py-3 font-semibold text-primary-700">{Number(o.rate)}%</TableCell>
-                        <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.startDate, locale, 'short')}</TableCell>
-                        <TableCell numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.endDate, locale, 'short')}</TableCell>
-                        <TableCell className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</TableCell>
-                        <TableCell align="end" className="px-5 py-3">
+                    <TableRow key={o.id}>
+                      <TableCell dataLabel={t('thRate')} numeric className="px-5 py-3 font-semibold text-primary-700">{Number(o.rate)}%</TableCell>
+                      <TableCell dataLabel={t('thStartDate')} numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.startDate, locale, 'short')}</TableCell>
+                      <TableCell dataLabel={t('thEndDate')} numeric className="px-5 py-3 text-surface-600 text-xs">{formatLocalizedDate(o.endDate, locale, 'short')}</TableCell>
+                      <TableCell dataLabel={t('thNotes')} className="px-5 py-3 text-surface-500 text-xs max-w-[180px] truncate" title={o.notes || undefined}>{o.notes || '—'}</TableCell>
+                      <TableCell dataLabel={t('thAction')} align="end" className="px-5 py-3">
                           <button
                             type="button"
                             onClick={() => handleDeleteOverride(o.id)}
@@ -606,107 +607,105 @@ export default function AdminHospitalsPage() {
           setShowModal(false);
         }}
         preventClose={saving || confirmSaveHospitalOpen}
-        title={editing ? t('editModalTitle') : t('addModalTitle')}
+        title={t('editModalTitle')}
         maxWidth="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={hospNameId} className="block text-xs font-medium text-surface-700">{t('labelName')}</label>
+            <label htmlFor={hospNameId} className="block text-[13px] font-medium text-surface-700">{t('labelName')}</label>
             <input
               id={hospNameId}
               type="text"
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospCityId} className="block text-xs font-medium text-surface-700">{t('labelCity')}</label>
+              <label htmlFor={hospCityId} className="block text-[13px] font-medium text-surface-700">{t('labelCity')}</label>
               <input
                 id={hospCityId}
                 type="text"
                 required
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospAccredId} className="block text-xs font-medium text-surface-700">{t('labelAccreditation')}</label>
+              <label htmlFor={hospAccredId} className="block text-[13px] font-medium text-surface-700">{t('labelAccreditation')}</label>
               <input
                 id={hospAccredId}
                 type="text"
                 value={form.accreditation}
                 onChange={(e) => setForm({ ...form, accreditation: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospAddrId} className="block text-xs font-medium text-surface-700">{t('labelAddress')}</label>
+            <label htmlFor={hospAddrId} className="block text-[13px] font-medium text-surface-700">{t('labelAddress')}</label>
             <textarea
               id={hospAddrId}
               rows={2}
               required
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospContactId} className="block text-xs font-medium text-surface-700">{t('labelContactPerson')}</label>
+              <label htmlFor={hospContactId} className="block text-[13px] font-medium text-surface-700">{t('labelContactPerson')}</label>
               <input
                 id={hospContactId}
                 type="text"
                 value={form.contactPerson}
                 onChange={(e) => setForm({ ...form, contactPerson: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospCommId} className="block text-xs font-medium text-surface-700">{t('labelCommissionPct')}</label>
+              <label htmlFor={hospCommId} className="block text-[13px] font-medium text-surface-700">{t('labelCommissionPct')}</label>
               <input
                 id={hospCommId}
                 type="number"
                 step="0.01"
                 value={form.commissionRate}
                 onChange={(e) => setForm({ ...form, commissionRate: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospDeptId} className="block text-xs font-medium text-surface-700">{t('labelDepartments')}</label>
+            <label htmlFor={hospDeptId} className="block text-[13px] font-medium text-surface-700">{t('labelDepartments')}</label>
             <input
               id={hospDeptId}
               type="text"
               value={form.departments}
               onChange={(e) => setForm({ ...form, departments: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               placeholder={t('departmentsPlaceholder')}
             />
           </div>
-          {editing && (
-            <label htmlFor={hospActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-              <input
-                type="checkbox"
-                id={hospActiveId}
-                checked={form.isActive}
-                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                className="w-4 h-4 rounded accent-primary-600"
-              />
-              <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
-            </label>
-          )}
+          <label htmlFor={hospActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+            <input
+              type="checkbox"
+              id={hospActiveId}
+              checked={form.isActive}
+              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+              className="w-4 h-4 rounded accent-primary-600"
+            />
+            <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
+          </label>
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
               {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? t('saveBtn') : t('createBtn')}
+              {t('saveBtn')}
             </Button>
           </div>
         </form>

@@ -48,7 +48,7 @@ export function PageHeader({
         <div>
           <Link
             href={parentBackCrumb.href}
-            className="inline-flex items-center gap-1.5 min-h-10 px-2 -ms-2 rounded-md text-xs font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-200/60 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-11 px-2 -ms-2 rounded-md text-xs font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-200/60 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0 rtl-flip" aria-hidden="true" />
             <span>{parentBackCrumb.label}</span>
@@ -65,14 +65,14 @@ export function PageHeader({
             <React.Fragment key={idx}>
               {idx > 0 && (
                 <ChevronRight
-                  className="w-3.5 h-3.5 text-surface-400 shrink-0 rtl-flip"
+                  className="w-3.5 h-3.5 text-surface-500 shrink-0 rtl-flip"
                   aria-hidden="true"
                 />
               )}
               {crumb.href ? (
                 <Link
                   href={crumb.href}
-                  className="inline-flex items-center min-h-10 py-1 hover:text-primary-700 transition-colors font-medium"
+                  className="inline-flex items-center min-h-11 py-1 hover:text-primary-700 transition-colors font-medium"
                 >
                   {crumb.label}
                 </Link>
@@ -86,7 +86,7 @@ export function PageHeader({
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="space-y-1 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-surface-900 tracking-tight">{title}</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">{title}</h1>
           {subtitle && (
             <p className="text-sm text-surface-600 leading-relaxed max-w-prose">{subtitle}</p>
           )}

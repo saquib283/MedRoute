@@ -7,7 +7,7 @@
 
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, ChevronDown, X } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, ChevronDown, X, AlertCircle } from 'lucide-react';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 
 export function parseLocalCalendarDate(value: string): Date {
@@ -57,6 +57,7 @@ export function DatePicker({
   const [alignEnd, setAlignEnd] = useState(false);
   const [pickerView, setPickerView] = useState<'days' | 'years' | 'months'>('days');
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const controlId = useId();
   const labelId = useId();
   const descId = useId();
@@ -86,8 +87,9 @@ export function DatePicker({
     }
   }, [value]);
 
-  // Close popover on click outside or escape
+  // Close popover on click outside or escape (only mounted while open)
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
@@ -95,7 +97,10 @@ export function DatePicker({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         setIsOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -104,7 +109,7 @@ export function DatePicker({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [isOpen]);
 
   const localeTag = LOCALE_META[normalizeLocale(locale)].intlTag;
 
@@ -125,7 +130,13 @@ export function DatePicker({
     if (!isOpen) {
       if (typeof window !== 'undefined' && containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
-        setAlignEnd(rect.left + 296 > window.innerWidth && rect.right >= 296);
+        const isRtl = getComputedStyle(containerRef.current).direction === 'rtl';
+        const popoverWidth = Math.min(336, window.innerWidth - 32);
+        if (isRtl) {
+          setAlignEnd(rect.right - popoverWidth < 0 && rect.left + popoverWidth <= window.innerWidth);
+        } else {
+          setAlignEnd(rect.left + popoverWidth > window.innerWidth && rect.right >= popoverWidth);
+        }
       }
       if (value) {
         const d = parseLocalCalendarDate(value);
@@ -204,19 +215,21 @@ export function DatePicker({
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
         <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
-          {label} {required && <span className="text-danger-600">*</span>}
+          {label} {required && <span className="text-danger-600" aria-hidden="true">*</span>}
         </label>
       )}
 
       <div className="relative">
         {/* Trigger input button */}
         <button
+          ref={triggerRef}
           id={controlId}
           type="button"
           onClick={handleToggleOpen}
           disabled={disabled}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
+          aria-invalid={error ? 'true' : undefined}
           aria-labelledby={label ? labelId : undefined}
           aria-label={!label ? ariaLabel : undefined}
           aria-describedby={error || helperText ? descId : undefined}
@@ -262,9 +275,11 @@ export function DatePicker({
         {/* Calendar Popover */}
         {isOpen && (
           <div
+            role="dialog"
+            aria-label={label || ariaLabel || resolvedPlaceholder}
             className={`absolute z-50 ${
               alignEnd ? 'end-0' : 'start-0'
-            } mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3.5 w-[min(18rem,calc(100vw-2rem))] space-y-3 animate-scale-in`}
+            } mt-1 bg-white border border-surface-200 rounded-lg shadow-md p-3 w-[min(21rem,calc(100vw-2rem))] space-y-3 animate-scale-in`}
           >
             {/* Header: Month & Year Navigator */}
             <div className="flex items-center justify-between pb-2 border-b border-surface-100">
@@ -272,15 +287,16 @@ export function DatePicker({
                 type="button"
                 aria-label={tCommon('previousMonth')}
                 onClick={handlePrevMonth}
-                className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
+                className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 rounded-md hover:bg-surface-100 transition-colors"
               >
                 <ChevronLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
+                aria-expanded={pickerView !== 'days'}
                 onClick={() => setPickerView((v) => (v === 'days' ? 'years' : 'days'))}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-semibold text-surface-900 hover:bg-surface-100 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md text-sm font-semibold text-surface-900 hover:bg-surface-100 transition-colors"
               >
                 <span>{MONTH_NAMES[viewMonth]} {viewYear}</span>
                 <ChevronDown
@@ -293,7 +309,7 @@ export function DatePicker({
                 type="button"
                 aria-label={tCommon('nextMonth')}
                 onClick={handleNextMonth}
-                className="relative inline-flex items-center justify-center w-8 h-8 after:content-[''] after:absolute after:-inset-1.5 text-surface-500 hover:text-surface-900 rounded-lg hover:bg-surface-100 transition-colors"
+                className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-surface-900 rounded-md hover:bg-surface-100 transition-colors"
               >
                 <ChevronRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
               </button>
@@ -346,16 +362,16 @@ export function DatePicker({
             {pickerView === 'days' && (
               <>
                 {/* Days of Week Header */}
-                <div className="grid grid-cols-7 gap-1 text-center">
+                <div className="grid grid-cols-7 gap-0.5 text-center">
                   {DAYS_OF_WEEK.map((d) => (
-                    <span key={d} className="text-xs font-bold text-surface-500 uppercase">
+                    <span key={d} className="text-xs font-semibold text-surface-500 uppercase">
                       {d}
                     </span>
                   ))}
                 </div>
 
                 {/* Calendar Days Grid */}
-                <div className="grid grid-cols-7 gap-1">
+                <div className="grid grid-cols-7 gap-0.5">
                   {/* Empty padding for first week offset */}
                   {Array.from({ length: firstDayOfWeek }).map((_, i) => (
                     <div key={`empty-${i}`} />
@@ -368,7 +384,7 @@ export function DatePicker({
                     const dStr = String(day).padStart(2, '0');
                     const dateKey = `${viewYear}-${m}-${dStr}`;
 
-                    const isSelected = value && value.startsWith(dateKey);
+                    const isSelected = Boolean(value && value.startsWith(dateKey));
                     const isToday =
                       new Date().getDate() === day &&
                       new Date().getMonth() === viewMonth &&
@@ -378,6 +394,8 @@ export function DatePicker({
                       <button
                         key={day}
                         type="button"
+                        aria-pressed={isSelected}
+                        aria-current={isToday ? 'date' : undefined}
                         aria-label={new Intl.DateTimeFormat(localeTag, {
                           month: 'long',
                           day: 'numeric',
@@ -385,7 +403,7 @@ export function DatePicker({
                         }).format(new Date(viewYear, viewMonth, day))}
                         onClick={() => handleDaySelect(day)}
                         className={`
-                          w-8 h-8 rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors relative after:absolute after:-inset-1.5 after:content-['']
+                          w-full min-h-[44px] rounded-md text-[13px] font-medium tabular-nums flex items-center justify-center transition-colors
                           ${
                             isSelected
                               ? 'bg-primary-600 text-white font-semibold'
@@ -415,7 +433,7 @@ export function DatePicker({
                   type="time"
                   value={selectedTime}
                   onChange={(e) => handleTimeChange(e.target.value)}
-                  className="px-2 py-1.5 min-h-[44px] bg-surface-50 border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
+                  className="px-2 py-1.5 min-h-[44px] bg-surface-50 border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:border-primary-600"
                 />
               </div>
             )}
@@ -429,8 +447,9 @@ export function DatePicker({
         </p>
       )}
       {error && (
-        <p id={descId} role="alert" className="text-[13px] text-danger-600 font-medium mt-1">
-          {error}
+        <p id={descId} role="alert" className="text-[13px] text-danger-600 font-medium mt-1 flex items-center gap-1">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>

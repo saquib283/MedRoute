@@ -7,7 +7,8 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -24,6 +25,7 @@ import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
+  isDoctorAvailableOnDate,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
 import {
@@ -52,6 +54,42 @@ interface Doctor {
   id: string;
   fullName: string;
   hospitalId: string;
+  availableDays?: unknown;
+}
+
+const WEEKDAY_REF_DATES: Record<string, string> = {
+  MON: '2024-01-01T12:00:00Z',
+  TUE: '2024-01-02T12:00:00Z',
+  WED: '2024-01-03T12:00:00Z',
+  THU: '2024-01-04T12:00:00Z',
+  FRI: '2024-01-05T12:00:00Z',
+  SAT: '2024-01-06T12:00:00Z',
+  SUN: '2024-01-07T12:00:00Z',
+};
+
+const WEEKDAY_ORDER = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+
+function normalizeAvailableDays(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set(
+    raw
+      .filter((d): d is string => typeof d === 'string')
+      .map((d) => d.trim().toUpperCase().slice(0, 3))
+      .filter((d) => d in WEEKDAY_REF_DATES)
+  );
+  return WEEKDAY_ORDER.filter((day) => valid.has(day));
+}
+
+function parseAsIstDate(rawDateTime: string): Date {
+  if (!rawDateTime) return new Date(NaN);
+  const trimmed = rawDateTime.trim();
+  if (/Z$|[+-]\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(trimmed);
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    return new Date(`${trimmed}:00+05:30`);
+  }
+  return new Date(`${trimmed}+05:30`);
 }
 
 interface Appointment {
@@ -76,9 +114,28 @@ interface Appointment {
 const STATUS_FILTER_IDS = ['ALL', 'UPCOMING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] as const;
 
 export default function AppointmentsPage() {
+  const locale = normalizeLocale(useLocale());
+  const intlTag = LOCALE_META[locale].intlTag;
   const t = useTranslations('patient.appointments');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
+
+  const formatAvailableDaysLabel = useCallback(
+    (raw: unknown): string => {
+      const days = normalizeAvailableDays(raw);
+      if (days.length === 0) return '';
+      const formatter = new Intl.DateTimeFormat(intlTag, {
+        weekday: 'short',
+        timeZone: 'UTC',
+      });
+      return days.map((code) => formatter.format(new Date(WEEKDAY_REF_DATES[code]))).join(', ');
+    },
+    [intlTag]
+  );
+
+  const istHospitalSuffix = t.has('istHospitalSuffix')
+    ? t('istHospitalSuffix')
+    : 'IST (Hospital)';
 
   const appointmentModeOptions: SelectOption[] = useMemo(
     () => [
@@ -179,6 +236,25 @@ export default function AppointmentsPage() {
     return () => clearTimeout(timer);
   }, [fetchAppointments]);
 
+  const selectedDoctorObj = useMemo(
+    () => doctors.find((d) => d.id === selectedDoctor) ?? null,
+    [doctors, selectedDoctor]
+  );
+
+  const selectedDoctorDaysLabel = useMemo(
+    () => (selectedDoctorObj ? formatAvailableDaysLabel(selectedDoctorObj.availableDays) : ''),
+    [selectedDoctorObj, formatAvailableDaysLabel]
+  );
+
+  const isSelectedDayUnavailable = useMemo(() => {
+    if (!selectedDoctorObj || !scheduledAt) return false;
+    const days = normalizeAvailableDays(selectedDoctorObj.availableDays);
+    if (days.length === 0) return false;
+    const istDate = parseAsIstDate(scheduledAt);
+    if (Number.isNaN(istDate.getTime())) return false;
+    return !isDoctorAvailableOnDate(days, istDate);
+  }, [selectedDoctorObj, scheduledAt]);
+
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -189,6 +265,14 @@ export default function AppointmentsPage() {
     }
     if (!selectedHospital || !selectedDoctor || !scheduledAt) {
       setErrorMsg(t('validationMissingFields'));
+      return;
+    }
+    if (isSelectedDayUnavailable) {
+      setErrorMsg(
+        t.has('doctorUnavailableOnDay')
+          ? t('doctorUnavailableOnDay', { days: selectedDoctorDaysLabel })
+          : `Selected specialist is only available on: ${selectedDoctorDaysLabel} (IST). Please choose another day.`
+      );
       return;
     }
 
@@ -290,13 +374,15 @@ export default function AppointmentsPage() {
       : doctors;
     return matching.map((d) => {
       const hosp = hospitalMap.get(d.hospitalId);
+      const baseDesc = hosp ? `${hosp.name} (${hosp.city})` : t('specialistDefaultDesc');
+      const daysLabel = formatAvailableDaysLabel(d.availableDays);
       return {
         value: d.id,
         label: formatDoctorDisplayName(d.fullName),
-        description: hosp ? `${hosp.name} (${hosp.city})` : t('specialistDefaultDesc'),
+        description: daysLabel ? `${baseDesc} · ${daysLabel} (IST)` : baseDesc,
       };
     });
-  }, [doctors, selectedHospital, hospitalMap, t]);
+  }, [doctors, selectedHospital, hospitalMap, formatAvailableDaysLabel, t]);
 
   const interpreterOptions: SelectOption[] = useMemo(
     () => [
@@ -505,7 +591,11 @@ export default function AppointmentsPage() {
       {viewMode === 'cards' && filteredAppointmentsList.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredAppointmentsList.map((app) => {
-            const dualTz = formatConsultationScheduleDualTz(app.scheduledAt);
+            const dualTz = formatConsultationScheduleDualTz(
+              app.scheduledAt,
+              intlTag,
+              istHospitalSuffix
+            );
             const isTeleconsult = app.mode === APPOINTMENT_MODES.TELECONSULTATION;
             const canJoinVideo =
               isTeleconsult &&
@@ -643,7 +733,11 @@ export default function AppointmentsPage() {
             </TableHeader>
             <TableBody className="divide-surface-100 text-surface-700">
               {filteredAppointmentsList.map((app) => {
-                const dualTz = formatConsultationScheduleDualTz(app.scheduledAt);
+                const dualTz = formatConsultationScheduleDualTz(
+                  app.scheduledAt,
+                  intlTag,
+                  istHospitalSuffix
+                );
                 const isTeleconsult = app.mode === APPOINTMENT_MODES.TELECONSULTATION;
                 const canJoinVideo =
                   isTeleconsult &&
@@ -653,21 +747,25 @@ export default function AppointmentsPage() {
 
                 return (
                   <TableRow key={app.id}>
-                    <TableCell numeric className="py-3.5 whitespace-nowrap">
-                      <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
-                      <div className="text-xs text-surface-500">
-                        {t('yourTimePrefix')} {dualTz.localLabel}
+                    <TableCell dataLabel={t('colDateTime')} numeric className="py-3.5 whitespace-nowrap">
+                      <div>
+                        <div className="font-medium text-surface-900">{dualTz.istLabel}</div>
+                        <div className="text-xs text-surface-500">
+                          {t('yourTimePrefix')} {dualTz.localLabel}
+                        </div>
                       </div>
                     </TableCell>
-                    <TableCell className="py-3.5">
-                      <div className="font-medium text-surface-900">
-                        {formatDoctorDisplayName(app.doctor.fullName)}
-                      </div>
-                      <div className="text-xs text-surface-500">
-                        {app.hospital.name} ({app.hospital.city})
+                    <TableCell dataLabel={t('colSpecialist')} className="py-3.5">
+                      <div>
+                        <div className="font-medium text-surface-900">
+                          {formatDoctorDisplayName(app.doctor.fullName)}
+                        </div>
+                        <div className="text-xs text-surface-500">
+                          {app.hospital.name} ({app.hospital.city})
+                        </div>
                       </div>
                     </TableCell>
-                    <TableCell className="py-3.5">
+                    <TableCell dataLabel={t('colModeInterpreter')} className="py-3.5">
                       <div className="flex flex-wrap gap-1.5">
                         <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
                           {localizeEnumLabel(app.mode || 'IN_PERSON', tEnums, 'label')}
@@ -679,15 +777,15 @@ export default function AppointmentsPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="py-3.5">
+                    <TableCell dataLabel={t('colSessionType')} className="py-3.5">
                       {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
                     </TableCell>
-                    <TableCell className="py-3.5">
+                    <TableCell dataLabel={t('colStatus')} className="py-3.5">
                       <Badge variant={getStatusBadgeVariant(app.status)} dot>
                         {localizeEnumLabel(app.status, tEnums, 'status')}
                       </Badge>
                     </TableCell>
-                    <TableCell align="end" className="py-3.5">
+                    <TableCell dataLabel={t('colActions')} align="end" className="py-3.5">
                       <div className="inline-flex items-center justify-end gap-2">
                         {canJoinVideo && app.meetingUrl && (
                           <a
@@ -860,13 +958,49 @@ export default function AppointmentsPage() {
           <DatePicker
             label={t('preferredDateTimeLabel')}
             value={scheduledAt}
-            onChange={setScheduledAt}
+            onChange={(val) => {
+              setScheduledAt(val);
+              if (errorMsg) setErrorMsg('');
+            }}
             placeholder={t('preferredDateTimePlaceholder')}
-            timezoneLabel="IST (Asia/Kolkata)"
+            timezoneLabel={
+              t.has('timezoneIstLabel') ? t('timezoneIstLabel') : 'IST (Asia/Kolkata)'
+            }
             helperText={t('preferredDateTimeHelper')}
             includeTime
             required
           />
+
+          {selectedDoctorDaysLabel && (
+            <div
+              role={isSelectedDayUnavailable ? 'alert' : 'note'}
+              className={`rounded-md border px-3 py-2 text-xs flex items-start gap-2 ${
+                isSelectedDayUnavailable
+                  ? 'bg-danger-50 border-danger-200 text-danger-900'
+                  : 'bg-surface-50 border-surface-200 text-surface-700'
+              }`}
+            >
+              {isSelectedDayUnavailable ? (
+                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <Clock className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {t.has('availableDaysNotice')
+                    ? t('availableDaysNotice', { days: selectedDoctorDaysLabel })
+                    : `Clinic days (IST): ${selectedDoctorDaysLabel}`}
+                </p>
+                {isSelectedDayUnavailable && (
+                  <p className="text-danger-800">
+                    {t.has('doctorUnavailableOnDay')
+                      ? t('doctorUnavailableOnDay', { days: selectedDoctorDaysLabel })
+                      : `Selected specialist is only available on: ${selectedDoctorDaysLabel} (IST). Please choose another day.`}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-100">
             <Button
@@ -878,7 +1012,12 @@ export default function AppointmentsPage() {
             >
               {t('cancelBtn')}
             </Button>
-            <Button type="submit" size="sm" isLoading={isSubmitLoading} disabled={!activeCaseId}>
+            <Button
+              type="submit"
+              size="sm"
+              isLoading={isSubmitLoading}
+              disabled={!activeCaseId || isSelectedDayUnavailable}
+            >
               {t('submitRequestBtn')}
             </Button>
           </div>

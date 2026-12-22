@@ -34,6 +34,8 @@ import {
   RefreshCw,
   Copy,
   ChevronDown,
+  Clock,
+  X,
 } from 'lucide-react';
 
 interface BillItem {
@@ -116,50 +118,26 @@ interface PayableStatement {
   currency: string;
 }
 
-type PaymentMethodOption = 'CARD' | 'WIRE_TRANSFER' | 'INSURANCE_DIRECT';
+type PaymentMethodOption = 'WIRE_TRANSFER' | 'INSURANCE_DIRECT' | 'CARD' | 'UPI';
 
-const BILL_CATEGORY_LABELS: Record<string, string> = {
-  SURGERY_OT: 'Surgery & Operating Theatre',
-  BED_RENT: 'Hospital Room & Nursing',
-  ICU_CARE: 'ICU & Critical Monitoring',
-  CONSULTATION: 'Specialist Consultation',
-  DIAGNOSTICS: 'Diagnostics & Imaging',
-  LABS: 'Laboratory Diagnostics',
-  PHARMACY: 'Pharmacy & Medications',
-  IMPLANT: 'Medical Implants & Devices',
-  ANESTHESIA: 'Anesthesia Care',
-  REHAB: 'Physiotherapy & Rehab',
-  ACCOMMODATION: 'Recovery Stay',
-  GENERAL: 'Hospital Care',
-};
+interface PendingVerificationClaim {
+  claimReference: string;
+  statementNumber: string;
+  amount: number;
+  currency: string;
+  paymentMethod: PaymentMethodOption;
+  referenceNo?: string | null;
+  message?: string;
+}
 
 function formatBillCategory(raw?: string | null): string {
   if (!raw) return 'Hospital Care';
-  if (BILL_CATEGORY_LABELS[raw]) return BILL_CATEGORY_LABELS[raw];
   return raw
     .toLowerCase()
     .split('_')
     .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
     .join(' ');
 }
-
-const PAYMENT_METHOD_OPTIONS: SelectOption[] = [
-  {
-    value: 'CARD',
-    label: 'International Card (Credit / Debit)',
-    description: 'Visa, Mastercard, or Amex settlement',
-  },
-  {
-    value: 'WIRE_TRANSFER',
-    label: 'Bank Wire Transfer (SWIFT / IBAN)',
-    description: 'International bank transfer to hospital escrow',
-  },
-  {
-    value: 'INSURANCE_DIRECT',
-    label: 'Insurance Direct Settlement',
-    description: 'Pre-authorized insurer guarantee letter',
-  },
-];
 
 export default function PatientBillingPage() {
   const locale = normalizeLocale(useLocale());
@@ -171,11 +149,6 @@ export default function PatientBillingPage() {
   const paymentMethodOptions: SelectOption[] = useMemo(
     () => [
       {
-        value: 'CARD',
-        label: t('paymentMethods.CARD.label'),
-        description: t('paymentMethods.CARD.desc'),
-      },
-      {
         value: 'WIRE_TRANSFER',
         label: t('paymentMethods.WIRE_TRANSFER.label'),
         description: t('paymentMethods.WIRE_TRANSFER.desc'),
@@ -184,6 +157,24 @@ export default function PatientBillingPage() {
         value: 'INSURANCE_DIRECT',
         label: t('paymentMethods.INSURANCE_DIRECT.label'),
         description: t('paymentMethods.INSURANCE_DIRECT.desc'),
+      },
+      {
+        value: 'CARD',
+        label: t('paymentMethods.CARD.label'),
+        description: t.has('gatewayUnavailableOptionDesc')
+          ? t('gatewayUnavailableOptionDesc')
+          : 'Unavailable for direct self-settlement until payment gateway verification is enabled',
+        disabled: true,
+      },
+      {
+        value: 'UPI',
+        label: t.has('paymentMethods.UPI.label')
+          ? t('paymentMethods.UPI.label')
+          : 'UPI (Unavailable)',
+        description: t.has('gatewayUnavailableOptionDesc')
+          ? t('gatewayUnavailableOptionDesc')
+          : 'Unavailable for direct self-settlement until payment gateway verification is enabled',
+        disabled: true,
       },
     ],
     [t]
@@ -202,11 +193,13 @@ export default function PatientBillingPage() {
   const [paymentModalTarget, setPaymentModalTarget] = useState<PayableStatement | null>(null);
   const [paymentMode, setPaymentMode] = useState<'FULL' | 'CUSTOM'>('FULL');
   const [customAmount, setCustomAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('CARD');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('WIRE_TRANSFER');
   const [referenceNo, setReferenceNo] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [expandedBillIds, setExpandedBillIds] = useState<Record<string, boolean>>({});
   const [showWireDetails, setShowWireDetails] = useState(false);
+  const [pendingVerificationClaim, setPendingVerificationClaim] =
+    useState<PendingVerificationClaim | null>(null);
   const [pendingPaymentConfirm, setPendingPaymentConfirm] = useState<{
     target: PayableStatement;
     amount: number;
@@ -282,7 +275,7 @@ export default function PatientBillingPage() {
     setPaymentModalTarget(target);
     setPaymentMode('FULL');
     setCustomAmount(target.remainingDue.toFixed(2));
-    setPaymentMethod('CARD');
+    setPaymentMethod('WIRE_TRANSFER');
     setShowWireDetails(false);
     setReferenceNo('');
   };
@@ -381,14 +374,37 @@ export default function PatientBillingPage() {
       );
       const data = await res.json();
       if (res.ok && data.success) {
-        const formattedPaid = format(amount, undefined, {
-          sourceCurrency: (target.currency as CurrencyCode) || 'USD',
-        });
-        toast.success(
-          t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })
-        );
-        setPaymentModalTarget(null);
-        await fetchPatientBills();
+        const isPendingVerification =
+          res.status === 202 || data.data?.status === 'PENDING_VERIFICATION';
+        if (isPendingVerification) {
+          const claimRef = String(data.data?.claimReference || '');
+          const claimedAmount = Number(data.data?.claimedAmount ?? amount);
+          setPendingVerificationClaim({
+            claimReference: claimRef,
+            statementNumber: target.number,
+            amount: claimedAmount,
+            currency: String(data.data?.currency || target.currency || 'USD'),
+            paymentMethod: method,
+            referenceNo: data.data?.referenceNo ?? (ref || null),
+            message: typeof data.data?.message === 'string' ? data.data.message : undefined,
+          });
+          toast.info(
+            t.has('pendingVerificationToast')
+              ? t('pendingVerificationToast', { ref: claimRef || target.number })
+              : `Reference ${claimRef || target.number} submitted for coordinator verification. Balance updates after confirmation.`
+          );
+          setPaymentModalTarget(null);
+          await fetchPatientBills();
+        } else {
+          const formattedPaid = format(amount, undefined, {
+            sourceCurrency: (target.currency as CurrencyCode) || 'USD',
+          });
+          toast.success(
+            t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })
+          );
+          setPaymentModalTarget(null);
+          await fetchPatientBills();
+        }
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('paymentError')));
       }
@@ -433,6 +449,68 @@ export default function PatientBillingPage() {
         subtitle={t('subtitle')}
         className="pb-5 border-b border-surface-200"
       />
+
+      {pendingVerificationClaim && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-4 rounded-lg bg-warning-50 border border-warning-300 text-warning-950 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <Clock className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1.5 min-w-0 max-w-prose">
+              <h2 className="text-sm font-semibold text-warning-950">
+                {t.has('pendingVerificationTitle')
+                  ? t('pendingVerificationTitle')
+                  : 'Payment Reference Submitted — Pending Verification'}
+              </h2>
+              <p className="text-xs text-warning-900 leading-relaxed">
+                {t.has('pendingVerificationDesc')
+                  ? t('pendingVerificationDesc', {
+                      statementNo: pendingVerificationClaim.statementNumber,
+                    })
+                  : `Your reference for ${pendingVerificationClaim.statementNumber} has been logged for coordinator verification. Your balance and official receipt will not change until funds are confirmed.`}
+              </p>
+              {pendingVerificationClaim.claimReference && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <span className="text-xs font-medium text-warning-900">
+                    {t.has('claimRefLabel') ? t('claimRefLabel') : 'Claim Reference:'}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-warning-300 font-mono text-xs font-semibold text-surface-900 tabular-nums">
+                    <span>{pendingVerificationClaim.claimReference}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyToClipboard(
+                        pendingVerificationClaim.claimReference,
+                        t.has('claimRefCopyLabel') ? t('claimRefCopyLabel') : 'Claim reference'
+                      )
+                    }
+                    aria-label={
+                      t.has('claimRefCopyAria')
+                        ? t('claimRefCopyAria')
+                        : 'Copy claim reference number'
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-md bg-white border border-warning-300 text-xs font-medium text-warning-950 hover:bg-warning-100 transition-colors"
+                  >
+                    <Copy className="w-4 h-4" aria-hidden="true" />
+                    <span>{t.has('copyBtn') ? t('copyBtn') : 'Copy'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPendingVerificationClaim(null)}
+            aria-label={tActions('close')}
+            className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-md text-warning-800 hover:bg-warning-100 transition-colors shrink-0 self-end sm:self-start"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {loadError ? (
         <div
@@ -563,7 +641,7 @@ export default function PatientBillingPage() {
                     onClick={() => toggleBillItems(bill.id)}
                     aria-expanded={expanded}
                     aria-controls={breakdownPanelId}
-                    className="w-full min-h-10 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
+                    className="w-full min-h-11 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
                   >
                     <span className="inline-flex items-center gap-2">
                       <span>{t('itemizedCharges')}</span>
@@ -649,10 +727,10 @@ export default function PatientBillingPage() {
                         </TableBody>
                         <TableFooter>
                           <TableRow hover={false}>
-                            <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
+                            <TableCell colSpan={4} dataLabel={t('netInvoicedTotal')} className="sm:text-end font-medium text-surface-600 text-xs">
                               {t('netInvoicedTotal')}
                             </TableCell>
-                            <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
+                            <TableCell dataLabel={t('colAmount')} align="end" numeric className="text-sm text-surface-900 font-semibold">
                               <PriceTag
                                 amountInINR={total}
                                 sourceCurrency={(bill.currency as CurrencyCode) || 'USD'}
@@ -813,7 +891,7 @@ export default function PatientBillingPage() {
                       onClick={() => toggleBillItems(`inv-${inv.id}`)}
                       aria-expanded={expanded}
                       aria-controls={breakdownPanelId}
-                      className="w-full min-h-10 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
+                      className="w-full min-h-11 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         <span>{t('itemizedCharges')}</span>
@@ -899,10 +977,10 @@ export default function PatientBillingPage() {
                           </TableBody>
                           <TableFooter>
                             <TableRow hover={false}>
-                              <TableCell colSpan={4} className="sm:text-end font-medium text-surface-600 text-xs">
+                              <TableCell colSpan={4} dataLabel={t('netInvoicedTotal')} className="sm:text-end font-medium text-surface-600 text-xs">
                                 {t('netInvoicedTotal')}
                               </TableCell>
-                              <TableCell align="end" numeric className="text-sm text-surface-900 font-semibold">
+                              <TableCell dataLabel={t('colAmount')} align="end" numeric className="text-sm text-surface-900 font-semibold">
                                 <PriceTag
                                   amountInINR={total}
                                   sourceCurrency={invCurrency}
@@ -1068,13 +1146,19 @@ export default function PatientBillingPage() {
               required
             />
 
+            <p role="note" className="text-xs text-surface-600 bg-surface-50 border border-surface-200 rounded-md px-3 py-2 leading-relaxed">
+              {t.has('gatewayUnavailableNotice')
+                ? t('gatewayUnavailableNotice')
+                : 'Direct online card and UPI self-settlement are currently unavailable pending payment gateway verification. Submit a wire transfer or insurance guarantee reference for coordinator confirmation.'}
+            </p>
+
             {paymentMethod === 'WIRE_TRANSFER' && (
               <div className="rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowWireDetails((prev) => !prev)}
                   aria-expanded={showWireDetails}
-                  className="w-full min-h-10 px-3.5 py-2.5 flex items-center justify-between gap-2 font-medium text-surface-900 hover:bg-surface-100 transition-colors"
+                  className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 font-medium text-surface-900 hover:bg-surface-100 transition-colors"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
@@ -1110,7 +1194,7 @@ export default function PatientBillingPage() {
                             type="button"
                             onClick={() => void copyToClipboard('HDFCINBBXXX', t('swiftLabel'))}
                             aria-label={t('swiftCopyAria')}
-                            className="inline-flex items-center justify-center min-h-10 min-w-10 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
                           >
                             <Copy className="w-4 h-4" aria-hidden="true" />
                           </button>
@@ -1124,7 +1208,7 @@ export default function PatientBillingPage() {
                             type="button"
                             onClick={() => void copyToClipboard('50200078419204', t('escrowLabel'))}
                             aria-label={t('escrowCopyAria')}
-                            className="inline-flex items-center justify-center min-h-10 min-w-10 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
                           >
                             <Copy className="w-4 h-4" aria-hidden="true" />
                           </button>
@@ -1135,6 +1219,11 @@ export default function PatientBillingPage() {
                       {t('wireMemoNotePrefix')}
                       <strong className="font-mono font-medium text-surface-900">{paymentModalTarget.number}</strong>
                       {t('wireMemoNoteSuffix')}
+                    </p>
+                    <p className="text-xs text-warning-900 bg-warning-50 border border-warning-200 rounded px-2.5 py-1.5 leading-relaxed">
+                      {t.has('wireConfirmWithCoordinatorNote')
+                        ? t('wireConfirmWithCoordinatorNote')
+                        : 'Please verify beneficiary bank details on your official hospital invoice PDF or with your assigned coordinator before initiating an international transfer.'}
                     </p>
                   </div>
                 )}
@@ -1205,8 +1294,16 @@ export default function PatientBillingPage() {
 
       <ConfirmDialog
         open={Boolean(pendingPaymentConfirm)}
-        title={t('confirmTitle')}
-        message={t('confirmMessage')}
+        title={
+          t.has('confirmTitleVerification')
+            ? t('confirmTitleVerification')
+            : 'Submit Payment Reference for Verification?'
+        }
+        message={
+          t.has('confirmMessageVerification')
+            ? t('confirmMessageVerification')
+            : 'Offline payment methods (wire transfer or insurance guarantee) submit a claim reference for finance coordinator verification. Your invoice balance and official receipt do not update until funds are confirmed.'
+        }
         details={
           pendingPaymentConfirm
             ? (() => {
@@ -1239,7 +1336,11 @@ export default function PatientBillingPage() {
               })()
             : undefined
         }
-        confirmLabel={t('confirmBtn')}
+        confirmLabel={
+          t.has('confirmBtnVerification')
+            ? t('confirmBtnVerification')
+            : 'Submit Reference for Verification'
+        }
         variant="warning"
         loading={isPaying}
         onConfirm={() => void executePaymentSubmit()}

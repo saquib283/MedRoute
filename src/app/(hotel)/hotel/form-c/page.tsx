@@ -34,6 +34,7 @@ import {
   localizeEnumLabel,
   translateApiError,
 } from '@/lib/i18n/format';
+import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 
 interface FormCRecord {
   id: string;
@@ -49,6 +50,7 @@ interface FormCRecord {
   deadline: string;
   status: string;
   formCApplicationNumber: string | null;
+  acknowledgementDocUrl?: string | null;
   submittedAt: string | null;
   notes: string | null;
   hoursRemaining: number;
@@ -79,33 +81,41 @@ export default function HotelFormCPage() {
   const [hotelName, setHotelName] = useState('');
   const [records, setRecords] = useState<FormCRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const [submittingRecord, setSubmittingRecord] = useState<FormCRecord | null>(null);
   const [boiAppNo, setBoiAppNo] = useState('');
+  const [boiAckUrl, setBoiAckUrl] = useState('');
   const [boiNextStatus, setBoiNextStatus] = useState('SUBMITTED_TO_BOI');
   const [boiNotes, setBoiNotes] = useState('');
   const [updatingBoi, setUpdatingBoi] = useState(false);
   const [confirmUpdateOpen, setConfirmUpdateOpen] = useState(false);
 
   const boiInputId = useId();
+  const boiAckUrlId = useId();
   const boiNotesId = useId();
 
   const fetchFormC = useCallback(async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const res = await fetch('/api/v1/hotel/form-c');
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         if (json.data.hotel) {
           setHotelName(`${json.data.hotel.name}, ${json.data.hotel.city}`);
         }
         setRecords(json.data.records || []);
       } else {
-        toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
+        const msg = translateApiError(json.error, tErrors, t('loadErrorToast'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('networkErrorToast'));
+      const msg = t('networkErrorToast');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -114,20 +124,26 @@ export default function HotelFormCPage() {
   useEffect(() => {
     let active = true;
     fetch('/api/v1/hotel/form-c')
-      .then((res) => res.json())
-      .then((json) => {
+      .then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
         if (!active) return;
-        if (json.success && json.data) {
+        if (ok && json.success && json.data) {
           if (json.data.hotel) {
             setHotelName(`${json.data.hotel.name}, ${json.data.hotel.city}`);
           }
           setRecords(json.data.records || []);
         } else {
-          toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
+          const msg = translateApiError(json.error, tErrors, t('loadErrorToast'));
+          setErrorMessage(msg);
+          toast.error(msg);
         }
       })
       .catch(() => {
-        if (active) toast.error(t('networkErrorToast'));
+        if (active) {
+          const msg = t('networkErrorToast');
+          setErrorMessage(msg);
+          toast.error(msg);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -140,6 +156,7 @@ export default function HotelFormCPage() {
   const openSubmitModal = (record: FormCRecord) => {
     setSubmittingRecord(record);
     setBoiAppNo(record.formCApplicationNumber || '');
+    setBoiAckUrl(record.acknowledgementDocUrl || '');
     setBoiNextStatus(
       record.status === 'PENDING_SUBMISSION' || record.status === 'OVERDUE'
         ? 'SUBMITTED_TO_BOI'
@@ -155,6 +172,19 @@ export default function HotelFormCPage() {
       toast.error(t('boiRefRequiredError'));
       return;
     }
+    const trimmedAckUrl = boiAckUrl.trim();
+    if (
+      boiNextStatus === 'ACKNOWLEDGED' &&
+      !submittingRecord.acknowledgementDocUrl &&
+      !trimmedAckUrl
+    ) {
+      toast.error(t('ackDocUrlRequiredError'));
+      return;
+    }
+    if (trimmedAckUrl && !isSafeHttpUrl(trimmedAckUrl)) {
+      toast.error(t('ackDocUrlInvalidError'));
+      return;
+    }
     setConfirmUpdateOpen(true);
   };
 
@@ -163,6 +193,7 @@ export default function HotelFormCPage() {
 
     setUpdatingBoi(true);
     try {
+      const trimmedAckUrl = boiAckUrl.trim();
       const res = await fetch('/api/v1/hotel/form-c', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -170,11 +201,12 @@ export default function HotelFormCPage() {
           id: submittingRecord.id,
           status: boiNextStatus,
           formCApplicationNumber: boiAppNo.trim(),
+          ...(trimmedAckUrl ? { acknowledgementDocUrl: trimmedAckUrl } : {}),
           notes: boiNotes.trim() || undefined,
         }),
       });
-      const json = await res.json();
-      if (!json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
         toast.error(translateApiError(json.error, tErrors, t('updateFailedToast')));
         return;
       }
@@ -222,7 +254,7 @@ export default function HotelFormCPage() {
           value: `${submittingRecord.guestFullName} (${submittingRecord.nationality})`,
         },
         {
-          label: t('boiRefLabel').replace(' *', ''),
+          label: t('boiRefDetailLabel'),
           value: boiAppNo.trim(),
         },
         {
@@ -232,6 +264,14 @@ export default function HotelFormCPage() {
               ? t('stageAcknowledged')
               : t('stageSubmitted'),
         },
+        ...(boiAckUrl.trim()
+          ? [
+              {
+                label: t('ackDocUrlDetailLabel'),
+                value: boiAckUrl.trim(),
+              },
+            ]
+          : []),
       ]
     : [];
 
@@ -331,10 +371,17 @@ export default function HotelFormCPage() {
         </div>
 
         {loading ? (
-          <div className="p-6 space-y-3">
+          <div role="status" aria-busy="true" aria-label={t('title')} className="p-6 space-y-3">
             {[1, 2, 3].map((row) => (
               <div key={row} className="h-14 bg-surface-150 rounded animate-pulse" />
             ))}
+          </div>
+        ) : errorMessage ? (
+          <div role="alert" className="p-6 flex flex-wrap items-center justify-between gap-4 bg-danger-50/50 border-t border-danger-200">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchFormC()}>
+              {t('retry')}
+            </Button>
           </div>
         ) : filteredRecords.length === 0 ? (
           <div className="p-6">
@@ -356,7 +403,7 @@ export default function HotelFormCPage() {
         ) : (
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow hover={false}>
                 <TableHead>{t('colGuestVisa')}</TableHead>
                 <TableHead>{t('colReservation')}</TableHead>
                 <TableHead>{t('colPassportVisa')}</TableHead>
@@ -542,6 +589,20 @@ export default function HotelFormCPage() {
                 { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
               ]}
             />
+
+            {(boiNextStatus === 'ACKNOWLEDGED' || boiAckUrl) && (
+              <Input
+                id={boiAckUrlId}
+                type="url"
+                label={t('ackDocUrlLabel')}
+                placeholder={t('ackDocUrlPlaceholder')}
+                value={boiAckUrl}
+                onChange={(e) => setBoiAckUrl(e.target.value)}
+                required={
+                  boiNextStatus === 'ACKNOWLEDGED' && !submittingRecord.acknowledgementDocUrl
+                }
+              />
+            )}
 
             <div>
               <label

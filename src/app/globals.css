@@ -15,7 +15,7 @@
 
 /* ─── Clinical Design System — Restrained Institutional Palette ──── */
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), var(--font-cyrillic), var(--font-arabic), var(--font-bengali), "Plus Jakarta Sans", "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta), var(--font-cyrillic), "Plus Jakarta Sans", "Noto Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
   --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
 }
@@ -119,6 +119,44 @@
   ::backdrop {
     border-color: var(--color-surface-200);
   }
+
+  /* ─── Focus Ring & Input Normalization ────────────────────────── */
+  *:focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+  }
+
+  input:focus:not(:focus-visible),
+  select:focus:not(:focus-visible),
+  textarea:focus:not(:focus-visible),
+  button:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 0px;
+  }
+
+  [aria-invalid="true"]:focus-visible {
+    outline-color: var(--color-danger-600);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
 }
 
 :root {
@@ -156,6 +194,50 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ─── Quiet Sidebar Scrollbar (no OS arrow buttons, hover reveal) ─ */
+.sidebar-scroll {
+  scrollbar-width: none;
+}
+
+.sidebar-scroll:hover,
+.sidebar-scroll:focus-within {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-300) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .sidebar-scroll,
+  .sidebar-scroll:hover,
+  .sidebar-scroll:focus-within {
+    scrollbar-width: auto;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 9999px;
+  }
+
+  .sidebar-scroll:hover::-webkit-scrollbar-thumb,
+  .sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
+    background-color: var(--color-surface-300);
+  }
 }
 
 ::selection {
@@ -257,7 +339,7 @@ textarea {
 }
 
 body {
-  background-color: var(--color-surface-100);
+  background-color: var(--color-surface-50);
   color: var(--color-surface-900);
   font-size: 1rem;
   line-height: 1.5;
@@ -265,20 +347,6 @@ body {
   overflow-x: clip;
   overflow-wrap: break-word;
   text-rendering: optimizeLegibility;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  text-wrap: balance;
-}
-
-p,
-li {
-  text-wrap: pretty;
 }
 
 .clinical-prose {
@@ -314,26 +382,6 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background-color: rgba(15, 23, 42, 0.4);
-}
-
-/* ─── Focus Ring & Input Normalization ──────────────────────────── */
-*:focus-visible {
-  outline: 2px solid var(--color-primary-600);
-  outline-offset: 2px;
-}
-
-input:focus:not(:focus-visible),
-select:focus:not(:focus-visible),
-textarea:focus:not(:focus-visible),
-button:focus:not(:focus-visible) {
-  outline: none;
-}
-
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--color-primary-600);
-  outline-offset: 0px;
 }
 
 /* ─── RTL Support Utilities ─────────────────────────────────────── */
@@ -478,10 +526,20 @@ textarea:focus-visible {
     scroll-behavior: auto !important;
   }
 
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+  }
+
   .animate-fade-in,
   .animate-scale-in,
   .animate-slide-down,
   .animate-slide-up,
+  .animate-slide-left,
+  .animate-spin,
+  .animate-pulse,
+  [style*="shrink-progress"],
   .edge-fade-scroller {
     animation: none !important;
   }

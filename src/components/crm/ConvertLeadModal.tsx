@@ -336,7 +336,7 @@ function ConvertLeadModalBody({
             <span className="font-medium text-surface-500 block">
               {t('convertModal.tempPwdLabel')}
             </span>
-            <span className="font-mono font-bold text-primary-700 text-sm select-all">
+            <span className="font-mono font-semibold text-primary-700 text-sm select-all">
               {createdCredentials.tempPassword}
             </span>
           </div>
@@ -499,7 +499,7 @@ function ConvertLeadModalBody({
                     key={pat.id}
                     type="button"
                     onClick={() => setExistingPatientId(pat.id)}
-                    className={`w-full text-left p-3 rounded-md border min-h-11 flex items-center justify-between gap-3 transition-colors ${
+                    className={`w-full text-start p-3 rounded-md border min-h-11 flex items-center justify-between gap-3 transition-colors ${
                       selected
                         ? 'bg-primary-50 border-primary-300 text-primary-900'
                         : 'bg-white border-surface-200 hover:border-surface-300 text-surface-800'
@@ -581,7 +581,7 @@ function ConvertLeadModalBody({
         />
 
         <div className="space-y-1.5">
-          <label htmlFor="convert-notes" className="block text-xs font-medium text-surface-700">
+          <label htmlFor="convert-notes" className="block text-[13px] font-medium text-surface-700">
             {t('convertModal.handoverNotesLabel')}
           </label>
           <textarea
@@ -590,7 +590,7 @@ function ConvertLeadModalBody({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder={t('convertModal.handoverNotesPlaceholder')}
-            className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+            className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
           />
         </div>
       </div>

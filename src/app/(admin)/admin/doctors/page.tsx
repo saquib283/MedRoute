@@ -179,9 +179,11 @@ export default function AdminDoctorsPage() {
   };
 
   const executeSaveDoctor = async () => {
+    if (!editing) return;
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
+        id: editing.id,
         fullName: form.fullName,
         hospitalId: form.hospitalId,
         specialisationId: form.specialisationId,
@@ -190,7 +192,6 @@ export default function AdminDoctorsPage() {
         availableDays: form.availableDays,
         isActive: form.isActive,
       };
-      if (editing) payload.id = editing.id;
 
       if (form.accountMode === 'create') {
         payload.createAccount = true;
@@ -198,12 +199,12 @@ export default function AdminDoctorsPage() {
         payload.password = form.password;
       } else if (form.accountMode === 'link') {
         payload.userId = form.userId || null;
-      } else if (editing && editing.userId) {
+      } else if (editing.userId) {
         payload.userId = null;
       }
 
       const res = await fetch('/api/v1/admin/doctors', {
-        method: editing ? 'PUT' : 'POST',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -212,7 +213,7 @@ export default function AdminDoctorsPage() {
         toast.error(translateApiError(data.error, tErrors, t('saveFailed')));
         return;
       }
-      toast.success(editing ? t('updatedSuccess') : t('createdSuccess'));
+      toast.success(t('updatedSuccess'));
       setShowModal(false);
       fetchDoctors();
     } catch (err) {
@@ -296,7 +297,7 @@ export default function AdminDoctorsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +324,7 @@ export default function AdminDoctorsPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Select
           value={hospitalFilter}
@@ -376,41 +377,47 @@ export default function AdminDoctorsPage() {
               ) : (
                 doctors.map((d) => (
                   <TableRow key={d.id}>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-900">{formatDoctorDisplayName(d.fullName)}</p>
-                      <p className="text-xs text-surface-500">
-                        {d.qualification || '—'} ·{' '}
-                        {d.user?.email ? (
-                          <span className="text-primary-700 font-medium">{d.user.email}</span>
-                        ) : (
-                          <span>{t('notLinked')}</span>
-                        )}
-                      </p>
-                    </TableCell>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-800">{d.hospital.name}</p>
-                      <p className="text-xs text-surface-500">
-                        {d.hospital.city} · {d.specialisation.name}
-                      </p>
-                    </TableCell>
-                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-600">
-                      <div>
-                        {d.consultationFee ? (
-                          <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
-                        ) : (
-                          '—'
-                        )}
+                    <TableCell dataLabel={t('thName')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-900">{formatDoctorDisplayName(d.fullName)}</p>
+                        <p className="text-xs text-surface-500">
+                          {d.qualification || '—'} ·{' '}
+                          {d.user?.email ? (
+                            <span className="text-primary-700 font-medium">{d.user.email}</span>
+                          ) : (
+                            <span>{t('notLinked')}</span>
+                          )}
+                        </p>
                       </div>
-                      <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
-                        {t('thAppts')}: {d._count.appointments}
-                      </span>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thHospital')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-800">{d.hospital.name}</p>
+                        <p className="text-xs text-surface-500">
+                          {d.hospital.city} · {d.specialisation.name}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('thFee')} align="end" numeric className="px-5 py-3.5 text-surface-600">
+                      <div className="space-y-0.5 min-w-0">
+                        <div>
+                          {d.consultationFee ? (
+                            <PriceTag amountInINR={Number(d.consultationFee)} size="xs" />
+                          ) : (
+                            '—'
+                          )}
+                        </div>
+                        <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
+                          {t('thAppts')}: {d._count.appointments}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
                       <Badge variant={d.isActive ? 'success' : 'danger'} dot>
                         {d.isActive ? t('statusActive') : t('statusInactive')}
                       </Badge>
                     </TableCell>
-                    <TableCell align="end" className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                       <div className="flex justify-end gap-1.5">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
                           {t('editBtn')}
@@ -451,19 +458,19 @@ export default function AdminDoctorsPage() {
           setShowModal(false);
         }}
         preventClose={saving || confirmSaveDoctorOpen}
-        title={editing ? t('editModalTitle') : t('addModalTitle')}
+        title={t('editModalTitle')}
         maxWidth="lg"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={docNameId} className="block text-xs font-medium text-surface-700">{t('labelFullName')}</label>
+            <label htmlFor={docNameId} className="block text-[13px] font-medium text-surface-700">{t('labelFullName')}</label>
             <input
               id={docNameId}
               type="text"
               required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
 
@@ -488,29 +495,29 @@ export default function AdminDoctorsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={qualId} className="block text-xs font-medium text-surface-700">{t('labelQualification')}</label>
+              <label htmlFor={qualId} className="block text-[13px] font-medium text-surface-700">{t('labelQualification')}</label>
               <input
                 id={qualId}
                 type="text"
                 value={form.qualification}
                 onChange={(e) => setForm({ ...form, qualification: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={feeId} className="block text-xs font-medium text-surface-700">{t('labelFee')}</label>
+              <label htmlFor={feeId} className="block text-[13px] font-medium text-surface-700">{t('labelFee')}</label>
               <input
                 id={feeId}
                 type="number"
                 value={form.consultationFee}
                 onChange={(e) => setForm({ ...form, consultationFee: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-surface-700">{t('labelAvailableDays')}</span>
+            <span className="block text-[13px] font-medium text-surface-700">{t('labelAvailableDays')}</span>
             <div className="flex flex-wrap gap-2">
               {DAYS_OF_WEEK.map((day) => (
                 <button
@@ -532,7 +539,7 @@ export default function AdminDoctorsPage() {
 
           {/* Portal Login Account */}
           <div className="space-y-3 p-3.5 bg-surface-100 border border-surface-200 rounded-md">
-            <span className="block text-xs font-medium text-surface-700">{t('labelPortalLoginAccount')}</span>
+            <span className="block text-[13px] font-medium text-surface-700">{t('labelPortalLoginAccount')}</span>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
@@ -572,7 +579,7 @@ export default function AdminDoctorsPage() {
             {form.accountMode === 'create' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor={loginEmailId} className="block text-xs font-medium text-surface-700">{t('labelLoginEmail')}</label>
+                  <label htmlFor={loginEmailId} className="block text-[13px] font-medium text-surface-700">{t('labelLoginEmail')}</label>
                   <input
                     id={loginEmailId}
                     type="email"
@@ -580,11 +587,11 @@ export default function AdminDoctorsPage() {
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder={t('placeholderLoginEmail')}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor={loginPassId} className="block text-xs font-medium text-surface-700">{t('labelTempPassword')}</label>
+                  <label htmlFor={loginPassId} className="block text-[13px] font-medium text-surface-700">{t('labelTempPassword')}</label>
                   <input
                     id={loginPassId}
                     type="password"
@@ -593,32 +600,30 @@ export default function AdminDoctorsPage() {
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     placeholder={t('placeholderTempPassword')}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+                    className="w-full min-h-11 px-3 py-2 border border-surface-400 bg-white rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                   />
                 </div>
               </div>
             )}
           </div>
 
-          {editing && (
-            <label htmlFor={docActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-              <input
-                type="checkbox"
-                id={docActiveId}
-                checked={form.isActive}
-                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                className="w-4 h-4 rounded accent-primary-600"
-              />
-              <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
-            </label>
-          )}
+          <label htmlFor={docActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+            <input
+              type="checkbox"
+              id={docActiveId}
+              checked={form.isActive}
+              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+              className="w-4 h-4 rounded accent-primary-600"
+            />
+            <span className="text-sm font-medium text-surface-700">{t('activeCheckbox')}</span>
+          </label>
 
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>
               {t('cancelBtn')}
             </Button>
             <Button type="submit" className="flex-1" isLoading={saving}>
-              {editing ? t('saveBtn') : t('createBtn')}
+              {t('saveBtn')}
             </Button>
           </div>
         </form>

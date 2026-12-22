@@ -70,6 +70,7 @@ export default function HotelBookingsPage() {
   const [payload, setPayload] = useState<HotelMetricsPayload | null>(null);
   const [referenceNowMs, setReferenceNowMs] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [mutatingId, setMutatingId] = useState<string | null>(null);
@@ -89,21 +90,26 @@ export default function HotelBookingsPage() {
 
   const fetchBookings = useCallback(async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
       const params = new URLSearchParams();
       if (statusFilter !== 'ALL') params.set('status', statusFilter);
       if (searchQuery.trim()) params.set('search', searchQuery.trim());
 
       const res = await fetch(`/api/v1/hotel/bookings?${params.toString()}`);
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         setReferenceNowMs(Date.now());
         setPayload(json.data as HotelMetricsPayload);
       } else {
-        toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
+        const msg = translateApiError(json.error, tErrors, t('loadErrorToast'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('networkLoadError'));
+      const msg = t('networkLoadError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -127,8 +133,8 @@ export default function HotelBookingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bookingId, status: nextStatus }),
       });
-      const json = await res.json();
-      if (!json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
         toast.error(translateApiError(json.error, tErrors, t('transitionFailedToast')));
         return;
       }
@@ -139,12 +145,12 @@ export default function HotelBookingsPage() {
           t('movedToToast', { status: localizeEnumLabel(nextStatus, tEnums, 'status') })
         );
       }
+      setPendingBookingConfirm(null);
       await fetchBookings();
     } catch {
       toast.error(t('transitionNetworkError'));
     } finally {
       setMutatingId(null);
-      setPendingBookingConfirm(null);
     }
   };
 
@@ -229,19 +235,38 @@ export default function HotelBookingsPage() {
         <div className="bg-white px-5 py-3.5">
           <p className="text-xs font-medium text-surface-500">{t('grossTariff')}</p>
           <div className="mt-1">
-            <PriceTag amountInINR={metrics.grossRevenueUsd} sourceCurrency="USD" size="lg" />
+            <PriceTag
+              amountInINR={metrics.grossRevenueUsd}
+              sourceCurrency="USD"
+              currency="USD"
+              showCode
+              size="lg"
+            />
           </div>
         </div>
         <div className="bg-white px-5 py-3.5">
           <p className="text-xs font-medium text-surface-500">{t('afzalCommission')}</p>
           <div className="mt-1">
-            <PriceTag amountInINR={metrics.commissionAmountUsd} sourceCurrency="USD" size="lg" />
+            <PriceTag
+              amountInINR={metrics.commissionAmountUsd}
+              sourceCurrency="USD"
+              currency="USD"
+              showCode
+              size="lg"
+            />
           </div>
         </div>
         <div className="bg-white px-5 py-3.5">
           <p className="text-xs font-medium text-surface-500">{t('netHotelPayout')}</p>
           <div className="mt-1">
-            <PriceTag amountInINR={metrics.netPayoutUsd} sourceCurrency="USD" size="lg" />
+            <PriceTag
+              amountInINR={metrics.netPayoutUsd}
+              sourceCurrency="USD"
+              currency="USD"
+              showCode
+              size="lg"
+              className="text-success-700"
+            />
           </div>
         </div>
       </div>
@@ -291,10 +316,17 @@ export default function HotelBookingsPage() {
         </div>
 
         {loading ? (
-          <div className="p-6 space-y-3">
+          <div role="status" aria-busy="true" aria-label={t('title')} className="p-6 space-y-3">
             {[1, 2, 3, 4].map((row) => (
               <div key={row} className="h-14 bg-surface-150 rounded animate-pulse" />
             ))}
+          </div>
+        ) : errorMessage ? (
+          <div role="alert" className="p-6 flex flex-wrap items-center justify-between gap-4 bg-danger-50/50 border-t border-danger-200">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchBookings()}>
+              {t('retry')}
+            </Button>
           </div>
         ) : bookings.length === 0 ? (
           <div className="p-6">
@@ -303,7 +335,7 @@ export default function HotelBookingsPage() {
         ) : (
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow hover={false}>
                 <TableHead>{t('colReservation')}</TableHead>
                 <TableHead>{t('colGuest')}</TableHead>
                 <TableHead>{t('colDates')}</TableHead>
@@ -364,11 +396,24 @@ export default function HotelBookingsPage() {
                     <TableCell dataLabel={t('colAmounts')} align="end" className="py-4">
                       <div>
                         <div className="font-semibold text-surface-900 tabular-nums">
-                          <PriceTag amountInINR={Number(b.totalAmountUsd)} sourceCurrency="USD" size="sm" />
+                          <PriceTag
+                            amountInINR={Number(b.totalAmountUsd)}
+                            sourceCurrency="USD"
+                            currency="USD"
+                            showCode
+                            size="sm"
+                          />
                         </div>
                         <div className="text-xs text-success-700 mt-0.5 flex items-center justify-end gap-1">
                           <span>{t('netPrefix')}</span>
-                          <PriceTag amountInINR={netAmount} sourceCurrency="USD" size="sm" />
+                          <PriceTag
+                            amountInINR={netAmount}
+                            sourceCurrency="USD"
+                            currency="USD"
+                            showCode
+                            size="sm"
+                            className="text-success-700"
+                          />
                         </div>
                       </div>
                     </TableCell>

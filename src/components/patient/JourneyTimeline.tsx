@@ -582,7 +582,7 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
                 type="button"
                 onClick={() => togglePhase(phase)}
                 aria-expanded={open}
-                className={`w-full px-5 py-3.5 min-h-11 flex items-center justify-between gap-4 text-left transition-colors ${
+                className={`w-full px-5 py-3.5 min-h-11 flex items-center justify-between gap-4 text-start transition-colors ${
                   phase.status === 'active'
                     ? 'bg-white hover:bg-surface-50'
                     : 'bg-surface-50/40 hover:bg-surface-100/70'
@@ -633,7 +633,7 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
                   {phase.items.map((item) => (
                     <li
                       key={item.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pl-10 pr-2 py-2.5 rounded-md hover:bg-surface-50 transition-colors"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 ps-10 pe-2 py-2.5 rounded-md hover:bg-surface-50 transition-colors"
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
@@ -666,7 +666,7 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 pl-4 sm:pl-0 shrink-0">
+                      <div className="flex items-center gap-3 ps-4 sm:ps-0 shrink-0">
                         {item.dateLabel && (
                           <time className="text-xs text-surface-500 tabular-nums whitespace-nowrap">
                             {item.dateLabel}

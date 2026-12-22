@@ -20,6 +20,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { GlossaryTerm } from '@/components/ui/GlossaryTerm';
+import { Select } from '@/components/ui/Select';
 import { toast } from '@/components/ui/Toast';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
@@ -194,22 +195,24 @@ export default function PatientJourneyPage() {
         actions={
           <div className="flex items-center gap-2.5 flex-wrap">
             {cases.length > 1 && (
-              <select
-                aria-label={t('title')}
-                value={activeCase.id}
-                onChange={(e) => {
-                  const chosen = cases.find((c: JourneyCase) => c.id === e.target.value);
-                  if (chosen) setActiveCase(chosen);
-                }}
-                className="min-h-11 px-3 py-1.5 rounded-md border border-surface-300 bg-white text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
-              >
-                {cases.map((c: JourneyCase) => (
-                  <option key={c.id} value={c.id}>
-                    #{c.id.slice(0, 8)} · {c.hospital?.name ? `${c.hospital.name} · ` : ''}
-                    {localizeEnumLabel(c.status, tEnums, 'status')}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-[220px]">
+                <Select
+                  ariaLabel={
+                    t.has('selectCaseAria') ? t('selectCaseAria') : 'Select active care case'
+                  }
+                  value={activeCase.id}
+                  onChange={(val) => {
+                    const chosen = cases.find((c: JourneyCase) => c.id === val);
+                    if (chosen) setActiveCase(chosen);
+                  }}
+                  options={cases.map((c: JourneyCase) => ({
+                    value: c.id,
+                    label: `#${c.id.slice(0, 8)} · ${
+                      c.hospital?.name ? `${c.hospital.name} · ` : ''
+                    }${localizeEnumLabel(c.status, tEnums, 'status')}`,
+                  }))}
+                />
+              </div>
             )}
             <StatusBadge status={activeCase.status} size="md" />
             {activeCase.manager?.fullName && (
@@ -308,10 +311,16 @@ export default function PatientJourneyPage() {
                         <TableBody>
                           {plan.items?.map((item: JourneyCase, i: number) => (
                             <TableRow key={i}>
-                              <TableCell className="text-surface-900 font-medium">{item.description}</TableCell>
-                              <TableCell className="text-surface-600">{item.hospital?.name || '—'}</TableCell>
-                              <TableCell className="text-surface-600">{item.doctor?.fullName ? formatDoctorDisplayName(item.doctor.fullName) : '—'}</TableCell>
-                              <TableCell align="end" numeric className="font-bold">
+                              <TableCell dataLabel={t('treatmentTab.descriptionCol')} className="text-surface-900 font-medium">
+                                {item.description}
+                              </TableCell>
+                              <TableCell dataLabel={t('treatmentTab.hospitalCol')} className="text-surface-600">
+                                {item.hospital?.name || '—'}
+                              </TableCell>
+                              <TableCell dataLabel={t('treatmentTab.doctorCol')} className="text-surface-600">
+                                {item.doctor?.fullName ? formatDoctorDisplayName(item.doctor.fullName) : '—'}
+                              </TableCell>
+                              <TableCell dataLabel={t('treatmentTab.costCol')} align="end" numeric className="font-bold">
                                 <PriceTag amountInINR={item.totalCost} sourceCurrency={planCurrency} size="sm" />
                               </TableCell>
                             </TableRow>
@@ -342,7 +351,7 @@ export default function PatientJourneyPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setDecliningPlanId(plan.id)}
-                            className="!text-danger-600 hover:!bg-danger-50"
+                            className="text-danger-600 hover:bg-danger-50"
                           >
                             {t('treatmentTab.declinePlan')}
                           </Button>
@@ -356,7 +365,7 @@ export default function PatientJourneyPage() {
                             }}
                             className="font-semibold shadow-xs"
                           >
-                            <CheckCircle2 className="w-4 h-4 mr-1.5" /> {t('treatmentTab.signAcceptPlan')}
+                            <CheckCircle2 className="w-4 h-4 me-1.5" aria-hidden="true" /> {t('treatmentTab.signAcceptPlan')}
                           </Button>
                         </div>
                       </div>
@@ -368,7 +377,7 @@ export default function PatientJourneyPage() {
 
               {/* Verified Digital Proof Receipt Banner */}
               {proofResult && (
-                <div className="p-5 bg-success-50 border-2 border-success-500 rounded-lg shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slide-up">
+                <div className="p-5 bg-success-50 border border-success-300 rounded-lg shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slide-up">
                   <div className="flex items-start gap-3.5">
                     <div className="w-10 h-10 rounded-full bg-success-100 text-success-700 flex items-center justify-center shrink-0">
                       <Shield className="w-5 h-5" />
@@ -387,6 +396,7 @@ export default function PatientJourneyPage() {
                     <Link
                       href={proofResult.verificationUrl}
                       target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-md bg-success-700 hover:bg-success-800 text-white font-semibold text-[13px] shadow-2xs transition-colors"
                     >
                       {t('treatmentTab.viewCertificate')}
@@ -448,7 +458,7 @@ export default function PatientJourneyPage() {
                         />
                         <span>
                           {t('treatmentTab.consent3Prefix')}
-                          <Link href="/terms" target="_blank" className="text-primary-600 underline">
+                          <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary-600 underline">
                             {t('treatmentTab.termsLinkText')}
                           </Link>
                           {t('treatmentTab.consent3Suffix')}
@@ -481,7 +491,7 @@ export default function PatientJourneyPage() {
                         onClick={() => handlePlanResponse(signingPlan.id, 'ACCEPTED', signerFullName)}
                         className="font-bold shadow-sm"
                       >
-                        <CheckCircle2 className="w-4 h-4 mr-1.5" /> {t('treatmentTab.confirmAcceptanceBtn')}
+                        <CheckCircle2 className="w-4 h-4 me-1.5" aria-hidden="true" /> {t('treatmentTab.confirmAcceptanceBtn')}
                       </Button>
                     </div>
                   </div>
@@ -525,11 +535,11 @@ export default function PatientJourneyPage() {
                         </div>
                         <div>
                           <span className="text-surface-500 text-xs">{t('travelTab.estArrivalLabel')}</span>
-                          <p>{formatDate(v.estimatedArrival)}</p>
+                          <p className="tabular-nums">{formatDate(v.estimatedArrival)}</p>
                         </div>
                         <div>
                           <span className="text-surface-500 text-xs">{t('travelTab.estDepartureLabel')}</span>
-                          <p>{formatDate(v.estimatedDeparture)}</p>
+                          <p className="tabular-nums">{formatDate(v.estimatedDeparture)}</p>
                         </div>
                       </div>
                       {v.invitationLetterUrl ? (
@@ -575,11 +585,11 @@ export default function PatientJourneyPage() {
                       </div>
                       <div className="flex items-center gap-2 text-sm text-surface-700 mt-2">
                         <span>{tr.pickupLocation}</span>
-                        <ArrowRight className="w-3 h-3 text-surface-400" />
+                        <ArrowRight className="w-3 h-3 text-surface-400 rtl-flip" aria-hidden="true" />
                         <span>{tr.dropLocation}</span>
                       </div>
                       <div className="flex items-center justify-between mt-2 text-xs text-surface-500">
-                        <span>{formatDateTime(tr.scheduledAt)}</span>
+                        <span className="tabular-nums">{formatDateTime(tr.scheduledAt)}</span>
                         {tr.driverName && (
                           <span>
                             {t('travelTab.driverLabel', {
@@ -602,7 +612,7 @@ export default function PatientJourneyPage() {
                       </h3>
                       <Link
                         href="/patient/accommodations"
-                        className="inline-flex items-center min-h-10 px-2 rounded-md text-xs font-semibold text-primary-700 hover:underline"
+                        className="inline-flex items-center min-h-11 px-2 rounded-md text-xs font-semibold text-primary-700 hover:underline"
                       >
                         {t('travelTab.manageStaysLink')}
                       </Link>
@@ -658,7 +668,7 @@ export default function PatientJourneyPage() {
                   <Card key={inv.id} className="p-5 bg-white border border-surface-200">
                     <div className="flex items-center justify-between mb-3">
                       <div>
-                        <p className="font-bold text-surface-900">{inv.invoiceNumber}</p>
+                        <p className="font-bold font-mono tabular-nums text-surface-900">{inv.invoiceNumber}</p>
                         <p className="text-xs text-surface-500">
                           {localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
                         </p>
@@ -685,7 +695,7 @@ export default function PatientJourneyPage() {
                             amountInINR={inv.balanceDue}
                             sourceCurrency={inv.currency || 'USD'}
                             size="lg"
-                            className={Number(inv.balanceDue) > 0 ? '!text-danger-600' : '!text-surface-500'}
+                            className={Number(inv.balanceDue) > 0 ? 'text-danger-600' : 'text-surface-500'}
                           />
                         </div>
                       </div>
@@ -697,7 +707,7 @@ export default function PatientJourneyPage() {
                         </p>
                         {inv.payments.map((p: JourneyCase) => (
                           <div key={p.id} className="flex justify-between text-sm py-1.5 border-b border-surface-50 last:border-0">
-                            <span className="text-surface-700">
+                            <span className="text-surface-700 tabular-nums">
                               {formatDate(p.paidAt)} · {localizeEnumLabel(p.paymentMethod, tEnums, 'label')}
                             </span>
                             <span className="font-bold text-success-700">
@@ -726,7 +736,7 @@ export default function PatientJourneyPage() {
               ) : (
                 activeCase.dischargeSummaries.map((ds: JourneyCase) => (
                   <Card key={ds.id} className="p-6 bg-white border border-surface-200 space-y-4">
-                    <div className="flex items-start justify-between">
+                    <div className="flex items-start justify-between flex-wrap gap-2">
                       <h3 className="text-lg font-bold text-surface-900">{t('dischargeTab.heading')}</h3>
                       <StatusBadge status={ds.conditionAtDischarge || 'STABLE'} />
                     </div>
@@ -739,7 +749,7 @@ export default function PatientJourneyPage() {
                       </div>
                       <div>
                         <span className="text-surface-500 text-xs">{t('dischargeTab.dischargeDate')}</span>
-                        <p className="font-semibold">{formatDate(ds.dischargeDate)}</p>
+                        <p className="font-semibold tabular-nums">{formatDate(ds.dischargeDate)}</p>
                       </div>
                     </div>
 
@@ -839,7 +849,7 @@ export default function PatientJourneyPage() {
                         </div>
                         <div className="text-end">
                           <StatusBadge status={f.status} />
-                          <p className="text-xs text-surface-500 mt-1">{formatDateTime(f.scheduledAt)}</p>
+                          <p className="text-xs text-surface-500 mt-1 tabular-nums">{formatDateTime(f.scheduledAt)}</p>
                         </div>
                       </div>
                     </Card>

@@ -130,5 +130,6 @@
     "timeoutMessage": "For your clinical data security, your session will lock due to inactivity in {seconds}s.",
     "staySignedIn": "Stay Signed In",
     "signOutNow": "Sign Out Now"
-  }
+  },
+  "accountFallback": "Account"
 }

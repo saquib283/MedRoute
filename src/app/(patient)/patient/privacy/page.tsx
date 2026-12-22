@@ -25,6 +25,8 @@ import {
   ExternalLink,
   Eye,
   Database,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 interface ConsentRecord {
@@ -50,19 +52,24 @@ export default function PatientPrivacyPage() {
   const [revokeTarget, setRevokeTarget] = useState<ConsentRecord | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [confirmExportOpen, setConfirmExportOpen] = useState(false);
 
   const fetchConsents = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [res, grvRes] = await Promise.all([
         fetch('/api/v1/legal/consents'),
         fetch('/api/v1/compliance/grievances?category=PRIVACY_DATA'),
       ]);
       const d = await res.json();
-      if (d.success && d.data?.consents) {
+      if (res.ok && d.success && d.data?.consents) {
         setConsents(d.data.consents);
+      } else {
+        const msg = translateApiError(d?.error, tErrors, t('fetchError'));
+        setLoadError(msg);
       }
       if (grvRes.ok) {
         const grvJson = await grvRes.json().catch(() => null);
@@ -79,11 +86,13 @@ export default function PatientPrivacyPage() {
         setRevokedCodes(matched);
       }
     } catch {
-      toast.error(t('fetchError'));
+      const msg = t('fetchError');
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchConsents());
@@ -175,6 +184,32 @@ export default function PatientPrivacyPage() {
       />
 
       {/* Compact Clinical Data Protection Summary Bar */}
+      {loadError && (
+        <div
+          role="alert"
+          className="p-4 rounded-lg bg-danger-50 border border-danger-200 text-danger-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold">
+                {t.has('loadErrorTitle') ? t('loadErrorTitle') : t('fetchError')}
+              </h2>
+              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void fetchConsents()}
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.has('retryBtn') ? t('retryBtn') : 'Retry'}</span>
+          </Button>
+        </div>
+      )}
+
       <Card padding="sm" className="bg-surface-50 border-surface-200 space-y-3">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-surface-900 text-xs font-semibold">
@@ -184,7 +219,7 @@ export default function PatientPrivacyPage() {
               <GlossaryTerm glossaryKey="DSAR" label={t('dsarGlossaryLabel')} />
             </span>
           </div>
-          <p className="text-xs text-surface-600 leading-relaxed max-w-3xl">
+          <p className="text-xs text-surface-600 leading-relaxed max-w-prose">
             {t('bannerDesc')}
           </p>
         </div>
@@ -242,10 +277,24 @@ export default function PatientPrivacyPage() {
                     </div>
                     <p className="text-surface-700 leading-relaxed">&ldquo;{c.statement}&rdquo;</p>
                     <p className="text-xs text-surface-500 tabular-nums">
-                      {t('signedMeta', {
-                        date: formatLocalizedDate(c.signedAt, locale, 'short'),
-                        hash: c.documentHash.slice(0, 16),
-                      })}
+                      {t.has('signedDateMeta') ? (
+                        <>
+                          {t('signedDateMeta', {
+                            date: formatLocalizedDate(c.signedAt, locale, 'short'),
+                          })}{' '}
+                          <span className="font-mono" title={c.documentHash}>
+                            {c.documentHash.slice(0, 16)}…
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          {t('signedMeta', {
+                            date: formatLocalizedDate(c.signedAt, locale, 'short'),
+                            hash: c.documentHash.slice(0, 16),
+                          })}
+                          <span className="sr-only font-mono">{c.documentHash}</span>
+                        </>
+                      )}
                     </p>
                   </div>
 
@@ -253,6 +302,7 @@ export default function PatientPrivacyPage() {
                     <Link
                       href={`/verify/${c.verificationCode}`}
                       target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> {t('verifyProof')}
@@ -279,7 +329,7 @@ export default function PatientPrivacyPage() {
 
       {/* DPO Contact Card */}
       <Card className="bg-surface-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
-        <div className="space-y-1">
+        <div className="space-y-1 max-w-prose">
           <h3 className="font-semibold text-surface-900 text-sm">{t('dpoTitle')}</h3>
           <p className="text-surface-600">
             {t('dpoPrefix')}<a href="mailto:privacy@afzalhealthcare.in" className="text-primary-700 underline font-semibold">privacy@afzalhealthcare.in</a>{t('dpoSuffix')}
@@ -295,8 +345,16 @@ export default function PatientPrivacyPage() {
 
       <ConfirmDialog
         open={Boolean(revokeTarget)}
-        title={t('dpoTitle')}
-        message={t('bannerDesc')}
+        title={
+          t.has('revokeConfirmTitle')
+            ? t('revokeConfirmTitle')
+            : 'Submit Consent Revocation Request?'
+        }
+        message={
+          t.has('revokeConfirmMessage')
+            ? t('revokeConfirmMessage')
+            : 'This submits a high-priority Data Protection Officer (DPO) revocation request tracked as a privacy grievance ticket. It does not immediately deactivate your signed consent until the DPO reviews and processes the request.'
+        }
         details={
           revokeTarget
             ? ([
@@ -311,7 +369,11 @@ export default function PatientPrivacyPage() {
               ] satisfies ConfirmDialogDetail[])
             : undefined
         }
-        confirmLabel={tActions('deactivate')}
+        confirmLabel={
+          t.has('revokeConfirmBtn')
+            ? t('revokeConfirmBtn')
+            : 'Submit Revocation Request'
+        }
         variant="danger"
         loading={revoking}
         onConfirm={() => void handleConfirmRevokeConsent()}

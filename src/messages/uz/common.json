@@ -130,5 +130,6 @@
     "timeoutMessage": "Tibbiy maʼlumotlaringiz xavfsizligi uchun faolsizlik sababli sessiya {seconds} soniyada yopiladi.",
     "staySignedIn": "Tizimda qolish",
     "signOutNow": "Hozir chiqish"
-  }
+  },
+  "accountFallback": "Hisob"
 }

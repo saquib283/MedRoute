@@ -22,7 +22,7 @@ export function Timeline({ events, className = '' }: TimelineProps) {
   return (
     <div className={`relative ${className}`}>
       {/* Vertical line */}
-      <div className="absolute start-[19px] top-3 bottom-3 w-0.5 bg-surface-200" />
+      <div className="absolute start-[19px] top-3 bottom-3 w-0.5 bg-surface-200" aria-hidden="true" />
 
       <div className="space-y-0">
         {events.map((event) => (
@@ -53,7 +53,7 @@ export function Timeline({ events, className = '' }: TimelineProps) {
             {/* Content */}
             <div className={`flex-1 min-w-0 pt-1.5 ${event.status === 'upcoming' ? 'opacity-75' : ''}`}>
               <div className="flex items-start justify-between gap-2">
-                <h4 className={`text-sm font-bold ${
+                <h4 className={`text-sm font-semibold ${
                   event.status === 'active' ? 'text-primary-700' : 'text-surface-900'
                 }`}>
                   {event.title}

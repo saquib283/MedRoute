@@ -689,7 +689,7 @@ export function VisaAndTravelConciergeCard({
                     />
                   </div>
                   <Select
-                    aria-label={t('ssrLabel')}
+                    ariaLabel={t('ssrLabel')}
                     options={ssrOptions}
                     value={wheelchairSsrCode}
                     onChange={setWheelchairSsrCode}
@@ -708,7 +708,7 @@ export function VisaAndTravelConciergeCard({
                 <button
                   type="button"
                   onClick={() => setShowReturnFlight((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 min-h-10 text-xs font-medium text-primary-700 hover:text-primary-800"
+                  className="inline-flex items-center gap-1.5 min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800"
                 >
                   <Plus className={`w-3.5 h-3.5 transition-transform ${showReturnFlight ? 'rotate-45' : ''}`} aria-hidden="true" />
                   <span>{showReturnFlight ? t('hideReturnFlightBtn') : t('addReturnFlightBtn')}</span>

@@ -525,22 +525,22 @@ export function LeadBulkImportWorkspace() {
 
                       return (
                         <TableRow key={item.rowNumber} hover={false}>
-                          <TableCell numeric className="tabular-nums text-xs text-surface-500">
+                          <TableCell numeric dataLabel={t('pipeline.importPage.colRow')} className="tabular-nums text-xs text-surface-500">
                             #{item.rowNumber}
                           </TableCell>
-                          <TableCell className="text-xs font-medium text-surface-900">
+                          <TableCell dataLabel={t('pipeline.importPage.colName')} className="text-xs font-medium text-surface-900">
                             {item.raw.fullName || '—'}
                           </TableCell>
-                          <TableCell className="text-xs text-surface-700">
+                          <TableCell dataLabel={t('pipeline.importPage.colNationality')} className="text-xs text-surface-700">
                             {item.raw.nationality || '—'}
                           </TableCell>
-                          <TableCell className="text-xs tabular-nums text-surface-700">
+                          <TableCell dataLabel={t('pipeline.importPage.colPhone')} className="text-xs tabular-nums text-surface-700">
                             {item.raw.phone || item.raw.whatsappNumber || item.raw.email || '—'}
                           </TableCell>
-                          <TableCell className="text-xs text-surface-700">
+                          <TableCell dataLabel={t('pipeline.importPage.colSource')} className="text-xs text-surface-700">
                             {sourceLabel}
                           </TableCell>
-                          <TableCell className="text-xs">
+                          <TableCell dataLabel={t('pipeline.importPage.colStatus')} className="text-xs">
                             <div className="space-y-1">
                               <Badge variant={item.valid ? 'success' : 'danger'} size="sm" dot>
                                 {item.valid

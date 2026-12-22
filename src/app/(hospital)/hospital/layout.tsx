@@ -33,6 +33,7 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
   const tNav = useTranslations('portals.hospital.nav');
   const [hospitalName, setHospitalName] = useState('');
   const [accreditation, setAccreditation] = useState('');
+  const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [alertBannerText, setAlertBannerText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -57,6 +58,7 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
           return;
         }
         if (!cancelled) {
+          setUserName(user.fullName || '');
           setUserEmail(user.email || '');
           setAlertBannerText(data.data?.alertBannerText || '');
         }
@@ -147,11 +149,12 @@ export default function HospitalLayout({ children }: { children: React.ReactNode
       homeHref="/hospital/dashboard"
       sections={sections}
       user={{
-        fullName: resolvedHospitalName,
+        fullName: userName || resolvedHospitalName,
         email: userEmail,
-        roleLabel: tNav('roleLabel'),
+        roleLabel: resolvedHospitalName,
       }}
       activeBreadcrumbLabel={routeTitle}
+      roleBadge={tNav('roleLabel')}
       showCurrencySelector
       showNotifications
       alertBanner={<GlobalAlertBanner text={alertBannerText} />}

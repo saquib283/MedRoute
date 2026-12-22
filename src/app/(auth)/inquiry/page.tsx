@@ -5,7 +5,7 @@
  * Low-friction international patient intake without requiring passport or portal registration upfront.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { localeToLanguageName, normalizeLocale } from '@/i18n/config';
@@ -110,6 +110,7 @@ export default function PublicInquiryPage() {
     preferredLanguage: localeToLanguageName(locale),
   }));
   const [showOptionalDetails, setShowOptionalDetails] = useState(false);
+  const urgencyRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const languageOptions = useMemo(
     () => COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
@@ -350,12 +351,10 @@ export default function PublicInquiryPage() {
           </div>
           <Link
             href={`/register?ref=${encodeURIComponent(receipt.referenceNo)}&name=${encodeURIComponent(formData.fullName.trim())}&email=${encodeURIComponent(formData.email.trim())}`}
-            className="block"
+            className="w-full min-h-[48px] px-6 py-2.5 text-base font-semibold rounded-md inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 shadow-2xs transition-colors active:scale-[0.97]"
           >
-            <Button fullWidth size="lg">
-              <span>{t('createPortalAccount')}</span>
-              <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
-            </Button>
+            <span>{t('createPortalAccount')}</span>
+            <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
           </Link>
         </div>
 
@@ -509,7 +508,7 @@ export default function PublicInquiryPage() {
             className="block text-[13px] font-medium text-surface-700"
           >
             {t('notesLabel')}
-            <span className="text-danger-600 ms-0.5">*</span>
+            <span className="text-danger-600 ms-0.5" aria-hidden="true">*</span>
           </label>
           <textarea
             id="inquiry-medical-condition"
@@ -522,15 +521,16 @@ export default function PublicInquiryPage() {
             }}
             required
             aria-invalid={fieldErrors.medicalCondition ? 'true' : 'false'}
-            className={`w-full px-3 py-2 bg-white border rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none transition-colors ${
+            className={`w-full px-3 py-2 bg-white border rounded-md text-sm text-surface-900 placeholder:text-surface-500 transition-colors ${
               fieldErrors.medicalCondition
                 ? 'border-danger-500 focus:border-danger-600'
                 : 'border-surface-400 hover:border-surface-600 focus:border-primary-600'
             }`}
           />
           {fieldErrors.medicalCondition && (
-            <p className="text-[13px] text-danger-600" role="alert">
-              {fieldErrors.medicalCondition}
+            <p className="text-[13px] text-danger-600 flex items-center gap-1" role="alert">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{fieldErrors.medicalCondition}</span>
             </p>
           )}
         </div>
@@ -540,6 +540,7 @@ export default function PublicInquiryPage() {
           <button
             type="button"
             aria-expanded={showOptionalDetails}
+            aria-controls={showOptionalDetails ? 'inquiry-optional-details' : undefined}
             onClick={() => setShowOptionalDetails((prev) => !prev)}
             className="w-full min-h-[44px] flex items-center justify-between gap-2 text-start text-[13px] font-medium text-surface-700 hover:text-surface-900 transition-colors"
           >
@@ -556,7 +557,7 @@ export default function PublicInquiryPage() {
           </button>
 
           {showOptionalDetails && (
-            <div className="pt-3 pb-1 space-y-4 animate-fade-in">
+            <div id="inquiry-optional-details" className="pt-3 pb-1 space-y-4 animate-fade-in">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <Select
                   label={t('preferredLanguageLabel')}
@@ -606,15 +607,49 @@ export default function PublicInquiryPage() {
                 <span className="block text-[13px] font-medium text-surface-700">
                   {t('urgencyLabel')}
                 </span>
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('urgencyLabel')}>
-                  {LEAD_URGENCY_LEVELS.map((level) => {
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="radiogroup"
+                  aria-label={t('urgencyLabel')}
+                  onKeyDown={(e) => {
+                    const count = LEAD_URGENCY_LEVELS.length;
+                    const idx = LEAD_URGENCY_LEVELS.indexOf(formData.urgencyLevel);
+                    const isRtl =
+                      typeof window !== 'undefined' &&
+                      getComputedStyle(e.currentTarget).direction === 'rtl';
+                    let nextIdx = -1;
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                      nextIdx = isRtl && e.key === 'ArrowRight'
+                        ? (idx - 1 + count) % count
+                        : (idx + 1) % count;
+                    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      nextIdx = isRtl && e.key === 'ArrowLeft'
+                        ? (idx + 1) % count
+                        : (idx - 1 + count) % count;
+                    } else if (e.key === 'Home') {
+                      nextIdx = 0;
+                    } else if (e.key === 'End') {
+                      nextIdx = count - 1;
+                    }
+                    if (nextIdx >= 0) {
+                      e.preventDefault();
+                      setFormData((prev) => ({ ...prev, urgencyLevel: LEAD_URGENCY_LEVELS[nextIdx] }));
+                      urgencyRefs.current[nextIdx]?.focus();
+                    }
+                  }}
+                >
+                  {LEAD_URGENCY_LEVELS.map((level, idx) => {
                     const isSelected = formData.urgencyLevel === level;
                     return (
                       <button
                         key={level}
+                        ref={(el) => {
+                          urgencyRefs.current[idx] = el;
+                        }}
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
+                        tabIndex={isSelected ? 0 : -1}
                         onClick={() => setFormData((prev) => ({ ...prev, urgencyLevel: level }))}
                         className={`min-h-[44px] px-2.5 py-2 rounded-md border text-[13px] font-medium transition-colors ${
                           isSelected

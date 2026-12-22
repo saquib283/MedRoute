@@ -195,9 +195,11 @@ export function LeadStatusBadge({ status }: { status: string }) {
 export function LeadTemperatureBadge({
   temperature,
   score,
+  compact = false,
 }: {
   temperature: string;
   score: number;
+  compact?: boolean;
 }) {
   const t = useTranslations('clinical.crm');
   const variantMap: Record<string, 'danger' | 'warning' | 'info' | 'default'> = {
@@ -209,6 +211,23 @@ export function LeadTemperatureBadge({
     temperature === 'HOT' || temperature === 'WARM' || temperature === 'COLD'
       ? t(`temperatures.${temperature}`)
       : temperature;
+
+  if (compact) {
+    return (
+      <span
+        className="inline-flex shrink-0"
+        title={t('badges.tempScore', { label, score })}
+      >
+        <Badge
+          variant={variantMap[temperature] || 'default'}
+          size="sm"
+          className="tabular-nums font-semibold"
+        >
+          {score}
+        </Badge>
+      </span>
+    );
+  }
 
   return (
     <Badge variant={variantMap[temperature] || 'default'} className="tabular-nums">

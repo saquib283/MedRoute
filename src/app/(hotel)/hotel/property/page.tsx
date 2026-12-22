@@ -7,7 +7,7 @@
  * visual photo gallery with cover ordering, and a live Patient Directory Card preview.
  */
 
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   Building2,
@@ -80,6 +80,7 @@ export default function HotelPropertyPage() {
 
   const [property, setProperty] = useState<HotelProperty | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [phoneCountryCode, setPhoneCountryCode] = useState('+91');
@@ -89,6 +90,7 @@ export default function HotelPropertyPage() {
   const [amenities, setAmenities] = useState<string[]>([]);
   const [customAmenity, setCustomAmenity] = useState('');
   const [images, setImages] = useState<string[]>([]);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [photoUrlInput, setPhotoUrlInput] = useState('');
   const [photoError, setPhotoError] = useState('');
 
@@ -108,53 +110,57 @@ export default function HotelPropertyPage() {
     images: string[];
   }) => JSON.stringify(state);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/v1/hotel/property')
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active) return;
-        if (json.success && json.data?.hotel) {
-          const h = json.data.hotel as HotelProperty;
-          const parsedPhone = parseInternationalPhone(h.contactPhone || '', COUNTRY_CODES);
-          const nextAmenities = Array.isArray(h.amenities) ? h.amenities : [];
-          const nextImages = Array.isArray(h.images) ? h.images : [];
-          const nextDescription = h.description || '';
-          const nextEmail = h.contactEmail || '';
+  const loadProperty = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch('/api/v1/hotel/property');
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data?.hotel) {
+        const h = json.data.hotel as HotelProperty;
+        const parsedPhone = parseInternationalPhone(h.contactPhone || '', COUNTRY_CODES);
+        const nextAmenities = Array.isArray(h.amenities) ? h.amenities : [];
+        const nextImages = Array.isArray(h.images) ? h.images : [];
+        const nextDescription = h.description || '';
+        const nextEmail = h.contactEmail || '';
 
-          setProperty(h);
-          setPhoneCountryCode(parsedPhone.countryCode);
-          setPhoneNumber(parsedPhone.nationalNumber);
-          setContactEmail(nextEmail);
-          setDescription(nextDescription);
-          setAmenities(nextAmenities);
-          setImages(nextImages);
+        setProperty(h);
+        setPhoneCountryCode(parsedPhone.countryCode);
+        setPhoneNumber(parsedPhone.nationalNumber);
+        setContactEmail(nextEmail);
+        setDescription(nextDescription);
+        setAmenities(nextAmenities);
+        setImages(nextImages);
 
-          setSavedSnapshot(
-            buildSnapshot({
-              phoneCountryCode: parsedPhone.countryCode,
-              phoneNumber: parsedPhone.nationalNumber,
-              contactEmail: nextEmail,
-              description: nextDescription,
-              amenities: nextAmenities,
-              images: nextImages,
-            })
-          );
-        } else {
-          toast.error(translateApiError(json.error, tErrors, t('loadError')));
-        }
-      })
-      .catch(() => {
-        if (active) toast.error(t('networkError'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+        setSavedSnapshot(
+          buildSnapshot({
+            phoneCountryCode: parsedPhone.countryCode,
+            phoneNumber: parsedPhone.nationalNumber,
+            contactEmail: nextEmail,
+            description: nextDescription,
+            amenities: nextAmenities,
+            images: nextImages,
+          })
+        );
+      } else {
+        const msg = translateApiError(json.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
+      }
+    } catch {
+      const msg = t('networkError');
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
   }, [t, tErrors]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadProperty();
+    });
+  }, [loadProperty]);
 
   const currentSnapshot = useMemo(
     () =>
@@ -233,8 +239,8 @@ export default function HotelPropertyPage() {
           images,
         }),
       });
-      const json = await res.json();
-      if (!json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
         toast.error(translateApiError(json.error, tErrors, t('saveError')));
         return;
       }
@@ -251,7 +257,7 @@ export default function HotelPropertyPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div role="status" aria-busy="true" aria-label={t('title')} className="space-y-6">
         <div className="h-16 bg-surface-150 rounded-lg animate-pulse" />
         <div className="h-28 bg-surface-150 rounded-lg animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -259,6 +265,19 @@ export default function HotelPropertyPage() {
           <div className="lg:col-span-5 h-96 bg-surface-150 rounded-lg animate-pulse" />
         </div>
       </div>
+    );
+  }
+
+  if (errorMessage && !property) {
+    return (
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadProperty()}>
+            {t('retry')}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
@@ -316,14 +335,14 @@ export default function HotelPropertyPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-surface-200 text-sm">
           <div>
             <span className="text-xs font-medium text-surface-500 block">
-              {t('nameLabel').replace(' *', '')}
+              {t('nameDetailLabel')}
             </span>
             <p className="font-semibold text-surface-900 mt-1">{property.name}</p>
           </div>
 
           <div>
             <span className="text-xs font-medium text-surface-500 block">
-              {t('addressLabel').replace(' *', '')}
+              {t('addressDetailLabel')}
             </span>
             <p className="font-medium text-surface-800 mt-1">
               {property.address}, {property.city}
@@ -343,7 +362,7 @@ export default function HotelPropertyPage() {
 
           <div>
             <span className="text-xs font-medium text-surface-500 block">
-              {t('rateLabel').replace(' *', '')}
+              {t('rateDetailLabel')}
             </span>
             <div className="mt-1">
               <PriceTag amountInINR={property.nightlyRateUsd} sourceCurrency="USD" size="lg" />
@@ -503,7 +522,7 @@ export default function HotelPropertyPage() {
                           type="button"
                           onClick={() => toggleAmenity(item)}
                           aria-label={t('removeAmenityAria', { name: item })}
-                          className="p-1.5 rounded text-surface-500 hover:text-danger-600 hover:bg-white transition-colors"
+                          className="min-h-11 min-w-11 inline-flex items-center justify-center rounded text-surface-500 hover:text-danger-600 hover:bg-white transition-colors"
                         >
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -593,14 +612,20 @@ export default function HotelPropertyPage() {
                         key={`${url}-${idx}`}
                         className="rounded-lg border border-surface-200 bg-white overflow-hidden"
                       >
-                        <div
-                          role="img"
-                          aria-label={`${property.name} ${idx + 1}`}
-                          className="relative h-36 bg-surface-100 bg-cover bg-center border-b border-surface-200"
-                          style={
-                            safeThumb ? { backgroundImage: `url("${safeThumb}")` } : undefined
-                          }
-                        >
+                        <div className="relative h-36 bg-surface-100 border-b border-surface-200 overflow-hidden flex items-center justify-center">
+                          {safeThumb && !failedImages[safeThumb] ? (
+                            <img
+                              src={safeThumb}
+                              alt={`${property.name} ${idx + 1}`}
+                              loading="lazy"
+                              onError={() =>
+                                setFailedImages((prev) => ({ ...prev, [safeThumb]: true }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Building2 className="w-8 h-8 text-surface-400" aria-hidden="true" />
+                          )}
                           {isCover && (
                             <span className="absolute top-2.5 start-2.5 px-2 py-0.5 rounded bg-primary-700 text-white text-xs font-medium">
                               {t('coverBadge')}

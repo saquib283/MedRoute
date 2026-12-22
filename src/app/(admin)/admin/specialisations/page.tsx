@@ -166,7 +166,7 @@ export default function AdminSpecialisationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -188,7 +188,7 @@ export default function AdminSpecialisationsPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchSpecs()}>
           {t('searchBtn')}
@@ -263,7 +263,7 @@ export default function AdminSpecialisationsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={specNameId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={specNameId} className="block text-[13px] font-medium text-surface-700">
               {t('nameLabel')}
             </label>
             <input
@@ -272,11 +272,11 @@ export default function AdminSpecialisationsPage() {
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={specDescId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={specDescId} className="block text-[13px] font-medium text-surface-700">
               {t('descriptionLabel')}
             </label>
             <textarea
@@ -284,7 +284,7 @@ export default function AdminSpecialisationsPage() {
               rows={3}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           {editing && (

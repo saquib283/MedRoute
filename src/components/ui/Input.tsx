@@ -27,7 +27,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         >
           {label}
           {props.required && (
-            <span className="text-danger-600 ms-0.5">*</span>
+            <span className="text-danger-600 ms-0.5" aria-hidden="true">*</span>
           )}
         </label>
 
@@ -49,7 +49,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               text-surface-900 placeholder:text-surface-500
               disabled:bg-surface-100 disabled:text-surface-500
               transition-colors duration-150
-              focus:outline-none focus:border-primary-600
               ${
                 error
                   ? 'border-danger-500 focus:border-danger-600'

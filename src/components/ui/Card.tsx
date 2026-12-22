@@ -5,7 +5,7 @@
 
 import React from 'react';
 
-interface CardProps {
+interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   className?: string;
   hover?: boolean;
@@ -24,6 +24,7 @@ export function Card({
   className = '',
   hover = false,
   padding = 'md',
+  ...props
 }: CardProps) {
   return (
     <div
@@ -33,6 +34,7 @@ export function Card({
         ${hover ? 'transition-colors duration-150 hover:border-surface-300' : ''}
         ${className}
       `}
+      {...props}
     >
       {children}
     </div>

@@ -17,7 +17,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { toast } from '@/components/ui/Toast';
-import { formatLocalizedDate } from '@/lib/i18n/format';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import {
   Plane,
   PlusCircle,
@@ -53,25 +53,34 @@ interface VisaLetterItem {
 export default function HospitalVisaDeskPage() {
   const locale = useLocale();
   const t = useTranslations('portals.hospital.visa');
+  const tErrors = useTranslations('errors');
 
   const [visaLetters, setVisaLetters] = useState<VisaLetterItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewLetter, setPreviewLetter] = useState<VisaLetterItem | null>(null);
 
   const fetchVisaLetters = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const visaRes = await fetch('/api/v1/hospital/visa');
-      const visaJson = await visaRes.json();
-      if (visaJson.success && visaJson.data?.visaLetters) {
+      const visaJson = await visaRes.json().catch(() => ({}));
+      if (visaRes.ok && visaJson.success && Array.isArray(visaJson.data?.visaLetters)) {
         setVisaLetters(visaJson.data.visaLetters);
+      } else {
+        const msg = translateApiError(visaJson.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('loadError'));
+      const msg = t('loadError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchVisaLetters());
@@ -132,6 +141,13 @@ export default function HospitalVisaDeskPage() {
           <div className="p-6">
             <PageLoader compact />
           </div>
+        ) : errorMessage ? (
+          <div role="alert" className="p-6 flex flex-wrap items-center justify-between gap-4 bg-danger-50/50 border-t border-danger-200">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchVisaLetters()}>
+              {t('retry')}
+            </Button>
+          </div>
         ) : visaLetters.length === 0 ? (
           <EmptyState
             icon={<Plane className="w-6 h-6" />}
@@ -161,28 +177,30 @@ export default function HospitalVisaDeskPage() {
             <TableBody>
               {visaLetters.map((v) => (
                 <TableRow key={v.id}>
-                  <TableCell className="font-semibold text-surface-900">
-                    <span>{v.case?.patient?.user?.fullName || t('patientFallback')}</span>
-                    <span className="block text-xs font-normal text-surface-500 mt-0.5">
-                      {v.case?.patient?.nationality}
-                    </span>
+                  <TableCell dataLabel={t('colPatient')} className="font-semibold text-surface-900">
+                    <div>
+                      <span className="block">{v.case?.patient?.user?.fullName || t('patientFallback')}</span>
+                      <span className="block text-xs font-normal text-surface-500 mt-0.5">
+                        {v.case?.patient?.nationality}
+                      </span>
+                    </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell dataLabel={t('colAttendant')}>
                     {v.attendantName ? (
-                      <>
+                      <div>
                         <span className="font-medium text-surface-800 block">{v.attendantName}</span>
                         <span className="block text-xs text-surface-500 font-mono mt-0.5">
                           {t('passportPrefix', { no: v.attendantPassportNo || t('onFile') })}
                         </span>
-                      </>
+                      </div>
                     ) : (
                       <span className="text-xs text-surface-500">{t('noneRegistered')}</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-surface-700 font-medium max-w-[240px]">
+                  <TableCell dataLabel={t('colEmbassy')} className="text-surface-700 font-medium max-w-[240px]">
                     {v.embassyLocation || t('defaultEmbassy')}
                   </TableCell>
-                  <TableCell>
+                  <TableCell dataLabel={t('colStatus')}>
                     <div className="space-y-1">
                       <StatusBadge status={v.letterStatus} />
                       <span className="block text-xs text-surface-500 tabular-nums">
@@ -193,7 +211,7 @@ export default function HospitalVisaDeskPage() {
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell align="end">
+                  <TableCell dataLabel={t('colDocument')} align="end">
                     <Button
                       size="sm"
                       variant="secondary"
@@ -228,7 +246,7 @@ export default function HospitalVisaDeskPage() {
           <div className="space-y-6 text-sm py-1">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b-2 border-primary-900">
               <div>
-                <h3 className="text-xl font-bold font-serif text-primary-950 tracking-tight">
+                <h3 className="text-xl font-semibold font-serif text-primary-950 tracking-tight">
                   {previewLetter.hospital?.name || t('printLetter.defaultHospital')}
                 </h3>
                 <p className="text-sm text-surface-600 mt-1">
@@ -237,8 +255,8 @@ export default function HospitalVisaDeskPage() {
                   {t('printLetter.ipsDept')}
                 </p>
               </div>
-              <div className="sm:text-right shrink-0">
-                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-primary-900 text-white inline-block">
+              <div className="sm:text-end shrink-0">
+                <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-primary-900 text-white inline-block">
                   {t('printLetter.badgeTitle')}
                 </span>
                 <span className="text-xs font-mono text-surface-600 block mt-1.5 tabular-nums">

@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { ChevronDown } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -91,7 +92,7 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
           <div key={c.key} className="px-3 py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 items-start">
             <span className="font-mono font-medium text-surface-800 break-words">{c.key}</span>
             <div className="min-w-0 break-words">
-              <span className="sm:hidden text-[11px] font-medium text-surface-500 mr-1.5">{t('diffBefore')}:</span>
+              <span className="sm:hidden text-xs font-medium text-surface-500 me-1.5">{t('diffBefore')}:</span>
               {c.oldValue !== undefined ? (
                 <span className="inline-block max-w-full break-words px-1.5 py-0.5 rounded bg-danger-50 text-danger-700 border border-danger-200 line-through font-mono">
                   {typeof c.oldValue === 'object' ? JSON.stringify(c.oldValue) : String(c.oldValue)}
@@ -101,7 +102,7 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
               )}
             </div>
             <div className="min-w-0 break-words">
-              <span className="sm:hidden text-[11px] font-medium text-surface-500 mr-1.5">{t('diffAfter')}:</span>
+              <span className="sm:hidden text-xs font-medium text-surface-500 me-1.5">{t('diffAfter')}:</span>
               {c.newValue !== undefined ? (
                 <span className="inline-block max-w-full break-words px-1.5 py-0.5 rounded bg-success-50 text-success-700 border border-success-200 font-medium font-mono">
                   {typeof c.newValue === 'object' ? JSON.stringify(c.newValue) : String(c.newValue)}
@@ -191,7 +192,7 @@ export default function AdminAuditLogsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -215,7 +216,7 @@ export default function AdminAuditLogsPage() {
             placeholder={t('searchPlaceholder')}
             value={actorSearch}
             onChange={(e) => setActorSearch(e.target.value)}
-            className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+            className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
           />
           <Select
             value={entityFilter}
@@ -265,7 +266,7 @@ export default function AdminAuditLogsPage() {
                 <div key={log.id}>
                   <button
                     type="button"
-                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-surface-100/60 transition-colors text-left"
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-surface-100/60 transition-colors text-start"
                     onClick={() => setExpandedId(expandedId === log.id ? null : log.id)}
                   >
                     <div className="w-8 h-8 rounded-full bg-surface-100 border border-surface-200 flex items-center justify-center text-surface-600 font-semibold text-xs shrink-0">
@@ -284,7 +285,7 @@ export default function AdminAuditLogsPage() {
                       </p>
                     </div>
                     <Badge variant="default" size="sm">{localizeEnumLabel(log.actor.role, tEnums, 'role')}</Badge>
-                    <svg className={`w-4 h-4 text-surface-400 transition-transform ${expandedId === log.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                    <ChevronDown className={`w-4 h-4 text-surface-400 transition-transform shrink-0 ${expandedId === log.id ? 'rotate-180' : ''}`} aria-hidden="true" />
                   </button>
                   {expandedId === log.id && (
                     <div className="px-5 pb-5">

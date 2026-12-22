@@ -5,7 +5,7 @@
  * Explains unfamiliar cross-border clinical or Indian regulatory acronyms inline.
  */
 
-import React, { useState, useId } from 'react';
+import React, { useState, useId, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { HelpCircle } from 'lucide-react';
 import { MEDICAL_GLOSSARY } from '@/lib/labels';
@@ -22,6 +22,18 @@ export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTer
   const [open, setOpen] = useState(false);
   const tipId = useId();
   const entry = MEDICAL_GLOSSARY[glossaryKey];
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open]);
 
   if (!entry) {
     return <span>{label || String(glossaryKey)}</span>;
@@ -43,10 +55,10 @@ export function GlossaryTerm({ glossaryKey, label, className = '' }: GlossaryTer
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setOpen(false)}
         aria-expanded={open}
-        aria-controls={tipId}
+        aria-controls={open ? tipId : undefined}
         aria-label={tCommon('glossaryMeaningAria', { term: displayLabel })}
         title={translatedPlain}
-        className="relative inline-flex items-center justify-center w-5 h-5 rounded-full text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600 after:content-[''] after:absolute after:-inset-2.5"
+        className="relative inline-flex items-center justify-center w-5 h-5 rounded-full text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-600 after:content-[''] after:absolute after:-inset-3"
       >
         <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
       </button>

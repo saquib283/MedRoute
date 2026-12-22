@@ -241,7 +241,7 @@ export default function RegisterPage() {
               setStep(1);
             }
           }}
-          className={`min-h-11 px-3 py-2 rounded-md border text-left flex items-center gap-2 transition-colors ${
+          className={`min-h-11 px-3 py-2 rounded-md border text-start flex items-center gap-2 transition-colors ${
             step === 1
               ? 'bg-primary-50 border-primary-600 text-primary-900'
               : 'bg-surface-50 border-surface-300 text-surface-800 hover:bg-primary-50/40 hover:border-primary-400 cursor-pointer'
@@ -267,7 +267,7 @@ export default function RegisterPage() {
               handleAdvanceToStepTwo();
             }
           }}
-          className={`min-h-11 px-3 py-2 rounded-md border text-left flex items-center gap-2 transition-colors ${
+          className={`min-h-11 px-3 py-2 rounded-md border text-start flex items-center gap-2 transition-colors ${
             step === 2
               ? 'bg-primary-50 border-primary-600 text-primary-900'
               : 'bg-white border-surface-200 text-surface-600 hover:bg-surface-50 cursor-pointer'
@@ -386,7 +386,7 @@ export default function RegisterPage() {
               onClick={handleAdvanceToStepTwo}
             >
               <span>{t('continueButton')}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <ArrowRight className="w-4 h-4 rtl-flip" aria-hidden="true" />
             </Button>
           </div>
         ) : (
@@ -516,7 +516,7 @@ export default function RegisterPage() {
                 }}
                 className="sm:w-1/3"
               >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
                 <span>{t('back')}</span>
               </Button>
               <Button type="submit" isLoading={isLoading} size="lg" className="sm:flex-1">
@@ -530,7 +530,7 @@ export default function RegisterPage() {
           {t('alreadyHaveAccount')}{' '}
           <Link
             href="/login"
-            className="inline-flex items-center min-h-10 px-1 font-medium text-primary-600 hover:text-primary-700 transition-colors"
+            className="inline-flex items-center min-h-11 px-1 font-medium text-primary-600 hover:text-primary-700 transition-colors"
           >
             {t('signInLink')}
           </Link>

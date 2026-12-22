@@ -51,10 +51,33 @@ interface EligibleBooking {
   _count: { formCRegistrations: number };
 }
 
+function toLocalDateInput(dateInput: string | Date | null | undefined): string {
+  if (!dateInput) return '';
+  if (typeof dateInput === 'string') {
+    const dateOnlyMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.000)?Z)?$/);
+    if (dateOnlyMatch) return dateOnlyMatch[1];
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function toLocalDateTimeInput(dateInput: string | Date | null | undefined): string {
+  if (!dateInput) return '';
+  if (typeof dateInput === 'string') {
+    const dateOnlyMatch = dateInput.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.000)?Z)?$/);
+    if (dateOnlyMatch) return `${dateOnlyMatch[1]}T14:00`;
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${toLocalDateInput(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export default function HotelFormCCreatePage() {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('portals.hotel.formC');
+  const tNav = useTranslations('portals.hotel.nav');
   const tCreate = useTranslations('portals.createPages.hotelFormC');
   const tCommon = useTranslations('portals.createPages.common');
   const tEnums = useTranslations('enums');
@@ -63,6 +86,7 @@ export default function HotelFormCCreatePage() {
   const [hotelLabel, setHotelLabel] = useState('');
   const [eligibleBookings, setEligibleBookings] = useState<EligibleBooking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [selectedBookingId, setSelectedBookingId] = useState('');
   const [guestFullName, setGuestFullName] = useState('');
@@ -75,7 +99,9 @@ export default function HotelFormCCreatePage() {
   const [formCApplicationNumber, setFormCApplicationNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [creating, setCreating] = useState(false);
+  const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null);
   const prefilledRef = useRef(false);
 
   const guestNameId = useId();
@@ -85,63 +111,134 @@ export default function HotelFormCCreatePage() {
   const appNoId = useId();
   const notesId = useId();
 
-  const applyBookingPreset = useCallback((booking: EligibleBooking | undefined) => {
-    if (!booking) return;
-    const now = new Date();
-    const localArrival = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    setSelectedBookingId(booking.id);
-    setGuestFullName(booking.patient?.user?.fullName || '');
-    setNationality(booking.patient?.nationality || '');
-    setArrivalDate(localArrival);
-    setDepartureDate(new Date(booking.checkOutDate).toISOString().slice(0, 10));
-  }, []);
+  const applyBookingPreset = useCallback(
+    (booking: EligibleBooking | undefined, opts?: { captureInitial?: boolean }) => {
+      if (!booking) return;
+      const derivedArrival =
+        toLocalDateTimeInput(booking.checkInDate) || toLocalDateTimeInput(new Date());
+      const derivedDeparture = toLocalDateInput(booking.checkOutDate);
+      const nextGuestName = booking.patient?.user?.fullName || '';
+      const nextNationality = booking.patient?.nationality || '';
+      setSelectedBookingId(booking.id);
+      setGuestFullName(nextGuestName);
+      setNationality(nextNationality);
+      setArrivalDate(derivedArrival);
+      setDepartureDate(derivedDeparture);
+      if (opts?.captureInitial) {
+        setInitialSnapshot(
+          JSON.stringify({
+            selectedBookingId: booking.id,
+            guestFullName: nextGuestName,
+            nationality: nextNationality,
+            passportNumber: '',
+            visaNumber: '',
+            visaType: 'MEDICAL',
+            arrivalDate: derivedArrival,
+            departureDate: derivedDeparture,
+            formCApplicationNumber: '',
+            notes: '',
+          })
+        );
+      }
+    },
+    []
+  );
 
-  useEffect(() => {
-    let active = true;
+  const loadBookings = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage(null);
     const requestedBookingId =
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('bookingId')?.trim() || ''
         : '';
-
-    fetch('/api/v1/hotel/form-c')
-      .then((res) => res.json())
-      .then((json) => {
-        if (!active) return;
-        if (json.success && json.data) {
-          if (json.data.hotel) {
-            setHotelLabel(`${json.data.hotel.name}, ${json.data.hotel.city}`);
-          }
-          const bookings = (json.data.eligibleBookings || []) as EligibleBooking[];
-          setEligibleBookings(bookings);
-          if (!prefilledRef.current && bookings.length > 0) {
-            prefilledRef.current = true;
-            const match = requestedBookingId
-              ? bookings.find((b) => b.id === requestedBookingId)
-              : undefined;
-            if (match || bookings.length === 1) {
-              applyBookingPreset(match || bookings[0]);
-            }
-          }
-        } else {
-          toast.error(translateApiError(json.error, tErrors, t('loadErrorToast')));
+    try {
+      const res = await fetch('/api/v1/hotel/form-c');
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
+        if (json.data.hotel) {
+          setHotelLabel(`${json.data.hotel.name}, ${json.data.hotel.city}`);
         }
-      })
-      .catch(() => {
-        if (active) toast.error(t('networkErrorToast'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+        const bookings = (json.data.eligibleBookings || []) as EligibleBooking[];
+        setEligibleBookings(bookings);
+        if (!prefilledRef.current && bookings.length > 0) {
+          prefilledRef.current = true;
+          const match = requestedBookingId
+            ? bookings.find((b) => b.id === requestedBookingId)
+            : undefined;
+          if (match || bookings.length === 1) {
+            applyBookingPreset(match || bookings[0], { captureInitial: true });
+          } else {
+            setInitialSnapshot(
+              JSON.stringify({
+                selectedBookingId: '',
+                guestFullName: '',
+                nationality: '',
+                passportNumber: '',
+                visaNumber: '',
+                visaType: 'MEDICAL',
+                arrivalDate: '',
+                departureDate: '',
+                formCApplicationNumber: '',
+                notes: '',
+              })
+            );
+          }
+        }
+      } else {
+        const msg = translateApiError(json.error, tErrors, t('loadErrorToast'));
+        setErrorMessage(msg);
+        toast.error(msg);
+      }
+    } catch {
+      const msg = t('networkErrorToast');
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
   }, [applyBookingPreset, t, tErrors]);
 
-  const isDirty = Boolean(
-    passportNumber.trim() || visaNumber.trim() || formCApplicationNumber.trim() || notes.trim()
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadBookings();
+    });
+  }, [loadBookings]);
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        selectedBookingId,
+        guestFullName,
+        nationality,
+        passportNumber,
+        visaNumber,
+        visaType,
+        arrivalDate,
+        departureDate,
+        formCApplicationNumber,
+        notes,
+      }),
+    [
+      selectedBookingId,
+      guestFullName,
+      nationality,
+      passportNumber,
+      visaNumber,
+      visaType,
+      arrivalDate,
+      departureDate,
+      formCApplicationNumber,
+      notes,
+    ]
   );
-  useUnsavedChangesGuard(isDirty && !creating, tCommon('unsavedWarning'));
+
+  const isDirty =
+    !loading &&
+    !creating &&
+    !submittedSuccessfully &&
+    initialSnapshot !== null &&
+    currentSnapshot !== initialSnapshot;
+  useUnsavedChangesGuard(isDirty, tCommon('unsavedWarning'));
 
   const selectedBooking = useMemo(
     () => eligibleBookings.find((b) => b.id === selectedBookingId) || null,
@@ -183,11 +280,12 @@ export default function HotelFormCCreatePage() {
           notes: notes.trim() || undefined,
         }),
       });
-      const json = await res.json();
-      if (!json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
         toast.error(translateApiError(json.error, tErrors, t('createFailedToast')));
         return;
       }
+      setSubmittedSuccessfully(true);
       toast.success(t('createSuccessToast'));
       setConfirmOpen(false);
       router.push('/hotel/form-c');
@@ -244,13 +342,26 @@ export default function HotelFormCCreatePage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div role="status" aria-busy="true" aria-label={tCreate('title')} className="space-y-6">
         <div className="h-16 bg-surface-150 rounded-lg animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-8 h-96 bg-surface-150 rounded-lg animate-pulse" />
           <div className="lg:col-span-4 h-72 bg-surface-150 rounded-lg animate-pulse" />
         </div>
       </div>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadBookings()}>
+            {t('retry')}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
@@ -269,7 +380,7 @@ export default function HotelFormCCreatePage() {
             href="/hotel/form-c"
             className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-white border border-surface-300 rounded-md text-sm font-medium text-surface-700 hover:bg-surface-50 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+            <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
             <span>{tCommon('backBtn')}</span>
           </Link>
         }
@@ -286,7 +397,7 @@ export default function HotelFormCCreatePage() {
                 href="/hotel/bookings"
                 className="inline-flex items-center justify-center px-4 min-h-[44px] rounded-md bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium transition-colors"
               >
-                {tCreate('formCCrumb')}
+                {tNav('bookings')}
               </Link>
             }
           />

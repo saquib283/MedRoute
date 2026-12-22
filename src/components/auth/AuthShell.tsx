@@ -30,14 +30,14 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
       >
         {/* Soft corner ambient washes matching institutional teal */}
         <div
-          className="absolute -top-32 -left-24 w-[34rem] h-[34rem] rounded-full opacity-45"
+          className="absolute -top-32 -start-24 w-[34rem] h-[34rem] rounded-full opacity-45"
           style={{
             background:
               'radial-gradient(circle, rgba(20, 108, 98, 0.14) 0%, rgba(217, 242, 238, 0.18) 42%, transparent 72%)',
           }}
         />
         <div
-          className="absolute -bottom-36 -right-24 w-[38rem] h-[38rem] rounded-full opacity-45"
+          className="absolute -bottom-36 -end-24 w-[38rem] h-[38rem] rounded-full opacity-45"
           style={{
             background:
               'radial-gradient(circle, rgba(31, 138, 126, 0.12) 0%, rgba(203, 213, 225, 0.18) 45%, transparent 74%)',
@@ -59,7 +59,7 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
               height="32"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1.1" fill="#94a3b8" fillOpacity="0.28" />
+              <circle cx="2" cy="2" r="1.1" fill="var(--color-surface-400)" fillOpacity="0.28" />
             </pattern>
             <radialGradient id="auth-grid-mask-grad" cx="50%" cy="48%" r="58%">
               <stop offset="0%" stopColor="white" stopOpacity="0.18" />
@@ -70,17 +70,17 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
               <rect width="1440" height="900" fill="url(#auth-grid-mask-grad)" />
             </mask>
             <linearGradient id="auth-ecg-grad" x1="0" y1="0" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#146c62" stopOpacity="0" />
-              <stop offset="18%" stopColor="#146c62" stopOpacity="0.28" />
-              <stop offset="38%" stopColor="#1f8a7e" stopOpacity="0.14" />
-              <stop offset="62%" stopColor="#1f8a7e" stopOpacity="0.14" />
-              <stop offset="82%" stopColor="#146c62" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="#146c62" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--color-primary-600)" stopOpacity="0" />
+              <stop offset="18%" stopColor="var(--color-primary-600)" stopOpacity="0.28" />
+              <stop offset="38%" stopColor="var(--color-primary-500)" stopOpacity="0.14" />
+              <stop offset="62%" stopColor="var(--color-primary-500)" stopOpacity="0.14" />
+              <stop offset="82%" stopColor="var(--color-primary-600)" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="var(--color-primary-600)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="auth-arc-grad" x1="120" y1="260" x2="1220" y2="410" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#146c62" stopOpacity="0.32" />
-              <stop offset="50%" stopColor="#4eb3a6" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#146c62" stopOpacity="0.36" />
+              <stop offset="0%" stopColor="var(--color-primary-600)" stopOpacity="0.32" />
+              <stop offset="50%" stopColor="var(--color-primary-400)" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="var(--color-primary-600)" stopOpacity="0.36" />
             </linearGradient>
           </defs>
 
@@ -89,20 +89,20 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
 
           {/* Left: Orthographic world globe wireframe */}
           <g transform="translate(215 470)">
-            <circle r="292" stroke="#146c62" strokeOpacity="0.1" strokeWidth="1" strokeDasharray="4 8" />
-            <circle r="258" fill="#ffffff" fillOpacity="0.28" stroke="#146c62" strokeOpacity="0.2" strokeWidth="1.25" />
+            <circle r="292" stroke="var(--color-primary-600)" strokeOpacity="0.1" strokeWidth="1" strokeDasharray="4 8" />
+            <circle r="258" fill="#ffffff" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.2" strokeWidth="1.25" />
             {/* Latitude parallels */}
-            <ellipse rx="258" ry="62" stroke="#64748b" strokeOpacity="0.18" strokeWidth="1" />
-            <ellipse cy="-92" rx="240" ry="48" stroke="#64748b" strokeOpacity="0.16" strokeWidth="1" />
-            <ellipse cy="92" rx="240" ry="48" stroke="#64748b" strokeOpacity="0.16" strokeWidth="1" />
-            <ellipse cy="-174" rx="190" ry="32" stroke="#64748b" strokeOpacity="0.14" strokeWidth="1" />
-            <ellipse cy="174" rx="190" ry="32" stroke="#64748b" strokeOpacity="0.14" strokeWidth="1" />
+            <ellipse rx="258" ry="62" stroke="var(--color-surface-500)" strokeOpacity="0.18" strokeWidth="1" />
+            <ellipse cy="-92" rx="240" ry="48" stroke="var(--color-surface-500)" strokeOpacity="0.16" strokeWidth="1" />
+            <ellipse cy="92" rx="240" ry="48" stroke="var(--color-surface-500)" strokeOpacity="0.16" strokeWidth="1" />
+            <ellipse cy="-174" rx="190" ry="32" stroke="var(--color-surface-500)" strokeOpacity="0.14" strokeWidth="1" />
+            <ellipse cy="174" rx="190" ry="32" stroke="var(--color-surface-500)" strokeOpacity="0.14" strokeWidth="1" />
             {/* Longitude meridians */}
-            <line x1="0" y1="-258" x2="0" y2="258" stroke="#64748b" strokeOpacity="0.16" strokeWidth="1" />
-            <ellipse rx="96" ry="258" stroke="#64748b" strokeOpacity="0.17" strokeWidth="1" />
-            <ellipse rx="184" ry="258" stroke="#64748b" strokeOpacity="0.15" strokeWidth="1" />
+            <line x1="0" y1="-258" x2="0" y2="258" stroke="var(--color-surface-500)" strokeOpacity="0.16" strokeWidth="1" />
+            <ellipse rx="96" ry="258" stroke="var(--color-surface-500)" strokeOpacity="0.17" strokeWidth="1" />
+            <ellipse rx="184" ry="258" stroke="var(--color-surface-500)" strokeOpacity="0.15" strokeWidth="1" />
             {/* Subtle dotted continental silhouette hint inside globe */}
-            <g fill="#146c62" fillOpacity="0.2">
+            <g fill="var(--color-primary-600)" fillOpacity="0.2">
               <circle cx="-118" cy="-120" r="3" />
               <circle cx="-96" cy="-128" r="2.5" />
               <circle cx="-78" cy="-112" r="2.5" />
@@ -139,12 +139,12 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
             </g>
             {/* Origin corridor pins on the globe */}
             <g>
-              <circle cx="12" cy="-92" r="10" stroke="#146c62" strokeOpacity="0.28" strokeWidth="1" />
-              <circle cx="12" cy="-92" r="3.5" fill="#146c62" fillOpacity="0.45" />
-              <circle cx="-36" cy="-28" r="8" stroke="#1f8a7e" strokeOpacity="0.26" strokeWidth="1" />
-              <circle cx="-36" cy="-28" r="3" fill="#1f8a7e" fillOpacity="0.42" />
-              <circle cx="-46" cy="70" r="8" stroke="#1f8a7e" strokeOpacity="0.24" strokeWidth="1" />
-              <circle cx="-46" cy="70" r="3" fill="#1f8a7e" fillOpacity="0.38" />
+              <circle cx="12" cy="-92" r="10" stroke="var(--color-primary-600)" strokeOpacity="0.28" strokeWidth="1" />
+              <circle cx="12" cy="-92" r="3.5" fill="var(--color-primary-600)" fillOpacity="0.45" />
+              <circle cx="-36" cy="-28" r="8" stroke="var(--color-primary-500)" strokeOpacity="0.26" strokeWidth="1" />
+              <circle cx="-36" cy="-28" r="3" fill="var(--color-primary-500)" fillOpacity="0.42" />
+              <circle cx="-46" cy="70" r="8" stroke="var(--color-primary-500)" strokeOpacity="0.24" strokeWidth="1" />
+              <circle cx="-46" cy="70" r="3" fill="var(--color-primary-500)" fillOpacity="0.38" />
             </g>
           </g>
 
@@ -156,7 +156,7 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
           </g>
 
           {/* Subtle airplane-less route mid-markers */}
-          <g fill="#146c62" fillOpacity="0.22">
+          <g fill="var(--color-primary-600)" fillOpacity="0.22">
             <circle cx="485" cy="222" r="2.5" />
             <circle cx="965" cy="218" r="2.5" />
             <circle cx="478" cy="602" r="2.5" />
@@ -165,36 +165,36 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
 
           {/* Right: Concentric medical compass & clinical cross emblem */}
           <g transform="translate(1210 385)">
-            <circle r="244" stroke="#146c62" strokeOpacity="0.11" strokeWidth="1" strokeDasharray="3 9" />
-            <circle r="196" stroke="#64748b" strokeOpacity="0.14" strokeWidth="1" />
-            <circle r="142" fill="#ffffff" fillOpacity="0.28" stroke="#146c62" strokeOpacity="0.19" strokeWidth="1.25" />
-            <circle r="86" stroke="#1f8a7e" strokeOpacity="0.2" strokeWidth="1" strokeDasharray="6 6" />
+            <circle r="244" stroke="var(--color-primary-600)" strokeOpacity="0.11" strokeWidth="1" strokeDasharray="3 9" />
+            <circle r="196" stroke="var(--color-surface-500)" strokeOpacity="0.14" strokeWidth="1" />
+            <circle r="142" fill="#ffffff" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.19" strokeWidth="1.25" />
+            <circle r="86" stroke="var(--color-primary-500)" strokeOpacity="0.2" strokeWidth="1" strokeDasharray="6 6" />
             {/* Crosshair axes */}
-            <line x1="-220" y1="0" x2="220" y2="0" stroke="#94a3b8" strokeOpacity="0.14" strokeWidth="1" />
-            <line x1="0" y1="-220" x2="0" y2="220" stroke="#94a3b8" strokeOpacity="0.14" strokeWidth="1" />
+            <line x1="-220" y1="0" x2="220" y2="0" stroke="var(--color-surface-400)" strokeOpacity="0.14" strokeWidth="1" />
+            <line x1="0" y1="-220" x2="0" y2="220" stroke="var(--color-surface-400)" strokeOpacity="0.14" strokeWidth="1" />
             {/* Central clinical care cross */}
-            <rect x="-11" y="-34" width="22" height="68" rx="4" fill="#146c62" fillOpacity="0.12" stroke="#146c62" strokeOpacity="0.28" strokeWidth="1.2" />
-            <rect x="-34" y="-11" width="68" height="22" rx="4" fill="#146c62" fillOpacity="0.12" stroke="#146c62" strokeOpacity="0.28" strokeWidth="1.2" />
-            <rect x="-11" y="-11" width="22" height="22" fill="#f2fbf9" fillOpacity="0.8" />
+            <rect x="-11" y="-34" width="22" height="68" rx="4" fill="var(--color-primary-600)" fillOpacity="0.12" stroke="var(--color-primary-600)" strokeOpacity="0.28" strokeWidth="1.2" />
+            <rect x="-34" y="-11" width="68" height="22" rx="4" fill="var(--color-primary-600)" fillOpacity="0.12" stroke="var(--color-primary-600)" strokeOpacity="0.28" strokeWidth="1.2" />
+            <rect x="-11" y="-11" width="22" height="22" fill="var(--color-primary-50)" fillOpacity="0.8" />
             {/* Cardinal hub dots */}
-            <circle cx="0" cy="-142" r="4" fill="#146c62" fillOpacity="0.32" />
-            <circle cx="142" cy="0" r="3.5" fill="#1f8a7e" fillOpacity="0.26" />
-            <circle cx="0" cy="142" r="3.5" fill="#1f8a7e" fillOpacity="0.26" />
-            <circle cx="-142" cy="0" r="4" fill="#146c62" fillOpacity="0.32" />
+            <circle cx="0" cy="-142" r="4" fill="var(--color-primary-600)" fillOpacity="0.32" />
+            <circle cx="142" cy="0" r="3.5" fill="var(--color-primary-500)" fillOpacity="0.26" />
+            <circle cx="0" cy="142" r="3.5" fill="var(--color-primary-500)" fillOpacity="0.26" />
+            <circle cx="-142" cy="0" r="4" fill="var(--color-primary-600)" fillOpacity="0.32" />
           </g>
 
           {/* Subtle molecular / care-network hexagon cluster (top-right) */}
-          <g transform="translate(1070 112)" stroke="#146c62" strokeOpacity="0.15" strokeWidth="1">
+          <g transform="translate(1070 112)" stroke="var(--color-primary-600)" strokeOpacity="0.15" strokeWidth="1">
             <polygon points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12" />
             <polygon points="42,-12 63,-24 84,-12 84,12 63,24 42,12" />
             <polygon points="21,24 42,36 42,60 21,72 0,60 0,36" />
-            <circle cx="0" cy="-24" r="2.5" fill="#146c62" fillOpacity="0.25" stroke="none" />
-            <circle cx="63" cy="24" r="2.5" fill="#146c62" fillOpacity="0.25" stroke="none" />
-            <circle cx="21" cy="72" r="2.5" fill="#146c62" fillOpacity="0.25" stroke="none" />
+            <circle cx="0" cy="-24" r="2.5" fill="var(--color-primary-600)" fillOpacity="0.25" stroke="none" />
+            <circle cx="63" cy="24" r="2.5" fill="var(--color-primary-600)" fillOpacity="0.25" stroke="none" />
+            <circle cx="21" cy="72" r="2.5" fill="var(--color-primary-600)" fillOpacity="0.25" stroke="none" />
           </g>
 
           {/* Scattered hairline medical plus marks */}
-          <g stroke="#146c62" strokeOpacity="0.24" strokeWidth="1.5" strokeLinecap="round">
+          <g stroke="var(--color-primary-600)" strokeOpacity="0.24" strokeWidth="1.5" strokeLinecap="round">
             <path d="M116 146 v14 M109 153 h14" />
             <path d="M402 126 v12 M396 132 h12" />
             <path d="M986 672 v14 M979 679 h14" />
@@ -240,12 +240,8 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
         className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-4 sm:py-8"
       >
         <div
-          className={`relative w-full ${containerMaxWidthClass} overflow-hidden bg-white/95 backdrop-blur-md border border-surface-200/80 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.10),0_2px_8px_-2px_rgba(15,23,42,0.04)] rounded-2xl p-7 sm:p-9`}
+          className={`relative w-full ${containerMaxWidthClass} bg-white border border-surface-200 shadow-xs rounded-lg p-7 sm:p-9`}
         >
-          <div
-            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-primary-700 via-primary-500 to-primary-400"
-            aria-hidden="true"
-          />
           {children}
         </div>
       </main>

@@ -363,9 +363,10 @@ export default function HospitalCaseOpinionPage({
         }),
       });
 
-      const json = await res.json();
-      if (json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
         setSubmittedSuccessfully(true);
+        setConfirmQuoteOpen(false);
         toast.success(t('submitSuccess'));
         router.push('/hospital/cases');
       } else {
@@ -375,7 +376,6 @@ export default function HospitalCaseOpinionPage({
       toast.error(t('submitNetworkError'));
     } finally {
       setSubmittingQuote(false);
-      setConfirmQuoteOpen(false);
     }
   };
 
@@ -502,7 +502,7 @@ export default function HospitalCaseOpinionPage({
               {tCreate('caseSummaryHeading')}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-surface-900">
+              <h2 className="text-lg font-semibold text-surface-900">
                 {caseItem.patient.user.fullName}
               </h2>
               <Badge variant="primary">{caseItem.patient.nationality}</Badge>
@@ -523,7 +523,7 @@ export default function HospitalCaseOpinionPage({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-          <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
+          <div className="p-3 bg-surface-50 rounded-lg space-y-1">
             <span className="font-semibold text-surface-500 text-xs uppercase block">
               {t('conditionHeading')}
             </span>
@@ -532,7 +532,7 @@ export default function HospitalCaseOpinionPage({
             </p>
           </div>
 
-          <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
+          <div className="p-3 bg-surface-50 rounded-lg space-y-1">
             <span className="font-semibold text-surface-500 text-xs uppercase block">
               {t('allergiesMedsHeading')}
             </span>
@@ -541,7 +541,7 @@ export default function HospitalCaseOpinionPage({
             </p>
           </div>
 
-          <div className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1">
+          <div className="p-3 bg-surface-50 rounded-lg space-y-1">
             <span className="font-semibold text-surface-500 text-xs uppercase block">
               {t('docsHeading')}
             </span>
@@ -552,7 +552,7 @@ export default function HospitalCaseOpinionPage({
                     key={d.id}
                     href={d.fileUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 min-h-11 text-[13px] font-medium text-primary-700 bg-primary-50 px-2.5 py-1 rounded border border-primary-200 hover:bg-primary-100 transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -567,7 +567,7 @@ export default function HospitalCaseOpinionPage({
         </div>
 
         {caseItem.hospitalQuotes.length > 0 && (
-          <div className="p-3.5 bg-surface-50 rounded-lg border border-surface-200 space-y-2.5 text-sm">
+          <div className="p-3.5 bg-surface-50 rounded-lg space-y-2.5 text-sm">
             <span className="font-semibold text-surface-700 block">
               {tCreate('previousQuotesHeading', { count: caseItem.hospitalQuotes.length })}
             </span>
@@ -934,10 +934,10 @@ export default function HospitalCaseOpinionPage({
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Badge variant={finalInclusions.length > 0 ? 'success' : 'default'}>
-                {t('inclusionsLabel').replace(/\s*\(.*\)$/, '')}: {finalInclusions.length}
+                {t('inclusionsBadgeLabel')}: {finalInclusions.length}
               </Badge>
               <Badge variant={finalExclusions.length > 0 ? 'warning' : 'default'}>
-                {t('exclusionsLabel').replace(/\s*\(.*\)$/, '')}: {finalExclusions.length}
+                {t('exclusionsBadgeLabel')}: {finalExclusions.length}
               </Badge>
             </div>
           </Card>

@@ -10,7 +10,8 @@
 import React, { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -59,34 +60,6 @@ export interface PatientNextActionCardProps {
   onUpdated?: (snapshot: Record<string, unknown>) => void;
 }
 
-const WOUND_STATUS_OPTIONS: SelectOption[] = [
-  {
-    value: 'CLEAN_DRY',
-    label: 'Clean, dry & healing well',
-    description: 'No redness, swelling, or discharge around incision',
-  },
-  {
-    value: 'MILD_SWELLING',
-    label: 'Mild swelling or tenderness',
-    description: 'Expected post-op soreness without fever',
-  },
-  {
-    value: 'REDNESS_WARMTH',
-    label: 'Noticeable redness or warmth',
-    description: 'Requires specialist review of incision site',
-  },
-  {
-    value: 'DRAINAGE_FEVER',
-    label: 'Discharge, bleeding, or fever (Urgent)',
-    description: 'Immediate coordinator and clinical team attention',
-  },
-  {
-    value: 'NOT_APPLICABLE',
-    label: 'Not applicable (non-surgical recovery)',
-    description: 'Medical / oncology / conservative follow-up',
-  },
-];
-
 function getActionIcon(action: PatientNextActionItem) {
   switch (action.key) {
     case 'REUPLOAD_REJECTED_DOC':
@@ -126,7 +99,38 @@ export function PatientNextActionCard({
   const locale = useLocale();
   const t = useTranslations('patient.nextActions');
   const tActions = useTranslations('common.actions');
+  const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
+
+  const resolveActionText = (action: PatientNextActionItem) => {
+    const numTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+    const rawParams = action.params ? { ...action.params } : undefined;
+    if (rawParams && typeof rawParams.categoryCode === 'string') {
+      rawParams.category = localizeEnumLabel(rawParams.categoryCode, tEnums, 'label');
+    }
+    if (rawParams && typeof rawParams.milestone === 'string') {
+      rawParams.label = t.has(`milestones.${rawParams.milestone}`)
+        ? t(`milestones.${rawParams.milestone}`)
+        : String(rawParams.label ?? rawParams.milestone);
+    }
+    if (rawParams && typeof rawParams.amount === 'number') {
+      rawParams.amount = new Intl.NumberFormat(numTag).format(rawParams.amount);
+    }
+    return {
+      title:
+        action.titleKey && t.has(action.titleKey)
+          ? t(action.titleKey, rawParams)
+          : action.title,
+      description:
+        action.descriptionKey && t.has(action.descriptionKey)
+          ? t(action.descriptionKey, rawParams)
+          : action.description,
+      ctaLabel:
+        action.ctaLabelKey && t.has(action.ctaLabelKey)
+          ? t(action.ctaLabelKey, rawParams)
+          : action.ctaLabel,
+    };
+  };
 
   const woundStatusOptions: SelectOption[] = useMemo(
     () =>
@@ -358,7 +362,9 @@ export function PatientNextActionCard({
 
         {topActions.length > 0 ? (
           <div className="divide-y divide-surface-100">
-            {topActions.map((action, idx) => (
+            {topActions.map((action, idx) => {
+              const resolved = resolveActionText(action);
+              return (
               <div
                 key={`${action.key}-${idx}`}
                 className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -377,7 +383,7 @@ export function PatientNextActionCard({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm font-medium text-surface-900">{action.title}</h3>
+                      <h3 className="text-sm font-medium text-surface-900">{resolved.title}</h3>
                       {action.priority === 'CRITICAL' && (
                         <Badge variant="danger" size="sm">
                           {t('urgentBadge')}
@@ -385,7 +391,7 @@ export function PatientNextActionCard({
                       )}
                     </div>
                     <p className="text-xs font-normal text-surface-500 mt-0.5 leading-relaxed">
-                      {action.description}
+                      {resolved.description}
                     </p>
                   </div>
                 </div>
@@ -398,7 +404,7 @@ export function PatientNextActionCard({
                     onClick={() => openModal(action.modalAction!)}
                     className="self-start sm:self-auto shrink-0"
                   >
-                    <span>{action.ctaLabel}</span>
+                    <span>{resolved.ctaLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                   </Button>
                 ) : action.href ? (
@@ -412,12 +418,13 @@ export function PatientNextActionCard({
                         : 'bg-white hover:bg-surface-100 text-surface-700 border-surface-400'
                     }`}
                   >
-                    <span>{action.ctaLabel}</span>
+                    <span>{resolved.ctaLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                   </Link>
                 ) : null}
               </div>
-            ))}
+              );
+            })}
             {allActions.length > 3 && (
               <div className="pt-2.5 flex justify-end">
                 <button
@@ -562,7 +569,7 @@ export function PatientNextActionCard({
                 {treatmentPlan.inclusions && treatmentPlan.inclusions.length > 0 && (
                   <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
                     <p className="font-medium text-surface-900">{t('packageInclusionsLabel')}</p>
-                    <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
+                    <ul className="list-disc ps-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.inclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -573,7 +580,7 @@ export function PatientNextActionCard({
                 {treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0 && (
                   <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
                     <p className="font-medium text-surface-900">{t('exclusionsLabel')}</p>
-                    <ul className="list-disc pl-4 space-y-1 text-surface-600 font-normal">
+                    <ul className="list-disc ps-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.exclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -661,7 +668,7 @@ export function PatientNextActionCard({
                     />
                     <span>
                       {t('consentCheckbox3Prefix')}
-                      <Link href="/terms" target="_blank" className="text-primary-600 underline">
+                      <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary-600 underline">
                         {t('termsOfServiceLink')}
                       </Link>
                       .
@@ -825,14 +832,14 @@ export function PatientNextActionCard({
               <div className="flex flex-wrap gap-2 ps-7">
                 <a
                   href="tel:112"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-danger-600 text-white text-sm font-semibold hover:bg-danger-700"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-md bg-danger-600 text-white text-sm font-semibold hover:bg-danger-700"
                 >
                   <PhoneCall className="w-4 h-4" aria-hidden="true" />
                   <span>{t('emergencyCallEr')}</span>
                 </a>
                 <a
                   href="tel:+911140501122"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white border border-danger-300 text-danger-800 text-sm font-semibold hover:bg-danger-100"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-md bg-white border border-danger-300 text-danger-800 text-sm font-semibold hover:bg-danger-100"
                 >
                   <PhoneCall className="w-4 h-4" aria-hidden="true" />
                   <span>{t('emergencyCallDesk')}</span>

@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -21,7 +21,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { COMMON_LANGUAGES } from '@/lib/constants';
-import { translateApiError } from '@/lib/i18n/format';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
 import {
   User,
@@ -122,6 +122,7 @@ function createProfileSnapshot(fields: {
 }
 
 export default function PatientProfilePage() {
+  const locale = useLocale();
   const t = useTranslations('patient.profile');
   const tCommon = useTranslations('common');
   const tErrors = useTranslations('errors');
@@ -747,7 +748,12 @@ export default function PatientProfilePage() {
               <Input label={t('emailLabel')} type="email" value={email} disabled />
               <Input label={t('phoneLabel')} type="text" value={phone} disabled />
               <Input label={t('nationalityLabel')} type="text" value={nationality} disabled />
-              <Input label={t('dobLabel')} type="text" value={dob} disabled />
+              <Input
+                label={t('dobLabel')}
+                type="text"
+                value={dob ? formatLocalizedDate(dob, locale, 'short') : ''}
+                disabled
+              />
             </div>
 
             <div className="pt-3 border-t border-surface-100 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -899,14 +905,14 @@ export default function PatientProfilePage() {
                 {allergies.map((allergy, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1 bg-danger-50 border border-danger-200 text-danger-900 text-xs pl-3 pr-1 min-h-11 rounded-md font-medium"
+                    className="inline-flex items-center gap-1 bg-danger-50 border border-danger-200 text-danger-900 text-xs ps-3 pe-1 min-h-11 rounded-md font-medium"
                   >
                     <span>{allergy}</span>
                     <button
                       type="button"
                       onClick={() => removeAllergy(idx)}
                       aria-label={t('removeAllergyAria', { name: allergy })}
-                      className="inline-flex items-center justify-center min-h-10 min-w-10 text-danger-600 hover:text-danger-800 hover:bg-danger-100 rounded-md transition-colors"
+                      className="inline-flex items-center justify-center min-h-11 min-w-11 text-danger-600 hover:text-danger-800 hover:bg-danger-100 rounded-md transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -953,14 +959,14 @@ export default function PatientProfilePage() {
                 {conditions.map((cond, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1 bg-warning-50 border border-warning-200 text-warning-900 text-xs pl-3 pr-1 min-h-11 rounded-md font-medium"
+                    className="inline-flex items-center gap-1 bg-warning-50 border border-warning-200 text-warning-900 text-xs ps-3 pe-1 min-h-11 rounded-md font-medium"
                   >
                     <span>{cond}</span>
                     <button
                       type="button"
                       onClick={() => removeCondition(idx)}
                       aria-label={t('removeConditionAria', { name: cond })}
-                      className="inline-flex items-center justify-center min-h-10 min-w-10 text-warning-700 hover:text-warning-900 hover:bg-warning-100 rounded-md transition-colors"
+                      className="inline-flex items-center justify-center min-h-11 min-w-11 text-warning-700 hover:text-warning-900 hover:bg-warning-100 rounded-md transition-colors"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -972,15 +978,22 @@ export default function PatientProfilePage() {
               </div>
 
               {allergies.length === 0 && conditions.length === 0 && (
-                <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
-                  <input
-                    type="checkbox"
-                    checked={noKnownConditionsConfirmed}
-                    onChange={(e) => setNoKnownConditionsConfirmed(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
-                  />
-                  <span>{t('noKnownConditionsCheckbox')}</span>
-                </label>
+                <div className="space-y-1">
+                  <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+                    <input
+                      type="checkbox"
+                      checked={noKnownConditionsConfirmed}
+                      onChange={(e) => setNoKnownConditionsConfirmed(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
+                    />
+                    <span>{t('noKnownConditionsCheckbox')}</span>
+                  </label>
+                  <p className="text-xs text-surface-500 px-1">
+                    {t.has('localConfirmationNote')
+                      ? t('localConfirmationNote')
+                      : 'This confirmation only updates the on-screen completeness meter for this session and is not stored in your medical record.'}
+                  </p>
+                </div>
               )}
             </div>
           </Card>
@@ -1078,10 +1091,12 @@ export default function PatientProfilePage() {
               <TableBody className="divide-surface-100 text-surface-700">
                 {medications.map((med, idx) => (
                   <TableRow key={idx}>
-                    <TableCell className="font-medium text-surface-900">{med.name}</TableCell>
-                    <TableCell>{med.dosage || '—'}</TableCell>
-                    <TableCell>{med.frequency || '—'}</TableCell>
-                    <TableCell align="end">
+                    <TableCell dataLabel={t('colMedication')} className="font-medium text-surface-900">
+                      {med.name}
+                    </TableCell>
+                    <TableCell dataLabel={t('colDosage')}>{med.dosage || '—'}</TableCell>
+                    <TableCell dataLabel={t('colSchedule')}>{med.frequency || '—'}</TableCell>
+                    <TableCell dataLabel={t('colAction')} align="end">
                       <button
                         type="button"
                         onClick={() => removeMedication(idx)}
@@ -1188,10 +1203,14 @@ export default function PatientProfilePage() {
               <TableBody className="divide-surface-100 text-surface-700">
                 {surgeries.map((surg, idx) => (
                   <TableRow key={idx}>
-                    <TableCell className="font-medium text-surface-900">{surg.name}</TableCell>
-                    <TableCell numeric className="whitespace-nowrap">{surg.date || '—'}</TableCell>
-                    <TableCell>{surg.notes || '—'}</TableCell>
-                    <TableCell align="end">
+                    <TableCell dataLabel={t('colProcedure')} className="font-medium text-surface-900">
+                      {surg.name}
+                    </TableCell>
+                    <TableCell dataLabel={t('colDate')} numeric className="whitespace-nowrap">
+                      {surg.date ? formatLocalizedDate(surg.date, locale, 'short') : '—'}
+                    </TableCell>
+                    <TableCell dataLabel={t('colNotes')}>{surg.notes || '—'}</TableCell>
+                    <TableCell dataLabel={t('colAction')} align="end">
                       <button
                         type="button"
                         onClick={() => removeSurgery(idx)}
@@ -1214,15 +1233,22 @@ export default function PatientProfilePage() {
             </Table>
 
             {medications.length === 0 && surgeries.length === 0 && (
-              <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
-                <input
-                  type="checkbox"
-                  checked={noKnownMedsConfirmed}
-                  onChange={(e) => setNoKnownMedsConfirmed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
-                />
-                <span>{t('noKnownMedsCheckbox')}</span>
-              </label>
+              <div className="space-y-1">
+                <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+                  <input
+                    type="checkbox"
+                    checked={noKnownMedsConfirmed}
+                    onChange={(e) => setNoKnownMedsConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-500"
+                  />
+                  <span>{t('noKnownMedsCheckbox')}</span>
+                </label>
+                <p className="text-xs text-surface-500 px-1">
+                  {t.has('localConfirmationNote')
+                    ? t('localConfirmationNote')
+                    : 'This confirmation only updates the on-screen completeness meter for this session and is not stored in your medical record.'}
+                </p>
+              </div>
             )}
           </Card>
         </div>
@@ -1253,7 +1279,7 @@ export default function PatientProfilePage() {
                     type="button"
                     aria-pressed={isChecked}
                     onClick={() => toggleSpecialisation(spec.name)}
-                    className={`flex items-center gap-2.5 px-3 min-h-11 rounded-md border text-xs font-medium transition-colors text-left ${
+                    className={`flex items-center gap-2.5 px-3 min-h-11 rounded-md border text-xs font-medium transition-colors text-start ${
                       isChecked
                         ? 'border-primary-600 bg-primary-50/70 text-primary-900'
                         : 'border-surface-200 bg-white text-surface-700 hover:border-surface-300 hover:bg-surface-50'

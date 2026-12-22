@@ -6,6 +6,8 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +16,7 @@ import { Input } from '@/components/ui/Input';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageLoader } from '@/components/ui/PageLoader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -52,32 +55,10 @@ enum AppointmentType {
   POST_OP_REVIEW = 'POST_OP_REVIEW',
 }
 
-interface Doctor {
-  id: string;
-  hospitalId?: string;
-  fullName: string;
-  specialisation: {
-    name: string;
-  };
-}
-
 interface Hospital {
   id: string;
   name: string;
   city: string;
-}
-
-interface CaseShort {
-  id: string;
-  status: string;
-}
-
-interface PatientShort {
-  id: string;
-  user: {
-    fullName: string;
-  };
-  cases: CaseShort[];
 }
 
 interface Appointment {
@@ -113,6 +94,7 @@ interface Appointment {
 }
 
 export default function AppointmentsManager() {
+  const router = useRouter();
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('portals.manager.appointments');
@@ -125,8 +107,6 @@ export default function AppointmentsManager() {
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [patients, setPatients] = useState<PatientShort[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Tab Filtering & Search
@@ -136,20 +116,8 @@ export default function AppointmentsManager() {
   const [hospitalFilterId, setHospitalFilterId] = useState('');
 
   // Modals state
-  const [isBookModalOpen, setIsBookModalOpen] = useState(false);
   const [reschedulingAppt, setReschedulingAppt] = useState<Appointment | null>(null);
   const [cancellingAppt, setCancellingAppt] = useState<Appointment | null>(null);
-
-  // Form fields: Create
-  const [targetPatientId, setTargetPatientId] = useState('');
-  const [targetCaseId, setTargetCaseId] = useState('');
-  const [targetHospitalId, setTargetHospitalId] = useState('');
-  const [targetDoctorId, setTargetDoctorId] = useState('');
-  const [targetApptType, setTargetApptType] = useState<AppointmentType>(AppointmentType.CONSULTATION);
-  const [targetMode, setTargetMode] = useState<string>(APPOINTMENT_MODES.IN_PERSON);
-  const [targetMeetingUrl, setTargetMeetingUrl] = useState('');
-  const [targetInterpreterLanguage, setTargetInterpreterLanguage] = useState('');
-  const [scheduledAtStr, setScheduledAtStr] = useState('');
 
   // Form fields: Reschedule/Edit/Cancel
   const [rescheduleDateStr, setRescheduleDateStr] = useState('');
@@ -166,6 +134,14 @@ export default function AppointmentsManager() {
   } | null>(null);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('book') === '1') {
+        router.replace('/manager/appointments/create');
+        return;
+      }
+    }
+
     async function loadData() {
       try {
         const [apptsRes, metaRes] = await Promise.all([
@@ -178,8 +154,6 @@ export default function AppointmentsManager() {
           const metaData = await metaRes.json();
           setAppointments(apptsData.appointments);
           setHospitals(metaData.hospitals);
-          setDoctors(metaData.doctors);
-          setPatients(metaData.patients);
         }
       } catch (err) {
         console.error('Failed to load appointments metadata:', err);
@@ -189,92 +163,9 @@ export default function AppointmentsManager() {
     }
     const timer = setTimeout(() => {
       void loadData();
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('book') === '1') {
-          setIsBookModalOpen(true);
-        }
-      }
     }, 0);
     return () => clearTimeout(timer);
-  }, []);
-
-  const handleCreateAppointment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-
-    const patient = patients.find((p) => p.id === targetPatientId);
-    const activeCase =
-      patient?.cases.find((c) => c.id === targetCaseId) ?? patient?.cases[0];
-
-    if (!activeCase) {
-      const msg = t('bookModal.errNoCase');
-      setFormError(msg);
-      toast.error(msg);
-      return;
-    }
-
-    if (!targetHospitalId || !targetDoctorId || !scheduledAtStr) {
-      const msg = t('bookModal.errMissingFields');
-      setFormError(msg);
-      toast.error(msg);
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/v1/manager/appointments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          caseId: activeCase.id,
-          patientId: targetPatientId,
-          hospitalId: targetHospitalId,
-          doctorId: targetDoctorId,
-          appointmentType: targetApptType,
-          mode: targetMode,
-          meetingUrl: targetMode === APPOINTMENT_MODES.TELECONSULTATION ? targetMeetingUrl.trim() || null : null,
-          interpreterLanguage: targetInterpreterLanguage.trim() || null,
-          scheduledAt: scheduledAtStr,
-        }),
-      });
-
-      if (res.ok) {
-        const reloadRes = await fetch('/api/v1/manager/appointments');
-        if (reloadRes.ok) {
-          const reloadData = await reloadRes.json();
-          setAppointments(reloadData.appointments);
-        }
-        toast.success(
-          tAdminAppts('markedStatusToast', {
-            status: localizeEnumLabel(AppointmentStatus.SCHEDULED, tEnums, 'status'),
-          })
-        );
-        setIsBookModalOpen(false);
-        setTargetPatientId('');
-        setTargetCaseId('');
-        setTargetHospitalId('');
-        setTargetDoctorId('');
-        setTargetApptType(AppointmentType.CONSULTATION);
-        setTargetMode(APPOINTMENT_MODES.IN_PERSON);
-        setTargetMeetingUrl('');
-        setTargetInterpreterLanguage('');
-        setScheduledAtStr('');
-      } else {
-        const errData = await res.json().catch(() => null);
-        const msg = translateApiError(errData, tErrors, t('bookModal.errCreateFailed'));
-        setFormError(msg);
-        toast.error(msg);
-      }
-    } catch (err) {
-      console.error('Appointment schedule failed:', err);
-      const msg = t('bookModal.errCreateNet');
-      setFormError(msg);
-      toast.error(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  }, [router]);
 
   const handleQuickStatus = async (appointmentId: string, status: AppointmentStatus) => {
     setSubmitting(true);
@@ -474,14 +365,7 @@ export default function AppointmentsManager() {
   );
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-medium text-surface-500">{t('loading')}</span>
-        </div>
-      </div>
-    );
+    return <PageLoader label={t('loading')} />;
   }
 
   return (
@@ -490,15 +374,12 @@ export default function AppointmentsManager() {
         title={t('title')}
         subtitle={t('subtitle')}
         actions={
-          <Button
-            size="sm"
-            onClick={() => {
-              setFormError('');
-              setIsBookModalOpen(true);
-            }}
+          <Link
+            href="/manager/appointments/create"
+            className="inline-flex items-center justify-center gap-2 min-h-11 px-3 py-1.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 text-[13px] font-medium shadow-2xs transition-colors"
           >
             {t('bookBtn')}
-          </Button>
+          </Link>
         }
       />
 
@@ -598,10 +479,10 @@ export default function AppointmentsManager() {
               type="button"
               aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
-              className={`min-h-10 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
+              className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
                 statusFilter === st
                   ? 'bg-surface-900 text-white border-surface-900'
-                  : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-300'
+                  : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-400'
               }`}
             >
               {st === 'ALL' ? tAdminAppts('allStatuses') : localizeEnumLabel(st, tEnums, 'status')}
@@ -626,7 +507,7 @@ export default function AppointmentsManager() {
           <TableBody>
             {activeRoster.length === 0 ? (
               <TableRow hover={false}>
-                <TableCell colSpan={6} align="center" className="px-4 py-10 text-surface-500">
+                <TableCell colSpan={6} align="center" dataLabel={t('colPatient')} className="px-4 py-10 text-surface-500">
                   {t('emptyTable')}
                 </TableCell>
               </TableRow>
@@ -647,73 +528,83 @@ export default function AppointmentsManager() {
 
                 return (
                   <TableRow key={appt.id}>
-                    <TableCell className="px-3.5 py-3">
-                      <p className="text-sm font-semibold text-surface-900">
-                        {appt.patient.user.fullName}
-                      </p>
-                      <p
-                        className="text-xs text-surface-500 font-mono truncate max-w-[140px]"
-                        title={appt.caseId}
-                      >
-                        {t('caseIdPrefix', { id: appt.caseId.slice(-8) })}
-                      </p>
-                    </TableCell>
-                    <TableCell className="px-3.5 py-3">
-                      <p className="text-sm font-medium text-surface-900">
-                        {formatDoctorDisplayName(appt.doctor.fullName)}
-                      </p>
-                      <p className="text-xs text-surface-500">
-                        {appt.doctor.specialisation.name} · {appt.hospital.name}
-                      </p>
-                    </TableCell>
-                    <TableCell className="px-3.5 py-3 space-y-1">
-                      <div className="flex flex-wrap gap-1">
-                        <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
-                          {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
-                        </span>
-                        <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
-                          {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
-                          <span>{localizeEnumLabel(appt.mode || 'IN_PERSON', tEnums, 'label')}</span>
-                        </Badge>
+                    <TableCell dataLabel={t('colPatient')} className="px-3.5 py-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-sm font-semibold text-surface-900">
+                          {appt.patient.user.fullName}
+                        </p>
+                        <p
+                          className="text-xs text-surface-500 font-mono truncate max-w-[140px]"
+                          title={appt.caseId}
+                        >
+                          {t('caseIdPrefix', { id: appt.caseId.slice(-8) })}
+                        </p>
                       </div>
-                      {appt.interpreterLanguage && (
-                        <Badge variant="info" size="sm">
-                          <Languages className="w-3 h-3" aria-hidden="true" />
-                          <span>{t('interpreterLabel', { language: appt.interpreterLanguage })}</span>
-                        </Badge>
-                      )}
                     </TableCell>
-                    <TableCell numeric className="px-3.5 py-3 text-surface-700">
-                      <p className="text-xs font-medium text-surface-900">{dualTz.istLabel}</p>
-                      <p className="text-xs text-surface-500 mt-0.5">
-                        {t('localPrefix', { time: dualTz.localLabel })}
-                      </p>
-                    </TableCell>
-                    <TableCell className="px-3.5 py-3">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
-                          appt.status === 'CANCELLED'
-                            ? 'bg-danger-50 text-danger-700 border-danger-200'
-                            : appt.status === 'COMPLETED'
-                            ? 'bg-surface-100 text-surface-600 border-surface-200'
-                            : 'bg-primary-50 text-primary-700 border-primary-200'
-                        }`}
-                      >
-                        {localizeEnumLabel(appt.status, tEnums, 'status')}
-                      </span>
-                      {appt.cancellationReason && (
-                        <p className="text-xs text-danger-600 mt-1 max-w-[150px] truncate" title={appt.cancellationReason}>
-                          {t('reasonPrefix', { reason: appt.cancellationReason })}
+                    <TableCell dataLabel={t('colDoctorHospital')} className="px-3.5 py-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-sm font-medium text-surface-900">
+                          {formatDoctorDisplayName(appt.doctor.fullName)}
                         </p>
-                      )}
-                      {appt.clinicalNotes && (
-                        <p className="text-xs text-surface-600 mt-1 max-w-[160px] truncate" title={appt.clinicalNotes}>
-                          {t('notesPrefix', { notes: appt.clinicalNotes })}
+                        <p className="text-xs text-surface-500">
+                          {appt.doctor.specialisation.name} · {appt.hospital.name}
                         </p>
-                      )}
+                      </div>
                     </TableCell>
-                    <TableCell align="end" className="px-3.5 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <TableCell dataLabel={t('colTypeMode')} className="px-3.5 py-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap gap-1">
+                          <span className="inline-flex items-center bg-surface-100 text-surface-700 px-2 py-0.5 rounded-md text-xs font-medium border border-surface-200">
+                            {localizeEnumLabel(appt.appointmentType, tEnums, 'label')}
+                          </span>
+                          <Badge variant={isTeleconsult ? 'primary' : 'default'} size="sm">
+                            {isTeleconsult && <Video className="w-3 h-3" aria-hidden="true" />}
+                            <span>{localizeEnumLabel(appt.mode || 'IN_PERSON', tEnums, 'label')}</span>
+                          </Badge>
+                        </div>
+                        {appt.interpreterLanguage && (
+                          <Badge variant="info" size="sm">
+                            <Languages className="w-3 h-3" aria-hidden="true" />
+                            <span>{t('interpreterLabel', { language: appt.interpreterLanguage })}</span>
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell numeric dataLabel={t('colSchedule')} className="px-3.5 py-3 text-surface-700">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-xs font-medium text-surface-900">{dualTz.istLabel}</p>
+                        <p className="text-xs text-surface-500">
+                          {t('localPrefix', { time: dualTz.localLabel })}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell dataLabel={t('colStatusNotes')} className="px-3.5 py-3">
+                      <div className="space-y-1 min-w-0">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
+                            appt.status === 'CANCELLED'
+                              ? 'bg-danger-50 text-danger-700 border-danger-200'
+                              : appt.status === 'COMPLETED'
+                              ? 'bg-surface-100 text-surface-600 border-surface-200'
+                              : 'bg-primary-50 text-primary-700 border-primary-200'
+                          }`}
+                        >
+                          {localizeEnumLabel(appt.status, tEnums, 'status')}
+                        </span>
+                        {appt.cancellationReason && (
+                          <p className="text-xs text-danger-600 max-w-[150px] truncate" title={appt.cancellationReason}>
+                            {t('reasonPrefix', { reason: appt.cancellationReason })}
+                          </p>
+                        )}
+                        {appt.clinicalNotes && (
+                          <p className="text-xs text-surface-600 max-w-[160px] truncate" title={appt.clinicalNotes}>
+                            {t('notesPrefix', { notes: appt.clinicalNotes })}
+                          </p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell align="end" dataLabel={t('colActions')} className="px-3.5 py-3">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
                         {isTeleconsult &&
                           isSafeHttpUrl(appt.meetingUrl) &&
                           appt.meetingUrl &&
@@ -724,7 +615,7 @@ export default function AppointmentsManager() {
                               rel="noopener noreferrer"
                               aria-label={t('joinVideoBtn')}
                               title={t('joinVideoBtn')}
-                              className="inline-flex items-center justify-center gap-1 min-h-10 min-w-10 px-2.5 rounded-md border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-medium transition-colors"
+                              className="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2.5 rounded-md border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-medium transition-colors"
                             >
                               <Video className="w-3.5 h-3.5" aria-hidden="true" />
                               <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -775,7 +666,7 @@ export default function AppointmentsManager() {
                                     targetStatus: AppointmentStatus.COMPLETED,
                                   })
                                 }
-                                className="inline-flex items-center justify-center min-h-10 w-10 rounded-md border border-surface-300 bg-white text-surface-600 hover:bg-surface-50 hover:text-surface-900 transition-colors disabled:opacity-50"
+                                className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-surface-50 hover:text-surface-900 transition-colors disabled:opacity-50"
                               >
                                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                               </button>
@@ -794,7 +685,7 @@ export default function AppointmentsManager() {
                                 setEditMeetingUrl(appt.meetingUrl || '');
                                 setEditInterpreterLanguage(appt.interpreterLanguage || '');
                               }}
-                              className="inline-flex items-center justify-center gap-1 min-h-10 px-2.5 rounded-md border border-surface-300 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-medium transition-colors disabled:opacity-50"
+                              className="inline-flex items-center justify-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-400 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-medium transition-colors disabled:opacity-50"
                             >
                               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{tCommonActions('edit')}</span>
@@ -806,7 +697,7 @@ export default function AppointmentsManager() {
                               aria-label={t('cancelBtn')}
                               title={t('cancelBtn')}
                               onClick={() => setCancellingAppt(appt)}
-                              className="inline-flex items-center justify-center min-h-10 w-10 rounded-md border border-surface-300 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
+                              className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
                             >
                               <X className="w-4 h-4" aria-hidden="true" />
                             </button>
@@ -821,180 +712,6 @@ export default function AppointmentsManager() {
           </TableBody>
         </Table>
       </Card>
-
-      {/* Booking Modal */}
-      <Modal
-        open={isBookModalOpen}
-        onClose={() => {
-          setFormError('');
-          setIsBookModalOpen(false);
-        }}
-        preventClose={submitting}
-        title={t('bookModal.title')}
-        subtitle={t('bookModal.subtitle')}
-        maxWidth="md"
-      >
-        <form onSubmit={handleCreateAppointment} className="space-y-4 text-sm text-surface-700">
-          {formError && (
-            <div role="alert" className="bg-danger-50 text-danger-800 p-3 rounded-md border border-danger-200 text-sm font-medium">
-              {formError}
-            </div>
-          )}
-
-          <Select
-            label={t('bookModal.patientLabel')}
-            value={targetPatientId}
-            onChange={(val) => {
-              setTargetPatientId(val);
-              const nextPatient = patients.find((p) => p.id === val);
-              setTargetCaseId(nextPatient?.cases[0]?.id ?? '');
-            }}
-            options={[
-              { value: '', label: t('bookModal.choosePatient') },
-              ...patients.map((p) => ({
-                value: p.id,
-                label: `${p.user.fullName}${p.cases.length === 0 ? ` ${t('bookModal.noActiveCases')}` : ''}`,
-              })),
-            ]}
-            searchable
-            required
-          />
-
-          {(() => {
-            const selectedPatient = patients.find((p) => p.id === targetPatientId);
-            if (!selectedPatient || selectedPatient.cases.length <= 1) return null;
-            return (
-              <Select
-                label="Case"
-                value={targetCaseId || selectedPatient.cases[0]?.id || ''}
-                onChange={setTargetCaseId}
-                options={selectedPatient.cases.map((c) => ({
-                  value: c.id,
-                  label: `${c.id.slice(-8)} · ${localizeEnumLabel(c.status, tEnums, 'status')}`,
-                }))}
-                required
-              />
-            );
-          })()}
-
-          <Select
-            label={t('bookModal.hospitalLabel')}
-            value={targetHospitalId}
-            onChange={(val) => {
-              setTargetHospitalId(val);
-              setTargetDoctorId('');
-            }}
-            options={[
-              { value: '', label: t('bookModal.chooseHospital') },
-              ...hospitals.map((h) => ({
-                value: h.id,
-                label: `${h.name} (${h.city})`,
-              })),
-            ]}
-            searchable
-            required
-          />
-
-          <Select
-            label={t('bookModal.doctorLabel')}
-            value={targetDoctorId}
-            onChange={(val) => {
-              setTargetDoctorId(val);
-              const matched = doctors.find((d) => d.id === val);
-              if (matched && matched.hospitalId && matched.hospitalId !== targetHospitalId) {
-                setTargetHospitalId(matched.hospitalId);
-              }
-            }}
-            options={[
-              { value: '', label: t('bookModal.chooseDoctor') },
-              ...doctors
-                .filter((d) => !targetHospitalId || d.hospitalId === targetHospitalId)
-                .map((d) => ({
-                  value: d.id,
-                  label: `${formatDoctorDisplayName(d.fullName)} (${d.specialisation.name})`,
-                })),
-            ]}
-            searchable
-            required
-          />
-
-          <Select
-            label={t('bookModal.typeLabel')}
-            value={targetApptType}
-            onChange={(val) => setTargetApptType(val as AppointmentType)}
-            options={[
-              { value: AppointmentType.CONSULTATION, label: localizeEnumLabel('CONSULTATION', tEnums, 'label') },
-              { value: AppointmentType.PRE_OP_ASSESSMENT, label: localizeEnumLabel('PRE_OP_ASSESSMENT', tEnums, 'label') },
-              { value: AppointmentType.SURGERY, label: localizeEnumLabel('SURGERY', tEnums, 'label') },
-              { value: AppointmentType.POST_OP_REVIEW, label: localizeEnumLabel('POST_OP_REVIEW', tEnums, 'label') },
-            ]}
-            required
-          />
-
-          <Select
-            label={t('bookModal.modeLabel')}
-            value={targetMode}
-            onChange={setTargetMode}
-            options={[
-              {
-                value: APPOINTMENT_MODES.IN_PERSON,
-                label: localizeEnumLabel('IN_PERSON', tEnums, 'label'),
-              },
-              {
-                value: APPOINTMENT_MODES.TELECONSULTATION,
-                label: localizeEnumLabel('TELECONSULTATION', tEnums, 'label'),
-              },
-            ]}
-            required
-          />
-
-          {targetMode === APPOINTMENT_MODES.TELECONSULTATION && (
-            <Input
-              label={t('bookModal.urlLabel')}
-              type="url"
-              placeholder={t('bookModal.urlPlaceholder')}
-              value={targetMeetingUrl}
-              onChange={(e) => setTargetMeetingUrl(e.target.value)}
-            />
-          )}
-
-          <DatePicker
-            label={t('bookModal.scheduledLabel')}
-            timezoneLabel={t('bookModal.tzLabel')}
-            value={scheduledAtStr}
-            onChange={setScheduledAtStr}
-            showTimePicker={true}
-            placeholder={t('bookModal.pickDatePlaceholder')}
-          />
-
-          <Input
-            label={t('bookModal.interpreterLabel')}
-            type="text"
-            placeholder={t('bookModal.interpreterPlaceholder')}
-            value={targetInterpreterLanguage}
-            onChange={(e) => setTargetInterpreterLanguage(e.target.value)}
-          />
-
-          <div className="pt-3 border-t border-surface-200 flex gap-2">
-            <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>
-              {submitting ? t('bookModal.submittingBtn') : t('bookModal.bookBtn')}
-            </Button>
-            <Button
-              className="flex-1"
-              variant="secondary"
-              size="sm"
-              type="button"
-              onClick={() => {
-                setFormError('');
-                setIsBookModalOpen(false);
-              }}
-              disabled={submitting}
-            >
-              {t('bookModal.cancelBtn')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Reschedule / Teleconsultation Modal */}
       <Modal

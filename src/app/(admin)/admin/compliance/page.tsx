@@ -645,7 +645,7 @@ export default function ComprehensiveComplianceHub() {
       {activeTab !== 'audit' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-surface-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-surface-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id={searchInputId}
               type="search"
@@ -653,7 +653,7 @@ export default function ComprehensiveComplianceHub() {
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label={t('searchAria')}
               placeholder={t('searchPlaceholder')}
-              className="w-full min-h-11 pl-10 pr-3.5 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 ps-10 pe-3.5 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
           {normalizedSearch && (
@@ -674,16 +674,16 @@ export default function ComprehensiveComplianceHub() {
       {activeTab === 'audit' && (
         <TabPanel>
           <div className="space-y-6">
-            <Card className="p-6 bg-white border border-surface-200 space-y-4 shadow-sm">
+            <Card padding="lg" className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-100">
                 <div>
-                  <h3 className="text-base font-bold text-surface-900">{t('auditCardTitle')}</h3>
+                  <h3 className="text-base font-semibold text-surface-900">{t('auditCardTitle')}</h3>
                   <p className="text-sm text-surface-600 mt-0.5">
                     {t('auditCardDesc')}
                   </p>
                 </div>
                 <Button onClick={handleVerifyChain} isLoading={verifyingChain} disabled={verifyingChain} className="min-h-11">
-                  <RefreshCw className="w-4 h-4 mr-2" /> {t('validateChainBtn')}
+                  <RefreshCw className="w-4 h-4 me-2" aria-hidden="true" /> {t('validateChainBtn')}
                 </Button>
               </div>
 
@@ -705,16 +705,16 @@ export default function ComprehensiveComplianceHub() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs font-semibold">
-                    <div className="bg-white p-3 rounded-md border border-surface-200">
+                  <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 rounded-md border border-surface-200 overflow-hidden text-xs font-semibold">
+                    <div className="bg-white p-3">
                       <span className="text-xs font-medium text-surface-600 block">{t('statTotalEvaluated')}</span>
                       <span className="text-base font-semibold text-surface-900 tabular-nums">{verificationReport.totalChecked}</span>
                     </div>
-                    <div className="bg-white p-3 rounded-md border border-surface-200">
+                    <div className="bg-white p-3">
                       <span className="text-xs font-medium text-surface-600 block">{t('statUnbrokenBlocks')}</span>
                       <span className="text-base font-semibold text-success-700 tabular-nums">{verificationReport.unbrokenCount}</span>
                     </div>
-                    <div className="bg-white p-3 rounded-md border border-surface-200">
+                    <div className="bg-white p-3">
                       <span className="text-xs font-medium text-surface-600 block">{t('statTamperedBlocks')}</span>
                       <span className={`text-base font-semibold tabular-nums ${verificationReport.tamperedCount > 0 ? 'text-danger-700' : 'text-surface-600'}`}>
                         {verificationReport.tamperedCount}
@@ -727,37 +727,41 @@ export default function ComprehensiveComplianceHub() {
                       <div className="px-4 py-2 bg-danger-100/70 border-b border-danger-200 text-xs font-semibold text-danger-900">
                         {t('tamperingDetected')} ({verificationReport.tamperedLogs.length})
                       </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
-                          <thead className="bg-surface-50 text-surface-600 border-b border-surface-200">
-                            <tr>
-                              <th className="px-3 py-2 text-start font-medium">ID</th>
-                              <th className="px-3 py-2 text-start font-medium">{t('detailAction')}</th>
-                              <th className="px-3 py-2 text-start font-medium">{t('thTimestampIp')}</th>
-                              <th className="px-3 py-2 text-start font-medium">{t('thShaDigest')}</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-surface-100">
-                            {verificationReport.tamperedLogs.map((log) => (
-                              <tr key={log.id}>
-                                <td className="px-3 py-2 font-mono text-surface-800 whitespace-nowrap">{log.id.slice(-10)}</td>
-                                <td className="px-3 py-2 font-medium text-danger-800 whitespace-nowrap">{log.action}</td>
-                                <td className="px-3 py-2 text-surface-600 tabular-nums whitespace-nowrap">
-                                  {formatLocalizedDate(log.createdAt, locale, 'short')}
-                                </td>
-                                <td className="px-3 py-2 font-mono text-surface-600">
+                      <Table>
+                        <TableHeader>
+                          <TableRow hover={false}>
+                            <TableHead className="px-3 py-2">{t('thLogId')}</TableHead>
+                            <TableHead className="px-3 py-2">{t('detailAction')}</TableHead>
+                            <TableHead className="px-3 py-2">{t('thTimestampIp')}</TableHead>
+                            <TableHead className="px-3 py-2">{t('thShaDigest')}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody className="divide-surface-100">
+                          {verificationReport.tamperedLogs.map((log) => (
+                            <TableRow key={log.id} hover={false}>
+                              <TableCell dataLabel={t('thLogId')} className="px-3 py-2 font-mono text-xs text-surface-800 whitespace-nowrap">
+                                {log.id.slice(-10)}
+                              </TableCell>
+                              <TableCell dataLabel={t('detailAction')} className="px-3 py-2 text-xs font-medium text-danger-800 whitespace-nowrap">
+                                {log.action}
+                              </TableCell>
+                              <TableCell dataLabel={t('thTimestampIp')} numeric className="px-3 py-2 text-xs text-surface-600 whitespace-nowrap">
+                                {formatLocalizedDate(log.createdAt, locale, 'short')}
+                              </TableCell>
+                              <TableCell dataLabel={t('thShaDigest')} className="px-3 py-2 font-mono text-xs text-surface-600">
+                                <div className="space-y-0.5 min-w-0">
                                   <span className="block truncate max-w-[260px]" title={log.expectedHash}>
-                                    exp: {log.expectedHash.slice(0, 14)}…
+                                    {t('hashExpectedPrefix', { hash: log.expectedHash.slice(0, 14) })}
                                   </span>
                                   <span className="block truncate max-w-[260px] text-danger-700" title={log.actualHash}>
-                                    got: {log.actualHash.slice(0, 14)}…
+                                    {t('hashActualPrefix', { hash: log.actualHash.slice(0, 14) })}
                                   </span>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
                     </div>
                   )}
                 </div>
@@ -812,30 +816,36 @@ export default function ComprehensiveComplianceHub() {
                 <TableBody className="divide-surface-100">
                   {filteredConsents.map((c) => (
                     <TableRow key={c.id}>
-                      <TableCell className="px-5 py-3.5">
-                        <Link href={`/verify/${c.verificationCode}`} target="_blank" className="font-mono font-semibold text-primary-700 hover:underline inline-flex items-center gap-1 min-h-10">
-                          {c.verificationCode} <ExternalLink className="w-3.5 h-3.5 text-primary-600" />
-                        </Link>
-                        <span className="block font-mono text-xs text-surface-500 truncate max-w-[200px]" title={c.documentHash}>
-                          {t('thShaDigest')}: {c.documentHash.slice(0, 14)}…
-                        </span>
+                      <TableCell dataLabel={t('thVerificationCode')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <Link href={`/verify/${c.verificationCode}`} target="_blank" className="font-mono font-semibold text-primary-700 hover:underline inline-flex items-center gap-1 min-h-11">
+                            {c.verificationCode} <ExternalLink className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                          </Link>
+                          <span className="block font-mono text-xs text-surface-500 truncate max-w-[200px]" title={c.documentHash}>
+                            {t('thShaDigest')}: {c.documentHash.slice(0, 14)}…
+                          </span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5 font-medium text-surface-800">{localizeEnumLabel(c.consentType, tEnums, 'label')}</TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{c.signerFullName}</span>
-                        {c.signerEmail && (
-                          <span className="text-xs text-surface-500 block">{c.signerEmail}</span>
-                        )}
+                      <TableCell dataLabel={t('thType')} className="px-5 py-3.5 font-medium text-surface-800">{localizeEnumLabel(c.consentType, tEnums, 'label')}</TableCell>
+                      <TableCell dataLabel={t('thSigner')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{c.signerFullName}</span>
+                          {c.signerEmail && (
+                            <span className="text-xs text-surface-500 block">{c.signerEmail}</span>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell numeric className="px-5 py-3.5 text-surface-600">
-                        <span className="block">{formatLocalizedDate(c.signedAt, locale, 'short')}</span>
-                        <span className="block text-xs font-mono text-surface-500">{c.ipAddress || '—'}</span>
+                      <TableCell dataLabel={t('thTimestampIp')} numeric className="px-5 py-3.5 text-surface-600">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="block">{formatLocalizedDate(c.signedAt, locale, 'short')}</span>
+                          <span className="block text-xs font-mono text-surface-500">{c.ipAddress || '—'}</span>
+                        </div>
                       </TableCell>
-                      <TableCell align="end" className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thCertificate')} align="end" className="px-5 py-3.5">
                         <Link
                           href={`/verify/${c.verificationCode}`}
                           target="_blank"
-                          className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                         >
                           {t('viewProofBtn')}
                         </Link>
@@ -888,58 +898,66 @@ export default function ComprehensiveComplianceHub() {
                 <TableBody className="divide-surface-100">
                   {filteredFormCRecords.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{r.guestFullName}</span>
-                        <span className="block text-xs text-surface-500">{r.nationality} · {r.hotelName}</span>
+                      <TableCell dataLabel={t('thGuestPatient')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{r.guestFullName}</span>
+                          <span className="block text-xs text-surface-500">{r.nationality} · {r.hotelName}</span>
+                        </div>
                       </TableCell>
-                      <TableCell numeric className="px-5 py-3.5">
-                        <span className="font-mono text-surface-800 block">{r.passportNumber}</span>
-                        <span className="block text-xs font-mono text-surface-500">{t('visaPrefix', { visa: r.visaNumber })}</span>
+                      <TableCell dataLabel={t('thPassportVisa')} numeric className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-mono text-surface-800 block">{r.passportNumber}</span>
+                          <span className="block text-xs font-mono text-surface-500">{t('visaPrefix', { visa: r.visaNumber })}</span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        {r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED' ? (
-                          r.submittedAt &&
-                          new Date(r.submittedAt).getTime() > new Date(r.deadline).getTime() ? (
-                            <span className="inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded bg-danger-100 text-danger-800">
-                              <AlertTriangle className="w-3.5 h-3.5" /> {t('overdueLabel')}
-                            </span>
+                      <TableCell dataLabel={t('thDeadlineUrgency')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          {r.status === 'SUBMITTED_TO_BOI' || r.status === 'ACKNOWLEDGED' ? (
+                            r.submittedAt &&
+                            new Date(r.submittedAt).getTime() > new Date(r.deadline).getTime() ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded bg-danger-100 text-danger-800">
+                                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> {t('overdueLabel')}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
+                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('filedInTime')}
+                              </span>
+                            )
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> {t('filedInTime')}
+                            <span className={`inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded ${
+                              r.status === 'OVERDUE' || r.urgency === 'OVERDUE' ? 'bg-danger-100 text-danger-800' :
+                              r.urgency === 'CRITICAL_URGENT' ? 'bg-warning-100 text-warning-900' :
+                              'bg-primary-50 text-primary-800'
+                            }`}>
+                              <Clock className="w-3 h-3" aria-hidden="true" />
+                              {r.status === 'OVERDUE' || r.isOverdue ? t('overdueLabel') : t('hoursRemaining', { hours: r.remainingHours })}
                             </span>
-                          )
-                        ) : (
-                          <span className={`inline-flex items-center gap-1 font-semibold text-xs px-2 py-0.5 rounded ${
-                            r.status === 'OVERDUE' || r.urgency === 'OVERDUE' ? 'bg-danger-100 text-danger-800' :
-                            r.urgency === 'CRITICAL_URGENT' ? 'bg-warning-100 text-warning-900' :
-                            'bg-primary-50 text-primary-800'
-                          }`}>
-                            <Clock className="w-3 h-3" />
-                            {r.status === 'OVERDUE' || r.isOverdue ? t('overdueLabel') : t('hoursRemaining', { hours: r.remainingHours })}
+                          )}
+                          <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
+                            {t('thArrivalDate')}: {formatLocalizedDate(r.arrivalDate, locale, 'short')}
                           </span>
-                        )}
-                        <span className="block text-xs text-surface-500 tabular-nums mt-0.5">
-                          {t('thArrivalDate')}: {formatLocalizedDate(r.arrivalDate, locale, 'short')}
-                        </span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        <StatusBadge status={r.status} />
-                        {r.formCApplicationNumber && (
-                          <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: r.formCApplicationNumber })}</span>
-                        )}
+                      <TableCell dataLabel={t('thBoiStatus')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <StatusBadge status={r.status} />
+                          {r.formCApplicationNumber && (
+                            <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: r.formCApplicationNumber })}</span>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell align="end" className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                         <div className="inline-flex items-center justify-end gap-2">
                           {r.caseId && (
                             <Link
                               href={`/admin/cases/${r.caseId}`}
-                              className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
+                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                             >
                               {t('openCaseBtn')}
                             </Link>
                           )}
                           {(r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE') && (
-                            <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)} className="min-h-10">
+                            <Button size="sm" onClick={() => handleMarkFormCSubmitted(r.id)}>
                               {t('recordBoiRefBtn')}
                             </Button>
                           )}
@@ -987,80 +1005,86 @@ export default function ComprehensiveComplianceHub() {
                 <TableBody className="divide-surface-100">
                   {filteredTransplants.map((tx) => (
                     <TableRow key={tx.id}>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{tx.case?.patient?.user?.fullName || t('patientFallback')}</span>
-                        <span className="text-xs font-semibold text-primary-700 block mt-0.5">{localizeEnumLabel(tx.organType, tEnums, 'label')}</span>
-                      </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{tx.donorFullName}</span>
-                        <span className="block text-xs text-surface-500">
-                          {t('relationLine', { relation: localizeEnumLabel(tx.donorRelation, tEnums, 'label'), nationality: tx.donorNationality })}
-                        </span>
-                      </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        {tx.form21EmbassyNocUrl ? (
-                          <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {t('form21Uploaded')}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-xs">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {t('form21Pending')}
-                          </span>
-                        )}
-                        <div className="flex flex-wrap items-center gap-2 mt-1">
-                          {tx.form21EmbassyNocUrl && isSafeHttpUrl(tx.form21EmbassyNocUrl) && (
-                            <a
-                              href={tx.form21EmbassyNocUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
-                            >
-                              Form 21 <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          )}
-                          {tx.form11JointApplicationUrl && isSafeHttpUrl(tx.form11JointApplicationUrl) && (
-                            <a
-                              href={tx.form11JointApplicationUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
-                            >
-                              Form 11 <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          )}
-                          {tx.dnaTissueTypingReportUrl && isSafeHttpUrl(tx.dnaTissueTypingReportUrl) && (
-                            <a
-                              href={tx.dnaTissueTypingReportUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
-                            >
-                              DNA <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          )}
-                          {tx.notarizedAffidavitUrl && isSafeHttpUrl(tx.notarizedAffidavitUrl) && (
-                            <a
-                              href={tx.notarizedAffidavitUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
-                            >
-                              Affidavit <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          )}
+                      <TableCell dataLabel={t('thPatient')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{tx.case?.patient?.user?.fullName || t('patientFallback')}</span>
+                          <span className="text-xs font-semibold text-primary-700 block mt-0.5">{localizeEnumLabel(tx.organType, tEnums, 'label')}</span>
                         </div>
-                        <span className={`block text-xs mt-0.5 ${tx.committeeNocNumber ? 'font-mono text-surface-700' : 'text-surface-500'}`}>
-                          {tx.committeeNocNumber || t('awaitingCommittee')}
-                        </span>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thDonorRelation')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{tx.donorFullName}</span>
+                          <span className="block text-xs text-surface-500">
+                            {t('relationLine', { relation: localizeEnumLabel(tx.donorRelation, tEnums, 'label'), nationality: tx.donorNationality })}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell dataLabel={t('thEmbassyNoc')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          {tx.form21EmbassyNocUrl ? (
+                            <span className="inline-flex items-center gap-1.5 text-success-700 font-semibold text-xs">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {t('form21Uploaded')}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-warning-700 font-semibold text-xs">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> {t('form21Pending')}
+                            </span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            {tx.form21EmbassyNocUrl && isSafeHttpUrl(tx.form21EmbassyNocUrl) && (
+                              <a
+                                href={tx.form21EmbassyNocUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                              >
+                                Form 21 <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            )}
+                            {tx.form11JointApplicationUrl && isSafeHttpUrl(tx.form11JointApplicationUrl) && (
+                              <a
+                                href={tx.form11JointApplicationUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                              >
+                                Form 11 <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            )}
+                            {tx.dnaTissueTypingReportUrl && isSafeHttpUrl(tx.dnaTissueTypingReportUrl) && (
+                              <a
+                                href={tx.dnaTissueTypingReportUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                              >
+                                DNA <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            )}
+                            {tx.notarizedAffidavitUrl && isSafeHttpUrl(tx.notarizedAffidavitUrl) && (
+                              <a
+                                href={tx.notarizedAffidavitUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                              >
+                                Affidavit <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                          <span className={`block text-xs mt-0.5 ${tx.committeeNocNumber ? 'font-mono text-surface-700' : 'text-surface-500'}`}>
+                            {tx.committeeNocNumber || t('awaitingCommittee')}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell dataLabel={t('thStatutoryStatus')} className="px-5 py-3.5">
                         <StatusBadge status={tx.approvalStatus} />
                       </TableCell>
-                      <TableCell align="end" className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                         {tx.caseId && (
                           <Link
                             href={`/admin/cases/${tx.caseId}`}
-                            className="inline-flex items-center justify-center min-h-10 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
+                            className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                           >
                             {t('openCaseBtn')}
                           </Link>
@@ -1115,51 +1139,57 @@ export default function ComprehensiveComplianceHub() {
                 <TableBody className="divide-surface-100">
                   {filteredGrievances.map((g) => (
                     <TableRow key={g.id}>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-mono font-semibold text-primary-700 block">{g.ticketNumber}</span>
-                        <span className="text-xs text-surface-600 block mt-0.5">
-                          {localizeEnumLabel(g.category, tEnums, 'label')} ·{' '}
-                          <span className={g.severity === 'CRITICAL' ? 'text-danger-700 font-semibold' : 'text-surface-500'}>
-                            {localizeEnumLabel(g.severity, tEnums, 'label')}
-                          </span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        {g.patient?.user?.fullName && (
-                          <span className="text-xs font-medium text-surface-500 block">{g.patient.user.fullName}</span>
-                        )}
-                        <span className="font-medium text-surface-900 block">{g.subject}</span>
-                        <span className="block text-xs text-surface-500 truncate max-w-xs">{g.description}</span>
-                      </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        {g.status === 'RESOLVED' ? (
-                          <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            {g.resolvedAt
-                              ? formatLocalizedDate(g.resolvedAt, locale, 'short')
-                              : localizeEnumLabel('RESOLVED', tEnums, 'status')}
-                          </span>
-                        ) : (
-                          <>
-                            {!g.acknowledgedAt ? (
-                              <span className="text-warning-700 font-semibold text-xs block tabular-nums">
-                                {g.ackRemainingHours > 0 ? t('ackSlaHours', { hours: g.ackRemainingHours }) : t('ackSlaBreached')}
-                              </span>
-                            ) : (
-                              <span className="text-success-700 font-semibold text-xs block">
-                                {t('acknowledgedLabel')}
-                              </span>
-                            )}
-                            <span className="text-xs text-surface-600 tabular-nums">
-                              {g.resRemainingHours > 0 ? t('resSlaHours', { hours: g.resRemainingHours }) : t('resSlaBreached')}
+                      <TableCell dataLabel={t('thTicketNo')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-mono font-semibold text-primary-700 block">{g.ticketNumber}</span>
+                          <span className="text-xs text-surface-600 block mt-0.5">
+                            {localizeEnumLabel(g.category, tEnums, 'label')} ·{' '}
+                            <span className={g.severity === 'CRITICAL' ? 'text-danger-700 font-semibold' : 'text-surface-500'}>
+                              {localizeEnumLabel(g.severity, tEnums, 'label')}
                             </span>
-                          </>
-                        )}
+                          </span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thPatientSubject')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          {g.patient?.user?.fullName && (
+                            <span className="text-xs font-medium text-surface-500 block">{g.patient.user.fullName}</span>
+                          )}
+                          <span className="font-medium text-surface-900 block">{g.subject}</span>
+                          <span className="block text-xs text-surface-500 truncate max-w-xs">{g.description}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell dataLabel={t('thNabhTimeline')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          {g.status === 'RESOLVED' ? (
+                            <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs tabular-nums">
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              {g.resolvedAt
+                                ? formatLocalizedDate(g.resolvedAt, locale, 'short')
+                                : localizeEnumLabel('RESOLVED', tEnums, 'status')}
+                            </span>
+                          ) : (
+                            <>
+                              {!g.acknowledgedAt ? (
+                                <span className="text-warning-700 font-semibold text-xs block tabular-nums">
+                                  {g.ackRemainingHours > 0 ? t('ackSlaHours', { hours: g.ackRemainingHours }) : t('ackSlaBreached')}
+                                </span>
+                              ) : (
+                                <span className="text-success-700 font-semibold text-xs block">
+                                  {t('acknowledgedLabel')}
+                                </span>
+                              )}
+                              <span className="text-xs text-surface-600 tabular-nums">
+                                {g.resRemainingHours > 0 ? t('resSlaHours', { hours: g.resRemainingHours }) : t('resSlaBreached')}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
                         <StatusBadge status={g.status} />
                       </TableCell>
-                      <TableCell align="end" className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                         <div className="inline-flex items-center justify-end gap-2">
                           {!g.acknowledgedAt && g.status !== 'RESOLVED' && (
                             <Button
@@ -1167,7 +1197,6 @@ export default function ComprehensiveComplianceHub() {
                               variant="secondary"
                               isLoading={acknowledgingId === g.id}
                               onClick={() => setPendingAckGrievance(g)}
-                              className="min-h-10"
                             >
                               {t('acknowledgeBtn')}
                             </Button>
@@ -1178,13 +1207,13 @@ export default function ComprehensiveComplianceHub() {
                               variant="secondary"
                               isLoading={escalatingId === g.id}
                               onClick={() => void handleEscalateGrievance(g.id)}
-                              className="min-h-10 text-danger-700 border-danger-200 hover:bg-danger-50"
+                              className="text-danger-700 border-danger-200 hover:bg-danger-50"
                             >
                               {localizeEnumLabel('ESCALATED_TO_NABH', tEnums, 'label')}
                             </Button>
                           )}
                           {g.status !== 'RESOLVED' && (
-                            <Button size="sm" onClick={() => handleResolveGrievance(g.id)} className="min-h-10">
+                            <Button size="sm" onClick={() => handleResolveGrievance(g.id)}>
                               {t('resolveBtn')}
                             </Button>
                           )}
@@ -1232,30 +1261,34 @@ export default function ComprehensiveComplianceHub() {
                 <TableBody className="divide-surface-100">
                   {filteredFemaList.map((f) => (
                     <TableRow key={f.id}>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-mono font-semibold text-primary-700 block">{f.swiftReference}</span>
-                        <span className={`text-xs block mt-0.5 ${f.fircNumber ? 'font-mono text-surface-600' : 'text-surface-500'}`}>
-                          {t('thFircNo')}: {f.fircNumber || t('pendingIssuance')}
-                        </span>
+                      <TableCell dataLabel={t('thSwiftUtr')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-mono font-semibold text-primary-700 block">{f.swiftReference}</span>
+                          <span className={`text-xs block mt-0.5 ${f.fircNumber ? 'font-mono text-surface-600' : 'text-surface-500'}`}>
+                            {t('thFircNo')}: {f.fircNumber || t('pendingIssuance')}
+                          </span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{f.remittingBank}</span>
-                        <span className="block text-xs text-surface-500">{f.remittingCountry}</span>
+                      <TableCell dataLabel={t('thRemittingBankCountry')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{f.remittingBank}</span>
+                          <span className="block text-xs text-surface-500">{f.remittingCountry}</span>
+                        </div>
                       </TableCell>
-                      <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
+                      <TableCell dataLabel={t('thForeignAmount')} align="end" numeric className="px-5 py-3.5 font-semibold text-surface-900">
                         {f.foreignCurrency} {Number(f.foreignAmount).toLocaleString(LOCALE_META[normalizeLocale(locale)].intlTag)}
                       </TableCell>
-                      <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-success-700">
+                      <TableCell dataLabel={t('thInrRealized')} align="end" numeric className="px-5 py-3.5 font-semibold text-success-700">
                         <PriceTag amountInINR={Number(f.inrRealizedAmount)} size="sm" />
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thGstLut')} className="px-5 py-3.5">
                         {f.isLutExportCovered === false ? (
                           <span className="inline-flex items-center gap-1 text-surface-700 font-semibold text-xs px-2 py-0.5 rounded bg-surface-100 border border-surface-200 whitespace-nowrap">
-                            Non-LUT
+                            {t('nonLutBadge')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-success-700 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200 whitespace-nowrap">
-                            <CheckCircle2 className="w-3 h-3" /> {t('zeroRatedLut')}
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> {t('zeroRatedLut')}
                           </span>
                         )}
                       </TableCell>
@@ -1293,7 +1326,7 @@ export default function ComprehensiveComplianceHub() {
                 setResolveGrievanceModal((prev) => ({ ...prev, notes: e.target.value }))
               }
               placeholder={t('resolveSummaryPlaceholder')}
-              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -1339,7 +1372,7 @@ export default function ComprehensiveComplianceHub() {
               value={formCModal.appNo}
               onChange={(e) => setFormCModal((prev) => ({ ...prev, appNo: e.target.value }))}
               placeholder={t('formCRefPlaceholder')}
-              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm font-mono text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

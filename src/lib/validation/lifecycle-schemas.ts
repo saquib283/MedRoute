@@ -1149,6 +1149,10 @@ export interface PatientNextActionItem {
   title: string;
   description: string;
   ctaLabel: string;
+  titleKey?: string;
+  descriptionKey?: string;
+  ctaLabelKey?: string;
+  params?: Record<string, string | number>;
   href?: string;
   modalAction?: 'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL';
   priority: 'CRITICAL' | 'HIGH' | 'NORMAL';
@@ -1202,6 +1206,16 @@ export function derivePatientNextActions(
         ? `Coordinator note: ${rejected.verificationNotes}`
         : `Your uploaded ${categoryLabel.toLowerCase()} requires a clearer replacement copy.`,
       ctaLabel: 'Replace Document',
+      titleKey: 'dynamic.reuploadRejectedTitle',
+      descriptionKey: rejected.verificationNotes
+        ? 'dynamic.reuploadRejectedWithNoteDesc'
+        : 'dynamic.reuploadRejectedDesc',
+      ctaLabelKey: 'dynamic.reuploadRejectedCta',
+      params: {
+        category: categoryLabel,
+        categoryCode: rejected.category,
+        ...(rejected.verificationNotes ? { note: rejected.verificationNotes } : {}),
+      },
       href: '/patient/documents',
       priority: 'CRITICAL',
       meta: {
@@ -1220,15 +1234,25 @@ export function derivePatientNextActions(
     !input.treatmentPlan.rejectedAt
   ) {
     const currency = input.treatmentPlan.currency || 'USD';
+    const rawAmount = Number(input.treatmentPlan.estimatedCostUsd || 0);
+    const formattedFallbackAmount = new Intl.NumberFormat('en-US').format(rawAmount);
     actions.push({
       key: 'ACCEPT_TREATMENT_PLAN',
       title: 'Review & Accept Hospital Treatment Plan',
-      description: `${input.treatmentPlan.procedureName} — All-in estimate ${currency} ${Number(
-        input.treatmentPlan.estimatedCostUsd || 0
-      ).toLocaleString()} (${input.treatmentPlan.hospitalLosDays}d hospital + ${
+      description: `${input.treatmentPlan.procedureName} — All-in estimate ${currency} ${formattedFallbackAmount} (${input.treatmentPlan.hospitalLosDays}d hospital + ${
         input.treatmentPlan.recoveryStayDays
       }d recovery stay).`,
       ctaLabel: 'Review Treatment Plan',
+      titleKey: 'dynamic.acceptPlanTitle',
+      descriptionKey: 'dynamic.acceptPlanDesc',
+      ctaLabelKey: 'dynamic.acceptPlanCta',
+      params: {
+        procedureName: input.treatmentPlan.procedureName,
+        currency,
+        amount: rawAmount,
+        hospitalDays: input.treatmentPlan.hospitalLosDays,
+        recoveryDays: input.treatmentPlan.recoveryStayDays,
+      },
       href: '/patient/dashboard#treatment-plan',
       modalAction: 'TREATMENT_PLAN_MODAL',
       priority: 'HIGH',
@@ -1247,6 +1271,9 @@ export function derivePatientNextActions(
         description:
           'Share recent MRI/CT summaries, lab reports, or cardiology evaluations so your assigned specialist can issue a treatment plan.',
         ctaLabel: 'Upload Medical Records',
+        titleKey: 'dynamic.uploadDiagnosticsTitle',
+        descriptionKey: 'dynamic.uploadDiagnosticsDesc',
+        ctaLabelKey: 'dynamic.uploadDiagnosticsCta',
         href: '/patient/documents',
         priority: 'HIGH',
       });
@@ -1262,6 +1289,9 @@ export function derivePatientNextActions(
         description:
           'Required with at least 6 months validity to sponsor your official Hospital Visa Invitation Letter (VIL).',
         ctaLabel: 'Upload Passport',
+        titleKey: 'dynamic.uploadPassportTitle',
+        descriptionKey: 'dynamic.uploadPassportDesc',
+        ctaLabelKey: 'dynamic.uploadPassportCta',
         href: '/patient/documents',
         priority: 'NORMAL',
       });
@@ -1287,6 +1317,9 @@ export function derivePatientNextActions(
         description:
           'Upload your approved Indian Medical Visa once issued so our coordinator can finalize admission & FRRO compliance.',
         ctaLabel: 'Upload Visa',
+        titleKey: 'dynamic.uploadVisaTitle',
+        descriptionKey: 'dynamic.uploadVisaDesc',
+        ctaLabelKey: 'dynamic.uploadVisaCta',
         href: '/patient/documents',
         priority: 'HIGH',
       });
@@ -1302,6 +1335,9 @@ export function derivePatientNextActions(
         description:
           'Share your inbound flight schedule and any accompanying medical attendants for airport reception.',
         ctaLabel: 'Add Travel Details',
+        titleKey: 'dynamic.submitFlightTitle',
+        descriptionKey: 'dynamic.submitFlightDesc',
+        ctaLabelKey: 'dynamic.submitFlightCta',
         href: '/patient/documents#travel-concierge',
         priority: 'HIGH',
       });
@@ -1318,6 +1354,10 @@ export function derivePatientNextActions(
       description:
         'Hospital billing clearance is required prior to final discharge and return flight sign-off.',
       ctaLabel: 'Review Billing',
+      titleKey: 'dynamic.settleBillsTitle',
+      descriptionKey: 'dynamic.settleBillsDesc',
+      ctaLabelKey: 'dynamic.settleBillsCta',
+      params: { count: input.unpaidBillCount },
       href: '/patient/billing',
       priority: 'HIGH',
     });
@@ -1342,6 +1382,13 @@ export function derivePatientNextActions(
         description:
           'Log your current pain level, surgical site healing status, and recovery notes for your treating specialist.',
         ctaLabel: 'Submit Recovery Check-In',
+        titleKey: 'dynamic.followUpTitle',
+        descriptionKey: 'dynamic.followUpDesc',
+        ctaLabelKey: 'dynamic.followUpCta',
+        params: {
+          milestone: pendingFollowUp.milestone,
+          label,
+        },
         modalAction: 'FOLLOW_UP_MODAL',
         priority: 'HIGH',
         meta: {
@@ -1462,19 +1509,32 @@ export function validatePassportSixMonthValidity(
 }
 
 export type RoadmapStepActionState =
-  | { kind: 'WAITING_ON_HOSPITAL'; label: string }
-  | { kind: 'CERTIFICATE_DOWNLOAD'; label: string; href: string }
+  | { kind: 'WAITING_ON_HOSPITAL'; label: string; labelKey?: string }
+  | { kind: 'CERTIFICATE_DOWNLOAD'; label: string; href: string; labelKey?: string }
   | {
       kind: 'OPEN_MODAL';
       modalAction: 'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL';
       label: string;
+      labelKey?: string;
     }
-  | { kind: 'LINK'; label: string; href: string; variant?: 'primary' | 'secondary' };
+  | {
+      kind: 'LINK';
+      label: string;
+      href: string;
+      variant?: 'primary' | 'secondary';
+      labelKey?: string;
+    };
 
 const CERTIFICATE_ACTION_LABELS: Record<string, string> = {
   ISSUE_VIL: 'Download Visa Letter',
   SIGN_FIT_TO_FLY: 'Fit-to-Fly Certificate',
   DISCHARGE_SUMMARY: 'Discharge Summary',
+};
+
+const CERTIFICATE_ACTION_KEYS: Record<string, string> = {
+  ISSUE_VIL: 'actions.ISSUE_VIL',
+  SIGN_FIT_TO_FLY: 'actions.SIGN_FIT_TO_FLY',
+  DISCHARGE_SUMMARY: 'actions.DISCHARGE_SUMMARY',
 };
 
 export function resolveRoadmapStepActionState(params: {
@@ -1484,85 +1544,124 @@ export function resolveRoadmapStepActionState(params: {
   hasTreatmentPlan?: boolean;
   treatmentPlanAccepted?: boolean;
   hasPendingFollowUp?: boolean;
+  includeI18nKeys?: boolean;
 }): RoadmapStepActionState | null {
   const actionType = params.step.actionType;
   if (!actionType) return null;
 
+  const withKey = <T extends RoadmapStepActionState>(state: T, key: string): T =>
+    params.includeI18nKeys ? { ...state, labelKey: key } : state;
+
   if (actionType in CERTIFICATE_ACTION_LABELS) {
     if (canShowRoadmapCertificateDownload(params.step, params.issuedDocCategories)) {
-      return {
-        kind: 'CERTIFICATE_DOWNLOAD',
-        label: CERTIFICATE_ACTION_LABELS[actionType],
-        href: '/patient/documents',
-      };
+      return withKey(
+        {
+          kind: 'CERTIFICATE_DOWNLOAD',
+          label: CERTIFICATE_ACTION_LABELS[actionType],
+          href: '/patient/documents',
+        },
+        CERTIFICATE_ACTION_KEYS[actionType]
+      );
     }
-    return {
-      kind: 'WAITING_ON_HOSPITAL',
-      label: 'Waiting on Hospital',
-    };
+    return withKey(
+      {
+        kind: 'WAITING_ON_HOSPITAL',
+        label: 'Waiting on Hospital',
+      },
+      'actions.WAITING_ON_HOSPITAL'
+    );
   }
 
   switch (actionType) {
     case 'ISSUE_PROFORMA':
       if ((params.unpaidBillCount ?? 0) > 0) {
-        return {
+        return withKey(
+          {
+            kind: 'LINK',
+            label: 'Review Invoice',
+            href: '/patient/billing',
+          },
+          'actions.REVIEW_INVOICE'
+        );
+      }
+      if (params.hasTreatmentPlan) {
+        return withKey(
+          {
+            kind: 'OPEN_MODAL',
+            modalAction: 'TREATMENT_PLAN_MODAL',
+            label: params.treatmentPlanAccepted
+              ? 'View Treatment Plan'
+              : 'Review Treatment Plan',
+          },
+          params.treatmentPlanAccepted
+            ? 'actions.VIEW_TREATMENT_PLAN'
+            : 'actions.REVIEW_TREATMENT_PLAN'
+        );
+      }
+      if (params.step.status !== 'COMPLETED') {
+        return withKey(
+          {
+            kind: 'WAITING_ON_HOSPITAL',
+            label: 'Waiting on Hospital',
+          },
+          'actions.WAITING_ON_HOSPITAL'
+        );
+      }
+      return withKey(
+        {
           kind: 'LINK',
           label: 'Review Invoice',
           href: '/patient/billing',
-        };
-      }
-      if (params.hasTreatmentPlan) {
-        return {
-          kind: 'OPEN_MODAL',
-          modalAction: 'TREATMENT_PLAN_MODAL',
-          label: params.treatmentPlanAccepted
-            ? 'View Treatment Plan'
-            : 'Review Treatment Plan',
-        };
-      }
-      if (params.step.status !== 'COMPLETED') {
-        return {
-          kind: 'WAITING_ON_HOSPITAL',
-          label: 'Waiting on Hospital',
-        };
-      }
-      return {
-        kind: 'LINK',
-        label: 'Review Invoice',
-        href: '/patient/billing',
-      };
+        },
+        'actions.REVIEW_INVOICE'
+      );
     case 'SETTLE_BILL':
-      return {
-        kind: 'LINK',
-        label: 'Review Invoice',
-        href: '/patient/billing',
-      };
+      return withKey(
+        {
+          kind: 'LINK',
+          label: 'Review Invoice',
+          href: '/patient/billing',
+        },
+        'actions.REVIEW_INVOICE'
+      );
     case 'ARRANGE_LOGISTICS':
-      return {
-        kind: 'LINK',
-        label: 'Travel & Attendants',
-        href: '/patient/documents#travel-concierge',
-      };
+      return withKey(
+        {
+          kind: 'LINK',
+          label: 'Travel & Attendants',
+          href: '/patient/documents#travel-concierge',
+        },
+        'actions.TRAVEL_ATTENDANTS'
+      );
     case 'SCHEDULE_TELE_REHAB':
       if (params.hasPendingFollowUp) {
-        return {
-          kind: 'OPEN_MODAL',
-          modalAction: 'FOLLOW_UP_MODAL',
-          label: 'Recovery Check-In',
-        };
+        return withKey(
+          {
+            kind: 'OPEN_MODAL',
+            modalAction: 'FOLLOW_UP_MODAL',
+            label: 'Recovery Check-In',
+          },
+          'actions.RECOVERY_CHECKIN'
+        );
       }
-      return {
-        kind: 'LINK',
-        label: 'View Appointments',
-        href: '/patient/appointments',
-      };
+      return withKey(
+        {
+          kind: 'LINK',
+          label: 'View Appointments',
+          href: '/patient/appointments',
+        },
+        'actions.VIEW_APPOINTMENTS'
+      );
     case 'UPLOAD_DOCS':
-      return {
-        kind: 'LINK',
-        label: 'Upload Records',
-        href: '/patient/documents',
-        variant: 'primary',
-      };
+      return withKey(
+        {
+          kind: 'LINK',
+          label: 'Upload Records',
+          href: '/patient/documents',
+          variant: 'primary',
+        },
+        'actions.UPLOAD_RECORDS'
+      );
     default:
       return null;
   }

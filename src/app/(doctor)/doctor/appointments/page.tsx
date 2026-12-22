@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
+import { Tabs } from '@/components/ui/Tabs';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -96,6 +97,7 @@ export default function DoctorAppointmentsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // Inline clinical notes editor
@@ -112,22 +114,31 @@ export default function DoctorAppointmentsPage() {
     async (activeFilter: FilterTab, isCancelled?: () => boolean) => {
       try {
         setLoading(true);
+        setErrorMessage(null);
         const res = await fetch(`/api/v1/doctor/appointments?filter=${activeFilter}`);
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (isCancelled?.()) return;
 
         if (!res.ok || !json.success) {
-          toast.error(
-            translateApiError(json, tErrorsRef.current, tRef.current('loadFailed'))
+          const msg = translateApiError(
+            json,
+            tErrorsRef.current,
+            tRef.current('loadFailed')
           );
+          setErrorMessage(msg);
+          toast.error(msg);
           return;
         }
         setAppointments(json.data?.appointments ?? []);
       } catch (err) {
         if (!isCancelled?.()) {
-          toast.error(
-            translateApiError(err, tErrorsRef.current, tRef.current('loadNetworkError'))
+          const msg = translateApiError(
+            err,
+            tErrorsRef.current,
+            tRef.current('loadNetworkError')
           );
+          setErrorMessage(msg);
+          toast.error(msg);
         }
       } finally {
         if (!isCancelled?.()) {
@@ -189,12 +200,12 @@ export default function DoctorAppointmentsPage() {
         )
       );
       setEditingNotesId(null);
+      setPendingStatusChange(null);
       toast.success(t('updatedToast'), t('updatedTitle'));
     } catch (err) {
       toast.error(translateApiError(err, tErrors, t('updateNetworkError')));
     } finally {
       setUpdatingId(null);
-      setPendingStatusChange(null);
     }
   };
 
@@ -248,34 +259,36 @@ export default function DoctorAppointmentsPage() {
               />
             </div>
 
-            <div className="inline-flex p-1 bg-surface-100 border border-surface-200 rounded-md self-start">
-              {(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setFilter(tab)}
-                  className={`min-h-10 px-3.5 py-1.5 rounded text-xs font-medium transition-colors ${
-                    filter === tab
-                      ? 'bg-white text-surface-900 shadow-2xs font-semibold'
-                      : 'text-surface-600 hover:text-surface-900'
-                  }`}
-                >
-                  {t(`tabLabels.${tab}`)}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              variant="pills"
+              activeTab={filter}
+              onChange={(val) => setFilter(val as FilterTab)}
+              tabs={(['upcoming', 'past', 'all'] as FilterTab[]).map((tab) => ({
+                id: tab,
+                label: t(`tabLabels.${tab}`),
+              }))}
+            />
           </>
         }
       />
 
       {/* Appointments List */}
       {loading ? (
-        <div className="flex items-center justify-center py-20">
+        <div role="status" aria-busy="true" className="flex items-center justify-center py-20">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+            <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             <span className="text-sm font-medium text-surface-500">{t('loading')}</span>
           </div>
         </div>
+      ) : errorMessage ? (
+        <Card className="p-5 border-danger-200 bg-danger-50/50">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void loadAppointments(filter)}>
+              {t('retry')}
+            </Button>
+          </div>
+        </Card>
       ) : filteredAppointments.length === 0 ? (
         <Card className="p-10 text-center text-sm text-surface-500">
           {appointments.length === 0
@@ -536,7 +549,9 @@ export default function DoctorAppointmentsPage() {
             pendingStatusChange.newStatus
           );
         }}
-        onCancel={() => setPendingStatusChange(null)}
+        onCancel={() => {
+          if (!updatingId) setPendingStatusChange(null);
+        }}
       />
     </div>
   );

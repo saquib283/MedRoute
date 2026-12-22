@@ -9,7 +9,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select, type SelectOption } from '@/components/ui/Select';
@@ -39,6 +38,7 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Download,
   Flame,
@@ -729,40 +729,40 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / (meta.limit || 25)));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* ─── Header ─────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-[-0.015em] text-surface-900">
             {t('pipeline.title')}
           </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">
+          <p className="text-sm text-surface-500 mt-1">
             {role === 'ADMIN' ? t('pipeline.subtitleAdmin') : t('pipeline.subtitleManager')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
             type="button"
-            variant="secondary"
-            size="sm"
             onClick={() => void fetchLeads(meta.page)}
+            aria-label={t('pipeline.refreshBtn')}
+            title={t('pipeline.refreshBtn')}
+            className="inline-flex items-center justify-center w-11 h-11 rounded-md bg-white hover:bg-surface-100 text-surface-600 hover:text-surface-900 border border-surface-300 transition-colors"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t('pipeline.refreshBtn')}</span>
-          </Button>
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+          </button>
 
           {role === 'ADMIN' && (
             <>
               <Link
                 href="/admin/leads/import"
-                className="inline-flex items-center justify-center gap-2 min-h-11 px-3 py-1.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 hover:border-surface-600 text-[13px] font-medium shadow-2xs transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-300 hover:border-surface-400 text-[13px] font-medium transition-colors"
               >
-                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                <Upload className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                 <span>{t('pipeline.importCsvBtn')}</span>
               </Link>
               <Button type="button" variant="secondary" size="sm" onClick={handleAdminExportCsv}>
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <Download className="w-3.5 h-3.5 text-surface-500" aria-hidden="true" />
                 <span>{t('pipeline.exportCsvBtn')}</span>
               </Button>
             </>
@@ -770,7 +770,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
           <Link
             href={`${basePath}/create`}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-3 py-1.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 text-[13px] font-medium shadow-2xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 text-[13px] font-medium shadow-2xs transition-colors"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>{t('pipeline.logInquiryBtn')}</span>
@@ -778,8 +778,8 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
         </div>
       </div>
 
-      {/* ─── 6-Metric KPI & SLA Alert Bar ───────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      {/* ─── Unified Hairline KPI & SLA Filter Strip ────────────────── */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden shadow-2xs">
         <button
           type="button"
           onClick={() => {
@@ -787,16 +787,16 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             setStatusFilter('NEW');
             setAssignedFilter('UNASSIGNED');
           }}
-          className={`text-left p-4 rounded-lg border bg-white transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             statusFilter === 'NEW' && assignedFilter === 'UNASSIGNED'
-              ? 'border-primary-500 bg-primary-50/40'
-              : 'border-surface-200 hover:border-surface-300'
+              ? 'bg-primary-50/70 shadow-[inset_0_-2px_0_var(--color-primary-600)]'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-surface-500">
+          <p className="text-xs font-medium text-surface-500 truncate">
             {t('pipeline.kpiNewUnclaimed')}
           </p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-surface-900 mt-1 tabular-nums leading-none">
             {kpis.newUnclaimed}
           </p>
         </button>
@@ -807,19 +807,19 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             clearAllFilters();
             setSlaFilter('ATTENTION');
           }}
-          className={`text-left p-4 rounded-lg border transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             slaFilter === 'ATTENTION'
-              ? 'border-danger-400 bg-danger-50/50'
+              ? 'bg-danger-50/70 shadow-[inset_0_-2px_0_var(--color-danger-600)]'
               : kpis.slaAttention > 0
-              ? 'border-danger-200 bg-danger-50/20 hover:border-danger-300'
-              : 'border-surface-200 bg-white hover:border-surface-300'
+              ? 'bg-danger-50/25 hover:bg-danger-50/50'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-danger-700 flex items-center gap-1">
+          <p className="text-xs font-medium text-danger-700 flex items-center gap-1.5 min-w-0">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('pipeline.kpiSlaAttention')}</span>
           </p>
-          <p className="text-2xl font-semibold text-danger-700 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-danger-700 mt-1 tabular-nums leading-none">
             {kpis.slaAttention}
           </p>
         </button>
@@ -830,17 +830,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             clearAllFilters();
             setFollowUpsDueOnly(true);
           }}
-          className={`text-left p-4 rounded-lg border bg-white transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             followUpsDueOnly
-              ? 'border-warning-400 bg-warning-50/40'
-              : 'border-surface-200 hover:border-surface-300'
+              ? 'bg-warning-50/70 shadow-[inset_0_-2px_0_var(--color-warning-600)]'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-surface-500 flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5 min-w-0">
             <Clock className="w-3.5 h-3.5 text-warning-600 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('pipeline.kpiFollowUpsDue')}</span>
           </p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-surface-900 mt-1 tabular-nums leading-none">
             {kpis.followUpsDue}
           </p>
         </button>
@@ -851,17 +851,17 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             clearAllFilters();
             setTemperatureFilter('HOT');
           }}
-          className={`text-left p-4 rounded-lg border bg-white transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             temperatureFilter === 'HOT'
-              ? 'border-danger-400 bg-danger-50/30'
-              : 'border-surface-200 hover:border-surface-300'
+              ? 'bg-danger-50/60 shadow-[inset_0_-2px_0_var(--color-danger-500)]'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-surface-500 flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5 min-w-0">
             <Flame className="w-3.5 h-3.5 text-danger-600 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('pipeline.kpiHot')}</span>
           </p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-surface-900 mt-1 tabular-nums leading-none">
             {kpis.hotCount}
           </p>
         </button>
@@ -872,16 +872,16 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             clearAllFilters();
             setStatusFilter('QUOTE_SHARED');
           }}
-          className={`text-left p-4 rounded-lg border bg-white transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             statusFilter === 'QUOTE_SHARED'
-              ? 'border-primary-500 bg-primary-50/40'
-              : 'border-surface-200 hover:border-surface-300'
+              ? 'bg-primary-50/70 shadow-[inset_0_-2px_0_var(--color-primary-600)]'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-surface-500">
+          <p className="text-xs font-medium text-surface-500 truncate">
             {t('pipeline.kpiQuoteShared')}
           </p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-surface-900 mt-1 tabular-nums leading-none">
             {kpis.quoteSharedCount}
           </p>
         </button>
@@ -892,178 +892,182 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
             clearAllFilters();
             setStatusFilter('CONVERTED');
           }}
-          className={`text-left p-4 rounded-lg border bg-white transition-colors min-h-11 ${
+          className={`text-start px-4 py-3.5 min-h-11 transition-colors cursor-pointer ${
             statusFilter === 'CONVERTED'
-              ? 'border-success-500 bg-success-50/40'
-              : 'border-surface-200 hover:border-surface-300'
+              ? 'bg-success-50/70 shadow-[inset_0_-2px_0_var(--color-success-600)]'
+              : 'bg-white hover:bg-surface-50'
           }`}
         >
-          <p className="text-xs font-medium text-surface-500 flex items-center gap-1">
+          <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5 min-w-0">
             <CheckCircle2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('pipeline.kpiConverted')}</span>
           </p>
-          <p className="text-2xl font-semibold text-success-700 mt-1 tabular-nums">
+          <p className="text-xl font-semibold text-success-700 mt-1 tabular-nums leading-none">
             {kpis.convertedCount}
           </p>
         </button>
       </div>
 
-      {/* ─── Filter & View Toolbar ──────────────────────────────────── */}
-      <Card padding="sm" className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search
-              className="w-4 h-4 text-surface-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              aria-label={t('pipeline.searchAria')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('pipeline.searchPlaceholder')}
-              className="w-full min-h-11 pl-9 pr-3 py-2 text-sm bg-white border border-surface-400 rounded-md text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
-            />
-          </div>
+      {/* ─── Unified Sheet: Filter Toolbar + Table / Kanban ─────────── */}
+      <div className="bg-white border border-surface-200 rounded-lg shadow-2xs">
+        <div className="px-4 py-3 border-b border-surface-200 space-y-2.5 bg-white rounded-t-lg">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search
+                className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label={t('pipeline.searchAria')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t('pipeline.searchPlaceholder')}
+                className="w-full min-h-11 ps-9 pe-3 py-2 text-sm bg-surface-50/60 focus:bg-white border border-surface-300 hover:border-surface-400 focus:border-primary-600 rounded-md text-surface-900 placeholder:text-surface-500 transition-colors"
+              />
+            </div>
 
-          <div className="w-full sm:w-40">
-            <Select
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={statusFilterOptions}
-              placeholder={t('pipeline.allStages')}
-            />
-          </div>
-          <div className="w-full sm:w-40">
-            <Select
-              value={slaFilter}
-              onChange={setSlaFilter}
-              options={slaOptions}
-              placeholder={t('pipeline.allSlaStates')}
-            />
-          </div>
-          <div className="w-full sm:w-44">
-            <Select
-              value={assignedFilter}
-              onChange={setAssignedFilter}
-              options={coordinatorFilterOptions}
-              searchable={role === 'ADMIN'}
-              placeholder={t('pipeline.ownerPlaceholder')}
-            />
-          </div>
+            <div className="w-full sm:w-40">
+              <Select
+                ariaLabel={t('pipeline.stageFilterAria')}
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={statusFilterOptions}
+                placeholder={t('pipeline.allStages')}
+              />
+            </div>
+            <div className="w-full sm:w-40">
+              <Select
+                ariaLabel={t('pipeline.slaFilterAria')}
+                value={slaFilter}
+                onChange={setSlaFilter}
+                options={slaOptions}
+                placeholder={t('pipeline.allSlaStates')}
+              />
+            </div>
+            <div className="w-full sm:w-44">
+              <Select
+                ariaLabel={t('pipeline.ownerFilterAria')}
+                value={assignedFilter}
+                onChange={setAssignedFilter}
+                options={coordinatorFilterOptions}
+                searchable={role === 'ADMIN'}
+                placeholder={t('pipeline.ownerPlaceholder')}
+              />
+            </div>
 
-          <div className="relative w-full sm:w-auto" ref={moreFiltersContainerRef}>
-            <button
-              ref={moreFiltersButtonRef}
-              type="button"
-              aria-expanded={moreFiltersOpen}
-              aria-controls={moreFiltersPopoverId}
-              onClick={() => setMoreFiltersOpen((prev) => !prev)}
-              className={`w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-2 min-h-11 px-3.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
-                moreFiltersOpen || activeSecondaryFilterCount > 0
-                  ? 'bg-primary-50 border-primary-300 text-primary-900'
-                  : 'bg-white border-surface-400 text-surface-700 hover:bg-surface-50'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('pipeline.moreFiltersBtn')}</span>
-              {activeSecondaryFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-primary-600 text-white text-xs font-semibold tabular-nums">
-                  {activeSecondaryFilterCount}
-                </span>
-              )}
-            </button>
-
-            {moreFiltersOpen && (
-              <div
-                id={moreFiltersPopoverId}
-                role="region"
-                aria-label={t('pipeline.moreFiltersAria')}
-                className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
+            <div className="relative w-full sm:w-auto" ref={moreFiltersContainerRef}>
+              <button
+                ref={moreFiltersButtonRef}
+                type="button"
+                aria-expanded={moreFiltersOpen}
+                aria-controls={moreFiltersPopoverId}
+                onClick={() => setMoreFiltersOpen((prev) => !prev)}
+                className={`w-full sm:w-auto inline-flex items-center justify-center sm:justify-start gap-1.5 min-h-11 px-3 rounded-md border text-[13px] font-medium transition-colors whitespace-nowrap ${
+                  moreFiltersOpen || activeSecondaryFilterCount > 0
+                    ? 'bg-primary-50 border-primary-300 text-primary-800'
+                    : 'bg-white border-surface-300 text-surface-700 hover:bg-surface-50 hover:border-surface-400'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
-                  <div>
-                    <h3 className="text-sm font-semibold text-surface-900">
-                      {t('pipeline.moreFiltersBtn')}
-                    </h3>
-                    <p className="text-xs text-surface-500">
-                      {t('pipeline.moreFiltersDesc')}
-                    </p>
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t('pipeline.moreFiltersBtn')}</span>
+                {activeSecondaryFilterCount > 0 && (
+                  <span className="px-1.5 py-px rounded-full bg-primary-600 text-white text-xs font-semibold tabular-nums leading-4">
+                    {activeSecondaryFilterCount}
+                  </span>
+                )}
+              </button>
+
+              {moreFiltersOpen && (
+                <div
+                  id={moreFiltersPopoverId}
+                  role="region"
+                  aria-label={t('pipeline.moreFiltersAria')}
+                  className="absolute start-0 sm:start-auto sm:end-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] z-30 rounded-lg border border-surface-200 bg-white p-4 shadow-md space-y-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-surface-200">
+                    <div>
+                      <h3 className="text-sm font-semibold text-surface-900">
+                        {t('pipeline.moreFiltersBtn')}
+                      </h3>
+                      <p className="text-xs text-surface-500">
+                        {t('pipeline.moreFiltersDesc')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={t('pipeline.closeFiltersAria')}
+                      onClick={() => {
+                        setMoreFiltersOpen(false);
+                        moreFiltersButtonRef.current?.focus();
+                      }}
+                      className="w-11 h-11 -me-2 inline-flex items-center justify-center rounded-md text-surface-500 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={t('pipeline.closeFiltersAria')}
-                    onClick={() => {
-                      setMoreFiltersOpen(false);
-                      moreFiltersButtonRef.current?.focus();
-                    }}
-                    className="w-11 h-11 -mr-2 inline-flex items-center justify-center rounded-md text-surface-500 hover:text-surface-900 hover:bg-surface-100 transition-colors shrink-0"
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
 
-                <div className="grid grid-cols-1 gap-3">
-                  <Select
-                    label={t('pipeline.sourceLabel')}
-                    value={sourceFilter}
-                    onChange={setSourceFilter}
-                    options={sourceOptions}
-                  />
-                  <Select
-                    label={t('pipeline.specialtyLabel')}
-                    value={specialtyFilter}
-                    onChange={setSpecialtyFilter}
-                    options={specialtyOptions}
-                  />
-                  <Select
-                    label={t('pipeline.partnerLabel')}
-                    value={partnerFilter}
-                    onChange={setPartnerFilter}
-                    options={partnerOptions}
-                    searchable
-                  />
-                  <Select
-                    label={t('pipeline.temperatureLabel')}
-                    value={temperatureFilter}
-                    onChange={setTemperatureFilter}
-                    options={temperatureOptions}
-                  />
-                </div>
+                  <div className="grid grid-cols-1 gap-3">
+                    <Select
+                      label={t('pipeline.sourceLabel')}
+                      value={sourceFilter}
+                      onChange={setSourceFilter}
+                      options={sourceOptions}
+                    />
+                    <Select
+                      label={t('pipeline.specialtyLabel')}
+                      value={specialtyFilter}
+                      onChange={setSpecialtyFilter}
+                      options={specialtyOptions}
+                    />
+                    <Select
+                      label={t('pipeline.partnerLabel')}
+                      value={partnerFilter}
+                      onChange={setPartnerFilter}
+                      options={partnerOptions}
+                      searchable
+                    />
+                    <Select
+                      label={t('pipeline.temperatureLabel')}
+                      value={temperatureFilter}
+                      onChange={setTemperatureFilter}
+                      options={temperatureOptions}
+                    />
+                  </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-200">
-                  <button
-                    type="button"
-                    onClick={clearSecondaryFilters}
-                    disabled={activeSecondaryFilterCount === 0}
-                    className="min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent transition-colors"
-                  >
-                    {t('pipeline.clearSecondaryFilters')}
-                  </button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setMoreFiltersOpen(false);
-                      moreFiltersButtonRef.current?.focus();
-                    }}
-                  >
-                    {t('pipeline.doneBtn')}
-                  </Button>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-surface-200">
+                    <button
+                      type="button"
+                      onClick={clearSecondaryFilters}
+                      disabled={activeSecondaryFilterCount === 0}
+                      className="min-h-11 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:text-primary-800 hover:bg-primary-50 disabled:text-surface-400 disabled:hover:bg-transparent transition-colors"
+                    >
+                      {t('pipeline.clearSecondaryFilters')}
+                    </button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setMoreFiltersOpen(false);
+                        moreFiltersButtonRef.current?.focus();
+                      }}
+                    >
+                      {t('pipeline.doneBtn')}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0 ms-auto">
-            <div className="inline-flex p-1 rounded-md bg-surface-100 border border-surface-200">
+            <div className="inline-flex p-0.5 rounded-md bg-surface-100 border border-surface-200 shrink-0 ms-auto">
               <button
                 type="button"
+                aria-pressed={viewMode === 'TABLE'}
                 onClick={() => setViewMode('TABLE')}
-                className={`min-h-10 px-3 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-11 lg:min-h-9 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   viewMode === 'TABLE'
-                    ? 'bg-white text-primary-900 border border-surface-200 shadow-2xs'
+                    ? 'bg-white text-surface-900 shadow-2xs'
                     : 'text-surface-600 hover:text-surface-900'
                 }`}
               >
@@ -1072,10 +1076,11 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === 'KANBAN'}
                 onClick={() => setViewMode('KANBAN')}
-                className={`min-h-10 px-3 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-11 lg:min-h-9 px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   viewMode === 'KANBAN'
-                    ? 'bg-white text-primary-900 border border-surface-200 shadow-2xs'
+                    ? 'bg-white text-surface-900 shadow-2xs'
                     : 'text-surface-600 hover:text-surface-900'
                 }`}
               >
@@ -1084,89 +1089,93 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               </button>
             </div>
           </div>
-        </div>
 
-        {selectedLeadIds.length > 0 && (
-          <div className="p-3 rounded-md bg-primary-50/70 border border-primary-200 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-primary-900 tabular-nums">
-              {selectedLeadIds.length === 1
-                ? t('pipeline.selectedOne')
-                : t('pipeline.selectedMany', { count: selectedLeadIds.length })}
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                isLoading={bulkBusy}
-                onClick={handleBulkClaim}
-              >
-                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t('pipeline.claimSelectedBtn')}</span>
-              </Button>
-              <div className="flex items-center gap-1.5">
-                <Select
-                  ariaLabel={t('pipeline.bulkStageAria')}
-                  value={bulkTargetStage}
-                  onChange={(val) => setBulkTargetStage(val)}
-                  disabled={bulkBusy}
-                  className="min-w-[165px]"
-                  options={LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => ({
-                    value: st,
-                    label: getStatusLabel(st),
-                  }))}
-                />
+          {selectedLeadIds.length > 0 && (
+            <div className="px-3 py-2 rounded-md bg-primary-50/70 border border-primary-200 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-primary-900 tabular-nums">
+                {selectedLeadIds.length === 1
+                  ? t('pipeline.selectedOne')
+                  : t('pipeline.selectedMany', { count: selectedLeadIds.length })}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
+                  variant="secondary"
                   isLoading={bulkBusy}
-                  onClick={handleBulkStageMove}
+                  onClick={handleBulkClaim}
                 >
-                  {t('pipeline.applyStageBtn')}
+                  <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('pipeline.claimSelectedBtn')}</span>
+                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    ariaLabel={t('pipeline.bulkStageAria')}
+                    value={bulkTargetStage}
+                    onChange={(val) => setBulkTargetStage(val)}
+                    disabled={bulkBusy}
+                    className="min-w-[165px]"
+                    options={LEAD_STATUSES.filter((s) => s !== 'CONVERTED' && s !== 'LOST').map((st) => ({
+                      value: st,
+                      label: getStatusLabel(st),
+                    }))}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    isLoading={bulkBusy}
+                    onClick={handleBulkStageMove}
+                  >
+                    {t('pipeline.applyStageBtn')}
+                  </Button>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={bulkBusy}
+                  onClick={() => setSelectedLeadIds([])}
+                >
+                  {t('pipeline.clearBtn')}
                 </Button>
               </div>
-              <Button
+            </div>
+          )}
+
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between text-xs text-surface-600 pt-0.5">
+              <span className="tabular-nums">
+                {t(meta.total === 1 ? 'pipeline.showingOfTotalOne' : 'pipeline.showingOfTotalMany', {
+                  count: leads.length,
+                  total: meta.total,
+                })}
+              </span>
+              <button
                 type="button"
-                size="sm"
-                variant="ghost"
-                disabled={bulkBusy}
-                onClick={() => setSelectedLeadIds([])}
+                onClick={clearAllFilters}
+                className="text-primary-700 hover:text-primary-800 font-medium min-h-9 px-2 rounded-md hover:bg-primary-50/70 transition-colors"
               >
-                {t('pipeline.clearBtn')}
-              </Button>
+                {t('pipeline.clearAllFilters')}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ─── Pipeline Content ───────────────────────────────────────── */}
+        {loading ? (
+          <div className="py-16 text-center">
+            <div className="inline-flex items-center gap-2.5 text-xs text-surface-500">
+              <div
+                role="status"
+                className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+              >
+                <span className="sr-only">{t('pipeline.loading')}</span>
+              </div>
+              <span>{t('pipeline.loading')}</span>
             </div>
           </div>
-        )}
-
-        {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-1 text-xs text-surface-600">
-            <span className="tabular-nums">
-              {t(meta.total === 1 ? 'pipeline.showingOfTotalOne' : 'pipeline.showingOfTotalMany', {
-                count: leads.length,
-                total: meta.total,
-              })}
-            </span>
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="text-primary-700 hover:text-primary-800 font-medium min-h-10 px-2"
-            >
-              {t('pipeline.clearAllFilters')}
-            </button>
-          </div>
-        )}
-      </Card>
-
-      {/* ─── Pipeline Content ───────────────────────────────────────── */}
-      {loading ? (
-        <Card className="py-16 text-center">
-          <div className="inline-flex items-center gap-2.5 text-xs text-surface-500">
-            <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-            <span>{t('pipeline.loading')}</span>
-          </div>
-        </Card>
-      ) : viewMode === 'KANBAN' ? (
-        <div className="space-y-3 min-w-0">
+        ) : viewMode === 'KANBAN' ? (
+          <div className="p-4 space-y-3 min-w-0 bg-surface-50/50">
           {meta.total > leads.length && (
             <div className="p-3 rounded-md bg-info-50 border border-info-200 text-xs text-info-900 flex flex-wrap items-center justify-between gap-2">
               <span className="tabular-nums">
@@ -1332,9 +1341,10 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
 
                               <Link
                                 href={`${basePath}/${lead.id}`}
-                                className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors shrink-0"
+                                className="inline-flex items-center justify-center gap-1 min-h-11 lg:min-h-9 px-2.5 rounded-md bg-white hover:bg-surface-100 text-surface-800 text-xs font-medium border border-surface-300 transition-colors shrink-0"
                               >
-                                {t('pipeline.openDossierBtn')}
+                                <span>{t('pipeline.openDossierBtn')}</span>
+                                <ChevronRight className="w-3.5 h-3.5 text-surface-400 rtl-flip" aria-hidden="true" />
                               </Link>
                             </div>
                           </div>
@@ -1348,27 +1358,29 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
           </div>
         </div>
       ) : (
-        <Card padding="none" className="overflow-hidden">
+        <div>
           <Table>
             <TableHeader>
               <TableRow hover={false}>
-                <TableHead className="w-9 px-2.5">
-                  <input
-                    type="checkbox"
-                    aria-label={t('pipeline.selectAllAria')}
-                    checked={
-                      selectableLeads.length > 0 &&
-                      selectedLeadIds.length === selectableLeads.length
-                    }
-                    onChange={toggleSelectAllVisible}
-                    className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
-                  />
+                <TableHead className="w-11 px-1.5">
+                  <label className="inline-flex items-center justify-center w-11 h-11 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      aria-label={t('pipeline.selectAllAria')}
+                      checked={
+                        selectableLeads.length > 0 &&
+                        selectedLeadIds.length === selectableLeads.length
+                      }
+                      onChange={toggleSelectAllVisible}
+                      className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
+                    />
+                  </label>
                 </TableHead>
                 <TableHead className="px-3">{t('pipeline.colLeadNationality')}</TableHead>
                 <TableHead className="px-3">{t('pipeline.colClinicalQuote')}</TableHead>
                 <TableHead className="px-3">{t('pipeline.colStageSource')}</TableHead>
                 <TableHead className="px-3">{t('pipeline.colSlaFollowUp')}</TableHead>
-                <TableHead align="end" className="px-3">
+                <TableHead align="end" className="px-4">
                   {t('pipeline.colActions')}
                 </TableHead>
               </TableRow>
@@ -1379,126 +1391,156 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                   <TableCell
                     colSpan={6}
                     align="center"
+                    dataLabel={t('pipeline.colLeadNationality')}
                     className="px-5 py-12 text-xs text-surface-500"
                   >
                     {t('pipeline.emptyTable')}
                   </TableCell>
                 </TableRow>
               ) : (
-                leads.map((lead) => (
-                  <TableRow key={lead.id}>
-                    <TableCell className="px-2.5 py-3 align-top">
-                      {lead.status !== 'CONVERTED' && (
-                        <input
-                          type="checkbox"
-                          aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
-                          checked={selectedLeadIds.includes(lead.id)}
-                          onChange={() => toggleSelectLead(lead.id)}
-                          className="w-4 h-4 mt-1 rounded accent-primary-600 cursor-pointer"
-                        />
-                      )}
-                    </TableCell>
+                leads.map((lead) => {
+                  const initials =
+                    lead.fullName
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0]?.toUpperCase() || '')
+                      .join('') || 'L';
 
-                    <TableCell className="px-3 py-3 align-top max-w-[180px]">
-                      <p className="font-mono text-xs text-surface-500 truncate">
-                        {lead.referenceNo}
-                      </p>
-                      <Link
-                        href={`${basePath}/${lead.id}`}
-                        className="block text-sm font-semibold text-surface-900 hover:text-primary-700 transition-colors truncate"
-                      >
-                        {lead.fullName}
-                      </Link>
-                      <p className="text-xs text-surface-500 mt-0.5 truncate">
-                        {lead.nationality}
-                        {lead.preferredLanguage
-                          ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
-                          : ''}
-                      </p>
-                    </TableCell>
+                  return (
+                    <TableRow key={lead.id}>
+                      <TableCell dataLabel={t('pipeline.selectAllAria')} className="px-1.5 py-2 align-middle">
+                        {lead.status !== 'CONVERTED' && (
+                          <label className="inline-flex items-center justify-center w-11 h-11 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              aria-label={t('pipeline.selectLeadAria', { name: lead.fullName })}
+                              checked={selectedLeadIds.includes(lead.id)}
+                              onChange={() => toggleSelectLead(lead.id)}
+                              className="w-4 h-4 rounded accent-primary-600 cursor-pointer"
+                            />
+                          </label>
+                        )}
+                      </TableCell>
 
-                    <TableCell className="px-3 py-3 align-top max-w-[200px]">
-                      <p className="text-xs font-medium text-surface-800 truncate">
-                        {lead.specialtyInterest
-                          ? getSpecialtyLabel(lead.specialtyInterest)
-                          : t('pipeline.generalInquiry')}
-                      </p>
-                      <p className="text-xs text-surface-500 line-clamp-1 mt-0.5">
-                        {lead.medicalCondition}
-                      </p>
-                      {lead.preliminaryQuoteUsd && (
-                        <p className="text-xs font-medium text-primary-800 mt-0.5 tabular-nums">
-                          {t('pipeline.estPrefix', {
-                            amount: formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag),
-                          })}
-                        </p>
-                      )}
-                    </TableCell>
+                      <TableCell dataLabel={t('pipeline.colLeadNationality')} className="px-3 py-2.5 align-middle max-w-[230px]">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-md bg-surface-100 border border-surface-200 text-xs font-semibold text-surface-700 shrink-0"
+                          >
+                            {initials}
+                          </span>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Link
+                                href={`${basePath}/${lead.id}`}
+                                className="text-sm font-semibold text-surface-900 hover:text-primary-700 transition-colors truncate"
+                              >
+                                {lead.fullName}
+                              </Link>
+                            </div>
+                            <p className="text-xs text-surface-500 truncate tabular-nums">
+                              <span className="font-mono text-surface-500">{lead.referenceNo}</span>
+                              {' · '}
+                              {lead.nationality}
+                              {lead.preferredLanguage
+                                ? ` · ${getLanguageLabel(lead.preferredLanguage)}`
+                                : ''}
+                            </p>
+                          </div>
+                        </div>
+                      </TableCell>
 
-                    <TableCell className="px-3 py-3 align-top space-y-1 max-w-[185px]">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <LeadStatusBadge status={lead.status} />
-                        <LeadTemperatureBadge
-                          temperature={lead.temperature}
-                          score={lead.leadScore}
-                        />
-                      </div>
-                      <p className="text-xs text-surface-500 truncate">
-                        {getSourceLabel(lead.source)}
-                        {lead.referralPartner ? ` · ${lead.referralPartner.code}` : ''}
-                      </p>
-                    </TableCell>
+                      <TableCell dataLabel={t('pipeline.colClinicalQuote')} className="px-3 py-2.5 align-middle max-w-[215px]">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <p className="text-[13px] font-medium text-surface-800 truncate">
+                              {lead.specialtyInterest
+                                ? getSpecialtyLabel(lead.specialtyInterest)
+                                : t('pipeline.generalInquiry')}
+                            </p>
+                            {lead.preliminaryQuoteUsd && (
+                              <span className="text-xs font-semibold text-primary-700 tabular-nums shrink-0">
+                                {formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-surface-500 truncate">
+                            {lead.medicalCondition}
+                          </p>
+                        </div>
+                      </TableCell>
 
-                    <TableCell className="px-3 py-3 align-top space-y-1 max-w-[175px]">
-                      <LeadSlaBadge
-                        firstResponseDueAt={lead.firstResponseDueAt}
-                        firstRespondedAt={lead.firstRespondedAt}
-                        status={lead.status}
-                        slaState={lead.slaState}
-                        nowMs={nowMs}
-                      />
-                      {lead.nextFollowUpAt && (
-                        <p className="text-xs text-surface-500 tabular-nums truncate">
-                          {t('pipeline.nextFollowUpPrefix', {
-                            date: formatDateTimeShort(lead.nextFollowUpAt, locale),
-                          })}
-                        </p>
-                      )}
-                      <p className="text-xs text-surface-600 truncate">
-                        {lead.assignedManager?.fullName || t('pipeline.unclaimedPoolBadge')}
-                      </p>
-                    </TableCell>
+                      <TableCell dataLabel={t('pipeline.colStageSource')} className="px-3 py-2.5 align-middle max-w-[200px]">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <LeadStatusBadge status={lead.status} />
+                            <LeadTemperatureBadge
+                              temperature={lead.temperature}
+                              score={lead.leadScore}
+                              compact
+                            />
+                          </div>
+                          <p className="text-xs text-surface-500 truncate">
+                            {getSourceLabel(lead.source)}
+                            {lead.referralPartner ? ` · ${lead.referralPartner.code}` : ''}
+                          </p>
+                        </div>
+                      </TableCell>
 
-                    <TableCell align="end" className="px-3 py-3 align-top">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        {!lead.assignedManagerId &&
-                          lead.status !== 'CONVERTED' &&
-                          lead.status !== 'LOST' && (
-                            <button
-                              type="button"
-                              disabled={claimingId === lead.id}
-                              onClick={() => requestClaimLead(lead)}
-                              className="inline-flex items-center justify-center min-h-10 px-2.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
-                            >
-                              {t('pipeline.claimBtn')}
-                            </button>
-                          )}
-                        <Link
-                          href={`${basePath}/${lead.id}`}
-                          className="inline-flex items-center justify-center min-h-10 px-2.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 transition-colors whitespace-nowrap"
-                        >
-                          {t('pipeline.openDossierBtn')}
-                        </Link>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
+                      <TableCell dataLabel={t('pipeline.colSlaFollowUp')} className="px-3 py-2.5 align-middle max-w-[190px]">
+                        <div className="space-y-0.5 min-w-0">
+                          <div>
+                            <LeadSlaBadge
+                              firstResponseDueAt={lead.firstResponseDueAt}
+                              firstRespondedAt={lead.firstRespondedAt}
+                              status={lead.status}
+                              slaState={lead.slaState}
+                              nowMs={nowMs}
+                            />
+                          </div>
+                          <p className="text-xs text-surface-500 tabular-nums truncate">
+                            {lead.assignedManager?.fullName || t('pipeline.unclaimedPoolBadge')}
+                            {lead.nextFollowUpAt
+                              ? ` · ${formatDateTimeShort(lead.nextFollowUpAt, locale)}`
+                              : ''}
+                          </p>
+                        </div>
+                      </TableCell>
+
+                      <TableCell align="end" dataLabel={t('pipeline.colActions')} className="px-4 py-2.5 align-middle">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {!lead.assignedManagerId &&
+                            lead.status !== 'CONVERTED' &&
+                            lead.status !== 'LOST' && (
+                              <button
+                                type="button"
+                                disabled={claimingId === lead.id}
+                                onClick={() => requestClaimLead(lead)}
+                                className="inline-flex items-center justify-center min-h-11 lg:min-h-9 px-2.5 rounded-md bg-primary-50 hover:bg-primary-100 text-primary-800 border border-primary-200 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+                              >
+                                {t('pipeline.claimBtn')}
+                              </button>
+                            )}
+                          <Link
+                            href={`${basePath}/${lead.id}`}
+                            className="inline-flex items-center justify-center gap-1 min-h-11 lg:min-h-9 px-2.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 hover:text-surface-900 border border-surface-300 hover:border-surface-400 text-xs font-medium transition-colors whitespace-nowrap"
+                          >
+                            <span>{t('pipeline.openDossierBtn')}</span>
+                            <ChevronRight className="w-3.5 h-3.5 text-surface-400 rtl-flip" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
 
           {totalPages > 1 && (
-            <div className="px-5 py-3 border-t border-surface-200 flex items-center justify-between text-xs text-surface-600">
+            <div className="px-4 py-3 border-t border-surface-200 bg-surface-50/50 rounded-b-lg flex items-center justify-between text-xs text-surface-600">
               <span className="tabular-nums">
                 {t('pipeline.paginationText', {
                   page: meta.page,
@@ -1528,8 +1570,9 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               </div>
             </div>
           )}
-        </Card>
+        </div>
       )}
+      </div>
 
       {(() => {
         if (!pendingConfirm) {

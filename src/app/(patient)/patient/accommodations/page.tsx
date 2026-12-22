@@ -125,6 +125,7 @@ export default function PatientAccommodationsPage() {
 
   const [cancelTargetBooking, setCancelTargetBooking] = useState<Booking | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
 
   const [defaultDates] = useState(() => getDefaultStayDates());
   const [checkInDate, setCheckInDate] = useState(defaultDates.checkInDate);
@@ -453,6 +454,7 @@ export default function PatientAccommodationsPage() {
                 const imageList = Array.isArray(hotel.images) ? hotel.images : [];
                 const amenityList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
                 const safeImg = getSafeImageUrl(imageList[0] || DEFAULT_IMAGE_URL);
+                const showImage = Boolean(safeImg) && !failedImageIds.has(hotel.id);
 
                 return (
                   <Card
@@ -462,12 +464,29 @@ export default function PatientAccommodationsPage() {
                     className="overflow-hidden flex flex-col justify-between"
                   >
                     <div>
-                      <div
-                        role="img"
-                        aria-label={hotel.name}
-                        className="relative h-44 w-full bg-surface-100 bg-cover bg-center overflow-hidden border-b border-surface-200"
-                        style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
-                      >
+                      <div className="relative h-44 w-full bg-surface-100 overflow-hidden border-b border-surface-200 flex items-center justify-center">
+                        {showImage ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={safeImg!}
+                            alt={hotel.name}
+                            loading="lazy"
+                            onError={() =>
+                              setFailedImageIds((prev) => {
+                                if (prev.has(hotel.id)) return prev;
+                                const next = new Set(prev);
+                                next.add(hotel.id);
+                                return next;
+                              })
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center gap-1.5 text-surface-500">
+                            <Building2 className="w-8 h-8" aria-hidden="true" />
+                            <span className="text-xs font-medium">{t('partnerHotelTag')}</span>
+                          </div>
+                        )}
                         <div className="absolute top-2.5 end-2.5 bg-surface-900/85 text-white px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1">
                           <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
                           <span>{hotel.starRating}.0</span>
@@ -697,7 +716,7 @@ export default function PatientAccommodationsPage() {
                 },
                 {
                   label: t('confirmGuestsTotal'),
-                  value: `${Number(numGuests) || 2} · ${format(stayPreview.totalUsd, undefined, { sourceCurrency: 'USD' })} (${roomType})`,
+                  value: `${Number(numGuests) || 2} · ${format(stayPreview.totalUsd, undefined, { sourceCurrency: 'USD' })} (${roomTypeOptions.find((o) => o.value === roomType)?.label || roomType})`,
                 },
               ] satisfies ConfirmDialogDetail[])
             : undefined

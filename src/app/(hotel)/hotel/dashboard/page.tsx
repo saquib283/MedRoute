@@ -68,6 +68,7 @@ export default function HotelDashboardPage() {
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [referenceNowMs, setReferenceNowMs] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [queueFilter, setQueueFilter] = useState<'ALL' | 'FORM_C' | 'ARRIVAL' | 'IN_HOUSE'>('ALL');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
@@ -78,16 +79,21 @@ export default function HotelDashboardPage() {
 
   const loadDashboard = useCallback(async () => {
     try {
+      setErrorMessage(null);
       const res = await fetch('/api/v1/hotel/dashboard');
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         setReferenceNowMs(Date.now());
         setData(json.data as DashboardPayload);
       } else {
-        toast.error(translateApiError(json.error, tErrors, t('loadError')));
+        const msg = translateApiError(json.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('networkError'));
+      const msg = t('networkError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -96,18 +102,24 @@ export default function HotelDashboardPage() {
   useEffect(() => {
     let active = true;
     fetch('/api/v1/hotel/dashboard')
-      .then((res) => res.json())
-      .then((json) => {
+      .then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => ({})) }))
+      .then(({ ok, json }) => {
         if (!active) return;
-        if (json.success && json.data) {
+        if (ok && json.success && json.data) {
           setReferenceNowMs(Date.now());
           setData(json.data as DashboardPayload);
         } else {
-          toast.error(translateApiError(json.error, tErrors, t('loadError')));
+          const msg = translateApiError(json.error, tErrors, t('loadError'));
+          setErrorMessage(msg);
+          toast.error(msg);
         }
       })
       .catch(() => {
-        if (active) toast.error(t('networkError'));
+        if (active) {
+          const msg = t('networkError');
+          setErrorMessage(msg);
+          toast.error(msg);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -151,8 +163,8 @@ export default function HotelDashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bookingId, status: nextStatus }),
       });
-      const json = await res.json();
-      if (!json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
         toast.error(translateApiError(json.error, tErrors, t('updateFailed')));
         return;
       }
@@ -163,18 +175,18 @@ export default function HotelDashboardPage() {
           t('statusToast', { status: localizeEnumLabel(nextStatus, tEnums, 'status') })
         );
       }
+      setPendingQuickConfirm(null);
       await loadDashboard();
     } catch {
       toast.error(t('updateNetworkError'));
     } finally {
       setUpdatingBookingId(null);
-      setPendingQuickConfirm(null);
     }
   };
 
   if (loading) {
     return (
-      <div className="space-y-6">
+      <div role="status" aria-busy="true" aria-label={t('dispatchQueueTitle')} className="space-y-6">
         <div className="h-16 bg-surface-150 rounded-lg animate-pulse" />
         <div className="h-20 bg-surface-150 rounded-lg animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -182,6 +194,19 @@ export default function HotelDashboardPage() {
           <div className="lg:col-span-5 h-96 bg-surface-150 rounded-lg animate-pulse" />
         </div>
       </div>
+    );
+  }
+
+  if (errorMessage && !data) {
+    return (
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+          <Button size="sm" variant="secondary" onClick={() => { setLoading(true); void loadDashboard(); }}>
+            {t('retry')}
+          </Button>
+        </div>
+      </Card>
     );
   }
 
@@ -487,6 +512,7 @@ export default function HotelDashboardPage() {
                     >
                       <button
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedEntryId(entry.id)}
                         className="flex-1 min-w-0 text-start focus:outline-none min-h-[44px] flex flex-col justify-center"
                       >
@@ -503,7 +529,11 @@ export default function HotelDashboardPage() {
                           {entry.guestName}
                         </p>
                         <p className="text-xs text-surface-600 mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2">
-                          <span>{entry.roomLabel}</span>
+                          <span>
+                            {entry.alert && !entry.booking
+                              ? localizeEnumLabel(entry.alert.visaType, tEnums, 'label')
+                              : entry.roomLabel}
+                          </span>
                           {entry.deadlineHours !== null ? (
                             <span
                               className={

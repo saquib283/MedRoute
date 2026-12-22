@@ -4,6 +4,7 @@
  */
 
 import { NextRequest } from 'next/server';
+import QRCode from 'qrcode';
 import prisma from '@/lib/prisma';
 import { generateTOTPSecret, encrypt } from '@/lib/auth';
 import { apiSuccess, apiError } from '@/lib/api/response';
@@ -105,9 +106,21 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.TOTP_ALREADY_ENABLED, '2FA is already enabled', 409);
     }
 
+    // Generate QR code locally on the server so the TOTP secret never leaves to a third party
+    const qrCodeDataUrl = await QRCode.toDataURL(uri, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 220,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    });
+
     return apiSuccess({
-      totpUri: uri, // For QR code generation on the frontend
-      secret,       // Manual entry fallback
+      totpUri: uri,  // Provisioning URI fallback
+      secret,        // Manual entry fallback
+      qrCodeDataUrl, // PNG data URL for instant scanning
     });
   } catch (error) {
     console.error('[2FA Setup Error]', error);

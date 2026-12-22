@@ -6,13 +6,14 @@
  * Care Team (Coordinator, Assigned Hospital, Attending Specialist), and Care Roadmap.
  */
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { localizeEnumLabel } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { usePatientSession } from '../patient-session-context';
 import {
   CheckCircle2,
@@ -30,7 +31,7 @@ import {
   FitToFlyData,
 } from '@/components/clinical/ClinicalRoadmapTree';
 import { PatientNextActionCard } from '@/components/clinical/PatientNextActionCard';
-import { CASE_PHASE_GROUPS, CASE_STATUS_LABELS, getCasePhaseIndex } from '@/lib/constants';
+import { CASE_PHASE_GROUPS, getCasePhaseIndex } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import type {
   FollowUpMilestone,
@@ -101,7 +102,9 @@ export default function PatientDashboard() {
   const [appointmentsCount, setAppointmentsCount] = useState(0);
   const [documentsCount, setDocumentsCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSwitchingCase, setIsSwitchingCase] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const caseSwitchSeqRef = useRef(0);
   const [requestedModal, setRequestedModal] = useState<
     'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL' | null
   >(null);
@@ -159,12 +162,8 @@ export default function PatientDashboard() {
       }
 
       if (primaryCase?.id) {
-        const initialId =
-          selectedCaseId && allCases.some((c) => c.id === selectedCaseId)
-            ? selectedCaseId
-            : primaryCase.id;
         try {
-          const lifecycleRes = await fetch(`/api/v1/cases/${initialId}/lifecycle`);
+          const lifecycleRes = await fetch(`/api/v1/cases/${primaryCase.id}/lifecycle`);
           if (lifecycleRes.ok) {
             const lifecycleJson = await lifecycleRes.json();
             if (lifecycleJson.success && lifecycleJson.data) {
@@ -185,18 +184,21 @@ export default function PatientDashboard() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedCaseId]);
+  }, []);
 
   const handleSelectCase = useCallback(
     async (nextCaseId: string) => {
+      if (!nextCaseId || nextCaseId === selectedCaseId) return;
+      const seq = ++caseSwitchSeqRef.current;
       setSelectedCaseId(nextCaseId);
       const found = cases.find((c) => c.id === nextCaseId) || null;
       setActiveCase(found);
       setLifecycleSnapshot(null);
       if (!found) return;
+      setIsSwitchingCase(true);
       try {
         const lifecycleRes = await fetch(`/api/v1/cases/${found.id}/lifecycle`);
-        if (lifecycleRes.ok) {
+        if (lifecycleRes.ok && seq === caseSwitchSeqRef.current) {
           const lifecycleJson = await lifecycleRes.json();
           if (lifecycleJson.success && lifecycleJson.data) {
             setLifecycleSnapshot(lifecycleJson.data as LifecycleSnapshotResponse);
@@ -204,9 +206,13 @@ export default function PatientDashboard() {
         }
       } catch (lifecycleErr) {
         console.error('Failed to fetch selected case lifecycle snapshot', lifecycleErr);
+      } finally {
+        if (seq === caseSwitchSeqRef.current) {
+          setIsSwitchingCase(false);
+        }
       }
     },
-    [cases]
+    [cases, selectedCaseId]
   );
 
   useEffect(() => {
@@ -328,26 +334,20 @@ export default function PatientDashboard() {
             {t('subtitle')}
           </p>
           {cases.length > 1 && (
-            <div className="mt-3 flex items-center gap-2">
-              <label
-                htmlFor="patient-dashboard-case-selector"
-                className="text-xs font-medium text-surface-600"
-              >
-                {t('currentStageLabel')}
-              </label>
-              <select
-                id="patient-dashboard-case-selector"
+            <div className="mt-3 max-w-sm">
+              <Select
+                ariaLabel={
+                  t.has('selectCaseAria') ? t('selectCaseAria') : 'Select active care case'
+                }
                 value={selectedCaseId}
-                onChange={(e) => void handleSelectCase(e.target.value)}
-                className="min-h-10 px-3 py-1.5 rounded-md border border-surface-300 bg-white text-xs font-medium text-surface-900 focus:outline-none focus:border-primary-600"
-              >
-                {cases.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    #{c.id.slice(0, 8)} · {c.hospital?.name ? `${c.hospital.name} · ` : ''}
-                    {localizeEnumLabel(c.status, tEnums, 'status')}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => void handleSelectCase(val)}
+                options={cases.map((c) => ({
+                  value: c.id,
+                  label: `#${c.id.slice(0, 8)} · ${
+                    c.hospital?.name ? `${c.hospital.name} · ` : ''
+                  }${localizeEnumLabel(c.status, tEnums, 'status')}`,
+                }))}
+              />
             </div>
           )}
         </div>
@@ -406,7 +406,27 @@ export default function PatientDashboard() {
       )}
 
       {/* ─── Primary Above-the-Fold Focus: Next Actions + Assigned Care Team ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {isSwitchingCase && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-surface-100 border border-surface-200 text-xs font-medium text-surface-700"
+        >
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary-600" aria-hidden="true" />
+          <span>
+            {t.has('switchingCaseStatus')
+              ? t('switchingCaseStatus')
+              : 'Updating case overview…'}
+          </span>
+        </div>
+      )}
+
+      <div
+        aria-busy={isSwitchingCase}
+        className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-opacity duration-150 ${
+          isSwitchingCase ? 'opacity-60' : 'opacity-100'
+        }`}
+      >
         <PatientNextActionCard
           caseId={activeCase?.id}
           caseStatus={effectiveCaseStatus}
@@ -565,9 +585,9 @@ export default function PatientDashboard() {
           </div>
 
           {activeCase ? (
-            <div className="relative pl-6 sm:pl-0 py-2">
-              <div className="hidden sm:block absolute top-6 left-[8%] right-[8%] h-px bg-surface-200 -z-10" />
-              <div className="sm:hidden absolute left-3 top-4 bottom-4 w-px bg-surface-200" />
+            <div className="relative ps-6 sm:ps-0 py-2">
+              <div className="hidden sm:block absolute top-6 start-[8%] end-[8%] h-px bg-surface-200 -z-10" />
+              <div className="sm:hidden absolute start-3 top-4 bottom-4 w-px bg-surface-200" />
 
               <div className="grid grid-cols-1 sm:grid-cols-6 gap-5 sm:gap-3">
                 {CASE_PHASE_GROUPS.map((step, idx) => {

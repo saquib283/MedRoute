@@ -12,7 +12,6 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
-import { DatePicker } from '@/components/ui/DatePicker';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -76,15 +75,11 @@ export default function AdminUsersPage() {
   const [formData, setFormData] = useState({
     email: '',
     fullName: '',
-    password: '',
     role: 'MANAGER',
     hospitalId: '',
     hotelId: '',
     phone: '',
     isActive: true,
-    nationality: '',
-    passportNo: '',
-    dob: '',
   });
   const [hospitals, setHospitals] = useState<Array<{ id: string; name: string; city?: string }>>([]);
   const [hotels, setHotels] = useState<Array<{ id: string; name: string; city?: string }>>([]);
@@ -112,10 +107,7 @@ export default function AdminUsersPage() {
   const [confirmTransferOpen, setConfirmTransferOpen] = useState(false);
   const userNameId = useId();
   const userEmailId = useId();
-  const userPassId = useId();
   const userPhoneId = useId();
-  const userNatId = useId();
-  const userPassportId = useId();
   const isActiveId = useId();
 
   // Fetch managers list
@@ -260,68 +252,36 @@ export default function AdminUsersPage() {
     setFormData({
       email: user.email,
       fullName: user.fullName,
-      password: '',
       role: user.role,
       hospitalId: user.hospitalId || '',
       hotelId: user.hotelId || '',
       phone: user.phone || '',
       isActive: user.isActive,
-      nationality: '',
-      passportNo: '',
-      dob: '',
     });
     setShowModal(true);
   };
 
   const executeSaveUser = async () => {
+    if (!editingUser) return;
     setSaving(true);
     try {
-      if (editingUser) {
-        const res = await fetch('/api/v1/admin/users', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: editingUser.id,
-            fullName: formData.fullName,
-            email: formData.email,
-            phone: formData.phone,
-            role: formData.role,
-            hospitalId: formData.role === 'HOSPITAL' ? formData.hospitalId || null : null,
-            hotelId: formData.role === 'HOTEL' ? formData.hotelId || null : null,
-            isActive: formData.isActive,
-          }),
-        });
-        const data = await res.json();
-        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('updateFailed'))); return; }
-        toast.success(t('updatedSuccess'));
-      } else {
-        const payload: Record<string, unknown> = {
-          email: formData.email,
+      const res = await fetch('/api/v1/admin/users', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingUser.id,
           fullName: formData.fullName,
-          password: formData.password,
+          email: formData.email,
+          phone: formData.phone,
           role: formData.role,
-          phone: formData.phone || undefined,
-        };
-        if (formData.role === 'HOSPITAL') {
-          payload.hospitalId = formData.hospitalId;
-        }
-        if (formData.role === 'HOTEL') {
-          payload.hotelId = formData.hotelId;
-        }
-        if (formData.role === 'PATIENT') {
-          payload.nationality = formData.nationality;
-          payload.passportNo = formData.passportNo;
-          payload.dob = formData.dob;
-        }
-        const res = await fetch('/api/v1/admin/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('createFailed'))); return; }
-        toast.success(formData.role === 'PATIENT' ? t('patientOnboarded') : t('userCreated'));
-      }
+          hospitalId: formData.role === 'HOSPITAL' ? formData.hospitalId || null : null,
+          hotelId: formData.role === 'HOTEL' ? formData.hotelId || null : null,
+          isActive: formData.isActive,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) { toast.error(translateApiError(data.error, tErrors, t('updateFailed'))); return; }
+      toast.success(t('updatedSuccess'));
       setShowModal(false);
       fetchUsers(pagination.page);
     } catch (err) {
@@ -421,7 +381,7 @@ export default function AdminUsersPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('pageTitle')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('pageTitle')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('pageSubtitle')}</p>
         </div>
         <div className="flex gap-2">
@@ -485,7 +445,7 @@ export default function AdminUsersPage() {
               placeholder={t('searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
             <Select
               value={roleFilter}
@@ -536,11 +496,13 @@ export default function AdminUsersPage() {
                   ) : (
                     users.map((u) => (
                       <TableRow key={u.id}>
-                        <TableCell className="px-5 py-3.5">
-                          <p className="font-medium text-surface-900">{u.fullName}</p>
-                          <p className="text-xs text-surface-500">{u.email}</p>
+                        <TableCell dataLabel={t('thName')} className="px-5 py-3.5">
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="font-medium text-surface-900">{u.fullName}</p>
+                            <p className="text-xs text-surface-500">{u.email}</p>
+                          </div>
                         </TableCell>
-                        <TableCell className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thRole')} className="px-5 py-3.5">
                           <div className="space-y-0.5">
                             <Badge variant={ROLE_COLORS[u.role] || 'default'}>{localizeEnumLabel(u.role, tEnums, 'role')}</Badge>
                             {u.hospital?.name && (
@@ -551,11 +513,11 @@ export default function AdminUsersPage() {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
                           <Badge variant={u.isActive ? 'success' : 'danger'} dot>{u.isActive ? t('statusActive') : t('statusInactive')}</Badge>
                         </TableCell>
-                        <TableCell numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(u.createdAt, locale, 'short')}</TableCell>
-                        <TableCell align="end" className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thJoined')} numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(u.createdAt, locale, 'short')}</TableCell>
+                        <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                           <div className="flex items-center justify-end gap-1">
                             {canEditUser(u) && (
                               <>
@@ -663,7 +625,7 @@ export default function AdminUsersPage() {
               ) : sourceCases.length === 0 ? (
                 <p className="text-sm text-surface-500 text-center py-6">{t('noSourceCases')}</p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pr-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pe-2">
                   {sourceCases.map((c) => {
                     const isChecked = selectedCaseIds.includes(c.id);
                     return (
@@ -713,7 +675,7 @@ export default function AdminUsersPage() {
         </form>
       )}
 
-      {/* Create/Edit Modal */}
+      {/* Edit Modal */}
       <Modal
         open={showModal}
         onClose={() => {
@@ -721,24 +683,18 @@ export default function AdminUsersPage() {
           setShowModal(false);
         }}
         preventClose={saving || confirmEditUserOpen}
-        title={editingUser ? t('editUserTitle') : t('createUserTitle')}
+        title={t('editUserTitle')}
         maxWidth="md"
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={userNameId} className="block text-xs font-medium text-surface-700">{t('labelFullName')}</label>
-            <input id={userNameId} type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
+            <label htmlFor={userNameId} className="block text-[13px] font-medium text-surface-700">{t('labelFullName')}</label>
+            <input id={userNameId} type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600" />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={userEmailId} className="block text-xs font-medium text-surface-700">{t('labelEmail')}</label>
-            <input id={userEmailId} type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
+            <label htmlFor={userEmailId} className="block text-[13px] font-medium text-surface-700">{t('labelEmail')}</label>
+            <input id={userEmailId} type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600" />
           </div>
-          {!editingUser && (
-            <div className="space-y-1.5">
-              <label htmlFor={userPassId} className="block text-xs font-medium text-surface-700">{t('labelPassword')}</label>
-              <input id={userPassId} type="password" required value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" placeholder={t('placeholderPassword')} />
-            </div>
-          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <Select
               label={t('roleLabel')}
@@ -754,8 +710,8 @@ export default function AdminUsersPage() {
               className="col-span-1"
             />
             <div className="space-y-1.5">
-              <label htmlFor={userPhoneId} className="block text-xs font-medium text-surface-700">{t('labelPhone')}</label>
-              <input id={userPhoneId} type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600" />
+              <label htmlFor={userPhoneId} className="block text-[13px] font-medium text-surface-700">{t('labelPhone')}</label>
+              <input id={userPhoneId} type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600" />
             </div>
           </div>
           {formData.role === 'HOSPITAL' && (
@@ -782,51 +738,13 @@ export default function AdminUsersPage() {
               required
             />
           )}
-          {!editingUser && formData.role === 'PATIENT' && (
-            <div className="space-y-3 pt-3 border-t border-surface-200">
-              <p className="text-xs font-semibold text-surface-700">{t('patientOnboardingHeading')}</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor={userNatId} className="block text-xs font-medium text-surface-700">{t('labelNationalityReq')}</label>
-                  <input
-                    id={userNatId}
-                    type="text"
-                    required
-                    value={formData.nationality}
-                    onChange={(e) => setFormData({ ...formData, nationality: e.target.value })}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor={userPassportId} className="block text-xs font-medium text-surface-700">{t('labelPassportReq')}</label>
-                  <input
-                    id={userPassportId}
-                    type="text"
-                    required
-                    minLength={5}
-                    value={formData.passportNo}
-                    onChange={(e) => setFormData({ ...formData, passportNo: e.target.value })}
-                    className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
-                  />
-                </div>
-              </div>
-              <DatePicker
-                label={t('labelDobReq')}
-                required
-                value={formData.dob}
-                onChange={(val) => setFormData({ ...formData, dob: val })}
-              />
-            </div>
-          )}
-          {editingUser && (
-            <label htmlFor={isActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
-              <input type="checkbox" id={isActiveId} checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
-              <span className="text-sm font-medium text-surface-700">{t('accountActiveCheckbox')}</span>
-            </label>
-          )}
+          <label htmlFor={isActiveId} className="inline-flex items-center gap-2 min-h-11 cursor-pointer">
+            <input type="checkbox" id={isActiveId} checked={formData.isActive} onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
+            <span className="text-sm font-medium text-surface-700">{t('accountActiveCheckbox')}</span>
+          </label>
           <div className="pt-4 border-t border-surface-200 flex items-center gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowModal(false)}>{t('cancelBtn')}</Button>
-            <Button type="submit" className="flex-1" isLoading={saving}>{editingUser ? t('saveChangesBtn') : t('createSubmitBtn')}</Button>
+            <Button type="submit" className="flex-1" isLoading={saving}>{t('saveChangesBtn')}</Button>
           </div>
         </form>
       </Modal>

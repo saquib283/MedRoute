@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -45,6 +46,8 @@ interface HospitalDashboardData {
     grossHospitalBilled: number;
     commissionDueToMedroute: number;
     commissionRate: number | null;
+    reportingCurrency?: string;
+    isMixedCurrency?: boolean;
   };
   recentQuotes: {
     id: string;
@@ -75,23 +78,27 @@ interface FinanceLedgerRow {
 export default function HospitalDashboardPage() {
   const t = useTranslations('portals.hospital.dashboard');
   const tErrors = useTranslations('errors');
-  const { convert, format } = useCurrency();
+  const { convert } = useCurrency();
   const [data, setData] = useState<HospitalDashboardData | null>(null);
   const [financeLedger, setFinanceLedger] = useState<FinanceLedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const [res, finRes] = await Promise.all([
         fetch('/api/v1/hospital/dashboard'),
         fetch('/api/v1/hospital/finance').catch(() => null),
       ]);
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         setData(json.data);
       } else {
-        toast.error(translateApiError(json.error, tErrors, t('loadError')));
+        const msg = translateApiError(json.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
       if (finRes?.ok) {
         const finJson = await finRes.json().catch(() => null);
@@ -100,7 +107,9 @@ export default function HospitalDashboardPage() {
         }
       }
     } catch {
-      toast.error(t('networkError'));
+      const msg = t('networkError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -111,10 +120,11 @@ export default function HospitalDashboardPage() {
       (item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED'
     );
     if (active.length === 0) {
+      const fallbackCurrency = (data?.stats.reportingCurrency || 'INR').toUpperCase();
       return {
         hasLedger: false,
-        isMixedCurrency: false,
-        uniformCurrency: 'INR',
+        isMixedCurrency: Boolean(data?.stats.isMixedCurrency),
+        uniformCurrency: fallbackCurrency,
         grossINR: data?.stats.grossHospitalBilled ?? 0,
         commissionINR: data?.stats.commissionDueToMedroute ?? 0,
         grossRaw: data?.stats.grossHospitalBilled ?? 0,
@@ -127,10 +137,10 @@ export default function HospitalDashboardPage() {
     let grossRaw = 0;
     let commissionRaw = 0;
     for (const item of active) {
-      const cur = item.currency || 'INR';
+      const cur = (item.currency || 'INR').toUpperCase();
       currencies.add(cur);
-      grossINR += convert(item.grossAmount, cur);
-      commissionINR += convert(item.commissionAmount, cur);
+      grossINR += convert(item.grossAmount, 'INR', cur);
+      commissionINR += convert(item.commissionAmount, 'INR', cur);
       grossRaw += item.grossAmount;
       commissionRaw += item.commissionAmount;
     }
@@ -151,6 +161,19 @@ export default function HospitalDashboardPage() {
 
   if (loading) {
     return <PageLoader label={t('loading')} />;
+  }
+
+  if (errorMessage && !data) {
+    return (
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+          <Button size="sm" variant="secondary" onClick={() => void fetchDashboard()}>
+            {t('retry')}
+          </Button>
+        </div>
+      </Card>
+    );
   }
 
   if (!data) {
@@ -214,8 +237,12 @@ export default function HospitalDashboardPage() {
         <StatCard
           title={t('grossBilling')}
           value={
-            billingTotals.hasLedger && billingTotals.isMixedCurrency ? (
-              <span className="tabular-nums">{format(billingTotals.grossINR, 'INR')}</span>
+            billingTotals.isMixedCurrency ? (
+              <PriceTag
+                size="2xl"
+                amountInINR={billingTotals.grossINR}
+                sourceCurrency="INR"
+              />
             ) : (
               <PriceTag
                 size="2xl"
@@ -231,8 +258,12 @@ export default function HospitalDashboardPage() {
         <StatCard
           title={t('facilitationFee')}
           value={
-            billingTotals.hasLedger && billingTotals.isMixedCurrency ? (
-              <span className="tabular-nums">{format(billingTotals.commissionINR, 'INR')}</span>
+            billingTotals.isMixedCurrency ? (
+              <PriceTag
+                size="2xl"
+                amountInINR={billingTotals.commissionINR}
+                sourceCurrency="INR"
+              />
             ) : (
               <PriceTag
                 size="2xl"
@@ -287,7 +318,7 @@ export default function HospitalDashboardPage() {
                     </p>
                   </div>
 
-                  <div className="text-right shrink-0 space-y-1">
+                  <div className="text-end shrink-0 space-y-1">
                     <span className="font-mono font-semibold text-surface-900 text-sm block tabular-nums">
                       <PriceTag amountInINR={q.estimatedCost} sourceCurrency={q.currency || 'USD'} showCode />
                     </span>

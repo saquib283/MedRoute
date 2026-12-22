@@ -224,16 +224,18 @@ function ToastCard({ t }: { t: ToastItemData }) {
     };
   }, [t.id, t.duration, removeToast]);
 
+  const ariaRole = t.variant === 'error' || t.variant === 'warning' ? 'alert' : 'status';
+
   return (
     <div
       className={`
         relative overflow-hidden group
         flex items-start gap-3 p-3.5 rounded-lg border
-        transition-opacity duration-200
-        w-[340px] sm:w-[380px] max-w-full select-none
+        transition-opacity duration-200 motion-reduce:transition-none
+        w-[340px] sm:w-[380px] max-w-full
         ${config.bg} ${config.border}
       `}
-      role="alert"
+      role={ariaRole}
     >
       {/* Accent Icon Badge */}
       <div className={`p-1.5 rounded-md shrink-0 mt-0.5 ${config.iconBg}`}>
@@ -261,9 +263,9 @@ function ToastCard({ t }: { t: ToastItemData }) {
       </button>
 
       {/* Auto-dismiss Animated Progress Bar */}
-      <div className="absolute bottom-0 left-0 right-0 h-1 bg-surface-100/60 overflow-hidden">
+      <div className="absolute bottom-0 start-0 end-0 h-1 bg-surface-100/60 overflow-hidden" aria-hidden="true">
         <div
-          className={`h-full ${config.progressColor}`}
+          className={`h-full ${config.progressColor} motion-reduce:animate-none`}
           style={{
             animation: `shrink-progress ${t.duration}ms linear forwards`,
           }}
@@ -283,7 +285,7 @@ export function ToastContainer() {
   return (
     <div
       aria-live="polite"
-      className="fixed top-5 right-5 z-[99999] flex flex-col gap-3 pointer-events-auto max-w-[calc(100vw-2.5rem)]"
+      className="fixed top-5 end-5 z-[99999] flex flex-col gap-3 pointer-events-auto max-w-[calc(100vw-2.5rem)]"
     >
       {toasts.map((t) => (
         <ToastCard key={t.id} t={t} />

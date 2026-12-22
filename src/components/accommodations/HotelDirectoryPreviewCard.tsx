@@ -5,7 +5,7 @@
  * Renders an interactive WYSIWYG card preview matching the Partner Accommodations Directory.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Building2, MapPin, Star } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -53,6 +53,8 @@ export function HotelDirectoryPreviewCard({
   const tProperty = useTranslations('portals.hotel.property');
 
   const safeCover = sanitizeHotelImageUrl(coverImageUrl) || DEFAULT_HOTEL_COVER_IMAGE;
+  const [failedCoverSrc, setFailedCoverSrc] = useState<string | null>(null);
+  const resolvedCover = failedCoverSrc === safeCover ? DEFAULT_HOTEL_COVER_IMAGE : safeCover;
   const displayTitle = name.trim() || t('previewPlaceholderName');
   const displayCity = city.trim() || t('previewPlaceholderCity');
   const displayAddress = address.trim() || t('previewPlaceholderAddress');
@@ -74,12 +76,18 @@ export function HotelDirectoryPreviewCard({
       }`}
     >
       <div>
-        <div
-          role="img"
-          aria-label={displayTitle}
-          className="relative h-44 w-full bg-surface-100 bg-cover bg-center border-b border-surface-200 overflow-hidden"
-          style={{ backgroundImage: `url("${safeCover}")` }}
-        >
+        <div className="relative h-44 w-full bg-surface-100 border-b border-surface-200 overflow-hidden">
+          <img
+            src={resolvedCover}
+            alt={displayTitle}
+            loading="lazy"
+            onError={() => {
+              if (resolvedCover !== DEFAULT_HOTEL_COVER_IMAGE) {
+                setFailedCoverSrc(safeCover);
+              }
+            }}
+            className="w-full h-full object-cover"
+          />
           <div className="absolute top-3 end-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
             <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
             <span>{formattedStars}</span>

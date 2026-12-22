@@ -1066,7 +1066,12 @@ export function CaseCommandWorkspace({
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[420px] gap-3">
-        <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+        <div
+          role="status"
+          className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+        >
+          <span className="sr-only">{t('loading')}</span>
+        </div>
         <p className="text-xs font-medium text-surface-500">{t('loading')}</p>
       </div>
     );
@@ -1079,11 +1084,11 @@ export function CaseCommandWorkspace({
           href={backHref}
           className="inline-flex items-center gap-1.5 min-h-11 text-xs font-medium text-surface-600 hover:text-surface-900"
         >
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
           <span>{t('backToCases')}</span>
         </Link>
         <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-2">
-          <h1 className="text-lg font-bold text-danger-900">
+          <h1 className="text-lg font-semibold text-danger-900">
             {t('unableTitle')}
           </h1>
           <p className="text-xs font-normal text-danger-700">
@@ -1367,9 +1372,9 @@ export function CaseCommandWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 min-h-11 px-2 -ml-2 rounded-md text-xs font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-11 px-2 -ms-2 rounded-md text-xs font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
             <span>{role === 'ADMIN' ? t('backToAllCases') : t('backToPipeline')}</span>
           </Link>
 
@@ -1380,14 +1385,14 @@ export function CaseCommandWorkspace({
                   ? `/admin/cases/${caseId}/pathway`
                   : `/manager/cases/${caseId}/pathway`
               }
-              className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('fullPathwayView')}</span>
             </Link>
             <Link
               href={billingHref}
-              className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
             >
               <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('billingDesk')}</span>
@@ -1398,7 +1403,7 @@ export function CaseCommandWorkspace({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+              <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
                 {c.patient.user.fullName}
               </h1>
               <CaseStatusBadge status={c.status} />
@@ -1713,7 +1718,7 @@ export function CaseCommandWorkspace({
                       <CaseStatusBadge status={currentCaseStatus} />
                       {targetStatus !== currentCaseStatus && (
                         <>
-                          <ArrowRight className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                          <ArrowRight className="w-3.5 h-3.5 text-primary-600 rtl-flip" aria-hidden="true" />
                           <CaseStatusBadge status={targetStatus} />
                         </>
                       )}
@@ -1776,7 +1781,7 @@ export function CaseCommandWorkspace({
                     <button
                       type="button"
                       onClick={() => setShowStagePicker((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 min-h-10 text-xs font-medium text-primary-700 hover:text-primary-800"
+                      className="inline-flex items-center gap-1.5 min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800"
                     >
                       {showStagePicker ? (
                         <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1806,12 +1811,12 @@ export function CaseCommandWorkspace({
                                     key={st}
                                     type="button"
                                     onClick={() => setTargetStatus(st)}
-                                    className={`min-h-9 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                                    className={`min-h-11 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                                       isSelected
                                         ? 'bg-primary-600 text-white border-primary-600'
                                         : isCurrent
                                         ? 'bg-primary-50 text-primary-800 border-primary-200'
-                                        : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-100'
+                                        : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-100'
                                     }`}
                                   >
                                     {localizeEnumLabel(st, tEnums, 'status')}
@@ -1905,7 +1910,7 @@ export function CaseCommandWorkspace({
               {/* Clinical Urgency & On-Demand Escalation Note */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2.5 min-h-10 cursor-pointer">
+                  <label className="flex items-center gap-2.5 min-h-11 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isUrgent}
@@ -1921,7 +1926,7 @@ export function CaseCommandWorkspace({
                     <button
                       type="button"
                       onClick={() => setShowEscalationInput(true)}
-                      className="inline-flex items-center gap-1 min-h-10 text-xs font-medium text-surface-600 hover:text-danger-700"
+                      className="inline-flex items-center gap-1 min-h-11 text-xs font-medium text-surface-600 hover:text-danger-700"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('triage.addEscalationBtn')}</span>
@@ -1969,7 +1974,7 @@ export function CaseCommandWorkspace({
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           <div className="xl:col-span-2 space-y-5">
             {/* Live Patient Consent Status Banner */}
-            <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 {snapshot.treatmentPlan?.consentAcceptedAt ? (
                   <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" aria-hidden="true" />
@@ -2072,7 +2077,7 @@ export function CaseCommandWorkspace({
                     <span className="text-xs font-medium text-surface-500 block">
                       {t('plan.costField')}
                     </span>
-                    <span className="text-base font-bold text-surface-900 mt-0.5 block">
+                    <span className="text-base font-semibold text-surface-900 mt-0.5 block">
                       ${Number(snapshot.treatmentPlan.estimatedCostUsd || 0).toLocaleString(intlTag, {
                         minimumFractionDigits: 2,
                       })}
@@ -2683,7 +2688,7 @@ export function CaseCommandWorkspace({
               </div>
               <Link
                 href={accommodationsHref}
-                className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 transition-colors shrink-0"
               >
                 <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('pathwayStay.manageHotelsBtn')}</span>
@@ -2816,7 +2821,7 @@ export function CaseCommandWorkspace({
                 </Badge>
                 <Link
                   href={billingHref}
-                  className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700 transition-colors"
                 >
                   <span>{t('discharge.openBillingDesk')}</span>
                 </Link>
@@ -2895,7 +2900,7 @@ export function CaseCommandWorkspace({
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                      <div className="text-right">
+                      <div className="text-end">
                         <p className="font-semibold text-surface-900">
                           {bill.currency}{' '}
                           {Number(bill.totalAmount).toLocaleString(intlTag, {
@@ -2914,7 +2919,7 @@ export function CaseCommandWorkspace({
                           href={bill.fileUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700"
+                          className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-xs font-medium text-surface-700"
                         >
                           <Download className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('discharge.pdfBtn')}</span>
@@ -2965,7 +2970,7 @@ export function CaseCommandWorkspace({
                       href={dischargeDoc.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
+                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('discharge.download')}</span>
@@ -2996,7 +3001,7 @@ export function CaseCommandWorkspace({
                       href={fitToFlyDoc.fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
+                      className="inline-flex items-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-400 bg-white hover:bg-surface-100 text-[13px] font-medium text-surface-700 shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('discharge.download')}</span>

@@ -8,6 +8,11 @@ import {
   sanitizeHospitalCaseForViewer,
   sanitizeVisaAssistanceForHospital,
 } from '@/lib/hospital/hospital-scope';
+import {
+  convertCurrencyAmount,
+  loadExchangeRates,
+  roundCurrencyAmount,
+} from '@/lib/services/billing.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -122,20 +127,72 @@ export async function GET(request: NextRequest) {
       },
       select: {
         totalAmount: true,
+        currency: true,
         commissionAmount: true,
         commissionRate: true,
       },
     });
 
-    const grossHospitalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
     const defaultCommRate = Number(hospital.commissionRate || 10);
-    const commissionDue = invoices.reduce((sum, inv) => {
-      if (inv.commissionAmount !== null && inv.commissionAmount !== undefined) {
-        return sum + Number(inv.commissionAmount);
-      }
+    const totalsByCurrency: Record<
+      string,
+      { totalInvoices: number; grossAmount: number; commissionAmount: number }
+    > = {};
+
+    const invoiceEntries = invoices.map((inv) => {
+      const currency = (inv.currency || 'INR').toUpperCase();
+      const grossAmount = roundCurrencyAmount(Number(inv.totalAmount));
       const invRate = Number(inv.commissionRate ?? defaultCommRate);
-      return sum + Number(inv.totalAmount) * (invRate / 100);
-    }, 0);
+      const commissionAmount = roundCurrencyAmount(
+        inv.commissionAmount !== null && inv.commissionAmount !== undefined
+          ? Number(inv.commissionAmount)
+          : Number(inv.totalAmount) * (invRate / 100)
+      );
+      if (!totalsByCurrency[currency]) {
+        totalsByCurrency[currency] = {
+          totalInvoices: 0,
+          grossAmount: 0,
+          commissionAmount: 0,
+        };
+      }
+      totalsByCurrency[currency].totalInvoices += 1;
+      totalsByCurrency[currency].grossAmount = roundCurrencyAmount(
+        totalsByCurrency[currency].grossAmount + grossAmount
+      );
+      totalsByCurrency[currency].commissionAmount = roundCurrencyAmount(
+        totalsByCurrency[currency].commissionAmount + commissionAmount
+      );
+      return { currency, grossAmount, commissionAmount };
+    });
+
+    const currencyKeys = Object.keys(totalsByCurrency);
+    const isMixedCurrency = currencyKeys.length > 1;
+    let reportingCurrency = currencyKeys.length === 1 ? currencyKeys[0] : 'INR';
+    let grossHospitalBilled = 0;
+    let commissionDue = 0;
+
+    if (!isMixedCurrency && currencyKeys.length === 1) {
+      const bucket = totalsByCurrency[currencyKeys[0]];
+      grossHospitalBilled = bucket.grossAmount;
+      commissionDue = bucket.commissionAmount;
+    } else if (isMixedCurrency) {
+      reportingCurrency = 'INR';
+      const fxRates = await loadExchangeRates();
+      grossHospitalBilled = roundCurrencyAmount(
+        invoiceEntries.reduce(
+          (sum, entry) =>
+            sum + convertCurrencyAmount(entry.grossAmount, entry.currency, 'INR', fxRates),
+          0
+        )
+      );
+      commissionDue = roundCurrencyAmount(
+        invoiceEntries.reduce(
+          (sum, entry) =>
+            sum + convertCurrencyAmount(entry.commissionAmount, entry.currency, 'INR', fxRates),
+          0
+        )
+      );
+    }
 
     const admittedInpatients = rawReferredCases.filter(
       (c) =>
@@ -153,6 +210,9 @@ export async function GET(request: NextRequest) {
         visaLettersIssued: visaLetters.length,
         grossHospitalBilled,
         commissionDueToMedroute: commissionDue,
+        reportingCurrency,
+        isMixedCurrency,
+        totalsByCurrency,
         commissionRate: hospital.commissionRate,
       },
       recentQuotes: quotes.slice(0, 5),

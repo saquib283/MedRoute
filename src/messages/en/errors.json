@@ -45,5 +45,6 @@
   "RATE_LIMIT_EXCEEDED": "Too many requests. Please wait a moment and try again.",
   "SERVICE_UNAVAILABLE": "Service temporarily unavailable. Please try again shortly.",
   "MAINTENANCE_MODE": "System is undergoing scheduled maintenance. Please try again later.",
-  "NETWORK_ERROR": "Network connection error. Please check your connection and try again."
+  "NETWORK_ERROR": "Network connection error. Please check your connection and try again.",
+  "PAYMENT_VERIFICATION_REQUIRED": "Direct online card and UPI payment is currently unavailable. Please share a bank transfer or insurance guarantee reference so your coordinator can confirm it."
 }

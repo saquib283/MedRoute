@@ -403,7 +403,7 @@ export function CaseDocumentsManagerPanel({
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor={notesInputId} className="block font-medium text-surface-700">
+              <label htmlFor={notesInputId} className="block text-[13px] font-medium text-surface-700">
                 {effectiveCategory === 'DISCHARGE_SUMMARY'
                   ? t('dischargeDetailsLabel')
                   : t('notesOptionalLabel')}
@@ -433,12 +433,12 @@ export function CaseDocumentsManagerPanel({
                   ? t('dischargePlaceholder')
                   : t('notesPlaceholder')
               }
-              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+              className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={attachmentInputId} className="block font-medium text-surface-700">
+            <label htmlFor={attachmentInputId} className="block text-[13px] font-medium text-surface-700">
               {t('attachmentLabel')}
             </label>
             <div className="flex items-center gap-2 flex-wrap">
@@ -448,7 +448,7 @@ export function CaseDocumentsManagerPanel({
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
                 onChange={(e) => setIssueFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                className="block w-full text-xs text-surface-600 file:me-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
               />
               {issueFile && (
                 <button
@@ -488,7 +488,12 @@ export function CaseDocumentsManagerPanel({
 
       {isLoading ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-surface-500">
-          <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+          <div
+            role="status"
+            className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
+          >
+            <span className="sr-only">{t('loading')}</span>
+          </div>
           <span>{t('loading')}</span>
         </div>
       ) : loadErrorState ? (
@@ -599,7 +604,7 @@ export function CaseDocumentsManagerPanel({
                           value={rejectReason}
                           onChange={(e) => setRejectReason(e.target.value)}
                           placeholder={t('rejectReasonPlaceholder')}
-                          className="flex-1 min-h-11 px-3 py-1.5 text-xs rounded-md border border-danger-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-danger-600 focus:ring-2 focus:ring-danger-500/20"
+                          className="flex-1 min-h-11 px-3 py-1.5 text-xs rounded-md border border-danger-400 bg-white text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-danger-600"
                         />
                         <div className="flex items-center gap-1.5">
                           <Button

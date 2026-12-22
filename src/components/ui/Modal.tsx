@@ -24,6 +24,27 @@ interface ModalProps {
   children: React.ReactNode;
 }
 
+let activeBodyScrollLocks = 0;
+let previousBodyOverflow = '';
+
+export function acquireBodyScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (activeBodyScrollLocks === 0) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  activeBodyScrollLocks += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeBodyScrollLocks = Math.max(0, activeBodyScrollLocks - 1);
+    if (activeBodyScrollLocks === 0) {
+      document.body.style.overflow = previousBodyOverflow;
+    }
+  };
+}
+
 const MAX_WIDTH_MAP: Record<NonNullable<ModalProps['maxWidth']>, string> = {
   sm: 'max-w-sm',
   md: 'max-w-md',
@@ -50,15 +71,22 @@ export function Modal({
 }: ModalProps) {
   const tCommon = useTranslations('common');
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closingRef = useRef(false);
   const titleId = useId();
   const descId = useId();
   const resolvedMaxWidth = maxWidthClass ?? (maxWidth ? MAX_WIDTH_MAP[maxWidth] : 'max-w-lg');
+
+  useEffect(() => {
+    if (!open) return;
+    return acquireBodyScrollLock();
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
     if (open) {
+      closingRef.current = false;
       if (!dialog.open) {
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
@@ -67,6 +95,7 @@ export function Modal({
         }
       }
     } else if (dialog.open) {
+      closingRef.current = true;
       if (typeof dialog.close === 'function') {
         dialog.close();
       } else {
@@ -112,10 +141,11 @@ export function Modal({
   }, [open, lightDismiss, preventClose]);
 
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
-    if (preventClose) {
-      e.preventDefault();
+    e.preventDefault();
+    if (preventClose || closingRef.current) {
       return;
     }
+    closingRef.current = true;
     onClose();
   };
 
@@ -123,6 +153,10 @@ export function Modal({
     const dialog = dialogRef.current;
     if (dialog) {
       dialog.returnValue = '';
+    }
+    if (closingRef.current) {
+      closingRef.current = false;
+      return;
     }
     if (open && !preventClose) {
       onClose();
@@ -179,7 +213,7 @@ export function Modal({
       <div className="p-5 overflow-y-auto flex-1 min-h-0 overscroll-contain">{children}</div>
 
       {footer && (
-        <div className={`px-5 py-4 border-t border-surface-200 bg-surface-50 flex items-center justify-end gap-3 shrink-0 ${printSurface ? 'no-print' : ''}`}>
+        <div className={`px-5 py-4 border-t border-surface-200 bg-surface-50 flex flex-wrap items-center justify-end gap-3 shrink-0 ${printSurface ? 'no-print' : ''}`}>
           {footer}
         </div>
       )}

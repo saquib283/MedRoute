@@ -27,6 +27,8 @@ import {
   ShieldCheck,
   AlertTriangle,
   PhoneCall,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 interface GrievanceItem {
@@ -53,6 +55,7 @@ export default function PatientGrievancePage() {
   const [grievances, setGrievances] = useState<GrievanceItem[]>([]);
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmHighSeverityOpen, setConfirmHighSeverityOpen] = useState(false);
 
@@ -67,13 +70,16 @@ export default function PatientGrievancePage() {
   const fetchGrievances = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [res, casesRes] = await Promise.all([
         fetch('/api/v1/compliance/grievances'),
         fetch('/api/v1/patient/cases').catch(() => null),
       ]);
       const d = await res.json();
-      if (d.success && d.data?.grievances) {
+      if (res.ok && d.success && d.data?.grievances) {
         setGrievances(d.data.grievances);
+      } else {
+        setLoadError(translateApiError(d?.error, tErrors, t('fetchError')));
       }
       if (casesRes && casesRes.ok) {
         const casesJson = await casesRes.json().catch(() => null);
@@ -85,11 +91,13 @@ export default function PatientGrievancePage() {
         setActiveCaseId(active ? active.id : null);
       }
     } catch {
-      toast.error(t('fetchError'));
+      const msg = t('fetchError');
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchGrievances());
@@ -150,6 +158,31 @@ export default function PatientGrievancePage() {
       />
 
       {/* Permanent Emergency Guidance Banner */}
+      {loadError && (
+        <div
+          role="alert"
+          className="p-4 rounded-lg bg-danger-50 border border-danger-200 text-danger-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold">
+                {t.has('loadErrorTitle') ? t('loadErrorTitle') : t('fetchError')}
+              </h2>
+              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void fetchGrievances()}
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.has('retryBtn') ? t('retryBtn') : 'Retry'}</span>
+          </Button>
+        </div>
+      )}
       <div
         role={isEmergencySelected ? 'alert' : 'note'}
         className={`p-4 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
@@ -178,7 +211,7 @@ export default function PatientGrievancePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
               <a
                 href="tel:112"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border ${
+                className={`inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md border ${
                   isEmergencySelected
                     ? 'bg-danger-600 text-white border-danger-700 hover:bg-danger-700'
                     : 'bg-white text-danger-700 border-danger-300 hover:bg-danger-50'
@@ -189,7 +222,7 @@ export default function PatientGrievancePage() {
               </a>
               <a
                 href="tel:+911140501122"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-surface-300 text-surface-900 hover:bg-surface-50"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-md bg-white border border-surface-300 text-surface-900 hover:bg-surface-50"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-primary-700" aria-hidden="true" />
                 <span>{t('clinicalDeskCall')}</span>

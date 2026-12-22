@@ -200,6 +200,7 @@ const EMPTY_FORM: PartnerFormState = {
   };
 
   const executeSavePartner = async () => {
+    if (!editingPartner) return;
     setSaving(true);
     try {
       const commissionNum = Number(form.commissionPercent);
@@ -217,11 +218,9 @@ const EMPTY_FORM: PartnerFormState = {
       };
 
       const res = await fetch('/api/v1/referral-partners', {
-        method: editingPartner ? 'PATCH' : 'POST',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          editingPartner ? { id: editingPartner.id, ...basePayload } : basePayload
-        ),
+        body: JSON.stringify({ id: editingPartner.id, ...basePayload }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -229,11 +228,7 @@ const EMPTY_FORM: PartnerFormState = {
         return;
       }
 
-      toast.success(
-        editingPartner
-          ? t('updatedSuccess', { name: basePayload.name })
-          : t('createdSuccess', { name: basePayload.name })
-      );
+      toast.success(t('updatedSuccess', { name: basePayload.name }));
       setModalOpen(false);
       await loadPartners();
     } catch (err) {
@@ -311,7 +306,7 @@ const EMPTY_FORM: PartnerFormState = {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
             {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">
@@ -365,7 +360,7 @@ const EMPTY_FORM: PartnerFormState = {
       <Card padding="sm" className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
         <div className="relative flex-1">
           <Search
-            className="w-4 h-4 text-surface-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -374,7 +369,7 @@ const EMPTY_FORM: PartnerFormState = {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchAria')}
-            className="w-full min-h-11 pl-9 pr-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+            className="w-full min-h-11 ps-9 pe-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
           />
         </div>
 
@@ -445,37 +440,39 @@ const EMPTY_FORM: PartnerFormState = {
 
                   return (
                     <TableRow key={partner.id}>
-                      <TableCell className="px-5 py-3.5 align-top">
-                        <div className="font-medium text-surface-900">{partner.name}</div>
-                        <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'} size="sm">
-                            {getPartnerTypeLabel(partner.partnerType)}
-                          </Badge>
-                          <span className="inline-flex items-center gap-1 text-xs text-surface-600">
-                            <Globe className="w-3 h-3 text-surface-400" aria-hidden="true" />
-                            <span>{partner.country}</span>
-                          </span>
-                        </div>
-                        {(partner.contactName || partner.contactEmail || partner.contactPhone) && (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-surface-500">
-                            {partner.contactName && <span>{partner.contactName}</span>}
-                            {partner.contactEmail && (
-                              <span className="inline-flex items-center gap-1">
-                                <Mail className="w-3 h-3" aria-hidden="true" />
-                                {partner.contactEmail}
-                              </span>
-                            )}
-                            {partner.contactPhone && (
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <Phone className="w-3 h-3" aria-hidden="true" />
-                                {partner.contactPhone}
-                              </span>
-                            )}
+                      <TableCell dataLabel={t('thPartnerContact')} className="px-5 py-3.5 align-top">
+                        <div className="space-y-1 min-w-0">
+                          <div className="font-medium text-surface-900">{partner.name}</div>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <Badge variant={PARTNER_TYPE_BADGE[partner.partnerType] || 'default'} size="sm">
+                              {getPartnerTypeLabel(partner.partnerType)}
+                            </Badge>
+                            <span className="inline-flex items-center gap-1 text-xs text-surface-600">
+                              <Globe className="w-3 h-3 text-surface-400" aria-hidden="true" />
+                              <span>{partner.country}</span>
+                            </span>
                           </div>
-                        )}
+                          {(partner.contactName || partner.contactEmail || partner.contactPhone) && (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-surface-500">
+                              {partner.contactName && <span>{partner.contactName}</span>}
+                              {partner.contactEmail && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Mail className="w-3 h-3" aria-hidden="true" />
+                                  {partner.contactEmail}
+                                </span>
+                              )}
+                              {partner.contactPhone && (
+                                <span className="inline-flex items-center gap-1 tabular-nums">
+                                  <Phone className="w-3 h-3" aria-hidden="true" />
+                                  {partner.contactPhone}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </TableCell>
 
-                      <TableCell className="px-5 py-3.5 align-top">
+                      <TableCell dataLabel={t('thAttributionLink')} className="px-5 py-3.5 align-top">
                         <div className="flex flex-col items-start gap-1.5">
                           <span className="px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200 font-mono text-xs font-medium text-surface-800">
                             {partner.code}
@@ -483,7 +480,7 @@ const EMPTY_FORM: PartnerFormState = {
                           <button
                             type="button"
                             onClick={() => void handleCopyReferralLink(partner.code)}
-                            className="inline-flex items-center gap-1.5 px-2.5 min-h-10 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors"
                             title={t('copyTooltip', { code: partner.code })}
                           >
                             {isCopied ? (
@@ -501,28 +498,29 @@ const EMPTY_FORM: PartnerFormState = {
                         </div>
                       </TableCell>
 
-                      <TableCell align="end" numeric className="px-5 py-3.5 align-top">
-                        <span className="text-sm font-semibold text-surface-900 block">
-                          {comm.toFixed(1)}%
-                        </span>
-                        <span className="text-xs text-surface-500 block mt-0.5">
-                          {leadsCount} {t('leadsWord')} · {casesCount}{' '}
-                          {casesCount === 1 ? t('caseSingular') : t('casePlural')}
-                        </span>
+                      <TableCell dataLabel={t('thCommission')} align="end" numeric className="px-5 py-3.5 align-top">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="text-sm font-semibold text-surface-900 block">
+                            {comm.toFixed(1)}%
+                          </span>
+                          <span className="text-xs text-surface-500 block mt-0.5">
+                            {leadsCount} {t('leadsWord')} · {casesCount}{' '}
+                            {casesCount === 1 ? t('caseSingular') : t('casePlural')}
+                          </span>
+                        </div>
                       </TableCell>
 
-                      <TableCell className="px-5 py-3.5 align-top">
+                      <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5 align-top">
                         <Badge variant={partner.isActive ? 'success' : 'default'} dot>
                           {partner.isActive ? t('statusActive') : t('statusInactive')}
                         </Badge>
                       </TableCell>
 
-                      <TableCell align="end" className="px-5 py-3.5 align-top">
+                      <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5 align-top">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <Button
                             variant="secondary"
                             size="sm"
-                            className="min-h-10"
                             onClick={() => setPendingTogglePartner(partner)}
                             isLoading={togglingId === partner.id}
                             aria-label={
@@ -547,7 +545,6 @@ const EMPTY_FORM: PartnerFormState = {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="min-h-10"
                             onClick={() => openEditModal(partner)}
                             aria-label={t('editAria', { name: partner.name })}
                           >
@@ -565,7 +562,7 @@ const EMPTY_FORM: PartnerFormState = {
         )}
       </Card>
 
-      {/* Create / Edit Referral Partner Modal */}
+      {/* Edit Referral Partner Modal */}
       <Modal
         open={modalOpen}
         onClose={() => {
@@ -573,7 +570,7 @@ const EMPTY_FORM: PartnerFormState = {
           setModalOpen(false);
         }}
         preventClose={saving || confirmSavePartnerOpen}
-        title={editingPartner ? t('editModalTitle') : t('createModalTitle')}
+        title={t('editModalTitle')}
         subtitle={t('modalSubtitle')}
         icon={<Handshake className="w-4 h-4" />}
         maxWidthClass="max-w-xl"
@@ -663,7 +660,7 @@ const EMPTY_FORM: PartnerFormState = {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={notesInputId} className="block text-xs font-medium text-surface-700">
+            <label htmlFor={notesInputId} className="block text-[13px] font-medium text-surface-700">
               {t('labelNotes')}
             </label>
             <textarea
@@ -693,7 +690,7 @@ const EMPTY_FORM: PartnerFormState = {
               {t('cancelBtn')}
             </Button>
             <Button type="submit" className="min-h-11" isLoading={saving}>
-              {editingPartner ? t('saveChangesBtn') : t('createPartnerBtn')}
+              {t('saveChangesBtn')}
             </Button>
           </div>
         </form>

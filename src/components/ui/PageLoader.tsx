@@ -19,15 +19,27 @@ const SPINNER_SIZES: Record<SpinnerSize, string> = {
 interface SpinnerProps {
   size?: SpinnerSize;
   className?: string;
+  label?: string;
+  decorative?: boolean;
 }
 
-export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
+export function Spinner({ size = 'md', className = '', label = 'Loading...', decorative = false }: SpinnerProps) {
+  if (decorative) {
+    return (
+      <div
+        aria-hidden="true"
+        className={`${SPINNER_SIZES[size]} border-primary-600 border-t-transparent rounded-full animate-spin ${className}`}
+      />
+    );
+  }
   return (
     <div
       role="status"
       aria-live="polite"
       className={`${SPINNER_SIZES[size]} border-primary-600 border-t-transparent rounded-full animate-spin ${className}`}
-    />
+    >
+      <span className="sr-only">{label}</span>
+    </div>
   );
 }
 
@@ -48,9 +60,13 @@ export function PageLoader({
 }: PageLoaderProps) {
   if (fullScreen) {
     return (
-      <div className={`min-h-screen bg-surface-100 flex items-center justify-center p-6 ${className}`}>
-        <div className="flex items-center gap-3 bg-white border border-surface-200 px-5 py-3.5 rounded-lg shadow-xs text-sm text-surface-600">
-          <Spinner size="xs" />
+      <div className={`min-h-screen bg-surface-50 flex items-center justify-center p-6 ${className}`}>
+        <div
+          role={label ? 'status' : undefined}
+          aria-live={label ? 'polite' : undefined}
+          className="flex items-center gap-3 bg-white border border-surface-200 px-5 py-3.5 rounded-lg shadow-xs text-sm text-surface-600"
+        >
+          <Spinner size="xs" decorative={Boolean(label)} />
           {label && <span>{label}</span>}
         </div>
       </div>
@@ -59,11 +75,13 @@ export function PageLoader({
 
   return (
     <div
+      role={label ? 'status' : undefined}
+      aria-live={label ? 'polite' : undefined}
       className={`flex flex-col items-center justify-center gap-2.5 ${
         compact ? 'py-10' : 'py-16'
       } ${className}`}
     >
-      <Spinner size={size} />
+      <Spinner size={size} decorative={Boolean(label)} />
       {label && <p className="text-sm text-surface-500 font-medium">{label}</p>}
     </div>
   );

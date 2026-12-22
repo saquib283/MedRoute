@@ -296,9 +296,10 @@ export default function HospitalVisaCreatePage() {
         }),
       });
 
-      const json = await res.json();
-      if (json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
         setSubmittedSuccessfully(true);
+        setConfirmVilOpen(false);
         toast.success(t('issueSuccess', { code: json.data.verificationCode }));
         router.push('/hospital/visa');
       } else {
@@ -308,7 +309,6 @@ export default function HospitalVisaCreatePage() {
       toast.error(t('issueNetworkError'));
     } finally {
       setSubmitting(false);
-      setConfirmVilOpen(false);
     }
   };
 
@@ -528,10 +528,10 @@ export default function HospitalVisaCreatePage() {
             <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3 text-xs">
               <div className="flex items-start justify-between gap-2 pb-3 border-b-2 border-primary-900">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold font-serif text-primary-950 truncate">
+                  <h3 className="text-sm font-semibold font-serif text-primary-950 truncate">
                     {hospital?.name || t('printLetter.defaultHospital')}
                   </h3>
-                  <p className="text-[11px] text-surface-600 mt-0.5 leading-snug">
+                  <p className="text-xs text-surface-600 mt-0.5 leading-snug">
                     {hospital?.city ? `${hospital.city} · ` : ''}
                     {hospital?.accreditation ? `${hospital.accreditation} · ` : ''}
                     {t('printLetter.ipsDept')}
@@ -543,7 +543,7 @@ export default function HospitalVisaCreatePage() {
               </div>
 
               <div className="space-y-1 font-serif text-surface-800">
-                <p className="text-[11px] text-surface-500 uppercase font-sans font-semibold">
+                <p className="text-xs text-surface-500 uppercase font-sans font-semibold">
                   {t('printLetter.toLabel')}
                 </p>
                 <p className="font-medium text-surface-900">{t('printLetter.consularOfficer')}</p>

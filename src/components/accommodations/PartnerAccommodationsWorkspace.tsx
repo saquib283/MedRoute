@@ -574,7 +574,7 @@ export default function PartnerAccommodationsWorkspace({
       {/* ─── Header ───────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
             {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -585,7 +585,7 @@ export default function PartnerAccommodationsWorkspace({
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {activeTab === 'directory' && (
-              <label className="flex items-center gap-2 px-3 min-h-11 bg-white border border-surface-400 rounded-md text-xs font-medium text-surface-700 cursor-pointer select-none">
+              <label className="flex items-center gap-2 px-3 min-h-11 bg-white border border-surface-400 rounded-md text-[13px] font-medium text-surface-700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={showInactive}
@@ -700,7 +700,7 @@ export default function PartnerAccommodationsWorkspace({
                       className="relative h-44 w-full bg-surface-100 bg-cover bg-center border-b border-surface-200 overflow-hidden"
                       style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
                     >
-                      <div className="absolute top-3 right-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
+                      <div className="absolute top-3 end-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
                         <Star
                           className="w-3 h-3 fill-warning-400 text-warning-400"
                           aria-hidden="true"
@@ -708,12 +708,12 @@ export default function PartnerAccommodationsWorkspace({
                         {hotel.starRating}
                       </div>
                       {isAdmin && hotel.commissionPercent !== undefined && (
-                        <div className="absolute bottom-3 left-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
+                        <div className="absolute bottom-3 start-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
                           {t('facilitationFeeBadge', { percent: String(hotel.commissionPercent) })}
                         </div>
                       )}
                       {!isActive && (
-                        <div className="absolute top-3 left-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
+                        <div className="absolute top-3 start-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
                           {t('inactive')}
                         </div>
                       )}
@@ -881,36 +881,42 @@ export default function PartnerAccommodationsWorkspace({
 
                     return (
                       <TableRow key={b.id}>
-                        <TableCell className="px-3 py-3 max-w-[180px]">
-                          <p className="font-mono text-xs text-surface-500 truncate">
-                            {b.bookingNo}
-                          </p>
-                          <p className="text-sm font-semibold text-surface-900 truncate">
-                            {b.patient?.user?.fullName}
-                          </p>
+                        <TableCell dataLabel={t('colPatientName')} className="px-3 py-3 max-w-[180px]">
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="font-mono text-xs text-surface-500 truncate">
+                              {b.bookingNo}
+                            </p>
+                            <p className="text-sm font-semibold text-surface-900 truncate">
+                              {b.patient?.user?.fullName}
+                            </p>
+                          </div>
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 max-w-[190px]">
-                          <p
-                            className="text-xs font-medium text-surface-900 truncate"
-                            title={b.hotel?.name}
-                          >
-                            {b.hotel?.name}
-                          </p>
-                          <p className="text-xs text-surface-500 truncate mt-0.5">{b.roomType}</p>
+                        <TableCell dataLabel={t('colHotel')} className="px-3 py-3 max-w-[190px]">
+                          <div className="space-y-0.5 min-w-0">
+                            <p
+                              className="text-xs font-medium text-surface-900 truncate"
+                              title={b.hotel?.name}
+                            >
+                              {b.hotel?.name}
+                            </p>
+                            <p className="text-xs text-surface-500 truncate mt-0.5">{b.roomType}</p>
+                          </div>
                         </TableCell>
 
-                        <TableCell numeric className="px-3 py-3 text-surface-600">
-                          <p className="text-xs text-surface-800 tabular-nums whitespace-nowrap">
-                            {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
-                            {formatLocalizedDate(b.checkOutDate, locale, 'short')}
-                          </p>
-                          <p className="text-xs text-surface-500 tabular-nums mt-0.5">
-                            {t('nightsCount', { nights: b.numNights })}
-                          </p>
+                        <TableCell dataLabel={t('colDates')} numeric className="px-3 py-3 text-surface-600">
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-xs text-surface-800 tabular-nums whitespace-nowrap">
+                              {formatLocalizedDate(b.checkInDate, locale, 'short')} –{' '}
+                              {formatLocalizedDate(b.checkOutDate, locale, 'short')}
+                            </p>
+                            <p className="text-xs text-surface-500 tabular-nums mt-0.5">
+                              {t('nightsCount', { nights: b.numNights })}
+                            </p>
+                          </div>
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 whitespace-nowrap">
+                        <TableCell dataLabel={t('colTotal')} className="px-3 py-3 whitespace-nowrap">
                           <PriceTag
                             amountInINR={Number(b.totalAmountUsd)}
                             sourceCurrency="USD"
@@ -920,7 +926,7 @@ export default function PartnerAccommodationsWorkspace({
                         </TableCell>
 
                         {isAdmin && (
-                          <TableCell className="px-3 py-3 whitespace-nowrap">
+                          <TableCell dataLabel={t('colFee')} className="px-3 py-3 whitespace-nowrap">
                             <span className="inline-flex items-center gap-1 font-medium tabular-nums text-success-800 bg-success-50 px-2 py-0.5 rounded-md border border-success-200">
                               <span>+</span>
                               <PriceTag
@@ -933,7 +939,7 @@ export default function PartnerAccommodationsWorkspace({
                           </TableCell>
                         )}
 
-                        <TableCell className="px-3 py-3 whitespace-nowrap">
+                        <TableCell dataLabel={t('colStatus')} className="px-3 py-3 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${getBookingStatusBadgeClass(
                               b.status
@@ -943,14 +949,14 @@ export default function PartnerAccommodationsWorkspace({
                           </span>
                         </TableCell>
 
-                        <TableCell align="end" className="px-3 py-3">
+                        <TableCell dataLabel={t('colActions')} align="end" className="px-3 py-3">
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {canCheckIn && (
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleBookingStatusChange(b, 'CHECKED_IN')}
-                                className="min-h-10 px-2.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+                                className="min-h-11 px-2.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
                               >
                                 {t('checkIn')}
                               </button>
@@ -960,7 +966,7 @@ export default function PartnerAccommodationsWorkspace({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleBookingStatusChange(b, 'COMPLETED')}
-                                className="min-h-10 px-2.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
+                                className="min-h-11 px-2.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
                               >
                                 {t('complete')}
                               </button>
@@ -972,7 +978,7 @@ export default function PartnerAccommodationsWorkspace({
                                 aria-label={t('editDates')}
                                 title={t('editDates')}
                                 onClick={() => openEditBookingModal(b)}
-                                className="inline-flex items-center justify-center min-h-10 w-10 bg-white hover:bg-surface-50 text-surface-700 border border-surface-300 rounded-md transition-colors disabled:opacity-50"
+                                className="inline-flex items-center justify-center min-h-11 min-w-11 w-11 h-11 bg-white hover:bg-surface-50 text-surface-700 border border-surface-300 rounded-md transition-colors disabled:opacity-50"
                               >
                                 <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -984,7 +990,7 @@ export default function PartnerAccommodationsWorkspace({
                                 aria-label={t('cancel')}
                                 title={t('cancel')}
                                 onClick={() => handleBookingStatusChange(b, 'CANCELLED')}
-                                className="inline-flex items-center justify-center min-h-10 w-10 bg-white hover:bg-danger-50 text-surface-500 hover:text-danger-700 border border-surface-300 hover:border-danger-200 rounded-md transition-colors disabled:opacity-50"
+                                className="inline-flex items-center justify-center min-h-11 min-w-11 w-11 h-11 bg-white hover:bg-danger-50 text-surface-500 hover:text-danger-700 border border-surface-300 hover:border-danger-200 rounded-md transition-colors disabled:opacity-50"
                               >
                                 <X className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -1021,7 +1027,7 @@ export default function PartnerAccommodationsWorkspace({
         <form onSubmit={handleSaveHotel} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label htmlFor={hotelNameId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelNameId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.nameLabel')}
               </label>
               <input
@@ -1030,13 +1036,13 @@ export default function PartnerAccommodationsWorkspace({
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder={t('hotelModal.namePlaceholder')}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={hotelCityId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelCityId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.cityLabel')}
               </label>
               <input
@@ -1045,14 +1051,14 @@ export default function PartnerAccommodationsWorkspace({
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                 placeholder={t('hotelModal.cityPlaceholder')}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={hotelAddressId} className="text-xs font-medium text-surface-700 block">
+            <label htmlFor={hotelAddressId} className="text-[13px] font-medium text-surface-700 block">
               {t('hotelModal.addressLabel')}
             </label>
             <input
@@ -1061,14 +1067,14 @@ export default function PartnerAccommodationsWorkspace({
               value={formData.address}
               onChange={(e) => setFormData({ ...formData, address: e.target.value })}
               placeholder={t('hotelModal.addressPlaceholder')}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               required
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="space-y-1">
-              <label htmlFor={hotelDistId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelDistId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.distanceLabel')}
               </label>
               <input
@@ -1078,13 +1084,13 @@ export default function PartnerAccommodationsWorkspace({
                 min="0"
                 value={formData.distanceKm}
                 onChange={(e) => setFormData({ ...formData, distanceKm: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={hotelStarsId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelStarsId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.starLabel')}
               </label>
               <input
@@ -1095,13 +1101,13 @@ export default function PartnerAccommodationsWorkspace({
                 max="5"
                 value={formData.starRating}
                 onChange={(e) => setFormData({ ...formData, starRating: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={hotelRateId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelRateId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.rateLabel')}
               </label>
               <input
@@ -1111,13 +1117,13 @@ export default function PartnerAccommodationsWorkspace({
                 min="1"
                 value={formData.nightlyRateUsd}
                 onChange={(e) => setFormData({ ...formData, nightlyRateUsd: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={hotelFeeId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelFeeId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.feeLabel')}
               </label>
               <input
@@ -1128,7 +1134,7 @@ export default function PartnerAccommodationsWorkspace({
                 max="100"
                 value={formData.commissionPercent}
                 onChange={(e) => setFormData({ ...formData, commissionPercent: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-semibold tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-semibold tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 required
               />
             </div>
@@ -1136,7 +1142,7 @@ export default function PartnerAccommodationsWorkspace({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label htmlFor={hotelPhoneId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelPhoneId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.phoneLabel')}
               </label>
               <input
@@ -1144,12 +1150,12 @@ export default function PartnerAccommodationsWorkspace({
                 type="text"
                 value={formData.contactPhone}
                 onChange={(e) => setFormData({ ...formData, contactPhone: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={hotelEmailId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={hotelEmailId} className="text-[13px] font-medium text-surface-700 block">
                 {t('hotelModal.emailLabel')}
               </label>
               <input
@@ -1157,13 +1163,13 @@ export default function PartnerAccommodationsWorkspace({
                 type="email"
                 value={formData.contactEmail}
                 onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={hotelAmenitiesId} className="text-xs font-medium text-surface-700 block">
+            <label htmlFor={hotelAmenitiesId} className="text-[13px] font-medium text-surface-700 block">
               {t('hotelModal.amenitiesLabel')}
             </label>
             <input
@@ -1171,12 +1177,12 @@ export default function PartnerAccommodationsWorkspace({
               type="text"
               value={formData.amenitiesInput}
               onChange={(e) => setFormData({ ...formData, amenitiesInput: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={hotelImagesId} className="text-xs font-medium text-surface-700 block">
+            <label htmlFor={hotelImagesId} className="text-[13px] font-medium text-surface-700 block">
               {t('hotelModal.imagesLabel')}
             </label>
             <textarea
@@ -1184,12 +1190,12 @@ export default function PartnerAccommodationsWorkspace({
               rows={3}
               value={formData.imageUrlsInput}
               onChange={(e) => setFormData({ ...formData, imageUrlsInput: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={hotelDescId} className="text-xs font-medium text-surface-700 block">
+            <label htmlFor={hotelDescId} className="text-[13px] font-medium text-surface-700 block">
               {t('hotelModal.descLabel')}
             </label>
             <textarea
@@ -1197,7 +1203,7 @@ export default function PartnerAccommodationsWorkspace({
               rows={2}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
             />
           </div>
 
@@ -1270,7 +1276,7 @@ export default function PartnerAccommodationsWorkspace({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label htmlFor={bookingRoomTypeId} className="text-xs font-medium text-surface-700 block">
+                <label htmlFor={bookingRoomTypeId} className="text-[13px] font-medium text-surface-700 block">
                   {t('stayModal.roomTypeLabel')}
                 </label>
                 <input
@@ -1280,12 +1286,12 @@ export default function PartnerAccommodationsWorkspace({
                   onChange={(e) =>
                     setBookingForm({ ...bookingForm, roomType: e.target.value })
                   }
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor={bookingGuestsId} className="text-xs font-medium text-surface-700 block">
+                <label htmlFor={bookingGuestsId} className="text-[13px] font-medium text-surface-700 block">
                   {t('stayModal.guestsLabel')}
                 </label>
                 <input
@@ -1297,14 +1303,14 @@ export default function PartnerAccommodationsWorkspace({
                   onChange={(e) =>
                     setBookingForm({ ...bookingForm, numGuests: e.target.value })
                   }
-                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                  className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={bookingRequestsId} className="text-xs font-medium text-surface-700 block">
+              <label htmlFor={bookingRequestsId} className="text-[13px] font-medium text-surface-700 block">
                 {t('stayModal.requestsLabel')}
               </label>
               <textarea
@@ -1314,7 +1320,7 @@ export default function PartnerAccommodationsWorkspace({
                 onChange={(e) =>
                   setBookingForm({ ...bookingForm, specialRequests: e.target.value })
                 }
-                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
               />
             </div>
 

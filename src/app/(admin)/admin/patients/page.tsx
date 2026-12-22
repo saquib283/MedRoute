@@ -124,7 +124,7 @@ export default function AdminPatientsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Link
@@ -143,7 +143,7 @@ export default function AdminPatientsPage() {
           placeholder={t('searchPlaceholder')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+          className="flex-1 min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
         />
         <Select
           value={urgencyFilter}
@@ -192,17 +192,19 @@ export default function AdminPatientsPage() {
               ) : (
                 patients.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="px-5 py-3.5">
-                      <p className="font-medium text-surface-900">{p.user.fullName}</p>
-                      <p className="text-xs text-surface-500">{p.user.email} · {p.nationality}</p>
+                    <TableCell dataLabel={t('thPatient')} className="px-5 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-medium text-surface-900">{p.user.fullName}</p>
+                        <p className="text-xs text-surface-500">{p.user.email} · {p.nationality}</p>
+                      </div>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thUrgency')} className="px-5 py-3.5">
                       <Badge variant={URGENCY_BADGE[p.urgencyLevel] || 'default'}>{getUrgencyLabel(p.urgencyLevel)}</Badge>
                     </TableCell>
-                    <TableCell className="px-5 py-3.5 text-surface-600">{p.assignedManager?.fullName || '—'}</TableCell>
-                    <TableCell align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{p._count.cases}</TableCell>
-                    <TableCell numeric className="px-5 py-3.5 text-xs text-surface-500">{formatLocalizedDate(p.user.createdAt, locale, 'short')}</TableCell>
-                    <TableCell align="end" className="px-5 py-3.5">
+                    <TableCell dataLabel={t('thCoordinator')} className="px-5 py-3.5 text-surface-600">{p.assignedManager?.fullName || '—'}</TableCell>
+                    <TableCell dataLabel={t('thCases')} align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{p._count.cases}</TableCell>
+                    <TableCell dataLabel={t('thJoined')} numeric className="px-5 py-3.5 text-xs text-surface-500">{formatLocalizedDate(p.user.createdAt, locale, 'short')}</TableCell>
+                    <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                       <Button variant="ghost" size="sm" onClick={() => { setConfirmReassignOpen(false); setSelectedPatient(p); setReassignManagerId(p.assignedManager?.id || ''); }}>{t('viewBtn')}</Button>
                     </TableCell>
                   </TableRow>

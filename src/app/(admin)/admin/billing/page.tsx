@@ -411,20 +411,24 @@ export default function AdminBillingMasterPage() {
                 <TableBody className="divide-surface-100">
                   {invoices.map((inv) => (
                     <TableRow key={inv.id}>
-                      <TableCell numeric className="px-5 py-3.5 font-mono font-semibold text-primary-700">{inv.invoiceNumber}</TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        <span className="font-medium text-surface-900 block">{inv.case?.patient?.user?.fullName || t('patientFallback')}</span>
-                        <span className="text-xs text-surface-500">{inv.case?.patient?.nationality}</span>
+                      <TableCell dataLabel={t('thInvoiceNo')} numeric className="px-5 py-3.5 font-mono font-semibold text-primary-700">{inv.invoiceNumber}</TableCell>
+                      <TableCell dataLabel={t('thPatientCountry')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="font-medium text-surface-900 block">{inv.case?.patient?.user?.fullName || t('patientFallback')}</span>
+                          <span className="text-xs text-surface-500 block">{inv.case?.patient?.nationality}</span>
+                        </div>
                       </TableCell>
-                      <TableCell className="px-5 py-3.5">
-                        {inv.milestoneName ? (
-                          <span className="font-medium text-primary-800 block">{inv.milestoneName}</span>
-                        ) : (
-                          <span className="font-medium text-surface-700 block">{getInvoiceTypeLabel(inv.invoiceType)}</span>
-                        )}
-                        <span className="text-xs text-surface-500">{t('hospitalLinePrefix', { name: inv.hospital?.name || t('networkFallback') })}</span>
+                      <TableCell dataLabel={t('thMilestoneType')} className="px-5 py-3.5">
+                        <div className="space-y-0.5 min-w-0">
+                          {inv.milestoneName ? (
+                            <span className="font-medium text-primary-800 block">{inv.milestoneName}</span>
+                          ) : (
+                            <span className="font-medium text-surface-700 block">{getInvoiceTypeLabel(inv.invoiceType)}</span>
+                          )}
+                          <span className="text-xs text-surface-500 block">{t('hospitalLinePrefix', { name: inv.hospital?.name || t('networkFallback') })}</span>
+                        </div>
                       </TableCell>
-                      <TableCell numeric className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thTotalAmount')} numeric className="px-5 py-3.5">
                         <PriceTag
                           amountInINR={Number(inv.totalAmount)}
                           sourceCurrency={inv.currency || 'USD'}
@@ -432,7 +436,7 @@ export default function AdminBillingMasterPage() {
                           showCode
                         />
                       </TableCell>
-                      <TableCell numeric className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thPlatformFee')} numeric className="px-5 py-3.5">
                         <PriceTag
                           amountInINR={
                             Number(inv.commissionAmount || 0) +
@@ -445,8 +449,8 @@ export default function AdminBillingMasterPage() {
                           className="text-primary-700"
                         />
                       </TableCell>
-                      <TableCell className="px-5 py-3.5"><StatusBadge status={inv.status} /></TableCell>
-                      <TableCell align="end" numeric className="px-5 py-3.5 text-xs text-surface-600">
+                      <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5"><StatusBadge status={inv.status} /></TableCell>
+                      <TableCell dataLabel={t('thIssuedDate')} align="end" numeric className="px-5 py-3.5 text-xs text-surface-600">
                         {inv.issuedAt ? formatLocalizedDate(inv.issuedAt, locale, 'short') : '—'}
                       </TableCell>
                     </TableRow>
@@ -472,7 +476,7 @@ export default function AdminBillingMasterPage() {
                 </div>
 
                 <Button size="sm" onClick={() => setShowAddRule(!showAddRule)}>
-                  <PlusCircle className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> {showAddRule ? t('closeFormBtn') : t('addRuleBtn')}
+                  <PlusCircle className="w-3.5 h-3.5 me-1" aria-hidden="true" /> {showAddRule ? t('closeFormBtn') : t('addRuleBtn')}
                 </Button>
               </div>
 
@@ -490,7 +494,7 @@ export default function AdminBillingMasterPage() {
                           value={ruleName}
                           onChange={(e) => setRuleName(e.target.value)}
                           placeholder={t('placeholderRuleName')}
-                          className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20"
+                          className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                           required
                         />
                       </div>
@@ -537,7 +541,7 @@ export default function AdminBillingMasterPage() {
                           max="100"
                           value={ruleRate}
                           onChange={(e) => setRuleRate(e.target.value)}
-                          className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-semibold text-surface-900 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-500/20 tabular-nums"
+                          className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-semibold text-surface-900 focus:outline-none focus:border-primary-600 tabular-nums"
                           required
                         />
                       </div>
@@ -565,17 +569,17 @@ export default function AdminBillingMasterPage() {
                 <TableBody className="divide-surface-100">
                   {rules.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="px-5 py-3.5 font-medium text-surface-900">{r.ruleName}</TableCell>
-                      <TableCell className="px-5 py-3.5 font-medium text-primary-800">{getRuleCategoryLabel(r.category)}</TableCell>
-                      <TableCell className="px-5 py-3.5 text-surface-700">
+                      <TableCell dataLabel={t('thRuleName')} className="px-5 py-3.5 font-medium text-surface-900">{r.ruleName}</TableCell>
+                      <TableCell dataLabel={t('labelCategory')} className="px-5 py-3.5 font-medium text-primary-800">{getRuleCategoryLabel(r.category)}</TableCell>
+                      <TableCell dataLabel={t('thScopePartner')} className="px-5 py-3.5 text-surface-700">
                         {r.partnerName ? (
                           <span className="font-medium text-surface-900">{r.partnerName}</span>
                         ) : (
                           <span className="text-surface-500">{t('globalDefaultBadge')}</span>
                         )}
                       </TableCell>
-                      <TableCell align="end" numeric className="px-5 py-3.5 font-semibold text-primary-700">{r.ratePercent}%</TableCell>
-                      <TableCell className="px-5 py-3.5">
+                      <TableCell dataLabel={t('thPlatformFeePct')} align="end" numeric className="px-5 py-3.5 font-semibold text-primary-700">{r.ratePercent}%</TableCell>
+                      <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
                         {r.isActive ? (
                           <span className="inline-flex items-center gap-1 text-success-800 font-semibold text-xs px-2 py-0.5 rounded bg-success-50 border border-success-200">
                             {t('ruleActive')}
@@ -630,12 +634,14 @@ export default function AdminBillingMasterPage() {
                     const rowCurrency = s.currency || 'INR';
                     return (
                       <TableRow key={s.id}>
-                        <TableCell numeric className="px-5 py-3.5 font-mono font-semibold text-primary-700">{s.settlementNumber}</TableCell>
-                        <TableCell className="px-5 py-3.5">
-                          <span className="font-medium text-surface-900 block">{s.partnerName}</span>
-                          <span className="text-xs text-surface-500">{getPartnerTypeLabel(s.partnerType)}</span>
+                        <TableCell dataLabel={t('thVoucherNo')} numeric className="px-5 py-3.5 font-mono font-semibold text-primary-700">{s.settlementNumber}</TableCell>
+                        <TableCell dataLabel={t('thPartnerType')} className="px-5 py-3.5">
+                          <div className="space-y-0.5 min-w-0">
+                            <span className="font-medium text-surface-900 block">{s.partnerName}</span>
+                            <span className="text-xs text-surface-500 block">{getPartnerTypeLabel(s.partnerType)}</span>
+                          </div>
                         </TableCell>
-                        <TableCell numeric className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thGrossBilled')} numeric className="px-5 py-3.5">
                           <PriceTag
                             amountInINR={Number(s.grossAmount)}
                             sourceCurrency={rowCurrency}
@@ -643,7 +649,7 @@ export default function AdminBillingMasterPage() {
                             showCode
                           />
                         </TableCell>
-                        <TableCell numeric className="px-5 py-3.5 font-semibold text-primary-800">
+                        <TableCell dataLabel={t('thPlatformFee')} numeric className="px-5 py-3.5 font-semibold text-primary-800">
                           <span className="inline-flex items-center gap-1 flex-wrap">
                             <PriceTag
                               amountInINR={Number(s.commissionAmount)}
@@ -653,7 +659,7 @@ export default function AdminBillingMasterPage() {
                             <span className="text-xs text-surface-600 tabular-nums">({s.commissionRate}%)</span>
                           </span>
                         </TableCell>
-                        <TableCell numeric className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thNetPayout')} numeric className="px-5 py-3.5">
                           <PriceTag
                             amountInINR={Number(s.netPayable)}
                             sourceCurrency={rowCurrency}
@@ -662,13 +668,15 @@ export default function AdminBillingMasterPage() {
                             className="text-success-700"
                           />
                         </TableCell>
-                        <TableCell className="px-5 py-3.5">
-                          <StatusBadge status={s.status} />
-                          {s.paymentReference && (
-                            <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: s.paymentReference })}</span>
-                          )}
+                        <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5">
+                          <div className="space-y-0.5 min-w-0">
+                            <StatusBadge status={s.status} />
+                            {s.paymentReference && (
+                              <span className="block text-xs font-mono text-surface-500 mt-0.5">{t('refPrefix', { ref: s.paymentReference })}</span>
+                            )}
+                          </div>
                         </TableCell>
-                        <TableCell align="end" className="px-5 py-3.5">
+                        <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
                           {(s.status === 'PENDING' || s.status === 'DISPUTED') && (
                             <Button
                               size="sm"
@@ -719,7 +727,7 @@ export default function AdminBillingMasterPage() {
               value={utrReference}
               onChange={(e) => setUtrReference(e.target.value)}
               placeholder={t('utrPlaceholder')}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600"
+              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-mono text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

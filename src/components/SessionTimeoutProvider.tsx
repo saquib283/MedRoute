@@ -28,6 +28,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
   const [timeoutMinutes, setTimeoutMinutes] = useState(DEFAULT_TIMEOUT_MINUTES);
   const [showWarning, setShowWarning] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(120);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   const lastActivityRef = useRef<number>(0);
   const lastRefreshRef = useRef<number>(0);
@@ -120,6 +121,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
 
       if (hideWarning) {
         setShowWarning(false);
+        setLiveAnnouncement('');
       }
 
       if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
@@ -131,6 +133,9 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
       warningTimerRef.current = setTimeout(() => {
         setShowWarning(true);
         setRemainingSeconds(warningCountdownSeconds);
+        setLiveAnnouncement(
+          `${tSession('timeoutTitle')}. ${tSession('timeoutMessage', { seconds: warningCountdownSeconds })}`
+        );
 
         countdownIntervalRef.current = setInterval(() => {
           setRemainingSeconds((prev) => {
@@ -138,7 +143,11 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
               if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
               return 0;
             }
-            return prev - 1;
+            const next = prev - 1;
+            if (next === 60 || next === 15) {
+              setLiveAnnouncement(tSession('timeoutMessage', { seconds: next }));
+            }
+            return next;
           });
         }, 1000);
       }, warningThresholdMs);
@@ -153,6 +162,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
       inactivityLimitMs,
       warningThresholdMs,
       warningCountdownSeconds,
+      tSession,
     ]
   );
 
@@ -201,21 +211,29 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     <>
       {children}
 
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </span>
+
       {showWarning && !isPublicRoute && (
         <div
-          className="fixed bottom-5 right-5 z-[9999] max-w-sm bg-white border border-surface-300 shadow-md rounded-lg p-4 animate-slide-up"
-          role="alert"
+          className="fixed bottom-5 end-5 z-[9999] max-w-[calc(100vw-2.5rem)] sm:max-w-sm bg-white border border-surface-300 shadow-md rounded-lg p-4 animate-slide-up"
+          role="dialog"
+          aria-labelledby="session-timeout-title"
+          aria-describedby="session-timeout-message"
         >
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-md bg-warning-50 border border-warning-200 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5 text-warning-600" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-surface-900">{tSession('timeoutTitle')}</h3>
-              <p className="text-xs text-surface-600 mt-1">
+              <h3 id="session-timeout-title" className="text-sm font-semibold text-surface-900">
+                {tSession('timeoutTitle')}
+              </h3>
+              <p id="session-timeout-message" className="text-xs text-surface-600 mt-1 tabular-nums">
                 {tSession('timeoutMessage', { seconds: remainingSeconds })}
               </p>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleStayLoggedIn}
@@ -226,7 +244,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 border border-surface-300 text-surface-700 font-medium text-xs rounded-md transition-colors"
+                  className="min-h-11 px-3 py-1.5 bg-white hover:bg-surface-100 border border-surface-400 text-surface-700 font-medium text-xs rounded-md transition-colors"
                 >
                   {tSession('signOutNow')}
                 </button>

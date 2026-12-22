@@ -45,5 +45,6 @@
   "RATE_LIMIT_EXCEEDED": "Soʻrovlar soni oshib ketdi. Biroz kutib qayta urinib koʻring.",
   "SERVICE_UNAVAILABLE": "Xizmat vaqtincha mavjud emas. Keyinroq urinib koʻring.",
   "MAINTENANCE_MODE": "Tizimda rejali texnik ishlar olib borilmoqda. Keyinroq urinib koʻring.",
-  "NETWORK_ERROR": "Tarmoq uzilishi. Internet aloqasini tekshiring."
+  "NETWORK_ERROR": "Tarmoq uzilishi. Internet aloqasini tekshiring.",
+  "PAYMENT_VERIFICATION_REQUIRED": "Toʻgʻridan-toʻgʻri onlayn karta va UPI toʻlovlari hozircha mavjud emas. Koordinatoringiz tasdiqlashi uchun bank oʻtkazmasi yoki sugʻurta kafolati raqamini yuboring."
 }

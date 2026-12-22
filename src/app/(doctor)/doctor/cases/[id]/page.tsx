@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge, CaseStatusBadge, UrgencyBadge } from '@/components/ui/Badge';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
@@ -689,6 +691,7 @@ export default function DoctorCaseWorkspacePage({
       setCertificateDoc(json.data?.certificateDocument ?? null);
       setFitToFlyFile(null);
       setIsEditingFitToFly(false);
+      setConfirmFitToFlyOpen(false);
       if (fitToFlyFileInputRef.current) {
         fitToFlyFileInputRef.current.value = '';
       }
@@ -707,15 +710,14 @@ export default function DoctorCaseWorkspacePage({
       );
     } finally {
       setSavingFitToFly(false);
-      setConfirmFitToFlyOpen(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div role="status" aria-busy="true" className="flex items-center justify-center py-20">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+          <div className="w-7 h-7 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
           <span className="text-sm font-medium text-surface-500">
             {t('caseWorkspace.loading')}
           </span>
@@ -726,26 +728,28 @@ export default function DoctorCaseWorkspacePage({
 
   if (loadErrorState || !caseData) {
     return (
-      <Card className="p-5 space-y-4 border-danger-200 bg-danger-50/50">
-        <p className="text-sm font-medium text-danger-800">
-          {loadErrorState
-            ? translateApiError(
-                loadErrorState.raw,
-                tErrors,
-                t(`caseWorkspace.${loadErrorState.fallbackKey}`)
-              )
-            : t('caseWorkspace.caseNotFound')}
-        </p>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/doctor/dashboard"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" /> {t('caseWorkspace.backDashboard')}
-          </Link>
-          <Button size="sm" onClick={() => void loadCaseWorkspace()} className="min-h-[44px]">
-            {t('caseWorkspace.retry')}
-          </Button>
+      <Card className="p-5 border-danger-200 bg-danger-50/50">
+        <div role="alert" className="space-y-4">
+          <p className="text-sm font-medium text-danger-800">
+            {loadErrorState
+              ? translateApiError(
+                  loadErrorState.raw,
+                  tErrors,
+                  t(`caseWorkspace.${loadErrorState.fallbackKey}`)
+                )
+              : t('caseWorkspace.caseNotFound')}
+          </p>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/doctor/dashboard"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> {t('caseWorkspace.backDashboard')}
+            </Link>
+            <Button size="sm" onClick={() => void loadCaseWorkspace()} className="min-h-[44px]">
+              {t('caseWorkspace.retry')}
+            </Button>
+          </div>
         </div>
       </Card>
     );
@@ -759,53 +763,40 @@ export default function DoctorCaseWorkspacePage({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/doctor/dashboard"
-          className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 hover:text-surface-900 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {t('caseWorkspace.backOverview')}
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <CaseStatusBadge status={caseData.status} />
-          {caseData.isUrgent && (
-            <Badge variant="danger">
-              <AlertTriangle className="w-3.5 h-3.5" /> {t('caseWorkspace.urgentCase')}
-            </Badge>
-          )}
-        </div>
-      </div>
-
-      {/* Patient Header + Clinical Safety Strip */}
-      <Card className="p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-surface-200">
-          <div>
-            <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
-              {caseData.patient.user.fullName}
-            </h1>
-            <p className="text-xs sm:text-sm text-surface-500 mt-0.5">
-              {caseData.patient.nationality} • {t('caseWorkspace.caseLabel')}{' '}
-              <span className="font-mono text-surface-700">{caseData.id}</span>
-            </p>
-            {caseData.patient.medicalCondition && (
-              <p className="text-xs font-medium text-surface-700 mt-1">
-                {t('caseWorkspace.presentingCondition', { condition: caseData.patient.medicalCondition })}
-              </p>
-            )}
-          </div>
-
+      <PageHeader
+        title={caseData.patient.user.fullName}
+        subtitle={`${caseData.patient.nationality} · ${t('caseWorkspace.caseLabel')} ${caseData.id}${
+          caseData.patient.medicalCondition
+            ? ` · ${t('caseWorkspace.presentingCondition', { condition: caseData.patient.medicalCondition })}`
+            : ''
+        }`}
+        actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/doctor/dashboard"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-700 hover:text-surface-900 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
+              {t('caseWorkspace.backOverview')}
+            </Link>
+            <CaseStatusBadge status={caseData.status} />
+            {caseData.isUrgent && (
+              <Badge variant="danger">
+                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> {t('caseWorkspace.urgentCase')}
+              </Badge>
+            )}
             <UrgencyBadge level={caseData.patient.urgencyLevel} />
             {caseData.patient.bloodGroup && (
               <Badge variant="info">
-                <Droplets className="w-3.5 h-3.5" /> {t('caseWorkspace.bloodGroupLabel', { group: caseData.patient.bloodGroup })}
+                <Droplets className="w-3.5 h-3.5" aria-hidden="true" /> {t('caseWorkspace.bloodGroupLabel', { group: caseData.patient.bloodGroup })}
               </Badge>
             )}
           </div>
-        </div>
+        }
+      />
 
+      {/* Clinical Safety Strip */}
+      <Card className="p-4">
         {/* Decrypted ePHI Clinical Safety Strip */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div
@@ -871,9 +862,11 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {stageGroups.length === 0 ? (
-              <div className="p-8 text-center rounded-md bg-surface-50 border border-dashed border-surface-200 text-sm text-surface-500">
-                {t('caseWorkspace.noSteps')}
-              </div>
+              <EmptyState
+                icon={<Layers className="w-6 h-6" aria-hidden="true" />}
+                title={t('caseWorkspace.noSteps')}
+                className="py-8"
+              />
             ) : (
               <div className="space-y-4">
                 {stageGroups.map((stage) => {
@@ -1400,7 +1393,7 @@ export default function DoctorCaseWorkspacePage({
                                   [item.milestone]: true,
                                 }))
                               }
-                              className="inline-flex items-center gap-1 min-h-10 px-2 rounded-md text-xs font-medium text-primary-700 hover:bg-primary-50 transition-colors"
+                              className="inline-flex items-center gap-1 min-h-11 px-2 rounded-md text-xs font-medium text-primary-700 hover:bg-primary-50 transition-colors"
                             >
                               <Pencil className="w-3 h-3" aria-hidden="true" />
                               <span>{tCommon('actions.edit')}</span>
@@ -1535,7 +1528,14 @@ export default function DoctorCaseWorkspacePage({
                 )}
                 {(fitToFly.ssrCode || fitToFly.requiresMedif || fitToFly.flightNumber) && (
                   <p className="text-surface-700 tabular-nums">
-                    {t('caseWorkspace.ssrLabel')} <span className="font-medium">{fitToFly.ssrCode || 'NONE'}</span>
+                    {t('caseWorkspace.ssrLabel')}{' '}
+                    <span className="font-medium">
+                      {fitToFly.ssrCode
+                        ? (SSR_ASSISTANCE_CODES as readonly string[]).includes(fitToFly.ssrCode)
+                          ? tClinical(`travelConcierge.ssrOptions.${fitToFly.ssrCode}`)
+                          : localizeEnumLabel(fitToFly.ssrCode, tEnums, 'label')
+                        : tClinical('travelConcierge.ssrOptions.NONE')}
+                    </span>
                     {' • '}
                     {t('caseWorkspace.medifLabel')}{' '}
                     <span className="font-medium">
@@ -1721,7 +1721,7 @@ export default function DoctorCaseWorkspacePage({
                       accept=".pdf,.jpg,.jpeg,.png"
                       disabled={isClosed || savingFitToFly}
                       onChange={(e) => setFitToFlyFile(e.target.files?.[0] || null)}
-                      className="block w-full text-sm text-surface-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
+                      className="block w-full text-sm text-surface-600 file:me-3 file:py-2.5 file:px-3 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50"
                     />
                     {fitToFlyFile && (
                       <button

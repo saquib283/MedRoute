@@ -7,17 +7,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
+import { translateApiError } from '@/lib/i18n/format';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   Stethoscope,
   GraduationCap,
-  IndianRupee,
+  Banknote,
   Languages,
 } from 'lucide-react';
 
@@ -37,23 +39,32 @@ interface DoctorItem {
 
 export default function HospitalDoctorsPage() {
   const t = useTranslations('portals.hospital.doctors');
+  const tErrors = useTranslations('errors');
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fetchDoctors = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMessage(null);
       const res = await fetch('/api/v1/hospital/doctors');
-      const json = await res.json();
-      if (json.success && json.data?.doctors) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && Array.isArray(json.data?.doctors)) {
         setDoctors(json.data.doctors);
+      } else {
+        const msg = translateApiError(json.error, tErrors, t('loadError'));
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error(t('loadError'));
+      const msg = t('loadError');
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchDoctors());
@@ -72,6 +83,15 @@ export default function HospitalDoctorsPage() {
 
       {loading ? (
         <PageLoader />
+      ) : errorMessage ? (
+        <Card className="p-5 border-danger-200 bg-danger-50/50">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm font-medium text-danger-800">{errorMessage}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchDoctors()}>
+              {t('retry')}
+            </Button>
+          </div>
+        </Card>
       ) : doctors.length === 0 ? (
         <Card>
           <EmptyState
@@ -111,7 +131,7 @@ export default function HospitalDoctorsPage() {
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <IndianRupee className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                  <Banknote className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>
                     {t('consultFeeLabel')}{' '}
                     {doc.consultationFee != null ? (
