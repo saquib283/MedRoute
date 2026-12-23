@@ -12,6 +12,7 @@
     "db:generate": "npx prisma generate",
     "db:migrate": "npx prisma migrate dev",
     "db:seed": "npx tsx prisma/seed.ts",
+    "db:seed:bundle": "node scripts/build-seed-bundle.mjs",
     "db:studio": "npx prisma studio",
     "db:reset": "npx prisma migrate reset"
   },

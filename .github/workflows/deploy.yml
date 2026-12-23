@@ -76,6 +76,9 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://neutara.tech' }}
         run: npm run build
 
+      - name: Build standalone VPS seed bundle
+        run: npm run db:seed:bundle
+
       - name: Package release archive
         run: |
           rm -rf .next/cache
