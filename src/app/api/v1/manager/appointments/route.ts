@@ -10,6 +10,16 @@ import {
   isSafeHttpUrl,
   isValidAppointmentTransition,
 } from '@/lib/validation/booking-helpers';
+import {
+  MEETING_PROVIDER_GOOGLE_MEET,
+  MEETING_PROVIDER_MANUAL,
+  cancelGoogleMeetEvent,
+  createGoogleMeetEvent,
+  isGoogleMeetConfigured,
+  isGoogleMeetUrl,
+  rescheduleGoogleMeetEvent,
+  type GoogleMeetSyncStatus,
+} from '@/lib/services/google-meet.service';
 
 const optionalMeetingUrlSchema = z
   .union([
@@ -50,6 +60,7 @@ const createAppointmentSchema = z.object({
   appointmentType: z.nativeEnum(AppointmentType),
   mode: z.nativeEnum(AppointmentMode).optional(),
   meetingUrl: optionalMeetingUrlSchema,
+  autoCreateMeet: z.boolean().optional(),
   interpreterLanguage: optionalInterpreterLanguageSchema,
   scheduledAt: z
     .string()
@@ -62,6 +73,7 @@ const updateAppointmentSchema = z.object({
   status: z.nativeEnum(AppointmentStatus).optional(),
   mode: z.nativeEnum(AppointmentMode).optional(),
   meetingUrl: optionalMeetingUrlSchema,
+  generateMeet: z.boolean().optional(),
   interpreterLanguage: optionalInterpreterLanguageSchema,
   scheduledAt: z
     .string()
@@ -71,6 +83,16 @@ const updateAppointmentSchema = z.object({
   cancellationReason: z.string().optional(),
   clinicalNotes: z.string().max(10000).optional(),
 });
+
+function sanitizeManagerAppointment<T extends { googleCalendarEventId?: string | null }>(
+  appt: T
+): Omit<T, 'googleCalendarEventId'> & { hasGoogleCalendarEvent: boolean } {
+  const { googleCalendarEventId, ...rest } = appt;
+  return {
+    ...rest,
+    hasGoogleCalendarEvent: Boolean(googleCalendarEventId),
+  };
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -148,7 +170,12 @@ export async function GET(request: NextRequest) {
         }),
       ]);
 
-      return NextResponse.json({ hospitals, doctors, patients });
+      return NextResponse.json({
+        hospitals,
+        doctors,
+        patients,
+        googleMeetConfigured: isGoogleMeetConfigured(),
+      });
     }
 
     const appointments = await prisma.appointment.findMany({
@@ -197,7 +224,10 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ appointments });
+    return NextResponse.json({
+      appointments: appointments.map((appt) => sanitizeManagerAppointment(appt)),
+      googleMeetConfigured: isGoogleMeetConfigured(),
+    });
   } catch (err) {
     console.error('Failed to load appointments roster:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -228,6 +258,7 @@ export async function POST(request: NextRequest) {
       appointmentType,
       mode,
       meetingUrl,
+      autoCreateMeet,
       interpreterLanguage,
       scheduledAt,
     } = parsed.data;
@@ -242,7 +273,15 @@ export async function POST(request: NextRequest) {
     // Verify manager controls this case
     const caseRecord = await prisma.case.findUnique({
       where: { id: caseId },
-      include: { patient: { select: { assignedManagerId: true, userId: true } } },
+      include: {
+        patient: {
+          select: {
+            assignedManagerId: true,
+            userId: true,
+            user: { select: { email: true } },
+          },
+        },
+      },
     });
 
     const isAuthorizedForCase =
@@ -266,7 +305,14 @@ export async function POST(request: NextRequest) {
     const [doctor, hospital] = await Promise.all([
       prisma.doctor.findUnique({
         where: { id: doctorId },
-        select: { id: true, hospitalId: true, isActive: true, availableDays: true, userId: true },
+        select: {
+          id: true,
+          hospitalId: true,
+          isActive: true,
+          availableDays: true,
+          userId: true,
+          user: { select: { email: true } },
+        },
       }),
       prisma.hospital.findUnique({
         where: { id: hospitalId },
@@ -304,6 +350,15 @@ export async function POST(request: NextRequest) {
         return { conflict };
       }
 
+      const resolvedMode = mode ?? AppointmentMode.IN_PERSON;
+      const manualUrl = meetingUrl ?? null;
+      const initialProvider =
+        resolvedMode === AppointmentMode.TELECONSULTATION && manualUrl
+          ? isGoogleMeetUrl(manualUrl)
+            ? MEETING_PROVIDER_GOOGLE_MEET
+            : MEETING_PROVIDER_MANUAL
+          : null;
+
       const created = await tx.appointment.create({
         data: {
           caseId,
@@ -311,8 +366,9 @@ export async function POST(request: NextRequest) {
           hospitalId,
           doctorId,
           appointmentType,
-          mode: mode ?? AppointmentMode.IN_PERSON,
-          meetingUrl: meetingUrl ?? null,
+          mode: resolvedMode,
+          meetingUrl: manualUrl,
+          meetingProvider: initialProvider,
           interpreterLanguage: interpreterLanguage ?? null,
           scheduledAt,
           status: 'SCHEDULED',
@@ -327,6 +383,8 @@ export async function POST(request: NextRequest) {
           appointmentType: true,
           mode: true,
           meetingUrl: true,
+          meetingProvider: true,
+          googleCalendarEventId: true,
           interpreterLanguage: true,
           scheduledAt: true,
           status: true,
@@ -370,7 +428,72 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const appointment = txResult.created!;
+    let appointment = txResult.created!;
+    let meetSync: { status: GoogleMeetSyncStatus | 'manual' | 'skipped'; message?: string } = {
+      status: 'skipped',
+    };
+
+    if (appointment.mode === AppointmentMode.TELECONSULTATION) {
+      if (appointment.meetingUrl) {
+        meetSync = { status: 'manual' };
+      } else if (autoCreateMeet !== false) {
+        const meetResult = await createGoogleMeetEvent({
+          appointmentId: appointment.id,
+          scheduledAt,
+          attendeeEmails: [caseRecord.patient?.user?.email, doctor.user?.email],
+        });
+        meetSync = { status: meetResult.status, message: meetResult.message };
+
+        if (meetResult.status === 'synced' && meetResult.meetingUrl && meetResult.eventId) {
+          appointment = await prisma.appointment.update({
+            where: { id: appointment.id },
+            data: {
+              meetingUrl: meetResult.meetingUrl,
+              googleCalendarEventId: meetResult.eventId,
+              meetingProvider: MEETING_PROVIDER_GOOGLE_MEET,
+            },
+            select: {
+              id: true,
+              caseId: true,
+              patientId: true,
+              hospitalId: true,
+              doctorId: true,
+              appointmentType: true,
+              mode: true,
+              meetingUrl: true,
+              meetingProvider: true,
+              googleCalendarEventId: true,
+              interpreterLanguage: true,
+              scheduledAt: true,
+              status: true,
+              cancellationReason: true,
+              createdAt: true,
+              updatedAt: true,
+              doctor: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  qualification: true,
+                  specialisation: {
+                    select: {
+                      id: true,
+                      name: true,
+                    },
+                  },
+                },
+              },
+              hospital: {
+                select: {
+                  id: true,
+                  name: true,
+                  city: true,
+                },
+              },
+            },
+          });
+        }
+      }
+    }
 
     await createChainedAuditLog({
       actorId: userId,
@@ -383,6 +506,8 @@ export async function POST(request: NextRequest) {
         hospitalId,
         doctorId,
         appointmentType,
+        mode: appointment.mode,
+        meetingProvider: appointment.meetingProvider,
         scheduledAt: scheduledAt.toISOString(),
         status: appointment.status,
       },
@@ -406,7 +531,7 @@ export async function POST(request: NextRequest) {
             userId: recipientId,
             channel: 'IN_APP',
             title: 'Appointment Scheduled',
-            body: `A ${appointmentType.replace(/_/g, ' ').toLowerCase()} has been scheduled for ${scheduledAt.toISOString()}.`,
+            body: `A ${appointmentType.replace(/_/g, ' ').toLowerCase()} has been scheduled for ${scheduledAt.toISOString()}.${appointment.meetingUrl ? ' A video consultation link is ready in your portal.' : ''}`,
             triggerEvent: 'APPOINTMENT_BOOKED',
           })),
         });
@@ -415,7 +540,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, appointment });
+    return NextResponse.json({
+      success: true,
+      appointment: sanitizeManagerAppointment(appointment),
+      meetSync,
+    });
   } catch (err) {
     console.error('Failed to schedule appointment:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -443,6 +572,7 @@ export async function PUT(request: NextRequest) {
       status,
       mode,
       meetingUrl,
+      generateMeet,
       interpreterLanguage,
       scheduledAt,
       cancellationReason,
@@ -465,8 +595,8 @@ export async function PUT(request: NextRequest) {
             patient: { select: { assignedManagerId: true, userId: true } },
           },
         },
-        patient: { select: { userId: true } },
-        doctor: { select: { userId: true, availableDays: true } },
+        patient: { select: { userId: true, user: { select: { email: true } } } },
+        doctor: { select: { userId: true, availableDays: true, user: { select: { email: true } } } },
       },
     });
 
@@ -569,12 +699,102 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    const nextMode = mode ?? appointmentRecord.mode;
+    const nextScheduledAt = scheduledAt ?? appointmentRecord.scheduledAt;
+    const existingEventId = appointmentRecord.googleCalendarEventId ?? null;
+    const attendeeEmails = [
+      appointmentRecord.patient?.user?.email,
+      appointmentRecord.doctor?.user?.email,
+    ];
+
+    let nextMeetingUrl = meetingUrl;
+    let nextMeetingProvider: string | null | undefined;
+    let nextGoogleCalendarEventId: string | null | undefined;
+    let meetSync: { status: GoogleMeetSyncStatus | 'manual' | 'skipped'; message?: string } = {
+      status: 'skipped',
+    };
+
+    const switchedToInPerson =
+      mode === AppointmentMode.IN_PERSON &&
+      appointmentRecord.mode === AppointmentMode.TELECONSULTATION;
+    const isCancelling = status === 'CANCELLED';
+
+    if (isCancelling || switchedToInPerson) {
+      if (existingEventId) {
+        const cancelResult = await cancelGoogleMeetEvent(existingEventId);
+        meetSync = { status: cancelResult.status, message: cancelResult.message };
+        if (cancelResult.status === 'synced') {
+          nextGoogleCalendarEventId = null;
+        }
+      }
+      if (switchedToInPerson) {
+        nextMeetingUrl = null;
+        nextMeetingProvider = null;
+        if (!existingEventId) nextGoogleCalendarEventId = null;
+      }
+    } else if (nextMode === AppointmentMode.TELECONSULTATION) {
+      const hasExplicitManualUrl = typeof meetingUrl === 'string' && meetingUrl.length > 0;
+      const shouldCreateMeet =
+        generateMeet === true ||
+        (!hasExplicitManualUrl &&
+          ((mode === AppointmentMode.TELECONSULTATION &&
+            appointmentRecord.mode !== AppointmentMode.TELECONSULTATION &&
+            !appointmentRecord.meetingUrl) ||
+            (status === 'CONFIRMED' &&
+              !appointmentRecord.meetingUrl &&
+              meetingUrl === undefined)));
+
+      if (hasExplicitManualUrl) {
+        if (existingEventId && meetingUrl !== appointmentRecord.meetingUrl) {
+          await cancelGoogleMeetEvent(existingEventId);
+          nextGoogleCalendarEventId = null;
+        }
+        nextMeetingProvider = isGoogleMeetUrl(meetingUrl)
+          ? MEETING_PROVIDER_GOOGLE_MEET
+          : MEETING_PROVIDER_MANUAL;
+        meetSync = { status: 'manual' };
+      } else if (shouldCreateMeet) {
+        const meetResult = await createGoogleMeetEvent({
+          appointmentId,
+          scheduledAt: nextScheduledAt,
+          attendeeEmails,
+        });
+        meetSync = { status: meetResult.status, message: meetResult.message };
+
+        if (meetResult.status === 'synced' && meetResult.meetingUrl && meetResult.eventId) {
+          if (existingEventId && existingEventId !== meetResult.eventId) {
+            await cancelGoogleMeetEvent(existingEventId);
+          }
+          nextMeetingUrl = meetResult.meetingUrl;
+          nextGoogleCalendarEventId = meetResult.eventId;
+          nextMeetingProvider = MEETING_PROVIDER_GOOGLE_MEET;
+        }
+      } else if (meetingUrl === null) {
+        if (existingEventId) {
+          await cancelGoogleMeetEvent(existingEventId);
+        }
+        nextGoogleCalendarEventId = null;
+        nextMeetingProvider = null;
+      } else if (scheduledAt !== undefined && existingEventId) {
+        const rescheduleResult = await rescheduleGoogleMeetEvent({
+          eventId: existingEventId,
+          scheduledAt,
+          attendeeEmails,
+        });
+        meetSync = { status: rescheduleResult.status, message: rescheduleResult.message };
+      }
+    }
+
     const updatedAppointment = await prisma.appointment.update({
       where: { id: appointmentId },
       data: {
         ...(status !== undefined && { status }),
         ...(mode !== undefined && { mode }),
-        ...(meetingUrl !== undefined && { meetingUrl }),
+        ...(nextMeetingUrl !== undefined && { meetingUrl: nextMeetingUrl }),
+        ...(nextMeetingProvider !== undefined && { meetingProvider: nextMeetingProvider }),
+        ...(nextGoogleCalendarEventId !== undefined && {
+          googleCalendarEventId: nextGoogleCalendarEventId,
+        }),
         ...(interpreterLanguage !== undefined && { interpreterLanguage }),
         ...(scheduledAt !== undefined && { scheduledAt }),
         ...(trimmedReason !== undefined && { cancellationReason: trimmedReason }),
@@ -650,7 +870,11 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, appointment: updatedAppointment });
+    return NextResponse.json({
+      success: true,
+      appointment: sanitizeManagerAppointment(updatedAppointment),
+      meetSync,
+    });
   } catch (err) {
     console.error('Failed to reschedule or cancel appointment:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

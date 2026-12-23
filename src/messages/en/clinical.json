@@ -849,7 +849,8 @@
       "invoicesCountLabel": "Invoices on Case",
       "totalBilledLabel": "Total Billed",
       "outstandingLabel": "Outstanding",
-      "issueBillBtn": "Issue Formal Medical Bill"
+      "issueBillBtn": "Issue Formal Medical Bill",
+      "formalUnpaidLabel": "Unpaid Formal Invoices"
     },
     "visaTravel": {
       "formCTitle": "India FRRO Form 'C' Registration (24-Hour Deadline)",
@@ -938,7 +939,8 @@
         "DAY_7": "Day 7 Post-Return Check-In",
         "DAY_30": "Day 30 Recovery Review",
         "DAY_90": "Day 90 Long-Term Outcome Check-In"
-      }
+      },
+      "unpaidFormalInvoicesNotice": "{count} unpaid formal invoice(s) must also be settled before closing this case."
     },
     "toasts": {
       "assignFailed": "Failed to assign clinical team.",

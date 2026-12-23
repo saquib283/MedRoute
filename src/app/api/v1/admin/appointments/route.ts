@@ -13,6 +13,10 @@ import {
   isDoctorAvailableOnDate,
   isValidAppointmentTransition,
 } from '@/lib/validation/booking-helpers';
+import {
+  cancelGoogleMeetEvent,
+  rescheduleGoogleMeetEvent,
+} from '@/lib/services/google-meet.service';
 import { z } from 'zod';
 
 const updateApptSchema = z.object({
@@ -102,8 +106,8 @@ export async function PUT(request: NextRequest) {
       where: { id },
       include: {
         case: { select: { status: true } },
-        patient: { select: { userId: true } },
-        doctor: { select: { userId: true, availableDays: true } },
+        patient: { select: { userId: true, user: { select: { email: true } } } },
+        doctor: { select: { userId: true, availableDays: true, user: { select: { email: true } } } },
       },
     });
     if (!existing) {
@@ -199,6 +203,21 @@ export async function PUT(request: NextRequest) {
       data.scheduledAt = scheduledDate;
     }
     if (updateData.clinicalNotes !== undefined) data.clinicalNotes = updateData.clinicalNotes;
+
+    if (existing.googleCalendarEventId) {
+      if (updateData.status === 'CANCELLED') {
+        const cancelResult = await cancelGoogleMeetEvent(existing.googleCalendarEventId);
+        if (cancelResult.status === 'synced') {
+          data.googleCalendarEventId = null;
+        }
+      } else if (parsedScheduledDate) {
+        await rescheduleGoogleMeetEvent({
+          eventId: existing.googleCalendarEventId,
+          scheduledAt: parsedScheduledDate,
+          attendeeEmails: [existing.patient?.user?.email, existing.doctor?.user?.email],
+        });
+      }
+    }
 
     const appointment = await prisma.appointment.update({
       where: { id },

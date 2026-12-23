@@ -13,6 +13,7 @@ import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { bookAppointmentSchema } from '@/lib/validation/schemas';
 import { isDoctorAvailableOnDate } from '@/lib/validation/booking-helpers';
+import { cancelGoogleMeetEvent } from '@/lib/services/google-meet.service';
 
 interface HospitalOption {
   id: string;
@@ -98,7 +99,10 @@ export async function GET(request: NextRequest) {
     }
 
     return apiSuccess({
-      appointments,
+      appointments: appointments.map(({ googleCalendarEventId: _omit, ...rest }) => {
+        void _omit;
+        return rest;
+      }),
       metadata: fetchMeta ? { hospitals, doctors, activeCaseId } : undefined,
     });
   } catch (err) {
@@ -317,11 +321,20 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    let clearGoogleEvent = false;
+    if (appointment.googleCalendarEventId) {
+      const cancelResult = await cancelGoogleMeetEvent(appointment.googleCalendarEventId);
+      if (cancelResult.status === 'synced') {
+        clearGoogleEvent = true;
+      }
+    }
+
     const updated = await prisma.appointment.update({
       where: { id: appointmentId },
       data: {
         status: 'CANCELLED',
         cancellationReason,
+        ...(clearGoogleEvent ? { googleCalendarEventId: null } : {}),
       },
     });
 
@@ -348,7 +361,9 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    return apiSuccess({ appointment: updated });
+    const { googleCalendarEventId: _omitEventId, ...safeUpdated } = updated;
+    void _omitEventId;
+    return apiSuccess({ appointment: safeUpdated });
   } catch (err) {
     console.error('[Patient Appointments PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to cancel appointment', 500);

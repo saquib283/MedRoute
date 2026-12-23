@@ -5,7 +5,7 @@
  * Full page for creating multi-party split invoices or 3-stage milestone installments.
  */
 
-import { useState, useEffect, useMemo, useId } from 'react';
+import { useState, useEffect, useMemo, useId, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -50,10 +50,23 @@ interface HotelOption {
 }
 
 interface LineItem {
+  id: string;
   description: string;
   quantity: number;
   unitPrice: number;
   category: string;
+}
+
+const DEFAULT_TAX_RATE_PCT = 18;
+
+function createLineItem(category = 'PROCEDURE'): LineItem {
+  return {
+    id: `li-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    description: '',
+    quantity: 1,
+    unitPrice: 0,
+    category,
+  };
 }
 
 export default function CreateMasterInvoicePage() {
@@ -61,11 +74,14 @@ export default function CreateMasterInvoicePage() {
   const t = useTranslations('admin.billingCreate');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
+  const idempotencyKeyRef = useRef<string>('');
 
   const [cases, setCases] = useState<CaseOption[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
   const [hotels, setHotels] = useState<HotelOption[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [taxRatePct, setTaxRatePct] = useState<number>(DEFAULT_TAX_RATE_PCT);
   const [submitting, setSubmitting] = useState(false);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
@@ -82,80 +98,93 @@ export default function CreateMasterInvoicePage() {
   const lineItemsIdPrefix = useId();
 
   // Line items
-  const [lineItems, setLineItems] = useState<LineItem[]>([
-    { description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' },
-  ]);
+  const [lineItems, setLineItems] = useState<LineItem[]>(() => [createLineItem('PROCEDURE')]);
+
+  const loadData = useCallback(async () => {
+    try {
+      setLoadingInitial(true);
+      setLoadError(null);
+      const [casesRes, rulesRes] = await Promise.all([
+        fetch('/api/v1/manager/cases'),
+        fetch('/api/v1/finance/commission-rules'),
+      ]);
+
+      const casesData = await casesRes.json().catch(() => null);
+      const rulesData = await rulesRes.json().catch(() => null);
+
+      if (!casesRes.ok) {
+        const msg = translateApiError(casesData?.error, tErrors, 'Failed to load cases.');
+        setLoadError(msg);
+        toast.error(msg);
+        return;
+      }
+
+      if (!rulesRes.ok) {
+        const msg = translateApiError(rulesData?.error, tErrors, 'Failed to load partner commission rules.');
+        setLoadError(msg);
+        toast.error(msg);
+        return;
+      }
+
+      const loadedCases: CaseOption[] =
+        casesData?.data?.cases ?? casesData?.cases ?? [];
+      setCases(loadedCases);
+      const initCaseId = loadedCases[0]?.id ?? '';
+      setSelectedCaseId(initCaseId);
+
+      if (rulesData?.success && rulesData.data?.partners) {
+        setHospitals(rulesData.data.partners.hospitals || []);
+        setHotels(rulesData.data.partners.hotels || []);
+      }
+
+      // Leave hospital & hotel unselected by default ("None / Unspecified")
+      setSelectedHospitalId('');
+      setSelectedHotelId('');
+
+      const initialTax = Number(rulesData?.data?.taxRate);
+      if (Number.isFinite(initialTax) && initialTax >= 0 && initialTax <= 100) {
+        setTaxRatePct(initialTax);
+      }
+
+      setInitialSnapshot(
+        JSON.stringify({
+          selectedCaseId: initCaseId,
+          selectedHospitalId: '',
+          selectedHotelId: '',
+          currency: 'USD',
+          isMilestoneMode: false,
+          procedureTitle: 'Inpatient Surgical & Hospital Care',
+          lineItems: [{ description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }],
+        })
+      );
+    } catch {
+      const msg = 'Network error while loading invoice builder data.';
+      setLoadError(msg);
+      toast.error(msg);
+    } finally {
+      setLoadingInitial(false);
+    }
+  }, [tErrors]);
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        setLoadingInitial(true);
-        const [casesRes, rulesRes] = await Promise.all([
-          fetch('/api/v1/manager/cases'),
-          fetch('/api/v1/finance/commission-rules'),
-        ]);
-
-        const casesData = await casesRes.json();
-        const rulesData = await rulesRes.json();
-
-        let initCaseId = '';
-        let initHospitalId = '';
-        let initHotelId = '';
-
-        if (casesData.success && casesData.data?.cases) {
-          setCases(casesData.data.cases);
-          if (casesData.data.cases.length > 0) {
-            initCaseId = casesData.data.cases[0].id;
-            setSelectedCaseId(initCaseId);
-          }
-        }
-
-        if (rulesData.success && rulesData.data?.partners) {
-          setHospitals(rulesData.data.partners.hospitals || []);
-          setHotels(rulesData.data.partners.hotels || []);
-          if (rulesData.data.partners.hospitals?.length > 0) {
-            initHospitalId = rulesData.data.partners.hospitals[0].id;
-            setSelectedHospitalId(initHospitalId);
-          }
-          if (rulesData.data.partners.hotels?.length > 0) {
-            initHotelId = rulesData.data.partners.hotels[0].id;
-            setSelectedHotelId(initHotelId);
-          }
-        }
-
-        setInitialSnapshot(
-          JSON.stringify({
-            selectedCaseId: initCaseId,
-            selectedHospitalId: initHospitalId,
-            selectedHotelId: initHotelId,
-            currency: 'USD',
-            isMilestoneMode: false,
-            procedureTitle: 'Inpatient Surgical & Hospital Care',
-            lineItems: [{ description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }],
-          })
-        );
-      } catch {
-        toast.error(t('loadFailed'));
-      } finally {
-        setLoadingInitial(false);
-      }
-    };
-    loadData();
-  }, [t]);
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadData]);
 
   const addLineItem = () => {
-    setLineItems([...lineItems, { description: '', quantity: 1, unitPrice: 0, category: 'PROCEDURE' }]);
+    setLineItems((prev) => [...prev, createLineItem('PROCEDURE')]);
   };
 
-  const removeLineItem = (index: number) => {
-    if (lineItems.length <= 1) return;
-    setLineItems(lineItems.filter((_, i) => i !== index));
+  const removeLineItem = (id: string) => {
+    setLineItems((prev) => (prev.length <= 1 ? prev : prev.filter((item) => item.id !== id)));
   };
 
-  const updateLineItem = (index: number, field: keyof LineItem, value: string | number) => {
+  const updateLineItem = (id: string, field: keyof Omit<LineItem, 'id'>, value: string | number) => {
     setLineItems((prev) =>
-      prev.map((item, i) => {
-        if (i !== index) return item;
+      prev.map((item) => {
+        if (item.id !== id) return item;
         if (field === 'quantity' || field === 'unitPrice') {
           return { ...item, [field]: Number(value) };
         }
@@ -165,9 +194,14 @@ export default function CreateMasterInvoicePage() {
   };
 
   // Calculations
-  const subtotal = lineItems.reduce((sum, item) => sum + Number(item.unitPrice) * (item.quantity || 1), 0);
+  const round2 = (n: number) => Math.round((n + 1e-9) * 100) / 100;
+  const subtotal = round2(
+    lineItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * (item.quantity || 1), 0)
+  );
+  const taxAmount = round2(subtotal * (taxRatePct / 100));
+  const grandTotal = round2(subtotal + taxAmount);
 
-  // Split calculations synced dynamically with the selected hospital's commission rate
+  // Split calculations synced with selected partner base rates (server recalculates with overrides)
   const selectedHospital = hospitals.find((h) => h.id === selectedHospitalId);
   const hospitalRatePct =
     selectedHospital?.commissionRate !== null && selectedHospital?.commissionRate !== undefined
@@ -179,15 +213,23 @@ export default function CreateMasterInvoicePage() {
       ? Number(selectedHotel.commissionPercent)
       : 15;
 
-  const hospitalGross = lineItems.filter((i) => i.category === 'PROCEDURE').reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-  const hotelGross = lineItems.filter((i) => i.category === 'ROOM').reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-  const logisticsGross = lineItems.filter((i) => i.category === 'TRANSPORT').reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
-  const facilitationGross = lineItems.filter((i) => i.category === 'FEE').reduce((s, i) => s + Number(i.unitPrice) * i.quantity, 0);
+  const hospitalGross = round2(
+    lineItems.filter((i) => i.category === 'PROCEDURE').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
+  );
+  const hotelGross = round2(
+    lineItems.filter((i) => i.category === 'ROOM').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
+  );
+  const logisticsGross = round2(
+    lineItems.filter((i) => i.category === 'TRANSPORT').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
+  );
+  const facilitationGross = round2(
+    lineItems.filter((i) => i.category === 'FEE').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
+  );
 
-  const hospitalComm = hospitalGross * (hospitalRatePct / 100);
-  const hotelComm = hotelGross * (hotelRatePct / 100);
-  const logisticsComm = logisticsGross * 0.20; // 20%
-  const totalPlatformMargin = hospitalComm + hotelComm + logisticsComm + facilitationGross;
+  const hospitalComm = selectedHospitalId ? round2(hospitalGross * (hospitalRatePct / 100)) : 0;
+  const hotelComm = selectedHotelId ? round2(hotelGross * (hotelRatePct / 100)) : 0;
+  const logisticsComm = round2(logisticsGross * 0.2);
+  const totalPlatformMargin = round2(hospitalComm + hotelComm + logisticsComm + facilitationGross);
 
   const currentSnapshot = useMemo(
     () =>
@@ -198,7 +240,12 @@ export default function CreateMasterInvoicePage() {
         currency,
         isMilestoneMode,
         procedureTitle,
-        lineItems,
+        lineItems: lineItems.map(({ description, quantity, unitPrice, category }) => ({
+          description,
+          quantity,
+          unitPrice,
+          category,
+        })),
       }),
     [selectedCaseId, selectedHospitalId, selectedHotelId, currency, isMilestoneMode, procedureTitle, lineItems]
   );
@@ -221,58 +268,98 @@ export default function CreateMasterInvoicePage() {
       toast.error(t('selectCaseError'));
       return;
     }
+    for (let idx = 0; idx < lineItems.length; idx += 1) {
+      const item = lineItems[idx];
+      if (!item.description.trim()) {
+        toast.error(`Line item #${idx + 1}: enter a description.`);
+        return;
+      }
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+        toast.error(`Line item #${idx + 1}: quantity must be a whole number of at least 1.`);
+        return;
+      }
+      if (!Number.isFinite(item.unitPrice) || item.unitPrice <= 0) {
+        toast.error(`Line item #${idx + 1}: unit price must be greater than 0.`);
+        return;
+      }
+    }
+    if (subtotal <= 0) {
+      toast.error('Invoice subtotal must be greater than 0.');
+      return;
+    }
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `inv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
     setConfirmCreateOpen(true);
   };
 
   const executeCreateInvoice = async () => {
     try {
       setSubmitting(true);
+      const idempotencyKey =
+        idempotencyKeyRef.current ||
+        `inv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
       if (isMilestoneMode) {
-        // Generate 3-Stage Milestone Installments
         const res = await fetch('/api/v1/finance/invoices/milestones', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+          },
           body: JSON.stringify({
             caseId: selectedCaseId,
             hospitalId: selectedHospitalId || null,
             hotelId: selectedHotelId || null,
             totalPackageCost: subtotal,
+            hotelAmount: hotelGross > 0 ? hotelGross : undefined,
+            logisticsAmount: logisticsGross > 0 ? logisticsGross : undefined,
             currency,
             procedureTitle: procedureTitle.trim() || 'Inpatient Surgical & Hospital Care',
+            idempotencyKey,
           }),
         });
 
-        const d = await res.json();
-        if (d.success) {
+        const d = await res.json().catch(() => null);
+        if (res.ok && d?.success) {
           setSubmittedSuccessfully(true);
           toast.success(t('milestonesSuccess'));
           router.push('/admin/billing');
         } else {
-          toast.error(translateApiError(d.error, tErrors, t('milestonesFailed')));
+          toast.error(translateApiError(d?.error, tErrors, t('milestonesFailed')));
         }
       } else {
-        // Generate Single Consolidated Master Invoice
         const res = await fetch('/api/v1/finance/invoices', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+          },
           body: JSON.stringify({
             caseId: selectedCaseId,
             hospitalId: selectedHospitalId || null,
             hotelId: selectedHotelId || null,
             invoiceType: 'TREATMENT',
             currency,
-            lineItems,
+            lineItems: lineItems.map(({ description, quantity, unitPrice, category }) => ({
+              description: description.trim(),
+              quantity,
+              unitPrice,
+              category,
+            })),
           }),
         });
 
-        const d = await res.json();
-        if (d.success) {
+        const d = await res.json().catch(() => null);
+        if (res.ok && d?.success) {
           setSubmittedSuccessfully(true);
           toast.success(t('invoiceCreated', { number: d.data.invoice.invoiceNumber }));
           router.push('/admin/billing');
         } else {
-          toast.error(translateApiError(d.error, tErrors, t('invoiceFailed')));
+          toast.error(translateApiError(d?.error, tErrors, t('invoiceFailed')));
         }
       }
     } catch {
@@ -285,6 +372,30 @@ export default function CreateMasterInvoicePage() {
 
   if (loadingInitial) {
     return <PageLoader />;
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <PageHeader
+          title={t('title')}
+          subtitle={t('subtitle')}
+          breadcrumbs={[
+            { label: t('breadcrumbAdmin'), href: '/admin/dashboard' },
+            { label: t('breadcrumbBilling'), href: '/admin/billing' },
+            { label: t('breadcrumbCreate') },
+          ]}
+        />
+        <Card padding="lg">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm font-medium text-danger-800">{loadError}</p>
+            <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+              Retry
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -342,10 +453,13 @@ export default function CreateMasterInvoicePage() {
                 searchable
                 value={selectedHospitalId}
                 onChange={(val) => setSelectedHospitalId(val)}
-                options={hospitals.map((h) => ({
-                  value: h.id,
-                  label: t('hospitalOption', { name: h.name, rate: h.commissionRate ?? 12.5 }),
-                }))}
+                options={[
+                  { value: '', label: 'None / Unspecified' },
+                  ...hospitals.map((h) => ({
+                    value: h.id,
+                    label: t('hospitalOption', { name: h.name, rate: h.commissionRate ?? 12.5 }),
+                  })),
+                ]}
               />
 
               <Select
@@ -353,10 +467,13 @@ export default function CreateMasterInvoicePage() {
                 searchable
                 value={selectedHotelId}
                 onChange={(val) => setSelectedHotelId(val)}
-                options={hotels.map((htl) => ({
-                  value: htl.id,
-                  label: t('hotelOption', { name: htl.name, rate: htl.commissionPercent ?? 15 }),
-                }))}
+                options={[
+                  { value: '', label: 'None / Unspecified' },
+                  ...hotels.map((htl) => ({
+                    value: htl.id,
+                    label: t('hotelOption', { name: htl.name, rate: htl.commissionPercent ?? 15 }),
+                  })),
+                ]}
               />
             </div>
 
@@ -440,14 +557,26 @@ export default function CreateMasterInvoicePage() {
                   +<PriceTag amountInINR={hotelComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
                 </span>
               </div>
+              {hotelGross > 0 && selectedHotelId && (
+                <div className="flex justify-between py-1 border-b border-surface-100 text-success-700">
+                  <span>Net hotel payout</span>
+                  <PriceTag amountInINR={Math.max(0, hotelGross - hotelComm)} sourceCurrency={currency} size="xs" className="text-success-700" />
+                </div>
+              )}
 
               {logisticsGross > 0 && (
-                <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
-                  <span>{t('logisticsFee')}</span>
-                  <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
-                    +<PriceTag amountInINR={logisticsComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
-                  </span>
-                </div>
+                <>
+                  <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
+                    <span>{t('logisticsFee')}</span>
+                    <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
+                      +<PriceTag amountInINR={logisticsComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-surface-100 text-success-700">
+                    <span>Net logistics payout</span>
+                    <PriceTag amountInINR={Math.max(0, logisticsGross - logisticsComm)} sourceCurrency={currency} size="xs" className="text-success-700" />
+                  </div>
+                </>
               )}
 
               <div className="flex justify-between py-1 border-b border-surface-100">
@@ -457,7 +586,20 @@ export default function CreateMasterInvoicePage() {
                 </span>
               </div>
 
-              <div className="p-3.5 bg-primary-50 border border-primary-200 text-primary-950 rounded-md mt-3 space-y-1">
+              <div className="flex justify-between py-1 border-b border-surface-100 pt-2">
+                <span className="text-surface-600">Subtotal</span>
+                <PriceTag amountInINR={subtotal} sourceCurrency={currency} size="xs" />
+              </div>
+              <div className="flex justify-between py-1 border-b border-surface-100">
+                <span className="text-surface-600">Estimated tax ({taxRatePct}%)</span>
+                <PriceTag amountInINR={taxAmount} sourceCurrency={currency} size="xs" />
+              </div>
+              <div className="flex justify-between py-1.5 font-semibold text-surface-900">
+                <span>Grand total</span>
+                <PriceTag amountInINR={grandTotal} sourceCurrency={currency} size="xs" showCode />
+              </div>
+
+              <div className="p-3.5 bg-primary-50 border border-primary-200 text-primary-950 rounded-md mt-2 space-y-1">
                 <span className="text-xs font-semibold text-primary-700 block">{t('totalNetMargin')}</span>
                 <PriceTag
                   amountInINR={totalPlatformMargin}
@@ -465,6 +607,9 @@ export default function CreateMasterInvoicePage() {
                   size="lg"
                   showCode
                 />
+                <p className="text-[11px] text-primary-800">
+                  Preview uses base partner rates; server applies active rules &amp; overrides on save.
+                </p>
               </div>
             </div>
           </Card>
@@ -484,18 +629,19 @@ export default function CreateMasterInvoicePage() {
 
           <div className="space-y-3">
             {lineItems.map((item, idx) => {
-              const descId = `${lineItemsIdPrefix}-desc-${idx}`;
-              const qtyId = `${lineItemsIdPrefix}-qty-${idx}`;
-              const priceId = `${lineItemsIdPrefix}-price-${idx}`;
+              const descId = `${lineItemsIdPrefix}-desc-${item.id}`;
+              const qtyId = `${lineItemsIdPrefix}-qty-${item.id}`;
+              const priceId = `${lineItemsIdPrefix}-price-${item.id}`;
+              const lineTotal = round2(Number(item.unitPrice || 0) * (item.quantity || 1));
               return (
-              <div key={idx} className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
-                <div className="md:col-span-5">
+              <div key={item.id} className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
+                <div className="md:col-span-4">
                   <label htmlFor={descId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
                   <input
                     id={descId}
                     type="text"
                     value={item.description}
-                    onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
+                    onChange={(e) => updateLineItem(item.id, 'description', e.target.value)}
                     className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 outline-none focus:border-primary-600 font-medium"
                     required
                   />
@@ -505,7 +651,7 @@ export default function CreateMasterInvoicePage() {
                   <Select
                     label={t('labelCategory')}
                     value={item.category}
-                    onChange={(val) => updateLineItem(idx, 'category', val)}
+                    onChange={(val) => updateLineItem(item.id, 'category', val)}
                     options={[
                       { value: 'PROCEDURE', label: t('categoryProcedure', { pct: hospitalRatePct }) },
                       { value: 'ROOM', label: t('categoryRoom') },
@@ -521,8 +667,9 @@ export default function CreateMasterInvoicePage() {
                     id={qtyId}
                     type="number"
                     min="1"
+                    step="1"
                     value={item.quantity}
-                    onChange={(e) => updateLineItem(idx, 'quantity', parseInt(e.target.value, 10) || 1)}
+                    onChange={(e) => updateLineItem(item.id, 'quantity', parseInt(e.target.value, 10) || 1)}
                     className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 tabular-nums text-center"
                     required
                   />
@@ -533,21 +680,26 @@ export default function CreateMasterInvoicePage() {
                   <input
                     id={priceId}
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     value={item.unitPrice}
-                    onChange={(e) => updateLineItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                    onChange={(e) => updateLineItem(item.id, 'unitPrice', parseFloat(e.target.value) || 0)}
                     className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm outline-none focus:border-primary-600 tabular-nums font-semibold"
                     required
                   />
                 </div>
 
+                <div className="md:col-span-1 md:text-end md:pt-5 tabular-nums font-semibold text-surface-900">
+                  <PriceTag amountInINR={lineTotal} sourceCurrency={currency} size="xs" />
+                </div>
+
                 <div className="md:col-span-1 flex justify-end md:pt-5">
                   <button
                     type="button"
-                    onClick={() => removeLineItem(idx)}
+                    disabled={lineItems.length <= 1}
+                    onClick={() => removeLineItem(item.id)}
                     aria-label={t('removeItemAria', { index: idx + 1 })}
-                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-danger-600 hover:bg-danger-50 rounded-md transition-colors"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-danger-600 hover:bg-danger-50 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -557,14 +709,24 @@ export default function CreateMasterInvoicePage() {
             })}
           </div>
 
-          <div className="pt-4 border-t border-surface-200 flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-surface-800">{t('totalPackageAmount')}</span>
-            <PriceTag
-              amountInINR={subtotal}
-              sourceCurrency={currency}
-              size="xl"
-              showCode
-            />
+          <div className="pt-4 border-t border-surface-200 flex flex-col sm:items-end gap-1.5 text-sm">
+            <div className="flex items-center justify-between sm:justify-end gap-6 w-full">
+              <span className="text-surface-600">Subtotal</span>
+              <PriceTag amountInINR={subtotal} sourceCurrency={currency} size="sm" />
+            </div>
+            <div className="flex items-center justify-between sm:justify-end gap-6 w-full">
+              <span className="text-surface-600">Tax ({taxRatePct}%)</span>
+              <PriceTag amountInINR={taxAmount} sourceCurrency={currency} size="sm" />
+            </div>
+            <div className="flex items-center justify-between sm:justify-end gap-6 w-full pt-2 border-t border-surface-200">
+              <span className="font-semibold text-surface-900">{t('totalPackageAmount')}</span>
+              <PriceTag
+                amountInINR={grandTotal}
+                sourceCurrency={currency}
+                size="xl"
+                showCode
+              />
+            </div>
           </div>
         </Card>
 
@@ -593,10 +755,11 @@ export default function CreateMasterInvoicePage() {
             ? `${matchedCase.patient?.user?.fullName || t('patientFallback')} (${matchedCase.patient?.nationality || ''}) · ${matchedCase.id.slice(0, 10)}`
             : selectedCaseId;
           const intlLocale = currency === 'INR' ? 'en-IN' : LOCALE_META[normalizeLocale(locale)].intlTag;
-          const formattedTotal = `${currency} ${subtotal.toLocaleString(intlLocale, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`;
+          const fmt = (val: number) =>
+            `${currency} ${val.toLocaleString(intlLocale, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`;
           return [
             { label: t('detailPatientCase'), value: caseLabel },
             {
@@ -605,7 +768,9 @@ export default function CreateMasterInvoicePage() {
                 ? t('detailTypeMilestones')
                 : t('detailTypeConsolidated', { count: lineItems.length }),
             },
-            { label: t('detailTotalAmount'), value: formattedTotal },
+            { label: 'Subtotal', value: fmt(subtotal) },
+            { label: `Tax (${taxRatePct}%)`, value: fmt(taxAmount) },
+            { label: t('detailTotalAmount'), value: fmt(grandTotal) },
           ] satisfies ConfirmDialogDetail[];
         })()}
         confirmLabel={isMilestoneMode ? t('confirmMilestonesBtn') : t('confirmMasterBtn')}

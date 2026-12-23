@@ -21,7 +21,7 @@ import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { APPOINTMENT_MODES } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
-import { ArrowLeft, Calendar } from 'lucide-react';
+import { ArrowLeft, Calendar, ExternalLink, Video } from 'lucide-react';
 
 enum AppointmentStatus {
   SCHEDULED = 'SCHEDULED',
@@ -76,6 +76,7 @@ function CreateAppointmentContent() {
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [patients, setPatients] = useState<PatientShort[]>([]);
+  const [googleMeetConfigured, setGoogleMeetConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [targetPatientId, setTargetPatientId] = useState('');
@@ -118,6 +119,7 @@ function CreateAppointmentContent() {
           setHospitals(metaData.hospitals || []);
           setDoctors(metaData.doctors || []);
           setPatients(loadedPatients);
+          setGoogleMeetConfigured(Boolean(metaData.googleMeetConfigured));
 
           if (requestedPatientId && loadedPatients.some((p) => p.id === requestedPatientId)) {
             setTargetPatientId(requestedPatientId);
@@ -188,12 +190,17 @@ function CreateAppointmentContent() {
       });
 
       if (res.ok) {
+        const resData = await res.json().catch(() => null);
         setSubmittedSuccessfully(true);
+        const meetSync = resData?.meetSync as { status?: string } | undefined;
         toast.success(
           tAdminAppts('markedStatusToast', {
             status: localizeEnumLabel(AppointmentStatus.SCHEDULED, tEnums, 'status'),
           })
         );
+        if (meetSync?.status === 'failed') {
+          toast.warning(t('bookModal.meetSyncFailed'));
+        }
         router.push('/manager/appointments');
       } else {
         const errData = await res.json().catch(() => null);
@@ -371,7 +378,26 @@ function CreateAppointmentContent() {
             />
 
             {targetMode === APPOINTMENT_MODES.TELECONSULTATION && (
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 space-y-2.5">
+                <div className="rounded-md border border-surface-200 bg-surface-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-700">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Video className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      {googleMeetConfigured
+                        ? t('bookModal.googleMeetAutoNote')
+                        : t('bookModal.googleMeetManualNote')}
+                    </span>
+                  </div>
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-primary-700 font-medium transition-colors shrink-0"
+                  >
+                    <span>{t('bookModal.openGoogleMeet')}</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </div>
                 <Input
                   label={t('bookModal.urlLabel')}
                   type="url"

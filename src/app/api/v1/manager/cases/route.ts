@@ -81,7 +81,11 @@ export async function GET(request: NextRequest) {
     });
 
     const maskedCases = cases.map((c) => maskCaseForViewer(c as unknown as Record<string, unknown>));
-    return NextResponse.json({ cases: maskedCases });
+    return NextResponse.json({
+      success: true,
+      data: { cases: maskedCases },
+      cases: maskedCases,
+    });
   } catch (err) {
     console.error('Failed to load manager cases:', err);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

@@ -1009,9 +1009,18 @@ export async function updateHotelBooking(
       };
     }
 
-    const totalAmountUsd = round2(numNights * Number(booking.hotel.nightlyRateUsd));
+    const effectiveNightlyRate =
+      booking.nightlyRateUsd !== null && booking.nightlyRateUsd !== undefined
+        ? Number(booking.nightlyRateUsd)
+        : Number(booking.hotel.nightlyRateUsd);
+    const effectiveCommissionPercent =
+      booking.commissionPercent !== null && booking.commissionPercent !== undefined
+        ? Number(booking.commissionPercent)
+        : Number(booking.hotel.commissionPercent);
+
+    const totalAmountUsd = round2(numNights * effectiveNightlyRate);
     const commissionAmountUsd = round2(
-      totalAmountUsd * (Number(booking.hotel.commissionPercent) / 100)
+      totalAmountUsd * (effectiveCommissionPercent / 100)
     );
 
     updateData.checkInDate = start;

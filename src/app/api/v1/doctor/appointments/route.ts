@@ -13,6 +13,7 @@ import {
   isDoctorAvailableOnDate,
   isValidAppointmentTransition,
 } from '@/lib/validation/booking-helpers';
+import { rescheduleGoogleMeetEvent } from '@/lib/services/google-meet.service';
 import { z } from 'zod';
 
 const updateAppointmentSchema = z.object({
@@ -84,7 +85,12 @@ export async function GET(request: NextRequest) {
       orderBy: { scheduledAt: filter === 'past' ? 'desc' : 'asc' },
     });
 
-    return apiSuccess({ appointments });
+    return apiSuccess({
+      appointments: appointments.map(({ googleCalendarEventId: _omit, ...rest }) => {
+        void _omit;
+        return rest;
+      }),
+    });
   } catch (err) {
     console.error('[Doctor Appointments GET Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch appointments', 500);
@@ -125,7 +131,7 @@ export async function PUT(request: NextRequest) {
       where: { id: appointmentId, doctorId: doctorProfile.id },
       include: {
         case: { select: { status: true } },
-        patient: { select: { userId: true } },
+        patient: { select: { userId: true, user: { select: { email: true } } } },
       },
     });
 
@@ -210,6 +216,14 @@ export async function PUT(request: NextRequest) {
       nextScheduledAt = parsedDate;
     }
 
+    if (nextScheduledAt && existing.googleCalendarEventId) {
+      await rescheduleGoogleMeetEvent({
+        eventId: existing.googleCalendarEventId,
+        scheduledAt: nextScheduledAt,
+        attendeeEmails: [existing.patient?.user?.email, authUser!.email],
+      });
+    }
+
     const updated = await prisma.appointment.update({
       where: { id: appointmentId },
       data: {
@@ -272,7 +286,9 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    return apiSuccess({ appointment: updated });
+    const { googleCalendarEventId: _omitEventId, ...safeUpdated } = updated;
+    void _omitEventId;
+    return apiSuccess({ appointment: safeUpdated });
   } catch (err) {
     console.error('[Doctor Appointments PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update appointment', 500);

@@ -5,8 +5,8 @@
  * Allows administrator to configure supported currencies, view/edit exchange rates, set markup buffers, and sync live rates.
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -14,11 +14,14 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PageLoader } from '@/components/ui/PageLoader';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
+import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
-import { translateApiError } from '@/lib/i18n/format';
+import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import {
+  AlertTriangle,
   Globe,
   RefreshCw,
   Lock,
@@ -44,14 +47,30 @@ interface RateDetail {
 const PRIORITY_CURRENCY_ORDER = ['UZS', 'RUB', 'USD', 'EUR'];
 
 export default function CurrencySettingsPage() {
+  const locale = useLocale();
+  const intlLocale = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('admin.currency');
   const tErrors = useTranslations('errors');
   const { supportedCurrencies } = useCurrency();
   const [ratesDetail, setRatesDetail] = useState<RateDetail[]>([]);
   const [globalMarkup, setGlobalMarkup] = useState<number>(0);
+  const [globalMarkupDraft, setGlobalMarkupDraft] = useState<string>('0');
+  const [editingGlobalMarkup, setEditingGlobalMarkup] = useState(false);
+  const [savingGlobalMarkup, setSavingGlobalMarkup] = useState(false);
+  const [isFallback, setIsFallback] = useState(false);
+  const [asOfDate, setAsOfDate] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState('');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Inline editing state
   const [editingCurrency, setEditingCurrency] = useState<string | null>(null);
@@ -60,6 +79,7 @@ export default function CurrencySettingsPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [pendingForexConfirm, setPendingForexConfirm] = useState<
     | { kind: 'SYNC' }
+    | { kind: 'GLOBAL_MARKUP'; nextMarkup: number }
     | { kind: 'LOCK'; currency: RateDetail }
     | {
         kind: 'OVERRIDE';
@@ -75,19 +95,32 @@ export default function CurrencySettingsPage() {
   const fetchRates = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const res = await fetch('/api/v1/currency/rates');
-      const data = await res.json();
-      if (data.success && data.data?.ratesDetail) {
+      const data = await res.json().catch(() => null);
+      if (!mountedRef.current) return;
+      if (res.ok && data?.success && data.data?.ratesDetail) {
         setRatesDetail(data.data.ratesDetail);
-        setGlobalMarkup(data.data.globalMarkupPercent || 0);
+        const nextMarkup = Number(data.data.globalMarkupPercent ?? 0);
+        setGlobalMarkup(nextMarkup);
+        setGlobalMarkupDraft(String(nextMarkup));
+        setIsFallback(Boolean(data.data.isFallback));
+        setAsOfDate(data.data.asOfDate || null);
+      } else {
+        const msg = translateApiError(data?.error, tErrors, t('loadFailed'));
+        setLoadError(msg);
+        toast.error(msg);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       console.error('Failed to load rates detail:', err);
-      toast.error(t('loadFailed'));
+      const msg = t('loadFailed');
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
-  }, [t]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     queueMicrotask(() => fetchRates());
@@ -101,17 +134,71 @@ export default function CurrencySettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'SYNC_RATES' }),
       });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(data.message || t('syncSuccess'));
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        const d = data.data as
+          | { updatedCount?: number; skippedCount?: number; flaggedSwingCount?: number }
+          | undefined;
+        if (d && typeof d.updatedCount === 'number') {
+          const swingSuffix =
+            (d.flaggedSwingCount ?? 0) > 0
+              ? ` (${d.flaggedSwingCount} flagged for >20% swing)`
+              : '';
+          toast.success(
+            `Updated ${d.updatedCount} rates, skipped ${d.skippedCount ?? 0}${swingSuffix}.`
+          );
+        } else {
+          toast.success(data.message || t('syncSuccess'));
+        }
         await fetchRates();
       } else {
-        toast.error(translateApiError(data.error, tErrors, t('syncFailed')));
+        toast.error(translateApiError(data?.error, tErrors, t('syncFailed')));
       }
     } catch {
       toast.error(t('syncServiceError'));
     } finally {
       setSyncing(false);
+      setPendingForexConfirm(null);
+    }
+  };
+
+  const requestSaveGlobalMarkup = () => {
+    const trimmed = globalMarkupDraft.trim();
+    if (!trimmed) {
+      toast.error(t('invalidMarkup'));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 25) {
+      toast.error('Markup buffer must be between 0% and 25%.');
+      return;
+    }
+    setPendingForexConfirm({ kind: 'GLOBAL_MARKUP', nextMarkup: parsed });
+  };
+
+  const saveGlobalMarkup = async (nextMarkup: number) => {
+    setSavingGlobalMarkup(true);
+    try {
+      const res = await fetch('/api/v1/currency/rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_GLOBAL_MARKUP',
+          markupPercent: nextMarkup,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        toast.success(`Global markup buffer updated to ${nextMarkup}%.`);
+        setEditingGlobalMarkup(false);
+        await fetchRates();
+      } else {
+        toast.error(translateApiError(data?.error, tErrors, t('updateFailed')));
+      }
+    } catch {
+      toast.error(t('saveError'));
+    } finally {
+      setSavingGlobalMarkup(false);
       setPendingForexConfirm(null);
     }
   };
@@ -128,8 +215,8 @@ export default function CurrencySettingsPage() {
           isLocked: !currency.isLocked,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         toast.success(
           !currency.isLocked
             ? t('lockedToast', { code: currency.toCurrency })
@@ -137,7 +224,7 @@ export default function CurrencySettingsPage() {
         );
         await fetchRates();
       } else {
-        toast.error(translateApiError(data.error, tErrors, t('lockUpdateFailed')));
+        toast.error(translateApiError(data?.error, tErrors, t('lockUpdateFailed')));
       }
     } catch {
       toast.error(t('lockUpdateFailed'));
@@ -154,45 +241,53 @@ export default function CurrencySettingsPage() {
   };
 
   const requestSaveEdit = (r: RateDetail) => {
-    const parsedRate = editRate ? parseFloat(editRate) : r.rate;
-    const parsedMarkup = editMarkup ? parseFloat(editMarkup) : 0;
-    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+    const trimmedRate = editRate.trim();
+    if (!trimmedRate) {
       toast.error(t('invalidRate'));
       return;
     }
-    if (!Number.isFinite(parsedMarkup) || parsedMarkup < 0) {
-      toast.error(t('invalidMarkup'));
+    const parsedRate = Number(trimmedRate);
+    const trimmedMarkup = editMarkup.trim();
+    const parsedMarkup = trimmedMarkup ? Number(trimmedMarkup) : 0;
+    if (!Number.isFinite(parsedRate) || parsedRate < 1e-6 || parsedRate > 1e9) {
+      toast.error(t('invalidRate'));
+      return;
+    }
+    if (!Number.isFinite(parsedMarkup) || parsedMarkup < 0 || parsedMarkup > 25) {
+      toast.error('Markup buffer must be between 0% and 25%.');
       return;
     }
     setPendingForexConfirm({
       kind: 'OVERRIDE',
       currencyCode: r.toCurrency,
       currentRate: r.rate,
-      newRate: editRate,
-      markup: editMarkup,
+      newRate: trimmedRate,
+      markup: String(parsedMarkup),
     });
   };
 
   const saveEdit = async (currencyCode: string) => {
     setSavingEdit(true);
     try {
+      const parsedRate = Number(editRate.trim());
+      const parsedMarkup = editMarkup.trim() ? Number(editMarkup.trim()) : 0;
       const res = await fetch('/api/v1/currency/rates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'UPDATE_CURRENCY',
           currencyCode,
-          manualRate: editRate ? parseFloat(editRate) : undefined,
-          markupPercent: editMarkup ? parseFloat(editMarkup) : 0,
+          manualRate: parsedRate,
+          markupPercent: parsedMarkup,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         toast.success(t('updatedSuccess', { code: currencyCode }));
         setEditingCurrency(null);
         await fetchRates();
       } else {
-        toast.error(translateApiError(data.error, tErrors, t('updateFailed')));
+        toast.error(translateApiError(data?.error, tErrors, t('updateFailed')));
       }
     } catch {
       toast.error(t('saveError'));
@@ -244,6 +339,18 @@ export default function CurrencySettingsPage() {
         }
       />
 
+      {isFallback && (
+        <div role="status" className="p-4 rounded-lg border border-warning-200 bg-warning-50 text-warning-900 flex items-start gap-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">Using fallback exchange rates</p>
+            <p className="text-xs text-warning-800 mt-0.5">
+              Live database exchange rates could not be loaded{asOfDate ? ` (baseline ${formatLocalizedDate(asOfDate, locale, 'short')})` : ''}. Sync rates when connectivity is restored.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
@@ -255,7 +362,7 @@ export default function CurrencySettingsPage() {
         />
         <StatCard
           title={t('statSupportedTitle')}
-          value={Object.keys(supportedCurrencies).length}
+          value={ratesDetail.length}
           subtitle={t('statSupportedSub')}
           icon={<Globe className="w-5 h-5" />}
           variant="success"
@@ -267,12 +374,62 @@ export default function CurrencySettingsPage() {
           icon={<Lock className="w-5 h-5" />}
           variant="warning"
         />
-        <StatCard
-          title={t('statBufferTitle')}
-          value={`${globalMarkup}%`}
-          subtitle={t('statBufferSub')}
-          icon={<Percent className="w-5 h-5" />}
-        />
+        <Card padding="md" className="space-y-2 flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-surface-500">{t('statBufferTitle')}</p>
+              {editingGlobalMarkup ? (
+                <div className="flex items-center gap-1.5 mt-1.5">
+                  <input
+                    type="number"
+                    min="0"
+                    max="25"
+                    step="0.1"
+                    aria-label="Global markup buffer percent"
+                    value={globalMarkupDraft}
+                    onChange={(e) => setGlobalMarkupDraft(e.target.value)}
+                    className="w-20 min-h-11 px-2 py-1 text-sm font-mono font-semibold border border-primary-500 rounded-md focus:border-primary-600 outline-none tabular-nums"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={requestSaveGlobalMarkup}
+                    isLoading={savingGlobalMarkup}
+                    aria-label="Save global markup"
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setEditingGlobalMarkup(false);
+                      setGlobalMarkupDraft(String(globalMarkup));
+                    }}
+                    aria-label="Cancel global markup edit"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-2xl font-semibold text-surface-900 tabular-nums">{globalMarkup}%</p>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGlobalMarkup(true)}
+                    aria-label="Edit global markup buffer"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="p-2 rounded-md bg-surface-100 text-surface-600 shrink-0" aria-hidden="true">
+              <Percent className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-xs text-surface-500">{t('statBufferSub')}</p>
+        </Card>
       </div>
 
       {/* Rates Table Card */}
@@ -300,6 +457,18 @@ export default function CurrencySettingsPage() {
 
         {loading ? (
           <PageLoader />
+        ) : loadError ? (
+          <div role="alert" className="p-6 flex flex-wrap items-center justify-between gap-4 bg-danger-50/50 border border-danger-200 rounded-md">
+            <p className="text-sm font-medium text-danger-800">{loadError}</p>
+            <Button size="sm" variant="secondary" onClick={() => void fetchRates()}>
+              Retry
+            </Button>
+          </div>
+        ) : filteredRates.length === 0 ? (
+          <EmptyState
+            title="No currencies match your search"
+            description="Try a different currency code or name."
+          />
         ) : (
           <Table>
             <TableHeader>
@@ -310,6 +479,7 @@ export default function CurrencySettingsPage() {
                 <TableHead align="end">{t('thOneTarget')}</TableHead>
                 <TableHead align="center">{t('thMarkup')}</TableHead>
                 <TableHead align="center">{t('thSource')}</TableHead>
+                <TableHead>Last Updated</TableHead>
                 <TableHead align="center">{t('thLock')}</TableHead>
                 <TableHead align="end">{t('thActions')}</TableHead>
               </TableRow>
@@ -319,6 +489,16 @@ export default function CurrencySettingsPage() {
                 const meta = supportedCurrencies[r.toCurrency];
                 const isEditing = editingCurrency === r.toCurrency;
                 const isCisKey = r.toCurrency === 'UZS' || r.toCurrency === 'RUB';
+                const inverseValue = r.rate > 0 ? 1 / r.rate : 0;
+                const formattedInverse =
+                  r.rate > 0
+                    ? new Intl.NumberFormat(intlLocale, {
+                        style: 'currency',
+                        currency: 'INR',
+                        minimumFractionDigits: inverseValue < 0.1 ? 4 : 2,
+                        maximumFractionDigits: inverseValue < 0.1 ? 4 : 2,
+                      }).format(inverseValue)
+                    : '—';
 
                 return (
                   <TableRow key={r.toCurrency} className={isCisKey ? 'bg-primary-50/25' : ''}>
@@ -361,7 +541,7 @@ export default function CurrencySettingsPage() {
 
                     {/* Inverse Rate (1 Target = Y INR) */}
                     <TableCell dataLabel={t('thOneTarget')} align="end" numeric className="font-mono font-semibold text-primary-700">
-                      {r.rate > 0 ? `₹${(1 / r.rate).toFixed(2)}` : '—'}
+                      {formattedInverse}
                     </TableCell>
 
                     {/* Markup Buffer */}
@@ -370,6 +550,8 @@ export default function CurrencySettingsPage() {
                         <input
                           type="number"
                           step="0.1"
+                          min="0"
+                          max="25"
                           aria-label={t('markupAria', { code: r.toCurrency })}
                           value={editMarkup}
                           onChange={(e) => setEditMarkup(e.target.value)}
@@ -389,6 +571,11 @@ export default function CurrencySettingsPage() {
                       <span className="text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-surface-100 text-surface-700">
                         {getSourceLabel(r.source)}
                       </span>
+                    </TableCell>
+
+                    {/* Last Updated */}
+                    <TableCell dataLabel="Last Updated" className="text-xs text-surface-500 tabular-nums whitespace-nowrap">
+                      {r.lastFetchedAt ? formatLocalizedDate(r.lastFetchedAt, locale, 'short') : '—'}
                     </TableCell>
 
                     {/* Lock Status */}
@@ -486,6 +673,25 @@ export default function CurrencySettingsPage() {
               variant="warning"
               loading={syncing}
               onConfirm={() => void handleSyncLive()}
+              onCancel={() => setPendingForexConfirm(null)}
+            />
+          );
+        }
+
+        if (pendingForexConfirm.kind === 'GLOBAL_MARKUP') {
+          return (
+            <ConfirmDialog
+              open
+              title="Update global markup buffer"
+              message="Apply this default display FX buffer to currencies without a custom per-currency markup? (0% to 25%)"
+              details={[
+                { label: 'Current buffer', value: `${globalMarkup}%` },
+                { label: 'New buffer', value: `${pendingForexConfirm.nextMarkup}%` },
+              ] satisfies ConfirmDialogDetail[]}
+              confirmLabel="Update Buffer"
+              variant="warning"
+              loading={savingGlobalMarkup}
+              onConfirm={() => void saveGlobalMarkup(pendingForexConfirm.nextMarkup)}
               onCancel={() => setPendingForexConfirm(null)}
             />
           );

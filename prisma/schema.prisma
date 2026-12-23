@@ -267,6 +267,7 @@ model Patient {
   grievanceRecords      GrievanceRecord[]
   medicalBills          MedicalBill[]
   hotelBookings         HotelBooking[]
+  paymentClaims         PaymentClaim[]
 
   @@map("patients")
 }
@@ -303,6 +304,7 @@ model Case {
   arrivalDate         DateTime?  @map("arrival_date")
   departureDate       DateTime?  @map("departure_date")
   totalEstimatedCost  Decimal?   @map("total_estimated_cost") @db.Decimal(12, 2)
+  estimatedCostCurrency String?  @default("INR") @map("estimated_cost_currency") @db.VarChar(10)
   totalBilledAmount   Decimal?   @map("total_billed_amount") @db.Decimal(12, 2)
   totalPaidAmount     Decimal?   @map("total_paid_amount") @db.Decimal(12, 2)
   treatmentPlan       Json?      @map("treatment_plan")
@@ -333,6 +335,7 @@ model Case {
   fitToFlyClearance     FitToFlyClearance?
   medicalBills          MedicalBill[]
   hotelBookings         HotelBooking[]
+  paymentClaims         PaymentClaim[]
 
   @@index([patientId])
   @@index([managerId])
@@ -431,9 +434,11 @@ model Appointment {
   hospitalId         String            @map("hospital_id")
   doctorId           String            @map("doctor_id")
   appointmentType     AppointmentType   @map("appointment_type")
-  mode                AppointmentMode   @default(IN_PERSON)
-  meetingUrl          String?           @map("meeting_url") @db.VarChar(500)
-  interpreterLanguage String?           @map("interpreter_language") @db.VarChar(100)
+  mode                  AppointmentMode   @default(IN_PERSON)
+  meetingUrl            String?           @map("meeting_url") @db.VarChar(500)
+  googleCalendarEventId String?           @map("google_calendar_event_id") @db.VarChar(255)
+  meetingProvider       String?           @map("meeting_provider") @db.VarChar(40)
+  interpreterLanguage   String?           @map("interpreter_language") @db.VarChar(100)
   scheduledAt         DateTime          @map("scheduled_at")
   status             AppointmentStatus @default(SCHEDULED)
   cancellationReason String?           @map("cancellation_reason")
@@ -739,11 +744,15 @@ model TreatmentPlanItem {
 // ─── Billing & Invoicing System ─────────────────────────────────────
 
 model Invoice {
-  id               String        @id @default(cuid())
-  caseId           String        @map("case_id")
-  hospitalId       String?       @map("hospital_id") // For treatment invoices
-  invoiceNumber    String        @unique @map("invoice_number") // Auto-generated: MR-INV-2026-0001
-  invoiceType      InvoiceType   @map("invoice_type")
+  id                    String        @id @default(cuid())
+  caseId                String        @map("case_id")
+  hospitalId            String?       @map("hospital_id") // For treatment invoices
+  hotelId               String?       @map("hotel_id")
+  quoteId               String?       @map("quote_id")
+  invoiceNumber         String        @unique @map("invoice_number") // Auto-generated: MR-INV-2026-0001
+  idempotencyKey        String?       @unique @map("idempotency_key") @db.VarChar(120)
+  requestHash           String?       @map("request_hash") @db.VarChar(64)
+  invoiceType           InvoiceType   @map("invoice_type")
   status           InvoiceStatus @default(DRAFT)
   subtotal         Decimal       @map("subtotal") @db.Decimal(12, 2)
   taxRate          Decimal?      @map("tax_rate") @db.Decimal(5, 2)
@@ -770,13 +779,19 @@ model Invoice {
   // Relations
   case            Case              @relation(fields: [caseId], references: [id])
   hospital        Hospital?         @relation(fields: [hospitalId], references: [id])
+  hotel           Hotel?            @relation(fields: [hotelId], references: [id], onDelete: SetNull)
+  quote           HospitalQuote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   lineItems       InvoiceLineItem[]
   payments        Payment[]
+  paymentClaims   PaymentClaim[]
+  hotelBookings   HotelBooking[]
   femaRemittances FemaRemittance[]
   settlements     PartnerSettlement[]
 
   @@index([caseId])
   @@index([hospitalId])
+  @@index([hotelId])
+  @@index([quoteId])
   @@index([status])
   @@index([invoiceType])
   @@index([issuedAt])
@@ -802,15 +817,17 @@ model InvoiceLineItem {
 }
 
 model Payment {
-  id            String        @id @default(cuid())
-  invoiceId     String        @map("invoice_id")
-  amount        Decimal       @db.Decimal(12, 2)
-  paymentMethod PaymentMethod @map("payment_method")
-  referenceNo   String?       @map("reference_no") // transaction ID / cheque no / wire ref
-  paidAt        DateTime      @map("paid_at")
-  notes         String?       @db.Text
-  recordedBy    String        @map("recorded_by") // Manager/Admin who recorded
-  createdAt     DateTime      @default(now()) @map("created_at")
+  id             String        @id @default(cuid())
+  invoiceId      String        @map("invoice_id")
+  amount         Decimal       @db.Decimal(12, 2)
+  paymentMethod  PaymentMethod @map("payment_method")
+  referenceNo    String?       @map("reference_no") // transaction ID / cheque no / wire ref
+  idempotencyKey String?       @unique @map("idempotency_key") @db.VarChar(120)
+  isSimulated    Boolean       @default(false) @map("is_simulated")
+  paidAt         DateTime      @map("paid_at")
+  notes          String?       @db.Text
+  recordedBy     String        @map("recorded_by") // Manager/Admin who recorded
+  createdAt      DateTime      @default(now()) @map("created_at")
 
   // Relations
   invoice Invoice @relation(fields: [invoiceId], references: [id])
@@ -1253,11 +1270,12 @@ model MedicalBill {
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
   // Relations
-  case      Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  patient   Patient    @relation(fields: [patientId], references: [id])
-  hospital  Hospital?  @relation(fields: [hospitalId], references: [id])
-  creator   User       @relation("CreatedBills", fields: [createdBy], references: [id])
-  items     BillItem[]
+  case          Case           @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  patient       Patient        @relation(fields: [patientId], references: [id])
+  hospital      Hospital?      @relation(fields: [hospitalId], references: [id])
+  creator       User           @relation("CreatedBills", fields: [createdBy], references: [id])
+  items         BillItem[]
+  paymentClaims PaymentClaim[]
 
   @@index([caseId])
   @@index([patientId])
@@ -1303,6 +1321,7 @@ model Hotel {
   // Relations
   nearHospital       Hospital?           @relation(fields: [nearHospitalId], references: [id])
   bookings           HotelBooking[]
+  invoices           Invoice[]
   staffUsers         User[]              @relation("HotelStaff")
   formCRegistrations FormCRegistration[]
 
@@ -1317,11 +1336,14 @@ model HotelBooking {
   patientId           String   @map("patient_id")
   hotelId             String   @map("hotel_id")
   caseId              String?  @map("case_id")
+  invoiceId           String?  @map("invoice_id")
   checkInDate         DateTime @map("check_in_date")
   checkOutDate        DateTime @map("check_out_date")
   roomType            String   @default("Deluxe Recovery Suite") @map("room_type")
   numGuests           Int      @default(2) @map("num_guests")
   numNights           Int      @default(3) @map("num_nights")
+  nightlyRateUsd      Decimal? @map("nightly_rate_usd") @db.Decimal(10, 2)
+  commissionPercent   Decimal? @map("commission_percent") @db.Decimal(5, 2)
   totalAmountUsd      Decimal  @map("total_amount_usd") @db.Decimal(10, 2)
   commissionAmountUsd Decimal  @map("commission_amount_usd") @db.Decimal(10, 2)
   status              String   @default("CONFIRMED") // PENDING, CONFIRMED, CHECKED_IN, COMPLETED, CANCELLED
@@ -1333,11 +1355,13 @@ model HotelBooking {
   patient            Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
   hotel              Hotel               @relation(fields: [hotelId], references: [id], onDelete: Cascade)
   case               Case?               @relation(fields: [caseId], references: [id])
+  invoice            Invoice?            @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   formCRegistrations FormCRegistration[]
 
   @@index([patientId])
   @@index([hotelId])
   @@index([caseId])
+  @@index([invoiceId])
   @@map("hotel_bookings")
 }
 
@@ -1374,6 +1398,7 @@ model HospitalQuote {
   case              Case                @relation(fields: [caseId], references: [id], onDelete: Cascade)
   hospital          Hospital            @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   doctor            Doctor?             @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  invoices          Invoice[]
 
   @@index([caseId])
   @@index([hospitalId])
@@ -1436,7 +1461,7 @@ model PartnerSettlement {
   netPayable       Decimal          @map("net_payable") @db.Decimal(12, 2)
   currency         String           @default("INR")
   status           SettlementStatus @default(PENDING)
-  paymentReference String?          @map("payment_reference") // Bank wire UTR / Cheque No
+  paymentReference String?          @unique @map("payment_reference") @db.VarChar(191) // Bank wire UTR / Cheque No
   paidAt           DateTime?        @map("paid_at")
   processedBy      String?          @map("processed_by")
   notes            String?          @db.Text
@@ -1444,13 +1469,46 @@ model PartnerSettlement {
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
   // Relations
-  invoice          Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice          Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
 
+  @@unique([invoiceId, partnerType, partnerId])
   @@index([partnerId])
   @@index([invoiceId])
   @@index([status])
   @@index([partnerType])
   @@map("partner_settlements")
+}
+
+model PaymentClaim {
+  id            String       @id @default(cuid())
+  invoiceId     String?      @map("invoice_id")
+  medicalBillId String?      @map("medical_bill_id")
+  patientId     String       @map("patient_id")
+  caseId        String       @map("case_id")
+  amount        Decimal      @db.Decimal(12, 2)
+  currency      String       @default("INR") @db.VarChar(10)
+  paymentMethod String       @map("payment_method") @db.VarChar(40)
+  referenceNo   String       @map("reference_no") @db.VarChar(120)
+  notes         String?      @db.Text
+  status        String       @default("PENDING_VERIFICATION") @db.VarChar(30) // PENDING_VERIFICATION, APPROVED, REJECTED
+  reviewedBy    String?      @map("reviewed_by")
+  reviewedAt    DateTime?    @map("reviewed_at")
+  reviewNotes   String?      @map("review_notes") @db.Text
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  invoice     Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  medicalBill MedicalBill? @relation(fields: [medicalBillId], references: [id], onDelete: Cascade)
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  case        Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([medicalBillId])
+  @@index([patientId])
+  @@index([caseId])
+  @@index([status])
+  @@index([referenceNo])
+  @@map("payment_claims")
 }
 
 // ─── Advanced Leads CRM & B2B Referral Partners ─────────────────────

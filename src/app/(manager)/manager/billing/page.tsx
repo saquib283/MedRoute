@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * Afzal Healthcare — Manager Patient Billing & Invoicing Workspace
- * Upload medical bills, create itemized line-item breakdowns, track payment statuses, and attach receipts.
+ * Afzal Healthcare — Manager Patient Billing, Invoices & Payment Claims Workspace
+ * Manage itemized medical bills, formal split invoices, and verify patient payment claims.
  */
 
-import React, { useState, useEffect, useMemo, useId } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +15,8 @@ import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
@@ -23,18 +26,21 @@ import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
-  Receipt,
-  Plus,
-  Search,
-  DollarSign,
-  Download,
+  AlertCircle,
+  Ban,
   CheckCircle2,
   Clock,
-  AlertCircle,
-  Layers,
   CreditCard,
+  DollarSign,
+  Download,
+  FileCheck2,
+  Layers,
   Percent,
-  Ban,
+  Plus,
+  Receipt,
+  Search,
+  Send,
+  X,
 } from 'lucide-react';
 
 interface BillItemData {
@@ -77,14 +83,71 @@ interface MedicalBillData {
   items: BillItemData[];
 }
 
+interface ManagerInvoiceData {
+  id: string;
+  caseId: string;
+  invoiceNumber: string;
+  invoiceType: string;
+  milestoneName?: string | null;
+  totalAmount: number | string;
+  paidAmount: number | string;
+  balanceDue: number | string;
+  currency: string;
+  status: string;
+  dueDate?: string | null;
+  issuedAt?: string | null;
+  createdAt: string;
+  hospital?: { id: string; name: string; city: string } | null;
+  hotel?: { id: string; name: string; city: string } | null;
+  case?: {
+    id: string;
+    status: string;
+    patient?: { id: string; user?: { fullName?: string; email?: string } };
+  };
+}
+
+interface PaymentClaimData {
+  id: string;
+  invoiceId?: string | null;
+  medicalBillId?: string | null;
+  caseId: string;
+  amount: number | string;
+  currency: string;
+  paymentMethod: string;
+  referenceNo?: string | null;
+  notes?: string | null;
+  status: 'PENDING_VERIFICATION' | 'APPROVED' | 'REJECTED' | string;
+  reviewedAt?: string | null;
+  reviewNotes?: string | null;
+  createdAt: string;
+  invoice?: { id: string; invoiceNumber: string; status: string } | null;
+  medicalBill?: { id: string; billNumber: string; title: string; status: string } | null;
+  patient?: { id: string; user?: { fullName?: string; email?: string } };
+}
+
 const KNOWN_ITEM_CATEGORIES = new Set([
   'SURGERY_OT',
   'BED_RENT',
+  'ICU_CARE',
   'PHARMACY',
   'DIAGNOSTICS',
+  'LABS',
+  'IMPLANT',
+  'ANESTHESIA',
   'CONSULTATION',
+  'REHAB',
+  'ACCOMMODATION',
   'ADMIN_SERVICE',
+  'GENERAL',
 ]);
+
+const ALLOWED_BILL_NEXT_STATUS: Record<string, Set<string>> = {
+  PENDING: new Set(['PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED']),
+  OVERDUE: new Set(['OVERDUE', 'PARTIALLY_PAID', 'PAID', 'PENDING', 'CANCELLED']),
+  PARTIALLY_PAID: new Set(['PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED']),
+  PAID: new Set(['PAID']),
+  CANCELLED: new Set(['CANCELLED']),
+};
 
 type PendingSettlementConfirm =
   | {
@@ -104,7 +167,24 @@ type PendingSettlementConfirm =
       payload: Record<string, unknown>;
     };
 
-function formatExactBillAmount(amount: number, currencyCode: string, intlTag: string = 'en-US'): string {
+type PendingInvoiceStatusConfirm = {
+  invoice: ManagerInvoiceData;
+  targetStatus: 'SENT' | 'CANCELLED';
+};
+
+type PendingClaimReview = {
+  claim: PaymentClaimData;
+  action: 'APPROVE' | 'REJECT';
+};
+
+function generateClientIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function formatExactAmount(amount: number, currencyCode: string, intlTag: string = 'en-US'): string {
   const curr = (currencyCode || 'USD').toUpperCase();
   const formatLocale = curr === 'INR' && intlTag === 'en-US' ? 'en-IN' : intlTag;
   return `${curr} ${amount.toLocaleString(formatLocale, {
@@ -113,22 +193,29 @@ function formatExactBillAmount(amount: number, currencyCode: string, intlTag: st
   })}`;
 }
 
-export default function ManagerBillingPage() {
+function ManagerBillingContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const caseIdFilter = searchParams.get('caseId')?.trim() || '';
+
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('portals.manager.billing');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
+  const { convert, format } = useCurrency();
 
+  const [activeTab, setActiveTab] = useState<'bills' | 'invoices' | 'claims'>('bills');
+
+  // Bills state
   const [bills, setBills] = useState<MedicalBillData[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // Filters & Views
+  const [isLoadingBills, setIsLoadingBills] = useState(true);
+  const [billsError, setBillsError] = useState<string | null>(null);
   const [activeStatusFilter, setActiveStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBillForDetails, setSelectedBillForDetails] = useState<MedicalBillData | null>(null);
 
-  // Settlement Drawer State (inside selectedBillForDetails modal)
+  // Bill Settlement modal state
   const [settlementPaymentAmount, setSettlementPaymentAmount] = useState('');
   const [settlementStatus, setSettlementStatus] = useState('PENDING');
   const [settlementNotes, setSettlementNotes] = useState('');
@@ -136,34 +223,106 @@ export default function ManagerBillingPage() {
   const [pendingSettlementConfirm, setPendingSettlementConfirm] =
     useState<PendingSettlementConfirm | null>(null);
 
-  const { convert, format } = useCurrency();
+  // Invoices state
+  const [invoices, setInvoices] = useState<ManagerInvoiceData[]>([]);
+  const [isLoadingInvoices, setIsLoadingInvoices] = useState(true);
+  const [invoicesError, setInvoicesError] = useState<string | null>(null);
+  const [payingInvoice, setPayingInvoice] = useState<ManagerInvoiceData | null>(null);
+  const [invPayAmount, setInvPayAmount] = useState('');
+  const [invPayMethod, setInvPayMethod] = useState('BANK_TRANSFER');
+  const [invPayRef, setInvPayRef] = useState('');
+  const [invPayDate, setInvPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [invPayNotes, setInvPayNotes] = useState('');
+  const [invPayIdempotencyKey, setInvPayIdempotencyKey] = useState('');
+  const [isSubmittingInvPay, setIsSubmittingInvPay] = useState(false);
+  const [confirmInvPayOpen, setConfirmInvPayOpen] = useState(false);
+  const [pendingInvoiceStatus, setPendingInvoiceStatus] =
+    useState<PendingInvoiceStatusConfirm | null>(null);
+  const [isUpdatingInvStatus, setIsUpdatingInvStatus] = useState(false);
+
+  // Payment Claims state
+  const [claims, setClaims] = useState<PaymentClaimData[]>([]);
+  const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
+  const [isLoadingClaims, setIsLoadingClaims] = useState(true);
+  const [claimsError, setClaimsError] = useState<string | null>(null);
+  const [pendingClaimReview, setPendingClaimReview] = useState<PendingClaimReview | null>(null);
+  const [claimReviewNotes, setClaimReviewNotes] = useState('');
+  const [isSubmittingClaim, setIsSubmittingClaim] = useState(false);
+
   const settlePayId = useId();
   const settleNotesId = useId();
+  const invAmountId = useId();
+  const invRefId = useId();
+  const invDateId = useId();
+  const invNotesId = useId();
+  const claimNotesId = useId();
 
-  const fetchBillingData = async () => {
+  const querySuffix = caseIdFilter ? `?caseId=${encodeURIComponent(caseIdFilter)}` : '';
+
+  const fetchBills = useCallback(async () => {
+    setIsLoadingBills(true);
+    setBillsError(null);
     try {
-      const res = await fetch('/api/v1/manager/billing');
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        toast.error(translateApiError(data, tErrors, t('toasts.loadFailed')), t('toasts.fetchErrorTitle'));
+      const res = await fetch(`/api/v1/manager/billing${querySuffix}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        const msg = translateApiError(data, tErrors, t('toasts.loadFailed'));
+        setBillsError(msg);
         return;
       }
-
-      setBills(data.data.bills || []);
+      setBills(data.data?.bills || []);
     } catch (err) {
-      console.error('Failed to load billing workspace', err);
-      toast.error(translateApiError(err, tErrors, t('toasts.loadFailed')), t('toasts.fetchErrorTitle'));
+      setBillsError(translateApiError(err, tErrors, t('toasts.loadFailed')));
     } finally {
-      setIsLoading(false);
+      setIsLoadingBills(false);
     }
-  };
+  }, [querySuffix, t, tErrors]);
+
+  const fetchInvoices = useCallback(async () => {
+    setIsLoadingInvoices(true);
+    setInvoicesError(null);
+    try {
+      const res = await fetch(`/api/v1/manager/invoices${querySuffix}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setInvoicesError(translateApiError(data, tErrors, t('invoicesTab.loadFailed')));
+        return;
+      }
+      setInvoices(data.data?.invoices || []);
+    } catch (err) {
+      setInvoicesError(translateApiError(err, tErrors, t('invoicesTab.loadFailed')));
+    } finally {
+      setIsLoadingInvoices(false);
+    }
+  }, [querySuffix, t, tErrors]);
+
+  const fetchClaims = useCallback(async () => {
+    setIsLoadingClaims(true);
+    setClaimsError(null);
+    try {
+      const res = await fetch(`/api/v1/finance/claims${querySuffix}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setClaimsError(translateApiError(data, tErrors, t('claimsTab.loadFailed')));
+        return;
+      }
+      setClaims(data.data?.claims || []);
+      setPendingClaimsCount(Number(data.data?.summary?.pendingCount ?? 0));
+    } catch (err) {
+      setClaimsError(translateApiError(err, tErrors, t('claimsTab.loadFailed')));
+    } finally {
+      setIsLoadingClaims(false);
+    }
+  }, [querySuffix, t, tErrors]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void fetchBillingData();
+      void fetchBills();
+      void fetchInvoices();
+      void fetchClaims();
     }, 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [fetchBills, fetchInvoices, fetchClaims]);
 
   const openBillDetails = (bill: MedicalBillData) => {
     setSelectedBillForDetails(bill);
@@ -183,8 +342,8 @@ export default function ManagerBillingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (res.ok && data.success && data.data?.bill) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.data?.bill) {
         const updatedBill = data.data.bill as MedicalBillData;
         setBills((prev) => prev.map((b) => (b.id === updatedBill.id ? updatedBill : b)));
         openBillDetails(updatedBill);
@@ -247,7 +406,7 @@ export default function ManagerBillingPage() {
       if (parsedIncrement > remaining + 0.005) {
         toast.error(
           t('validation.incrementExceeds', {
-            amount: formatExactBillAmount(remaining, selectedBillForDetails.currency || 'USD', intlTag),
+            amount: formatExactAmount(remaining, selectedBillForDetails.currency || 'USD', intlTag),
           }),
           t('validation.title')
         );
@@ -283,15 +442,155 @@ export default function ManagerBillingPage() {
     await executeBillSettlement(payload, false);
   };
 
-  // Metrics (normalized to base INR using live conversion rates so mixed-currency bills aggregate accurately)
+  // Invoice payment handlers
+  const openInvoicePaymentModal = (inv: ManagerInvoiceData) => {
+    const due = Math.max(0, Number(inv.balanceDue) || 0);
+    setPayingInvoice(inv);
+    setInvPayAmount(due > 0 ? due.toFixed(2) : '');
+    setInvPayMethod('BANK_TRANSFER');
+    setInvPayRef('');
+    setInvPayDate(new Date().toISOString().slice(0, 10));
+    setInvPayNotes('');
+    setInvPayIdempotencyKey(generateClientIdempotencyKey(`inv-pay-${inv.id}`));
+  };
+
+  const handleInvoicePaymentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payingInvoice) return;
+    const amountNum = Number(invPayAmount);
+    const balanceDue = Math.max(0, Number(payingInvoice.balanceDue) || 0);
+    if (!Number.isFinite(amountNum) || amountNum < 0.01) {
+      toast.error(t('validation.incrementPositive'), t('validation.title'));
+      return;
+    }
+    if (amountNum > balanceDue + 0.005) {
+      toast.error(
+        t('validation.incrementExceeds', {
+          amount: formatExactAmount(balanceDue, payingInvoice.currency || 'INR', intlTag),
+        }),
+        t('validation.title')
+      );
+      return;
+    }
+    if (!invPayDate.trim()) {
+      toast.error(t('validation.paidAtRequired'), t('validation.title'));
+      return;
+    }
+    setConfirmInvPayOpen(true);
+  };
+
+  const executeInvoicePayment = async () => {
+    if (!payingInvoice) return;
+    setIsSubmittingInvPay(true);
+    try {
+      const res = await fetch(`/api/v1/manager/invoices/${encodeURIComponent(payingInvoice.id)}/payments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': invPayIdempotencyKey || generateClientIdempotencyKey(`inv-pay-${payingInvoice.id}`),
+        },
+        body: JSON.stringify({
+          amount: Number(invPayAmount),
+          paymentMethod: invPayMethod,
+          referenceNo: invPayRef.trim() || undefined,
+          paidAt: invPayDate,
+          notes: invPayNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        toast.success(t('invoicesTab.paymentSuccess', { invoiceNo: payingInvoice.invoiceNumber }));
+        setPayingInvoice(null);
+        await fetchInvoices();
+      } else {
+        toast.error(translateApiError(data, tErrors, t('toasts.updateFailed')));
+      }
+    } catch (err) {
+      toast.error(translateApiError(err, tErrors, t('toasts.netError')));
+    } finally {
+      setIsSubmittingInvPay(false);
+      setConfirmInvPayOpen(false);
+    }
+  };
+
+  const executeInvoiceStatusUpdate = async () => {
+    if (!pendingInvoiceStatus) return;
+    setIsUpdatingInvStatus(true);
+    try {
+      const res = await fetch(
+        `/api/v1/manager/invoices/${encodeURIComponent(pendingInvoiceStatus.invoice.id)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: pendingInvoiceStatus.targetStatus }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        toast.success(
+          t('invoicesTab.statusUpdated', {
+            invoiceNo: pendingInvoiceStatus.invoice.invoiceNumber,
+            status: localizeEnumLabel(pendingInvoiceStatus.targetStatus, tEnums, 'status'),
+          })
+        );
+        await fetchInvoices();
+      } else {
+        toast.error(translateApiError(data, tErrors, t('toasts.updateFailed')));
+      }
+    } catch (err) {
+      toast.error(translateApiError(err, tErrors, t('toasts.netError')));
+    } finally {
+      setIsUpdatingInvStatus(false);
+      setPendingInvoiceStatus(null);
+    }
+  };
+
+  const executeClaimReview = async () => {
+    if (!pendingClaimReview) return;
+    if (pendingClaimReview.action === 'REJECT' && !claimReviewNotes.trim()) {
+      toast.error(t('validation.rejectReasonRequired'), t('validation.title'));
+      return;
+    }
+    setIsSubmittingClaim(true);
+    try {
+      const res = await fetch('/api/v1/finance/claims', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: pendingClaimReview.claim.id,
+          action: pendingClaimReview.action,
+          reviewNotes: claimReviewNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        toast.success(
+          pendingClaimReview.action === 'APPROVE'
+            ? t('claimsTab.approveSuccess')
+            : t('claimsTab.rejectSuccess')
+        );
+        setPendingClaimReview(null);
+        setClaimReviewNotes('');
+        await Promise.all([fetchClaims(), fetchBills(), fetchInvoices()]);
+      } else {
+        toast.error(translateApiError(data, tErrors, t('claimsTab.actionFailed')));
+      }
+    } catch (err) {
+      toast.error(translateApiError(err, tErrors, t('claimsTab.actionFailed')));
+    } finally {
+      setIsSubmittingClaim(false);
+    }
+  };
+
+  // FIX C2: convert(amount, target='INR', source=bill.currency)
   const metrics = useMemo(() => {
     const activeBills = bills.filter((b) => b.status !== 'CANCELLED');
     const totalRevINR = activeBills.reduce(
-      (acc, b) => acc + convert(Number(b.totalAmount) || 0, b.currency || 'USD'),
+      (acc, b) => acc + convert(Number(b.totalAmount) || 0, 'INR', b.currency || 'USD'),
       0
     );
     const paidRevINR = activeBills.reduce(
-      (acc, b) => acc + convert(Number(b.paidAmount) || 0, b.currency || 'USD'),
+      (acc, b) => acc + convert(Number(b.paidAmount) || 0, 'INR', b.currency || 'USD'),
       0
     );
     const pendingCount = bills.filter((b) => b.status === 'PENDING').length;
@@ -299,14 +598,21 @@ export default function ManagerBillingPage() {
     return { totalRevINR, paidRevINR, pendingCount, partialCount };
   }, [bills, convert]);
 
-  // Filtered Bills
   const filteredBills = useMemo(() => {
     return bills.filter((b) => {
       if (activeStatusFilter !== 'ALL' && b.status !== activeStatusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const patientName = (b.patient?.user?.fullName || '').toLowerCase();
-        return b.billNumber.toLowerCase().includes(q) || b.title.toLowerCase().includes(q) || patientName.includes(q);
+        const patientEmail = (b.patient?.user?.email || '').toLowerCase();
+        const hospitalName = (b.hospital?.name || '').toLowerCase();
+        return (
+          b.billNumber.toLowerCase().includes(q) ||
+          b.title.toLowerCase().includes(q) ||
+          patientName.includes(q) ||
+          patientEmail.includes(q) ||
+          hospitalName.includes(q)
+        );
       }
       return true;
     });
@@ -347,19 +653,38 @@ export default function ManagerBillingPage() {
     }
   };
 
-  if (isLoading) {
+  const allowedSettlementOptions = useMemo(() => {
+    const current = selectedBillForDetails?.status || 'PENDING';
+    const allowed = ALLOWED_BILL_NEXT_STATUS[current] ?? ALLOWED_BILL_NEXT_STATUS.PENDING;
+    const allOptions = [
+      { value: 'PENDING', label: localizeEnumLabel('PENDING', tEnums, 'status') },
+      { value: 'PARTIALLY_PAID', label: t('statuses.PARTIALLY_PAID') },
+      { value: 'PAID', label: t('statuses.PAID') },
+      { value: 'OVERDUE', label: t('statuses.OVERDUE') },
+      { value: 'CANCELLED', label: t('statuses.CANCELLED') },
+    ];
+    return allOptions.map((opt) => ({
+      ...opt,
+      disabled: !allowed.has(opt.value),
+    }));
+  }, [selectedBillForDetails?.status, t, tEnums]);
+
+  const createBillHref = caseIdFilter
+    ? `/manager/billing/create?caseId=${encodeURIComponent(caseIdFilter)}`
+    : '/manager/billing/create';
+
+  if (isLoadingBills && bills.length === 0 && !billsError) {
     return <PageLoader label={t('loading')} />;
   }
 
   return (
     <div className="space-y-6">
-      {/* ─── Page Title & Action Bar ─────────────────────────────────────── */}
       <PageHeader
         title={t('title')}
         subtitle={t('subtitle')}
         actions={
           <Link
-            href="/manager/billing/create"
+            href={createBillHref}
             className="inline-flex items-center justify-center gap-2 min-h-11 px-3 py-1.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 text-[13px] font-medium shadow-2xs transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
@@ -368,13 +693,29 @@ export default function ManagerBillingPage() {
         }
       />
 
-      {/* ─── KPI Widgets ─────────────────────────────────────────────────── */}
+      {caseIdFilter && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-primary-50 border border-primary-200 text-xs font-medium text-primary-900">
+            <span>{t('activeCaseFilter', { caseShort: caseIdFilter.slice(-6) })}</span>
+            <button
+              type="button"
+              onClick={() => router.push('/manager/billing')}
+              className="inline-flex items-center gap-1 min-h-7 px-2 rounded bg-white border border-primary-200 text-primary-800 hover:bg-primary-100 transition-colors"
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+              <span>{t('showAllCasesBtn')}</span>
+            </button>
+          </span>
+        </div>
+      )}
+
+      {/* KPI Widgets */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-surface-500">{t('kpiTotalInvoiced')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
-              {format(metrics.totalRevINR, 'INR')}
+              {format(metrics.totalRevINR)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiActiveSub')}</p>
           </div>
@@ -387,7 +728,7 @@ export default function ManagerBillingPage() {
           <div>
             <p className="text-xs font-medium text-surface-500">{t('kpiPaidAmount')}</p>
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
-              {format(metrics.paidRevINR, 'INR')}
+              {format(metrics.paidRevINR)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiPaidSub')}</p>
           </div>
@@ -423,178 +764,455 @@ export default function ManagerBillingPage() {
         </Card>
       </div>
 
-      {/* ─── Search & Status Filters ────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label={t('filterGroupAria')}
-        >
-          {['ALL', 'PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              aria-pressed={activeStatusFilter === st}
-              onClick={() => setActiveStatusFilter(st)}
-              className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
-                activeStatusFilter === st
-                  ? 'bg-surface-900 text-white border-surface-900'
-                  : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-400'
-              }`}
-            >
-              {st === 'ALL' ? t('allBills') : localizeEnumLabel(st, tEnums, 'status')}
-            </button>
-          ))}
-        </div>
+      {/* Tabs */}
+      <Tabs
+        tabs={[
+          { id: 'bills', label: t('tabBills'), icon: <Receipt className="w-4 h-4" aria-hidden="true" /> },
+          { id: 'invoices', label: t('tabInvoices'), icon: <Layers className="w-4 h-4" aria-hidden="true" /> },
+          {
+            id: 'claims',
+            label: t('tabClaims'),
+            icon: <FileCheck2 className="w-4 h-4" aria-hidden="true" />,
+            badge: pendingClaimsCount > 0 ? pendingClaimsCount : undefined,
+          },
+        ]}
+        activeTab={activeTab}
+        onChange={(id) => setActiveTab(id as 'bills' | 'invoices' | 'claims')}
+      />
 
-        <div className="relative w-full lg:w-64 shrink-0">
-          <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
-          <input
-            type="text"
-            aria-label={t('searchAria')}
-            placeholder={t('searchPlaceholder')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="min-h-11 ps-9 pe-4 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 w-full"
-          />
-        </div>
-      </div>
+      {/* Tab 1: Medical Bills */}
+      {activeTab === 'bills' && (
+        <TabPanel>
+          <div className="space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label={t('filterGroupAria')}
+              >
+                {['ALL', 'PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE', 'CANCELLED'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={activeStatusFilter === st}
+                    onClick={() => setActiveStatusFilter(st)}
+                    className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
+                      activeStatusFilter === st
+                        ? 'bg-surface-900 text-white border-surface-900'
+                        : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-400'
+                    }`}
+                  >
+                    {st === 'ALL' ? t('allBills') : localizeEnumLabel(st, tEnums, 'status')}
+                  </button>
+                ))}
+              </div>
 
-      {/* ─── Medical Bills Table ────────────────────────────────────────── */}
-      <Card padding="none" className="overflow-hidden">
-        {filteredBills.length === 0 ? (
-          <EmptyState
-            icon={<Receipt className="w-6 h-6" aria-hidden="true" />}
-            title={t('emptyTitle')}
-            description={
-              searchQuery || activeStatusFilter !== 'ALL'
-                ? t('emptyFilteredDesc')
-                : t('emptyDefaultDesc')
-            }
-          />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow hover={false}>
-                <TableHead className="px-3">{t('colInvoice')}</TableHead>
-                <TableHead className="px-3">{t('colPatient')}</TableHead>
-                <TableHead className="px-3">{t('colBreakdown')}</TableHead>
-                <TableHead className="px-3">{t('colTotal')}</TableHead>
-                <TableHead className="px-3">{t('colPaid')}</TableHead>
-                <TableHead className="px-3">{t('colStatus')}</TableHead>
-                <TableHead align="end" className="px-3">{t('colActions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredBills.map((bill) => {
-                const billCurrency = bill.currency || 'USD';
-                const remainingAmount = Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount));
-                return (
-                  <TableRow key={bill.id}>
-                    <TableCell dataLabel={t('colInvoice')} className="px-3 py-3 max-w-[190px]">
-                      <div className="space-y-0.5 min-w-0">
-                        <span className="text-xs font-mono font-medium text-surface-600 block truncate">
-                          {bill.billNumber}
-                        </span>
-                        <p className="text-sm font-semibold text-surface-900 truncate" title={bill.title}>
-                          {bill.title}
-                        </p>
-                        <p className="text-xs text-surface-500 tabular-nums whitespace-nowrap">
-                          {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
-                        </p>
-                      </div>
-                    </TableCell>
+              <div className="relative w-full lg:w-72 shrink-0">
+                <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-surface-500 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label={t('searchAria')}
+                  placeholder={t('searchPlaceholder')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="min-h-11 ps-9 pe-4 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 w-full"
+                />
+              </div>
+            </div>
 
-                    <TableCell dataLabel={t('colPatient')} className="px-3 py-3 max-w-[170px]">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-7 h-7 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
-                          {bill.patient?.user?.fullName?.charAt(0) || 'P'}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-surface-900 truncate">
-                            {bill.patient?.user?.fullName}
-                          </p>
-                          <p className="text-xs text-surface-500 truncate">
-                            {bill.patient?.user?.email}
-                          </p>
-                        </div>
-                      </div>
-                    </TableCell>
+            <Card padding="none" className="overflow-hidden">
+              {billsError ? (
+                <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <p className="text-sm font-semibold text-surface-900">{t('toasts.fetchErrorTitle')}</p>
+                      <p className="text-sm text-surface-600">{billsError}</p>
+                    </div>
+                  </div>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => void fetchBills()}>
+                    {t('retryBtn')}
+                  </Button>
+                </div>
+              ) : isLoadingBills ? (
+                <div className="p-6">
+                  <PageLoader label={t('loading')} />
+                </div>
+              ) : filteredBills.length === 0 ? (
+                <EmptyState
+                  icon={<Receipt className="w-6 h-6" aria-hidden="true" />}
+                  title={t('emptyTitle')}
+                  description={
+                    searchQuery || activeStatusFilter !== 'ALL'
+                      ? t('emptyFilteredDesc')
+                      : t('emptyDefaultDesc')
+                  }
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow hover={false}>
+                      <TableHead className="px-3">{t('colInvoice')}</TableHead>
+                      <TableHead className="px-3">{t('colPatient')}</TableHead>
+                      <TableHead className="px-3">{t('colBreakdown')}</TableHead>
+                      <TableHead className="px-3">{t('colTotal')}</TableHead>
+                      <TableHead className="px-3">{t('colPaid')}</TableHead>
+                      <TableHead className="px-3">{t('colStatus')}</TableHead>
+                      <TableHead align="end" className="px-3">{t('colActions')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredBills.map((bill) => {
+                      const billCurrency = bill.currency || 'USD';
+                      const remainingAmount = Math.max(0, Number(bill.totalAmount) - Number(bill.paidAmount));
+                      return (
+                        <TableRow key={bill.id}>
+                          <TableCell dataLabel={t('colInvoice')} className="px-3 py-3 max-w-[210px]">
+                            <div className="space-y-0.5 min-w-0">
+                              <span className="text-xs font-mono font-medium text-surface-600 block truncate">
+                                {bill.billNumber}
+                              </span>
+                              <p className="text-sm font-semibold text-surface-900 truncate" title={bill.title}>
+                                {bill.title}
+                              </p>
+                              <p className="text-xs text-surface-500 tabular-nums whitespace-nowrap">
+                                {t('issuedPrefix', { date: formatLocalizedDate(bill.createdAt, locale, 'short') })}
+                                {bill.dueDate ? ` · ${t('duePrefix')} ${formatLocalizedDate(bill.dueDate, locale, 'short')}` : ''}
+                              </p>
+                            </div>
+                          </TableCell>
 
-                    <TableCell dataLabel={t('colBreakdown')} className="px-3 py-3">
-                      <button
-                        type="button"
-                        onClick={() => openBillDetails(bill)}
-                        className="inline-flex items-center gap-1.5 min-h-11 px-2.5 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-400 transition-colors tabular-nums whitespace-nowrap"
-                      >
-                        <Layers className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                        <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
-                      </button>
-                    </TableCell>
+                          <TableCell dataLabel={t('colPatient')} className="px-3 py-3 max-w-[180px]">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-7 h-7 rounded-full bg-surface-100 text-surface-700 border border-surface-200 font-semibold flex items-center justify-center text-xs shrink-0">
+                                {bill.patient?.user?.fullName?.charAt(0) || 'P'}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-surface-900 truncate">
+                                  {bill.patient?.user?.fullName}
+                                </p>
+                                <p className="text-xs text-surface-500 truncate">
+                                  {bill.patient?.user?.email}
+                                </p>
+                              </div>
+                            </div>
+                          </TableCell>
 
-                    <TableCell dataLabel={t('colTotal')} className="px-3 py-3 whitespace-nowrap">
-                      <PriceTag
-                        amountInINR={Number(bill.totalAmount)}
-                        sourceCurrency={billCurrency}
-                        size="sm"
-                        showCode
-                      />
-                    </TableCell>
+                          <TableCell dataLabel={t('colBreakdown')} className="px-3 py-3">
+                            <button
+                              type="button"
+                              onClick={() => openBillDetails(bill)}
+                              className="inline-flex items-center gap-1.5 min-h-11 px-2.5 py-1.5 bg-surface-50 hover:bg-surface-100 text-surface-700 rounded-md text-xs font-medium border border-surface-400 transition-colors tabular-nums whitespace-nowrap"
+                            >
+                              <Layers className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                              <span>{t('subItemsCount', { count: bill.items?.length || 0 })}</span>
+                            </button>
+                          </TableCell>
 
-                    <TableCell numeric dataLabel={t('colPaid')} className="px-3 py-3 whitespace-nowrap">
-                      <div className="space-y-0.5 min-w-0">
-                        <PriceTag
-                          amountInINR={Number(bill.paidAmount)}
-                          sourceCurrency={billCurrency}
-                          size="sm"
-                          className="text-success-700"
-                        />
-                        <div className="text-xs text-surface-500 flex items-center gap-1">
-                          <span>{t('duePrefix')}</span>
-                          <PriceTag
-                            amountInINR={remainingAmount}
-                            sourceCurrency={billCurrency}
-                            size="xs"
-                          />
-                        </div>
-                      </div>
-                    </TableCell>
+                          <TableCell dataLabel={t('colTotal')} className="px-3 py-3 whitespace-nowrap">
+                            <PriceTag
+                              amountInINR={Number(bill.totalAmount)}
+                              sourceCurrency={billCurrency}
+                              size="sm"
+                              showCode
+                            />
+                          </TableCell>
 
-                    <TableCell dataLabel={t('colStatus')} className="px-3 py-3">{renderStatusBadge(bill.status)}</TableCell>
+                          <TableCell numeric dataLabel={t('colPaid')} className="px-3 py-3 whitespace-nowrap">
+                            <div className="space-y-0.5 min-w-0">
+                              <PriceTag
+                                amountInINR={Number(bill.paidAmount)}
+                                sourceCurrency={billCurrency}
+                                size="sm"
+                                className="text-success-700"
+                              />
+                              <div className="text-xs text-surface-500 flex items-center gap-1">
+                                <span>{t('duePrefix')}</span>
+                                <PriceTag
+                                  amountInINR={remainingAmount}
+                                  sourceCurrency={billCurrency}
+                                  size="xs"
+                                />
+                              </div>
+                            </div>
+                          </TableCell>
 
-                    <TableCell align="end" dataLabel={t('colActions')} className="px-3 py-3">
-                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        {bill.fileUrl && (
-                          <a
-                            href={bill.fileUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
-                            className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
-                            title={t('downloadPdfTitle')}
-                          >
-                            <Download className="w-4 h-4" aria-hidden="true" />
-                          </a>
-                        )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openBillDetails(bill)}
-                        >
-                          {t('viewSettleBtn')}
-                        </Button>
-                      </div>
-                    </TableCell>
+                          <TableCell dataLabel={t('colStatus')} className="px-3 py-3">{renderStatusBadge(bill.status)}</TableCell>
+
+                          <TableCell align="end" dataLabel={t('colActions')} className="px-3 py-3">
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              {bill.fileUrl && (
+                                <a
+                                  href={bill.fileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
+                                  className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
+                                  title={t('downloadPdfTitle')}
+                                >
+                                  <Download className="w-4 h-4" aria-hidden="true" />
+                                </a>
+                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => openBillDetails(bill)}
+                              >
+                                {t('viewSettleBtn')}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
+          </div>
+        </TabPanel>
+      )}
+
+      {/* Tab 2: Formal Invoices */}
+      {activeTab === 'invoices' && (
+        <TabPanel>
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h2 className="text-base font-semibold text-surface-900">{t('invoicesTab.heading')}</h2>
+              <p className="text-xs text-surface-500 mt-0.5">{t('invoicesTab.subtitle')}</p>
+            </div>
+
+            {invoicesError ? (
+              <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-sm text-surface-700">{invoicesError}</p>
+                </div>
+                <Button type="button" size="sm" variant="secondary" onClick={() => void fetchInvoices()}>
+                  {t('retryBtn')}
+                </Button>
+              </div>
+            ) : isLoadingInvoices ? (
+              <div className="p-6">
+                <PageLoader />
+              </div>
+            ) : invoices.length === 0 ? (
+              <EmptyState
+                icon={<Layers className="w-6 h-6" aria-hidden="true" />}
+                title={t('invoicesTab.emptyTitle')}
+                description={t('invoicesTab.emptyDesc')}
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead className="px-4">{t('invoicesTab.colInvoiceNo')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colCasePatient')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colType')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colTotal')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colPaidDue')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colStatus')}</TableHead>
+                    <TableHead className="px-4">{t('invoicesTab.colDueDate')}</TableHead>
+                    <TableHead align="end" className="px-4">{t('invoicesTab.colActions')}</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {invoices.map((inv) => {
+                    const curr = inv.currency || 'INR';
+                    const canMarkSent = inv.status === 'DRAFT';
+                    const canRecordPay = ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(inv.status) && Number(inv.balanceDue) > 0;
+                    const canCancel = ['DRAFT', 'SENT', 'OVERDUE'].includes(inv.status) && Number(inv.paidAmount) <= 0;
+                    return (
+                      <TableRow key={inv.id}>
+                        <TableCell dataLabel={t('invoicesTab.colInvoiceNo')} className="px-4 py-3 font-mono text-xs font-semibold text-primary-700">
+                          {inv.invoiceNumber}
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colCasePatient')} className="px-4 py-3">
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-medium text-surface-900">
+                              {inv.case?.patient?.user?.fullName || t('patientFallback')}
+                            </p>
+                            <p className="text-xs text-surface-500 font-mono">
+                              #{inv.caseId.slice(-6)}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colType')} className="px-4 py-3 text-xs text-surface-700">
+                          {inv.milestoneName || localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colTotal')} numeric className="px-4 py-3 whitespace-nowrap">
+                          <PriceTag amountInINR={Number(inv.totalAmount)} sourceCurrency={curr} size="sm" showCode />
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colPaidDue')} numeric className="px-4 py-3 whitespace-nowrap">
+                          <div className="space-y-0.5">
+                            <PriceTag amountInINR={Number(inv.paidAmount)} sourceCurrency={curr} size="xs" className="text-success-700" />
+                            <div className="text-xs text-surface-500 flex items-center gap-1">
+                              <span>{t('duePrefix')}</span>
+                              <PriceTag amountInINR={Number(inv.balanceDue)} sourceCurrency={curr} size="xs" />
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colStatus')} className="px-4 py-3">
+                          <StatusBadge status={inv.status} />
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colDueDate')} className="px-4 py-3 text-xs text-surface-600 tabular-nums whitespace-nowrap">
+                          {inv.dueDate ? formatLocalizedDate(inv.dueDate, locale, 'short') : '—'}
+                        </TableCell>
+                        <TableCell dataLabel={t('invoicesTab.colActions')} align="end" className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            {canMarkSent && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'SENT' })}
+                              >
+                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{t('invoicesTab.markSentBtn')}</span>
+                              </Button>
+                            )}
+                            {canRecordPay && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => openInvoicePaymentModal(inv)}
+                              >
+                                {t('invoicesTab.recordPaymentBtn')}
+                              </Button>
+                            )}
+                            {canCancel && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'CANCELLED' })}
+                              >
+                                {t('invoicesTab.cancelInvoiceBtn')}
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        </TabPanel>
+      )}
 
-      {/* ─── Itemized Breakdown & Settlement Modal ──────────────────────── */}
+      {/* Tab 3: Payment Claims */}
+      {activeTab === 'claims' && (
+        <TabPanel>
+          <Card padding="none" className="overflow-hidden">
+            <div className="px-5 py-4 border-b border-surface-200">
+              <h2 className="text-base font-semibold text-surface-900">{t('claimsTab.heading')}</h2>
+              <p className="text-xs text-surface-500 mt-0.5">{t('claimsTab.subtitle')}</p>
+            </div>
+
+            {claimsError ? (
+              <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-sm text-surface-700">{claimsError}</p>
+                </div>
+                <Button type="button" size="sm" variant="secondary" onClick={() => void fetchClaims()}>
+                  {t('retryBtn')}
+                </Button>
+              </div>
+            ) : isLoadingClaims ? (
+              <div className="p-6">
+                <PageLoader />
+              </div>
+            ) : claims.length === 0 ? (
+              <EmptyState
+                icon={<FileCheck2 className="w-6 h-6" aria-hidden="true" />}
+                title={t('claimsTab.emptyTitle')}
+                description={t('claimsTab.emptyDesc')}
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow hover={false}>
+                    <TableHead className="px-4">{t('claimsTab.colRef')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colPatient')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colTarget')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colAmount')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colMethod')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colStatus')}</TableHead>
+                    <TableHead className="px-4">{t('claimsTab.colSubmitted')}</TableHead>
+                    <TableHead align="end" className="px-4">{t('claimsTab.colActions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {claims.map((claim) => (
+                    <TableRow key={claim.id}>
+                      <TableCell dataLabel={t('claimsTab.colRef')} className="px-4 py-3 font-mono text-xs text-surface-900">
+                        {claim.referenceNo || '—'}
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colPatient')} className="px-4 py-3">
+                        <p className="text-sm font-medium text-surface-900">
+                          {claim.patient?.user?.fullName || t('patientFallback')}
+                        </p>
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colTarget')} className="px-4 py-3 text-xs font-mono text-primary-700">
+                        {claim.invoice?.invoiceNumber || claim.medicalBill?.billNumber || `#${claim.caseId.slice(-6)}`}
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colAmount')} numeric className="px-4 py-3 whitespace-nowrap">
+                        <PriceTag amountInINR={Number(claim.amount)} sourceCurrency={claim.currency || 'USD'} size="sm" showCode />
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colMethod')} className="px-4 py-3 text-xs text-surface-700">
+                        {localizeEnumLabel(claim.paymentMethod, tEnums, 'label')}
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colStatus')} className="px-4 py-3">
+                        <StatusBadge status={claim.status} />
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colSubmitted')} className="px-4 py-3 text-xs text-surface-600 tabular-nums whitespace-nowrap">
+                        {formatLocalizedDate(claim.createdAt, locale, 'short')}
+                      </TableCell>
+                      <TableCell dataLabel={t('claimsTab.colActions')} align="end" className="px-4 py-3">
+                        {claim.status === 'PENDING_VERIFICATION' ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => {
+                                setClaimReviewNotes('');
+                                setPendingClaimReview({ claim, action: 'APPROVE' });
+                              }}
+                            >
+                              {t('claimsTab.approveBtn')}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setClaimReviewNotes('');
+                                setPendingClaimReview({ claim, action: 'REJECT' });
+                              }}
+                            >
+                              {t('claimsTab.rejectBtn')}
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-surface-500">
+                            {claim.reviewNotes || '—'}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        </TabPanel>
+      )}
+
+      {/* Bill Details & Settlement Modal */}
       <Modal
         open={Boolean(selectedBillForDetails)}
         onClose={() => {
@@ -625,10 +1243,14 @@ export default function ManagerBillingPage() {
                   currency: selectedBillForDetails.currency || 'USD',
                   date: formatLocalizedDate(selectedBillForDetails.createdAt, locale, 'short'),
                 })}
+                {selectedBillForDetails.dueDate
+                  ? ` · ${t('detailsModal.dueDateLabel', {
+                      date: formatLocalizedDate(selectedBillForDetails.dueDate, locale, 'short'),
+                    })}`
+                  : ''}
               </span>
             </div>
 
-            {/* Balance Summary Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-50 p-3.5 rounded-md border border-surface-200 text-xs">
               <div>
                 <span className="text-surface-500 font-medium block">{t('detailsModal.invoiceTotal')}</span>
@@ -668,7 +1290,6 @@ export default function ManagerBillingPage() {
               </div>
             </div>
 
-            {/* Line Items Table */}
             <div className="space-y-2.5">
               <h3 className="text-sm font-semibold text-surface-900">
                 {t('detailsModal.breakdownHeading')}
@@ -686,7 +1307,7 @@ export default function ManagerBillingPage() {
                 </TableHeader>
                 <TableBody>
                   {selectedBillForDetails.items.map((item, idx) => (
-                    <TableRow key={idx}>
+                    <TableRow key={item.id ?? `${item.description}-${idx}`}>
                       <TableCell dataLabel={t('detailsModal.colDesc')} className="px-3 py-2.5 font-medium text-surface-900">{item.description}</TableCell>
                       <TableCell align="center" dataLabel={t('detailsModal.colCategory')} className="px-3 py-2.5">
                         <span className="px-2 py-0.5 bg-surface-100 text-surface-700 rounded text-xs font-medium border border-surface-200 whitespace-nowrap">
@@ -731,7 +1352,6 @@ export default function ManagerBillingPage() {
               </Table>
             </div>
 
-            {/* Payment & Status Settlement Panel */}
             <div className="p-4 bg-surface-50 rounded-md border border-surface-200 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
@@ -773,8 +1393,12 @@ export default function ManagerBillingPage() {
                     placeholder="0.00"
                     value={settlementPaymentAmount}
                     onChange={(e) => setSettlementPaymentAmount(e.target.value)}
-                    disabled={selectedBillForDetails.status === 'CANCELLED' || isUpdatingBill}
-                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+                    disabled={
+                      selectedBillForDetails.status === 'CANCELLED' ||
+                      selectedBillForDetails.status === 'PAID' ||
+                      isUpdatingBill
+                    }
+                    className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600 disabled:bg-surface-100"
                   />
                 </div>
 
@@ -782,14 +1406,8 @@ export default function ManagerBillingPage() {
                   label={t('detailsModal.statusLabel')}
                   value={settlementStatus}
                   onChange={(val) => setSettlementStatus(val)}
-                  disabled={isUpdatingBill}
-                  options={[
-                    { value: 'PENDING', label: localizeEnumLabel('PENDING', tEnums, 'status') },
-                    { value: 'PARTIALLY_PAID', label: t('statuses.PARTIALLY_PAID') },
-                    { value: 'PAID', label: t('statuses.PAID') },
-                    { value: 'OVERDUE', label: t('statuses.OVERDUE') },
-                    { value: 'CANCELLED', label: t('statuses.CANCELLED') },
-                  ]}
+                  disabled={isUpdatingBill || selectedBillForDetails.status === 'PAID' || selectedBillForDetails.status === 'CANCELLED'}
+                  options={allowedSettlementOptions}
                 />
               </div>
 
@@ -848,18 +1466,189 @@ export default function ManagerBillingPage() {
         )}
       </Modal>
 
-      {(() => {
-        if (!pendingSettlementConfirm) {
-          return (
-            <ConfirmDialog
-              open={false}
-              title=""
-              message=""
-              onConfirm={() => {}}
-              onCancel={() => setPendingSettlementConfirm(null)}
-            />
-          );
+      {/* Record Invoice Payment Modal */}
+      <Modal
+        open={Boolean(payingInvoice)}
+        onClose={() => {
+          setConfirmInvPayOpen(false);
+          setPayingInvoice(null);
+        }}
+        preventClose={isSubmittingInvPay || confirmInvPayOpen}
+        title={t('invoicesTab.payModalTitle')}
+        subtitle={
+          payingInvoice
+            ? t('invoicesTab.payModalSubtitle', {
+                invoiceNo: payingInvoice.invoiceNumber,
+                due: formatExactAmount(Number(payingInvoice.balanceDue), payingInvoice.currency || 'INR', intlTag),
+              })
+            : undefined
         }
+        maxWidth="md"
+      >
+        {payingInvoice && (
+          <form onSubmit={handleInvoicePaymentSubmit} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor={invAmountId} className="block text-[13px] font-medium text-surface-700">
+                {t('invoicesTab.amountLabel', { currency: payingInvoice.currency || 'INR' })}
+              </label>
+              <input
+                id={invAmountId}
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={invPayAmount}
+                onChange={(e) => setInvPayAmount(e.target.value)}
+                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums focus:outline-none focus:border-primary-600"
+              />
+            </div>
+
+            <Select
+              label={t('invoicesTab.methodLabel')}
+              value={invPayMethod}
+              onChange={(val) => setInvPayMethod(val)}
+              options={[
+                { value: 'BANK_TRANSFER', label: t('invoicesTab.methods.BANK_TRANSFER') },
+                { value: 'INTERNATIONAL_WIRE', label: t('invoicesTab.methods.INTERNATIONAL_WIRE') },
+                { value: 'CARD', label: t('invoicesTab.methods.CARD') },
+                { value: 'UPI', label: t('invoicesTab.methods.UPI') },
+                { value: 'CASH', label: t('invoicesTab.methods.CASH') },
+              ]}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor={invRefId} className="block text-[13px] font-medium text-surface-700">
+                  {t('invoicesTab.refLabel')}
+                </label>
+                <input
+                  id={invRefId}
+                  type="text"
+                  value={invPayRef}
+                  onChange={(e) => setInvPayRef(e.target.value)}
+                  placeholder={t('invoicesTab.refPlaceholder')}
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-mono focus:outline-none focus:border-primary-600"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor={invDateId} className="block text-[13px] font-medium text-surface-700">
+                  {t('invoicesTab.paidAtLabel')}
+                </label>
+                <input
+                  id={invDateId}
+                  type="date"
+                  required
+                  value={invPayDate}
+                  onChange={(e) => setInvPayDate(e.target.value)}
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm tabular-nums focus:outline-none focus:border-primary-600"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor={invNotesId} className="block text-[13px] font-medium text-surface-700">
+                {t('invoicesTab.notesLabel')}
+              </label>
+              <textarea
+                id={invNotesId}
+                rows={2}
+                value={invPayNotes}
+                onChange={(e) => setInvPayNotes(e.target.value)}
+                className="w-full p-2.5 bg-white border border-surface-400 rounded-md text-sm focus:outline-none focus:border-primary-600"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setPayingInvoice(null)}>
+                {t('createModal.cancelBtn')}
+              </Button>
+              <Button type="submit" isLoading={isSubmittingInvPay}>
+                {t('invoicesTab.submitPayBtn')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Claim Review Modal (Approve / Reject) */}
+      <Modal
+        open={Boolean(pendingClaimReview)}
+        onClose={() => {
+          setPendingClaimReview(null);
+          setClaimReviewNotes('');
+        }}
+        preventClose={isSubmittingClaim}
+        title={
+          pendingClaimReview?.action === 'REJECT'
+            ? t('claimsTab.rejectTitle')
+            : t('claimsTab.approveTitle')
+        }
+        subtitle={
+          pendingClaimReview
+            ? t(
+                pendingClaimReview.action === 'REJECT'
+                  ? 'claimsTab.rejectMsg'
+                  : 'claimsTab.approveMsg',
+                {
+                  amount: formatExactAmount(
+                    Number(pendingClaimReview.claim.amount),
+                    pendingClaimReview.claim.currency || 'USD',
+                    intlTag
+                  ),
+                  ref: pendingClaimReview.claim.referenceNo || '—',
+                }
+              )
+            : undefined
+        }
+        maxWidth="md"
+      >
+        {pendingClaimReview && (
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor={claimNotesId} className="block text-[13px] font-medium text-surface-700">
+                {t('claimsTab.reviewNotesLabel')}
+                {pendingClaimReview.action === 'REJECT' && <span className="text-danger-600"> *</span>}
+              </label>
+              <textarea
+                id={claimNotesId}
+                rows={3}
+                value={claimReviewNotes}
+                onChange={(e) => setClaimReviewNotes(e.target.value)}
+                placeholder={t('claimsTab.reviewNotesPlaceholder')}
+                className="w-full p-2.5 bg-white border border-surface-400 rounded-md text-sm focus:outline-none focus:border-primary-600"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setPendingClaimReview(null);
+                  setClaimReviewNotes('');
+                }}
+              >
+                {t('createModal.cancelBtn')}
+              </Button>
+              <Button
+                type="button"
+                variant={pendingClaimReview.action === 'REJECT' ? 'danger' : 'primary'}
+                isLoading={isSubmittingClaim}
+                onClick={() => void executeClaimReview()}
+              >
+                {pendingClaimReview.action === 'REJECT'
+                  ? t('claimsTab.rejectBtn')
+                  : t('claimsTab.approveBtn')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Bill Settlement ConfirmDialog */}
+      {(() => {
+        if (!pendingSettlementConfirm) return null;
 
         const { bill, totalAmount, remaining, payload } = pendingSettlementConfirm;
         const billCurrency = bill.currency || 'USD';
@@ -876,11 +1665,11 @@ export default function ManagerBillingPage() {
             { label: t('confirmSettle.detailPatientCase'), value: patientCaseLabel },
             {
               label: t('confirmSettle.detailOutstanding'),
-              value: formatExactBillAmount(remaining, billCurrency, intlTag),
+              value: formatExactAmount(remaining, billCurrency, intlTag),
             },
             {
               label: t('confirmSettle.detailFullTotal'),
-              value: formatExactBillAmount(totalAmount, billCurrency, intlTag),
+              value: formatExactAmount(totalAmount, billCurrency, intlTag),
             },
           ];
 
@@ -904,12 +1693,12 @@ export default function ManagerBillingPage() {
         const amountSummary =
           pendingSettlementConfirm.incrementAmount > 0
             ? t('confirmSettle.amountPayment', {
-                paid: formatExactBillAmount(pendingSettlementConfirm.incrementAmount, billCurrency, intlTag),
-                total: formatExactBillAmount(totalAmount, billCurrency, intlTag),
+                paid: formatExactAmount(pendingSettlementConfirm.incrementAmount, billCurrency, intlTag),
+                total: formatExactAmount(totalAmount, billCurrency, intlTag),
               })
             : t('confirmSettle.amountBalance', {
-                total: formatExactBillAmount(totalAmount, billCurrency, intlTag),
-                remaining: formatExactBillAmount(remaining, billCurrency, intlTag),
+                total: formatExactAmount(totalAmount, billCurrency, intlTag),
+                remaining: formatExactAmount(remaining, billCurrency, intlTag),
               });
 
         const details: ConfirmDialogDetail[] = [
@@ -922,29 +1711,31 @@ export default function ManagerBillingPage() {
           { label: t('confirmSettle.detailAmount'), value: amountSummary },
         ];
 
-        const dialogTitle = isCancelling
-          ? t('confirmSettle.cancelTitle')
-          : isMarkingPaid
-          ? t('confirmSettle.markPaidTitle')
-          : t('detailsModal.settlementHeading');
-        const dialogMessage = isCancelling
-          ? t('confirmSettle.cancelMsg')
-          : isMarkingPaid
-          ? t('confirmSettle.markPaidMsg')
-          : t('detailsModal.settlementDesc');
-        const dialogConfirmLabel = isCancelling
-          ? t('confirmSettle.cancelBtn')
-          : isMarkingPaid
-          ? t('confirmSettle.markPaidBtn')
-          : t('detailsModal.saveBtn');
-
         return (
           <ConfirmDialog
             open
-            title={dialogTitle}
-            message={dialogMessage}
+            title={
+              isCancelling
+                ? t('confirmSettle.cancelTitle')
+                : isMarkingPaid
+                ? t('confirmSettle.markPaidTitle')
+                : t('detailsModal.settlementHeading')
+            }
+            message={
+              isCancelling
+                ? t('confirmSettle.cancelMsg')
+                : isMarkingPaid
+                ? t('confirmSettle.markPaidMsg')
+                : t('detailsModal.settlementDesc')
+            }
             details={details}
-            confirmLabel={dialogConfirmLabel}
+            confirmLabel={
+              isCancelling
+                ? t('confirmSettle.cancelBtn')
+                : isMarkingPaid
+                ? t('confirmSettle.markPaidBtn')
+                : t('detailsModal.saveBtn')
+            }
             variant={isCancelling ? 'danger' : isMarkingPaid ? 'warning' : 'primary'}
             loading={isUpdatingBill}
             onConfirm={() => void executeBillSettlement(payload, false)}
@@ -953,6 +1744,61 @@ export default function ManagerBillingPage() {
         );
       })()}
 
+      {/* Invoice Payment ConfirmDialog */}
+      <ConfirmDialog
+        open={confirmInvPayOpen && Boolean(payingInvoice)}
+        title={t('invoicesTab.confirmPayTitle')}
+        message={t('invoicesTab.confirmPayMsg')}
+        details={
+          payingInvoice
+            ? [
+                { label: t('invoicesTab.colInvoiceNo'), value: payingInvoice.invoiceNumber },
+                {
+                  label: t('confirmSettle.detailAmount'),
+                  value: formatExactAmount(Number(invPayAmount) || 0, payingInvoice.currency || 'INR', intlTag),
+                },
+                { label: t('invoicesTab.methodLabel'), value: t(`invoicesTab.methods.${invPayMethod}`) },
+              ]
+            : undefined
+        }
+        confirmLabel={t('invoicesTab.submitPayBtn')}
+        variant="warning"
+        loading={isSubmittingInvPay}
+        onConfirm={() => void executeInvoicePayment()}
+        onCancel={() => setConfirmInvPayOpen(false)}
+      />
+
+      {/* Invoice Status ConfirmDialog */}
+      <ConfirmDialog
+        open={Boolean(pendingInvoiceStatus)}
+        title={
+          pendingInvoiceStatus?.targetStatus === 'CANCELLED'
+            ? t('invoicesTab.confirmCancelTitle')
+            : t('invoicesTab.confirmMarkSentTitle')
+        }
+        message={
+          pendingInvoiceStatus?.targetStatus === 'CANCELLED'
+            ? t('invoicesTab.confirmCancelMsg', { invoiceNo: pendingInvoiceStatus.invoice.invoiceNumber })
+            : t('invoicesTab.confirmMarkSentMsg', { invoiceNo: pendingInvoiceStatus?.invoice.invoiceNumber || '' })
+        }
+        confirmLabel={
+          pendingInvoiceStatus?.targetStatus === 'CANCELLED'
+            ? t('invoicesTab.cancelInvoiceBtn')
+            : t('invoicesTab.markSentBtn')
+        }
+        variant={pendingInvoiceStatus?.targetStatus === 'CANCELLED' ? 'danger' : 'primary'}
+        loading={isUpdatingInvStatus}
+        onConfirm={() => void executeInvoiceStatusUpdate()}
+        onCancel={() => setPendingInvoiceStatus(null)}
+      />
     </div>
+  );
+}
+
+export default function ManagerBillingPage() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <ManagerBillingContent />
+    </Suspense>
   );
 }

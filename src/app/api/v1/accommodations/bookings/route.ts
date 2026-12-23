@@ -13,6 +13,7 @@ import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { calculateHotelStayNights } from '@/lib/validation/booking-helpers';
+import { getActiveCommissionRule } from '@/lib/finance/commission-engine';
 import {
   sanitizeBookingForViewer,
   updateHotelBooking,
@@ -253,11 +254,40 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Calculate Price & Partner Commission Cut ($ USD)
-    const nightlyPrice = Number(hotel.nightlyRateUsd);
-    const totalAmountUsd = round2(nightlyPrice * numNights);
-    const commissionPercent = Number(hotel.commissionPercent) / 100;
-    const commissionAmountUsd = round2(totalAmountUsd * commissionPercent);
+    // Calculate Price & lock rate snapshot ($ USD)
+    const nightlyRateUsd = round2(Number(hotel.nightlyRateUsd));
+    const totalAmountUsd = round2(nightlyRateUsd * numNights);
+    const hasHotelCommission =
+      hotel.commissionPercent !== null &&
+      hotel.commissionPercent !== undefined &&
+      Number.isFinite(Number(hotel.commissionPercent));
+    let resolvedCommissionPercent = hasHotelCommission ? Number(hotel.commissionPercent) : 15;
+
+    if (typeof prisma.commissionRule?.findFirst === 'function') {
+      const now = new Date();
+      const specificRule = await prisma.commissionRule.findFirst({
+        where: {
+          category: 'HOTEL_ACCOMMODATION',
+          partnerId: hotel.id,
+          isActive: true,
+          AND: [
+            { OR: [{ startDate: null }, { startDate: { lte: now } }] },
+            { OR: [{ endDate: null }, { endDate: { gte: now } }] },
+          ],
+        },
+        orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+        select: { ratePercent: true },
+      });
+      if (specificRule) {
+        resolvedCommissionPercent = Number(specificRule.ratePercent);
+      } else if (!hasHotelCommission) {
+        const activeRule = await getActiveCommissionRule('HOTEL_ACCOMMODATION', hotel.id, 'USD');
+        resolvedCommissionPercent = activeRule.ratePercent;
+      }
+    }
+
+    const commissionPercent = round2(resolvedCommissionPercent);
+    const commissionAmountUsd = round2(totalAmountUsd * (commissionPercent / 100));
 
     const year = new Date().getFullYear();
     let booking = null;
@@ -275,6 +305,8 @@ export async function POST(request: NextRequest) {
             roomType: roomType || 'Deluxe Medical Suite',
             numGuests: parsedGuests,
             numNights,
+            nightlyRateUsd,
+            commissionPercent,
             totalAmountUsd,
             commissionAmountUsd,
             status: 'CONFIRMED',

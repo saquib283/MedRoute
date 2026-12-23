@@ -891,7 +891,8 @@
         "keepBtn": "Qabulni saqlab qolish",
         "confirmBtn": "Bekor qilishni tasdiqlash"
       },
-      "retry": "Qayta urinish"
+      "retry": "Qayta urinish",
+      "joinGoogleMeet": "Google Meetga ulanish"
     },
     "patients": {
       "title": "Mening bemorlarim",
@@ -1351,7 +1352,11 @@
         "errMissingFields": "Shifoxona, shifokor va belgilangan vaqtni kiriting.",
         "errCreateFailed": "Qabulni belgilab boʻlmadi.",
         "errCreateNet": "Qabulni roʻyxatdan oʻtkazishda xatolik yuz berdi.",
-        "caseLabel": "Ish (Keys)"
+        "caseLabel": "Ish (Keys)",
+        "googleMeetAutoNote": "Google Meet havolasini avtomatik yaratish va taqvim taklifnomalarini (tibbiy tafsilotlarsiz) yuborish uchun havola maydonini boʻsh qoldiring.",
+        "googleMeetManualNote": "Avtomatik Google Meet hali sozlanmagan. Havolani Google Meetda yaratib quyiga joylang yoki keyinroq qoʻshish uchun boʻsh qoldiring.",
+        "openGoogleMeet": "Google Meetni ochish",
+        "meetSyncFailed": "Qabul saqlandi, lekin Google Meet havolasini yaratib boʻlmadi. Qayta urinib koʻring yoki havolani qoʻlda kiriting."
       },
       "rescheduleModal": {
         "title": "Telekonsultatsiya va jadvalni yangilash",
@@ -1367,7 +1372,11 @@
         "saveBtn": "Oʻzgarishlarni saqlash",
         "cancelBtn": "Bekor qilish",
         "errUpdateFailed": "Qabulni yangilab boʻlmadi.",
-        "errNetwork": "Qabulni yangilashda tarmoq xatoligi. Qayta urinib koʻring."
+        "errNetwork": "Qabulni yangilashda tarmoq xatoligi. Qayta urinib koʻring.",
+        "generateMeetBtn": "Google Meet havolasini yaratish",
+        "meetGeneratedToast": "Google Meet havolasi yaratildi va taqvim taklifnomalari yuborildi.",
+        "meetNotConfigured": "Bu serverda Google Workspace Meet integratsiyasi hali sozlanmagan.",
+        "meetSyncFailed": "Hozir Google Meet bilan sinxronlab boʻlmadi. Qayta urinib koʻring yoki havolani qoʻlda kiriting."
       },
       "cancelModal": {
         "title": "Qabulni bekor qilish",
@@ -1390,7 +1399,8 @@
         "actionComplete": "Qabulni yakunlangan deb belgilash",
         "btnConfirm": "Qabulni tasdiqlash",
         "btnComplete": "Yakunlangan deb belgilash"
-      }
+      },
+      "joinGoogleMeet": "Google Meetga ulanish"
     },
     "billing": {
       "loading": "Bemor hisob-kitoblari ish maydoni yuklanmoqda...",
@@ -1446,7 +1456,14 @@
         "PHARMACY": "Dorixona va implantlar",
         "DIAGNOSTICS": "Diagnostika va vizualizatsiya",
         "CONSULTATION": "Shifokor konsultatsiyasi",
-        "ADMIN_SERVICE": "Maʼmuriy xizmat"
+        "ADMIN_SERVICE": "Maʼmuriy xizmat",
+        "GENERAL": "Umumiy parvarish",
+        "ICU_CARE": "Reanimatsiya va kuzatuv",
+        "LABS": "Laboratoriya tahlillari",
+        "IMPLANT": "Implantlar va jihozlar",
+        "ANESTHESIA": "Anesteziya",
+        "REHAB": "Fizioterapiya va reabilitatsiya",
+        "ACCOMMODATION": "Tiklanish turar joyi"
       },
       "statuses": {
         "PAID": "Toʻliq toʻlangan",
@@ -1491,7 +1508,8 @@
         "savingBtn": "Oʻzgarishlar saqlanmoqda...",
         "saveBtn": "Toʻlov va holatni saqlash",
         "downloadOfficialPdf": "Rasmiy PDF hisob-fakturani yuklab olish",
-        "closeBtn": "Tafsilotlarni yopish"
+        "closeBtn": "Tafsilotlarni yopish",
+        "dueDateLabel": "Muddat: {date}"
       },
       "createModal": {
         "title": "Bemor tibbiy hisobi va hisob-fakturasini yaratish",
@@ -1554,7 +1572,8 @@
         "backBtn": "Orqaga",
         "creatingBtn": "Hisob yaratilmoqda...",
         "issueBtn": "Tibbiy hisob chiqarish",
-        "ocrFallbackTitleDefault": "Koʻp sahifali shifoxona tibbiy hisobi"
+        "ocrFallbackTitleDefault": "Koʻp sahifali shifoxona tibbiy hisobi",
+        "multiFileNotice": "{count} ta fayl tekshirildi; hisobga {fileName} biriktirildi."
       },
       "validation": {
         "title": "Tekshiruv xatoligi",
@@ -1563,7 +1582,13 @@
         "descReq": "Har bir band uchun tavsif kiriting.",
         "paidInvalid": "Avans / toʻlangan summa manfiy boʻlishi yoki bandlar jami summasidan oshishi mumkin emas.",
         "incrementPositive": "Qoʻshimcha toʻlov summasi musbat boʻlishi kerak.",
-        "incrementExceeds": "Qoʻshimcha toʻlov qolgan qarzdorlikdan ({amount}) oshmasligi kerak."
+        "incrementExceeds": "Qoʻshimcha toʻlov qolgan qarzdorlikdan ({amount}) oshmasligi kerak.",
+        "qtyPositive": "Har bir band miqdori kamida 1 ta butun son boʻlishi kerak.",
+        "pricePositive": "Har bir band narxi noldan katta boʻlishi kerak.",
+        "paidStatusMismatch": "Toʻlangan holatini tanlash uchun toʻlangan summa jami summaga teng boʻlishi kerak.",
+        "partialStatusMismatch": "Qisman toʻlangan holati uchun noldan katta avans kiriting.",
+        "paidAtRequired": "Toʻlov sanasini tanlang.",
+        "rejectReasonRequired": "Rad etishdan oldin sabab kiriting."
       },
       "toasts": {
         "ocrFallbackWarn": "Skanerlangan rasm yuklandi — band summalarini qoʻlda tekshirib kiriting.",
@@ -1608,6 +1633,80 @@
         "amountPayment": "{paid} toʻlov (Jami: {total})",
         "amountBalance": "{total} (Qoldiq: {remaining})",
         "patientCaseShort": "{patient} (Ish #{caseShort})"
+      },
+      "retryBtn": "Qayta urinish",
+      "activeCaseFilter": "#{caseShort} ishi boʻyicha filtrlangan",
+      "showAllCasesBtn": "Barchasini koʻrish",
+      "tabBills": "Tibbiy hisoblar",
+      "tabInvoices": "Hisob-fakturalar",
+      "tabClaims": "Toʻlov tasdiqlari",
+      "invoicesTab": {
+        "heading": "Rasmiy hisob-fakturalar va bosqichlar",
+        "subtitle": "Boʻlingan hisoblarni boshqaring, qoralamalarni yuboring va tasdiqlangan toʻlovlarni kiriting.",
+        "emptyTitle": "Hisob-fakturalar topilmadi",
+        "emptyDesc": "Ishlaringiz uchun yaratilgan hisob-fakturalar shu yerda koʻrinadi.",
+        "colInvoiceNo": "Hisob #",
+        "colCasePatient": "Bemor va ish",
+        "colType": "Turi / Bosqich",
+        "colTotal": "Jami",
+        "colPaidDue": "Toʻlangan / Qoldiq",
+        "colStatus": "Holat",
+        "colDueDate": "Muddat",
+        "colActions": "Amallar",
+        "markSentBtn": "Yuborish",
+        "recordPaymentBtn": "Toʻlov kiritish",
+        "cancelInvoiceBtn": "Bekor qilish",
+        "confirmMarkSentTitle": "Hisobni yuborilgan deb belgilaysizmi?",
+        "confirmMarkSentMsg": "{invoiceNo} yuborilgach, bemor uni koʻrib toʻlashi mumkin.",
+        "confirmCancelTitle": "Hisobni bekor qilasizmi?",
+        "confirmCancelMsg": "{invoiceNo} hisobini bekor qilasizmi? Bekor qilingan hisoblar jami summaga kirmaydi.",
+        "payModalTitle": "Hisob toʻlovini kiritish",
+        "payModalSubtitle": "Hisob {invoiceNo} · Qoldiq: {due}",
+        "amountLabel": "Toʻlov summasi ({currency})",
+        "methodLabel": "Toʻlov usuli",
+        "refLabel": "Maʼlumot / UTR (Ixtiyoriy)",
+        "refPlaceholder": "masalan, UTR-2026-001",
+        "paidAtLabel": "Toʻlov sanasi",
+        "notesLabel": "Izohlar (Ixtiyoriy)",
+        "submitPayBtn": "Toʻlovni saqlash",
+        "confirmPayTitle": "Toʻlovni tasdiqlaysizmi?",
+        "confirmPayMsg": "Bu amal hisob qoldigʻi va ish toʻlov holatini yangilaydi.",
+        "paymentSuccess": "{invoiceNo} uchun toʻlov kiritildi.",
+        "statusUpdated": "{invoiceNo} holati {status} ga oʻzgartirildi.",
+        "loadFailed": "Hisob-fakturalarni yuklab boʻlmadi.",
+        "methods": {
+          "BANK_TRANSFER": "Bank oʻtkazmasi",
+          "INTERNATIONAL_WIRE": "Xalqaro oʻtkazma (SWIFT)",
+          "CARD": "Karta",
+          "UPI": "UPI",
+          "CASH": "Naqd"
+        }
+      },
+      "claimsTab": {
+        "heading": "Bemor toʻlov tasdiqlari",
+        "subtitle": "Toʻlovni kiritishdan oldin bank oʻtkazmalari va sugʻurta kafolatlarini tekshiring.",
+        "emptyTitle": "Hali toʻlov tasdiqlari yoʻq",
+        "emptyDesc": "Bemorlar oʻtkazma yoki sugʻurta raqamini yuborganda ular shu yerda koʻrinadi.",
+        "colRef": "Maʼlumot raqami",
+        "colPatient": "Bemor",
+        "colTarget": "Hisob / Bill",
+        "colAmount": "Summa",
+        "colMethod": "Usul",
+        "colStatus": "Holat",
+        "colSubmitted": "Yuborilgan",
+        "colActions": "Amallar",
+        "approveBtn": "Tasdiqlash",
+        "rejectBtn": "Rad etish",
+        "approveTitle": "Toʻlov tasdigʻini qabul qilasizmi?",
+        "approveMsg": "{amount} qabul qilinganini (Ref: {ref}) tasdiqlang va balansga qoʻllang.",
+        "rejectTitle": "Toʻlov tasdigʻini rad etasizmi?",
+        "rejectMsg": "{amount} soʻrovini (Ref: {ref}) rad eting. Sababini yozing.",
+        "reviewNotesLabel": "Tekshiruv izohi",
+        "reviewNotesPlaceholder": "Bank izohi yoki rad etish sababi...",
+        "approveSuccess": "Toʻlov tasdiqlandi va qoʻllandi.",
+        "rejectSuccess": "Toʻlov tasdigʻi rad etildi.",
+        "loadFailed": "Toʻlov tasdiqlarini yuklab boʻlmadi.",
+        "actionFailed": "Toʻlov tasdigʻini koʻrib chiqib boʻlmadi."
       }
     },
     "transfers": {

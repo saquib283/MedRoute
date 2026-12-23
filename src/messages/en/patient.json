@@ -607,9 +607,7 @@
     "settlementMethodLabel": "Payment Method",
     "wireDetailsTitle": "Recipient Bank Details (International Transfer)",
     "beneficiaryLabel": "Recipient",
-    "beneficiaryValue": "Afzal Healthcare Escrow",
     "bankBranchLabel": "Bank & Branch",
-    "bankBranchValue": "HDFC Bank, Fort Mumbai",
     "swiftCodeLabel": "SWIFT / BIC Code",
     "escrowAccountLabel": "Protected Account (Escrow)",
     "wireMemoNotePrefix": "Include invoice reference ",
@@ -1068,7 +1066,8 @@
     "istHospitalSuffix": "IST (Hospital)",
     "timezoneIstLabel": "IST (Asia/Kolkata)",
     "availableDaysNotice": "Clinic days (IST): {days}",
-    "doctorUnavailableOnDay": "Selected specialist is only available on: {days} (IST). Please choose another day."
+    "doctorUnavailableOnDay": "Selected specialist is only available on: {days} (IST). Please choose another day.",
+    "joinGoogleMeet": "Join Google Meet"
   },
   "documents": {
     "title": "Travel & Medical Document Vault",

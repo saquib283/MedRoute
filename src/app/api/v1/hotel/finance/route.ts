@@ -2,14 +2,20 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { apiSuccess, apiError } from '@/lib/api/response';
-import { resolveScopedHotelContext, roundUsd } from '@/lib/hotel/hotel-scope';
+import { resolveScopedHotelContext } from '@/lib/hotel/hotel-scope';
+import {
+  convertCurrencyAmount,
+  loadExchangeRates,
+  roundCurrencyAmount,
+} from '@/lib/services/billing.service';
 
 export async function GET(request: NextRequest) {
   try {
-    const { context, error } = await resolveScopedHotelContext(request);
+    const requestedHotelId = new URL(request.url).searchParams.get('hotelId');
+    const { context, error } = await resolveScopedHotelContext(request, requestedHotelId);
     if (error || !context) return error!;
 
-    const { hotelId } = context;
+    const { authUser, hotelId } = context;
 
     const [hotel, bookings, settlements] = await Promise.all([
       prisma.hotel.findUnique({
@@ -20,6 +26,7 @@ export async function GET(request: NextRequest) {
           city: true,
           nightlyRateUsd: true,
           commissionPercent: true,
+          isActive: true,
         },
       }),
       prisma.hotelBooking.findMany({
@@ -64,7 +71,6 @@ export async function GET(request: NextRequest) {
           status: true,
           paymentReference: true,
           paidAt: true,
-          notes: true,
           createdAt: true,
           updatedAt: true,
           invoice: {
@@ -81,6 +87,14 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
     }
 
+    if (authUser.role === 'HOTEL' && hotel.isActive === false) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Partner hotel account is inactive; contact Afzal Administration',
+        403
+      );
+    }
+
     let totalGrossUsd = 0;
     let totalCommissionUsd = 0;
     let completedGrossUsd = 0;
@@ -90,7 +104,7 @@ export async function GET(request: NextRequest) {
     const ledgerBookings = bookings.map((b) => {
       const gross = Number(b.totalAmountUsd);
       const commission = Number(b.commissionAmountUsd);
-      const net = roundUsd(gross - commission);
+      const net = roundCurrencyAmount(gross - commission);
 
       if (b.status !== 'CANCELLED') {
         totalGrossUsd += gross;
@@ -116,39 +130,68 @@ export async function GET(request: NextRequest) {
       string,
       { gross: number; commission: number; netPayable: number; count: number }
     > = {};
+    const totalSettledByCurrency: Record<string, number> = {};
+    const processedEntries: Array<{ currency: string; netPayable: number }> = [];
+
     for (const s of settlements) {
       if (s.status !== 'PROCESSED') continue;
       const code = (s.currency || 'INR').toUpperCase();
+      const grossAmt = Number(s.grossAmount);
+      const commAmt = Number(s.commissionAmount);
+      const netAmt = Number(s.netPayable);
       if (!totalsByCurrency[code]) {
         totalsByCurrency[code] = { gross: 0, commission: 0, netPayable: 0, count: 0 };
       }
-      totalsByCurrency[code].gross = roundUsd(totalsByCurrency[code].gross + Number(s.grossAmount));
-      totalsByCurrency[code].commission = roundUsd(
-        totalsByCurrency[code].commission + Number(s.commissionAmount)
+      totalsByCurrency[code].gross = roundCurrencyAmount(totalsByCurrency[code].gross + grossAmt);
+      totalsByCurrency[code].commission = roundCurrencyAmount(
+        totalsByCurrency[code].commission + commAmt
       );
-      totalsByCurrency[code].netPayable = roundUsd(
-        totalsByCurrency[code].netPayable + Number(s.netPayable)
+      totalsByCurrency[code].netPayable = roundCurrencyAmount(
+        totalsByCurrency[code].netPayable + netAmt
       );
       totalsByCurrency[code].count += 1;
+      totalSettledByCurrency[code] = totalsByCurrency[code].netPayable;
+      processedEntries.push({ currency: code, netPayable: netAmt });
     }
 
-    const totalSettledInr = totalsByCurrency.INR?.netPayable ?? 0;
+    let totalSettledInr = 0;
+    let totalSettledUsd = 0;
+    if (processedEntries.length > 0) {
+      const fxRates = await loadExchangeRates();
+      totalSettledInr = roundCurrencyAmount(
+        processedEntries.reduce(
+          (sum, entry) => sum + convertCurrencyAmount(entry.netPayable, entry.currency, 'INR', fxRates),
+          0
+        )
+      );
+      totalSettledUsd = roundCurrencyAmount(
+        processedEntries.reduce(
+          (sum, entry) => sum + convertCurrencyAmount(entry.netPayable, entry.currency, 'USD', fxRates),
+          0
+        )
+      );
+    }
+
+    const { isActive: _isActive, ...hotelPublic } = hotel;
+    void _isActive;
 
     return apiSuccess({
       hotel: {
-        ...hotel,
+        ...hotelPublic,
         nightlyRateUsd: Number(hotel.nightlyRateUsd),
         commissionPercent: Number(hotel.commissionPercent),
       },
       summary: {
         totalBookings: bookings.length,
         activeStayCount,
-        totalGrossUsd: roundUsd(totalGrossUsd),
-        totalCommissionUsd: roundUsd(totalCommissionUsd),
-        totalNetPayoutUsd: roundUsd(totalGrossUsd - totalCommissionUsd),
-        completedGrossUsd: roundUsd(completedGrossUsd),
-        completedNetUsd: roundUsd(completedGrossUsd - completedCommissionUsd),
-        totalSettledInr: roundUsd(totalSettledInr),
+        totalGrossUsd: roundCurrencyAmount(totalGrossUsd),
+        totalCommissionUsd: roundCurrencyAmount(totalCommissionUsd),
+        totalNetPayoutUsd: roundCurrencyAmount(totalGrossUsd - totalCommissionUsd),
+        completedGrossUsd: roundCurrencyAmount(completedGrossUsd),
+        completedNetUsd: roundCurrencyAmount(completedGrossUsd - completedCommissionUsd),
+        totalSettledInr,
+        totalSettledUsd,
+        totalSettledByCurrency,
         totalsByCurrency,
         settlementCount: settlements.length,
       },

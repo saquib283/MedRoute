@@ -4,7 +4,7 @@
  * Afzal Healthcare (MediRoute India) — Hospital B2B Billing, Settlement & Commission Reconciliation
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
@@ -18,7 +18,6 @@ import { PageLoader } from '@/components/ui/PageLoader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { toast } from '@/components/ui/Toast';
-import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   Download,
   CheckCircle2,
@@ -28,6 +27,12 @@ import {
 } from 'lucide-react';
 
 interface FinanceSummary {
+  reportingCurrency?: string;
+  isMixedCurrency?: boolean;
+  totalsByCurrency?: Record<
+    string,
+    { totalInvoices: number; totalGross: number; totalCommission: number; totalNetHospital: number }
+  >;
   totalInvoices: number;
   totalGross: number;
   totalCommission: number;
@@ -48,19 +53,32 @@ interface LedgerItem {
   status: string;
   issuedAt: string | null;
   paidAt: string | null;
+  paymentReference?: string | null;
   settlementStatus: string;
+}
+
+function formatLocalDateStamp(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 export default function HospitalFinancePage() {
   const locale = useLocale();
   const t = useTranslations('portals.hospital.finance');
   const tErrors = useTranslations('errors');
-  const { convert } = useCurrency();
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState('ALL');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchFinance = useCallback(async () => {
     try {
@@ -68,6 +86,7 @@ export default function HospitalFinancePage() {
       setErrorMessage(null);
       const res = await fetch('/api/v1/hospital/finance');
       const json = await res.json().catch(() => ({}));
+      if (!mountedRef.current) return;
       if (res.ok && json.success && json.data) {
         setSummary(json.data.summary);
         setLedger(json.data.ledger);
@@ -77,11 +96,12 @@ export default function HospitalFinancePage() {
         toast.error(msg);
       }
     } catch {
+      if (!mountedRef.current) return;
       const msg = t('loadError');
       setErrorMessage(msg);
       toast.error(msg);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [t, tErrors]);
 
@@ -100,39 +120,22 @@ export default function HospitalFinancePage() {
         item.status !== 'REFUNDED'
       );
     }
+    if (filter === 'DISPUTED') {
+      return item.settlementStatus === 'DISPUTED';
+    }
     return true;
   });
 
-  const activeLedger = useMemo(
-    () =>
-      ledger.filter(
-        (item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED'
-      ),
-    [ledger]
-  );
-
-  const normalizedTotals = useMemo(() => {
-    let grossINR = 0;
-    let commissionINR = 0;
-    let netINR = 0;
-    const currencies = new Set<string>();
-    for (const item of activeLedger) {
-      const cur = item.currency || 'INR';
-      currencies.add(cur);
-      grossINR += convert(item.grossAmount, 'INR', cur);
-      commissionINR += convert(item.commissionAmount, 'INR', cur);
-      netINR += convert(item.netPayableToHospital, 'INR', cur);
-    }
-    return {
-      grossINR,
-      commissionINR,
-      netINR,
-      isMixedCurrency: currencies.size > 1,
-      uniformCurrency: currencies.size === 1 ? Array.from(currencies)[0] : null,
-    };
-  }, [activeLedger, convert]);
+  const hasRateOverride =
+    summary !== null && ledger.some((item) => item.commissionRate !== summary.commissionRate);
+  const reportingCurrency = summary?.reportingCurrency || 'INR';
+  const isMixedCurrency = Boolean(summary?.isMixedCurrency);
 
   const handleExportCsv = () => {
+    if (filteredLedger.length === 0) {
+      toast.info(t('emptyTitle'));
+      return;
+    }
     toast.success(t('exportToast'));
     const headers = [
       t('csvHeaders.invoiceNo'),
@@ -144,6 +147,8 @@ export default function HospitalFinancePage() {
       t('csvHeaders.facilitationFee'),
       t('csvHeaders.netPayout'),
       t('csvHeaders.status'),
+      'UTR Reference',
+      'Paid Date',
     ];
     const csvCell = (val: string | number) => {
       const str = String(val);
@@ -160,6 +165,8 @@ export default function HospitalFinancePage() {
       csvCell(l.commissionAmount),
       csvCell(l.netPayableToHospital),
       csvCell(l.settlementStatus),
+      csvCell(l.paymentReference || ''),
+      csvCell(l.paidAt ? new Date(l.paidAt).toISOString().slice(0, 10) : ''),
     ]);
 
     const csvContent =
@@ -168,7 +175,7 @@ export default function HospitalFinancePage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `B2B-Hospital-Settlement-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `B2B-Hospital-Settlement-${formatLocalDateStamp()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -186,28 +193,20 @@ export default function HospitalFinancePage() {
         ]}
       />
 
-      {/* Summary KPI Cards */}
+      {/* Summary KPI Cards — powered by server pre-tax hospital-only mid-market totals */}
       {summary && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             title={t('grossTitle')}
             value={
-              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={normalizedTotals.grossINR}
-                  sourceCurrency="INR"
-                />
-              ) : (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={summary.totalGross}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
-                />
-              )
+              <PriceTag
+                size="2xl"
+                amountInINR={summary.totalGross}
+                sourceCurrency={reportingCurrency}
+              />
             }
             subtitle={
-              normalizedTotals.isMixedCurrency
+              isMixedCurrency
                 ? t('grossMixedSub', { count: summary.totalInvoices })
                 : t('grossSub', { count: summary.totalInvoices })
             }
@@ -217,40 +216,28 @@ export default function HospitalFinancePage() {
           <StatCard
             title={t('feeTitle')}
             value={
-              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={normalizedTotals.commissionINR}
-                  sourceCurrency="INR"
-                />
-              ) : (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={summary.totalCommission}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
-                />
-              )
+              <PriceTag
+                size="2xl"
+                amountInINR={summary.totalCommission}
+                sourceCurrency={reportingCurrency}
+              />
             }
-            subtitle={t('feeSub', { rate: summary.commissionRate })}
+            subtitle={
+              hasRateOverride
+                ? `${t('feeSub', { rate: summary.commissionRate })} (overrides apply)`
+                : t('feeSub', { rate: summary.commissionRate })
+            }
             variant="primary"
             icon={<Percent className="w-5 h-5" />}
           />
           <StatCard
             title={t('netTitle')}
             value={
-              activeLedger.length > 0 && normalizedTotals.isMixedCurrency ? (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={normalizedTotals.netINR}
-                  sourceCurrency="INR"
-                />
-              ) : (
-                <PriceTag
-                  size="2xl"
-                  amountInINR={summary.totalNetHospital}
-                  sourceCurrency={normalizedTotals.uniformCurrency || 'INR'}
-                />
-              )
+              <PriceTag
+                size="2xl"
+                amountInINR={summary.totalNetHospital}
+                sourceCurrency={reportingCurrency}
+              />
             }
             subtitle={t('netSub')}
             variant="success"
@@ -259,7 +246,9 @@ export default function HospitalFinancePage() {
           <StatCard
             title={t('filterCountTitle')}
             value={filteredLedger.length}
-            subtitle={t('showingSub', { filter: t(`filters.${filter}`) })}
+            subtitle={t('showingSub', {
+              filter: filter === 'DISPUTED' ? 'Disputed' : t(`filters.${filter}`),
+            })}
             variant="default"
             icon={<Clock className="w-5 h-5" />}
           />
@@ -279,10 +268,21 @@ export default function HospitalFinancePage() {
               variant="pills"
               activeTab={filter}
               onChange={setFilter}
-              tabs={(['ALL', 'SETTLED', 'PENDING'] as const).map((key) => ({
-                id: key,
-                label: t(`filters.${key}`),
-              }))}
+              tabs={[
+                ...(['ALL', 'SETTLED', 'PENDING'] as const).map((key) => ({
+                  id: key,
+                  label: t(`filters.${key}`),
+                })),
+                ...(ledger.some((i) => i.settlementStatus === 'DISPUTED')
+                  ? [
+                      {
+                        id: 'DISPUTED',
+                        label: 'Disputed',
+                        badge: ledger.filter((i) => i.settlementStatus === 'DISPUTED').length,
+                      },
+                    ]
+                  : []),
+              ]}
             />
 
             <Button size="sm" variant="secondary" onClick={handleExportCsv}>
@@ -354,6 +354,7 @@ export default function HospitalFinancePage() {
                           <PriceTag
                             amountInINR={item.grossAmount}
                             sourceCurrency={item.currency || 'INR'}
+                            showCode={isMixedCurrency}
                           />
                         </span>
                         <span className="text-xs text-surface-500 block mt-0.5">
@@ -371,6 +372,7 @@ export default function HospitalFinancePage() {
                       <PriceTag
                         amountInINR={item.netPayableToHospital}
                         sourceCurrency={item.currency || 'INR'}
+                        showCode={isMixedCurrency}
                         className="text-success-700"
                       />
                     </TableCell>
@@ -378,16 +380,27 @@ export default function HospitalFinancePage() {
                       <div className="inline-flex flex-col items-end gap-1">
                         <StatusBadge status={item.status} />
                         {item.settlementStatus === 'PROCESSED' || item.settlementStatus === 'SETTLED' ? (
-                          <span className="inline-flex items-center gap-1 text-success-700 font-medium text-xs">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            <span>{t('settledStatus')}</span>
-                          </span>
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className="inline-flex items-center gap-1 text-success-700 font-medium text-xs">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{t('settledStatus')}</span>
+                            </span>
+                            {item.paymentReference && (
+                              <span className="text-xs font-mono text-surface-500 tabular-nums">
+                                UTR {item.paymentReference}
+                              </span>
+                            )}
+                          </div>
                         ) : item.settlementStatus === 'DISPUTED' ? (
                           <StatusBadge status={item.settlementStatus} />
                         ) : item.status === 'CANCELLED' || item.status === 'REFUNDED' ? null : (
                           <span className="inline-flex items-center gap-1 text-warning-700 font-medium text-xs">
                             <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            <span>{t('pendingCollectionStatus')}</span>
+                            <span>
+                              {item.status === 'PAID'
+                                ? 'Pending Payout'
+                                : t('pendingCollectionStatus')}
+                            </span>
                           </span>
                         )}
                       </div>

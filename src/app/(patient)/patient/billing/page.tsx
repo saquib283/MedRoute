@@ -8,7 +8,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
-import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
+import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -125,9 +125,33 @@ interface PendingVerificationClaim {
   statementNumber: string;
   amount: number;
   currency: string;
-  paymentMethod: PaymentMethodOption;
+  paymentMethod: PaymentMethodOption | string;
   referenceNo?: string | null;
   message?: string;
+}
+
+interface BankDetailsPayload {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  swiftCode?: string | null;
+  ifscCode?: string | null;
+  branch?: string | null;
+  currency: string;
+}
+
+interface PersistentPendingClaim {
+  id: string;
+  invoiceId?: string | null;
+  medicalBillId?: string | null;
+  amount: number | string;
+  currency: string;
+  paymentMethod: string;
+  referenceNo: string;
+  status: string;
+  createdAt: string;
+  invoice?: { invoiceNumber: string } | null;
+  medicalBill?: { billNumber: string; title: string } | null;
 }
 
 function formatBillCategory(raw?: string | null): string {
@@ -143,8 +167,9 @@ export default function PatientBillingPage() {
   const locale = normalizeLocale(useLocale());
   const t = useTranslations('patient.billing');
   const tActions = useTranslations('common.actions');
+  const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
-  const { format } = useCurrency();
+  const { formatExact } = useCurrency();
 
   const paymentMethodOptions: SelectOption[] = useMemo(
     () => [
@@ -187,6 +212,8 @@ export default function PatientBillingPage() {
 
   const [bills, setBills] = useState<MedicalBill[]>([]);
   const [invoices, setInvoices] = useState<RelationalInvoice[]>([]);
+  const [pendingClaims, setPendingClaims] = useState<PersistentPendingClaim[]>([]);
+  const [bankDetails, setBankDetails] = useState<BankDetailsPayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -245,10 +272,12 @@ export default function PatientBillingPage() {
     setLoadError(null);
     try {
       const res = await fetch('/api/v1/patient/billing');
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setBills(data.data.bills || []);
         setInvoices(data.data.invoices || []);
+        setPendingClaims(data.data.pendingClaims || []);
+        setBankDetails(data.data.bankDetails ?? null);
       } else {
         const msg = translateApiError(data?.error, tErrors, t('fetchError'));
         setLoadError(msg);
@@ -307,7 +336,7 @@ export default function PatientBillingPage() {
       kind: 'INVOICE',
       id: inv.id,
       number: inv.invoiceNumber,
-      title: inv.milestoneName || inv.invoiceType,
+      title: inv.milestoneName || localizeEnumLabel(inv.invoiceType, tEnums, 'label'),
       totalAmount: total,
       paidAmount: paid,
       remainingDue: due,
@@ -322,16 +351,26 @@ export default function PatientBillingPage() {
     const remainingDue = paymentModalTarget.remainingDue;
     const amount = paymentMode === 'FULL' ? remainingDue : parseFloat(customAmount);
 
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (!Number.isFinite(amount) || amount < 0.01) {
       toast.error(t('validationInvalidAmount'));
       return;
     }
 
     if (amount > remainingDue + 0.005) {
-      const formattedDue = format(remainingDue, undefined, {
-        sourceCurrency: (paymentModalTarget.currency as CurrencyCode) || 'USD',
-      });
+      const formattedDue = formatExact(
+        remainingDue,
+        (paymentModalTarget.currency as CurrencyCode) || 'USD'
+      );
       toast.error(t('validationExceedsDue', { due: formattedDue }));
+      return;
+    }
+
+    const trimmedRef = referenceNo.trim();
+    if (
+      (paymentMethod === 'WIRE_TRANSFER' || paymentMethod === 'INSURANCE_DIRECT') &&
+      !trimmedRef
+    ) {
+      toast.error('Please enter your transfer or insurance guarantee reference number.');
       return;
     }
 
@@ -339,7 +378,7 @@ export default function PatientBillingPage() {
       target: paymentModalTarget,
       amount,
       paymentMethod,
-      referenceNo: referenceNo.trim(),
+      referenceNo: trimmedRef,
     });
   };
 
@@ -361,7 +400,7 @@ export default function PatientBillingPage() {
                   invoiceId: target.id,
                   amount,
                   paymentMethod: method,
-                  ...(ref ? { notes: `Ref: ${ref}` } : {}),
+                  ...(ref ? { referenceNo: ref } : {}),
                 }
               : {
                   billId: target.id,
@@ -372,8 +411,8 @@ export default function PatientBillingPage() {
           ),
         }
       );
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         const isPendingVerification =
           res.status === 202 || data.data?.status === 'PENDING_VERIFICATION';
         if (isPendingVerification) {
@@ -396,11 +435,15 @@ export default function PatientBillingPage() {
           setPaymentModalTarget(null);
           await fetchPatientBills();
         } else {
-          const formattedPaid = format(amount, undefined, {
-            sourceCurrency: (target.currency as CurrencyCode) || 'USD',
-          });
+          const formattedPaid = formatExact(
+            amount,
+            (target.currency as CurrencyCode) || 'USD'
+          );
+          const isSimulated = Boolean(data.data?.simulated || data.data?.isSimulated);
           toast.success(
-            t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })
+            isSimulated
+              ? `[SIMULATED] ${t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })}`
+              : t('paymentSuccessToast', { amount: formattedPaid, billNo: target.number })
           );
           setPaymentModalTarget(null);
           await fetchPatientBills();
@@ -420,10 +463,14 @@ export default function PatientBillingPage() {
     switch (status) {
       case 'PAID':
         return <Badge variant="success" dot>{t('statusLabels.PAID')}</Badge>;
+      case 'SENT':
+        return <Badge variant="primary" dot>{localizeEnumLabel('SENT', tEnums, 'status')}</Badge>;
       case 'PARTIALLY_PAID':
         return <Badge variant="info" dot>{t('statusLabels.PARTIALLY_PAID')}</Badge>;
       case 'OVERDUE':
         return <Badge variant="danger" dot>{t('statusLabels.OVERDUE')}</Badge>;
+      case 'REFUNDED':
+        return <Badge variant="default">{localizeEnumLabel('REFUNDED', tEnums, 'status')}</Badge>;
       case 'CANCELLED':
         return <Badge variant="default">{t('statusLabels.CANCELLED')}</Badge>;
       default:
@@ -512,6 +559,37 @@ export default function PatientBillingPage() {
         </div>
       )}
 
+      {pendingClaims.length > 0 && (
+        <Card className="p-4 border-warning-200 bg-warning-50/50 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-warning-950">
+            <Clock className="w-4 h-4 text-warning-700 shrink-0" aria-hidden="true" />
+            <span>Pending payment verifications ({pendingClaims.length})</span>
+          </div>
+          <div className="divide-y divide-warning-200/80 text-xs">
+            {pendingClaims.map((claim) => (
+              <div key={claim.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-medium text-surface-900">
+                    {claim.invoice?.invoiceNumber || claim.medicalBill?.billNumber || 'Statement'}{' '}
+                    <span className="font-mono text-surface-600">· Ref {claim.referenceNo}</span>
+                  </p>
+                  <p className="text-surface-600 tabular-nums">
+                    Submitted {formatLocalizedDate(claim.createdAt, locale, 'short')} ·{' '}
+                    {localizeEnumLabel(claim.paymentMethod, tEnums, 'label')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-semibold tabular-nums text-surface-900">
+                    {formatExact(Number(claim.amount), claim.currency as CurrencyCode)}
+                  </span>
+                  <Badge variant="warning" size="sm">Pending Review</Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {loadError ? (
         <div
           role="alert"
@@ -573,6 +651,9 @@ export default function PatientBillingPage() {
                       {t('issuedDate', {
                         date: formatLocalizedDate(bill.createdAt, locale, 'short'),
                       })}
+                      {bill.dueDate
+                        ? ` · Due ${formatLocalizedDate(bill.dueDate, locale, 'short')}`
+                        : ''}
                     </p>
                   </div>
 
@@ -679,7 +760,14 @@ export default function PatientBillingPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody className="divide-surface-100">
-                          {bill.items.map((item) => (
+                          {bill.items.length === 0 ? (
+                            <TableRow hover={false}>
+                              <TableCell colSpan={5} className="text-center py-6 text-xs text-surface-500">
+                                No itemized line items attached to this statement.
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            bill.items.map((item) => (
                             <TableRow key={item.id}>
                               <th scope="row" className="px-4 py-3 font-medium text-surface-900">
                                 {item.description}
@@ -723,7 +811,7 @@ export default function PatientBillingPage() {
                                 />
                               </TableCell>
                             </TableRow>
-                          ))}
+                          )))}
                         </TableBody>
                         <TableFooter>
                           <TableRow hover={false}>
@@ -826,12 +914,15 @@ export default function PatientBillingPage() {
                       {renderStatusBadge(inv.status)}
                     </div>
                     <h2 className="text-base sm:text-lg font-semibold text-surface-900 pt-0.5">
-                      {inv.milestoneName || inv.invoiceType}
+                      {inv.milestoneName || localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
                     </h2>
                     <p className="text-xs text-surface-500 tabular-nums">
                       {t('issuedDate', {
                         date: formatLocalizedDate(inv.issuedAt || inv.createdAt, locale, 'short'),
                       })}
+                      {inv.dueDate
+                        ? ` · Due ${formatLocalizedDate(inv.dueDate, locale, 'short')}`
+                        : ''}
                     </p>
                   </div>
 
@@ -996,6 +1087,26 @@ export default function PatientBillingPage() {
                   </div>
                 )}
 
+                {inv.payments && inv.payments.length > 0 && (
+                  <div className="rounded-md border border-surface-200 bg-surface-50/70 px-3.5 py-3 space-y-2 text-xs">
+                    <p className="font-semibold text-surface-800">Payment history ({inv.payments.length})</p>
+                    <div className="divide-y divide-surface-200">
+                      {inv.payments.map((pmt) => (
+                        <div key={pmt.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                          <span className="text-surface-600">
+                            {formatLocalizedDate(pmt.paidAt, locale, 'short')} ·{' '}
+                            {localizeEnumLabel(pmt.paymentMethod, tEnums, 'label')}
+                            {pmt.referenceNo ? ` · Ref ${pmt.referenceNo}` : ''}
+                          </span>
+                          <span className="font-semibold text-success-700">
+                            {formatExact(Number(pmt.amount), invCurrency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {(inv.hospital || inv.notes) && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-surface-600 bg-surface-50 px-3.5 py-2.5 rounded-md border border-surface-200">
                     {inv.hospital && (
@@ -1117,7 +1228,7 @@ export default function PatientBillingPage() {
                     htmlFor="custom-payment-amount"
                     className="block text-xs font-medium text-surface-700 mb-1"
                   >
-                    {t('installmentAmountLabel', { currency: paymentModalTarget.currency })}
+                    {t('installmentAmountLabel', { currency: paymentModalTarget.currency })} (billed in {paymentModalTarget.currency})
                   </label>
                   <input
                     id="custom-payment-amount"
@@ -1177,44 +1288,72 @@ export default function PatientBillingPage() {
 
                 {showWireDetails && (
                   <div className="px-3.5 pb-3.5 pt-2 border-t border-surface-200 space-y-2">
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                      <div>
-                        <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
-                        <dd className="font-medium text-surface-900">{t('beneficiaryValue')}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
-                        <dd className="font-medium text-surface-900">{t('bankBranchValue')}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
-                        <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
-                          <span>HDFCINBBXXX</span>
-                          <button
-                            type="button"
-                            onClick={() => void copyToClipboard('HDFCINBBXXX', t('swiftLabel'))}
-                            aria-label={t('swiftCopyAria')}
-                            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
-                          >
-                            <Copy className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
-                        <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
-                          <span>50200078419204</span>
-                          <button
-                            type="button"
-                            onClick={() => void copyToClipboard('50200078419204', t('escrowLabel'))}
-                            aria-label={t('escrowCopyAria')}
-                            className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
-                          >
-                            <Copy className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        </dd>
-                      </div>
-                    </dl>
+                    {bankDetails ? (
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                        <div>
+                          <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
+                          <dd className="font-medium text-surface-900">{bankDetails.accountName}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
+                          <dd className="font-medium text-surface-900">
+                            {bankDetails.branch
+                              ? `${bankDetails.bankName}, ${bankDetails.branch}`
+                              : bankDetails.bankName}
+                          </dd>
+                        </div>
+                        {bankDetails.swiftCode && (
+                          <div>
+                            <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
+                            <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
+                              <span>{bankDetails.swiftCode}</span>
+                              <button
+                                type="button"
+                                onClick={() => void copyToClipboard(bankDetails.swiftCode!, t('swiftLabel'))}
+                                aria-label={t('swiftCopyAria')}
+                                className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                              >
+                                <Copy className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            </dd>
+                          </div>
+                        )}
+                        {bankDetails.ifscCode && (
+                          <div>
+                            <dt className="text-surface-500">IFSC Code</dt>
+                            <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
+                              <span>{bankDetails.ifscCode}</span>
+                              <button
+                                type="button"
+                                onClick={() => void copyToClipboard(bankDetails.ifscCode!, 'IFSC')}
+                                aria-label="Copy IFSC code"
+                                className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                              >
+                                <Copy className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            </dd>
+                          </div>
+                        )}
+                        <div>
+                          <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
+                          <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
+                            <span>{bankDetails.accountNumber}</span>
+                            <button
+                              type="button"
+                              onClick={() => void copyToClipboard(bankDetails.accountNumber, t('escrowLabel'))}
+                              aria-label={t('escrowCopyAria')}
+                              className="inline-flex items-center justify-center min-h-11 min-w-11 p-2 text-primary-700 hover:bg-primary-50 rounded-md transition-colors"
+                            >
+                              <Copy className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="text-xs text-surface-700 leading-relaxed">
+                        Verified beneficiary bank details are provided directly by your assigned coordinator on your official hospital invoice PDF. Please request or confirm those instructions before initiating a wire transfer.
+                      </p>
+                    )}
                     <p className="text-xs text-surface-600 pt-1.5 border-t border-surface-200 leading-relaxed">
                       {t('wireMemoNotePrefix')}
                       <strong className="font-mono font-medium text-surface-900">{paymentModalTarget.number}</strong>
@@ -1244,24 +1383,21 @@ export default function PatientBillingPage() {
                 htmlFor="payment-reference-input"
                 className="text-xs font-medium text-surface-700 block"
               >
-                {paymentMethod === 'WIRE_TRANSFER'
-                  ? t('refLabelWire')
-                  : paymentMethod === 'INSURANCE_DIRECT'
+                {paymentMethod === 'INSURANCE_DIRECT'
                   ? t('refLabelInsurance')
-                  : t('refLabelCard')}
+                  : t('refLabelWire')}
               </label>
               <input
                 id="payment-reference-input"
                 type="text"
+                required
                 maxLength={120}
                 value={referenceNo}
                 onChange={(e) => setReferenceNo(e.target.value)}
                 placeholder={
-                  paymentMethod === 'WIRE_TRANSFER'
-                    ? t('refPlaceholderWire')
-                    : paymentMethod === 'INSURANCE_DIRECT'
+                  paymentMethod === 'INSURANCE_DIRECT'
                     ? t('refPlaceholderInsurance')
-                    : t('refPlaceholderCard')
+                    : t('refPlaceholderWire')
                 }
                 className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
               />
@@ -1279,13 +1415,7 @@ export default function PatientBillingPage() {
               </Button>
               <Button type="submit" size="sm" isLoading={isPaying}>
                 <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>
-                  {isPaying
-                    ? t('submitting')
-                    : paymentMethod === 'CARD'
-                    ? t('confirmCardBtn')
-                    : t('submitRefBtn')}
-                </span>
+                <span>{isPaying ? t('submitting') : t('submitRefBtn')}</span>
               </Button>
             </div>
           </form>

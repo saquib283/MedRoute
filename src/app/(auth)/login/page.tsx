@@ -244,17 +244,17 @@ export default function LoginPage() {
     <div className="space-y-5">
       {/* STEP 1: Credentials */}
       {step === 'credentials' && (
-        <div className="space-y-6">
-          <div className="space-y-1.5">
+        <div className="space-y-4 sm:space-y-5">
+          <div className="space-y-1">
             <h1 className="text-2xl leading-tight font-semibold text-surface-900 tracking-[-0.015em]">
               {t('title')}
             </h1>
-            <p className="text-sm text-surface-600 leading-relaxed">
+            <p className="text-sm text-surface-600 leading-snug">
               {t('subtitle')}
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-3.5">
             {reasonNotice && (
               <div
                 role="status"
@@ -340,7 +340,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="border-t border-surface-200 pt-4 flex items-center justify-center gap-2 text-xs text-surface-500">
+          <div className="border-t border-surface-200 pt-3 flex items-center justify-center gap-2 text-xs text-surface-500">
             <ShieldCheck className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
             <span>{tShell('securityBadge')}</span>
           </div>

@@ -891,7 +891,8 @@
         "keepBtn": "Keep Encounter",
         "confirmBtn": "Confirm Cancellation"
       },
-      "retry": "Retry"
+      "retry": "Retry",
+      "joinGoogleMeet": "Join Google Meet"
     },
     "patients": {
       "title": "My patients",
@@ -1351,7 +1352,11 @@
         "errMissingFields": "Please fill out hospital, clinical doctor, and scheduled time.",
         "errCreateFailed": "Failed to schedule appointment.",
         "errCreateNet": "Appointment registration encountered error.",
-        "caseLabel": "Case"
+        "caseLabel": "Case",
+        "googleMeetAutoNote": "Leave the link blank to automatically create a Google Meet link and send Calendar invites (no medical details included).",
+        "googleMeetManualNote": "Auto-Meet is not configured yet. Create a link in Google Meet and paste it below, or leave blank to add later.",
+        "openGoogleMeet": "Open Google Meet",
+        "meetSyncFailed": "Appointment saved, but the Google Meet link could not be generated. You can retry or paste one manually."
       },
       "rescheduleModal": {
         "title": "Update Teleconsultation & Schedule",
@@ -1367,7 +1372,11 @@
         "saveBtn": "Save Updates",
         "cancelBtn": "Cancel",
         "errUpdateFailed": "Failed to update appointment.",
-        "errNetwork": "Network error updating appointment. Please try again."
+        "errNetwork": "Network error updating appointment. Please try again.",
+        "generateMeetBtn": "Generate Google Meet Link",
+        "meetGeneratedToast": "Google Meet link created and Calendar invites sent.",
+        "meetNotConfigured": "Google Workspace Meet integration is not configured on this server yet.",
+        "meetSyncFailed": "Could not sync Google Meet right now. You can retry or paste a meeting link manually."
       },
       "cancelModal": {
         "title": "Cancel Appointment",
@@ -1390,7 +1399,8 @@
         "actionComplete": "Mark appointment completed",
         "btnConfirm": "Confirm Appointment",
         "btnComplete": "Mark Completed"
-      }
+      },
+      "joinGoogleMeet": "Join Google Meet"
     },
     "billing": {
       "loading": "Loading patient billing workspace...",
@@ -1446,7 +1456,14 @@
         "PHARMACY": "Pharmacy & Implants",
         "DIAGNOSTICS": "Diagnostics & Imaging",
         "CONSULTATION": "Doctor Consultation",
-        "ADMIN_SERVICE": "Administrative Service"
+        "ADMIN_SERVICE": "Administrative Service",
+        "GENERAL": "General Care",
+        "ICU_CARE": "ICU & Monitoring",
+        "LABS": "Laboratory Tests",
+        "IMPLANT": "Implants & Devices",
+        "ANESTHESIA": "Anesthesia Care",
+        "REHAB": "Physiotherapy & Rehab",
+        "ACCOMMODATION": "Recovery Stay"
       },
       "statuses": {
         "PAID": "Paid in Full",
@@ -1491,7 +1508,8 @@
         "savingBtn": "Saving Changes...",
         "saveBtn": "Save Payment & Status",
         "downloadOfficialPdf": "Download Official PDF Invoice",
-        "closeBtn": "Close Breakdown"
+        "closeBtn": "Close Breakdown",
+        "dueDateLabel": "Due {date}"
       },
       "createModal": {
         "title": "Create Patient Medical Bill & Invoice",
@@ -1554,7 +1572,8 @@
         "backBtn": "Back",
         "creatingBtn": "Creating Invoice...",
         "issueBtn": "Issue Medical Bill",
-        "ocrFallbackTitleDefault": "Multi-Page Hospital Medical Bill"
+        "ocrFallbackTitleDefault": "Multi-Page Hospital Medical Bill",
+        "multiFileNotice": "{count} files scanned; {fileName} is attached to this bill."
       },
       "validation": {
         "title": "Validation Error",
@@ -1563,7 +1582,13 @@
         "descReq": "Please enter a description for every line item.",
         "paidInvalid": "Deposit / paid amount cannot be negative or exceed the itemized total.",
         "incrementPositive": "Payment increment must be a positive amount.",
-        "incrementExceeds": "Payment increment cannot exceed remaining balance ({amount})."
+        "incrementExceeds": "Payment increment cannot exceed remaining balance ({amount}).",
+        "qtyPositive": "Every line item quantity must be a whole number of at least 1.",
+        "pricePositive": "Every line item unit price must be greater than zero.",
+        "paidStatusMismatch": "Paid amount must match the total before setting status to Paid.",
+        "partialStatusMismatch": "Enter a deposit greater than zero for Partially Paid status.",
+        "paidAtRequired": "Please select a payment date.",
+        "rejectReasonRequired": "Please enter a reason before rejecting this payment claim."
       },
       "toasts": {
         "ocrFallbackWarn": "Scanned image loaded — please check and enter line-item amounts manually.",
@@ -1608,6 +1633,80 @@
         "amountPayment": "{paid} payment (Total: {total})",
         "amountBalance": "{total} (Outstanding: {remaining})",
         "patientCaseShort": "{patient} (Case #{caseShort})"
+      },
+      "retryBtn": "Retry",
+      "activeCaseFilter": "Filtered to Case #{caseShort}",
+      "showAllCasesBtn": "Show all",
+      "tabBills": "Medical Bills",
+      "tabInvoices": "Invoices",
+      "tabClaims": "Payment Claims",
+      "invoicesTab": {
+        "heading": "Formal Invoices & Payment Steps",
+        "subtitle": "Manage split invoices, send drafts to patients, and record verified payments.",
+        "emptyTitle": "No invoices found",
+        "emptyDesc": "Split invoices for your cases will appear here once created.",
+        "colInvoiceNo": "Invoice #",
+        "colCasePatient": "Patient & Case",
+        "colType": "Type / Step",
+        "colTotal": "Total",
+        "colPaidDue": "Paid / Due",
+        "colStatus": "Status",
+        "colDueDate": "Due Date",
+        "colActions": "Actions",
+        "markSentBtn": "Mark Sent",
+        "recordPaymentBtn": "Record Payment",
+        "cancelInvoiceBtn": "Cancel",
+        "confirmMarkSentTitle": "Mark Invoice as Sent?",
+        "confirmMarkSentMsg": "Sending {invoiceNo} lets the patient view and pay it.",
+        "confirmCancelTitle": "Cancel Invoice?",
+        "confirmCancelMsg": "Cancel invoice {invoiceNo}? Cancelled invoices are excluded from totals.",
+        "payModalTitle": "Record Invoice Payment",
+        "payModalSubtitle": "Invoice {invoiceNo} · Balance due: {due}",
+        "amountLabel": "Payment Amount ({currency})",
+        "methodLabel": "Payment Method",
+        "refLabel": "Reference / UTR (Optional)",
+        "refPlaceholder": "e.g. UTR-2026-001",
+        "paidAtLabel": "Payment Date",
+        "notesLabel": "Notes (Optional)",
+        "submitPayBtn": "Record Payment",
+        "confirmPayTitle": "Confirm Invoice Payment?",
+        "confirmPayMsg": "Recording this payment updates the invoice balance and case payment status.",
+        "paymentSuccess": "Payment recorded for {invoiceNo}.",
+        "statusUpdated": "Invoice {invoiceNo} updated to {status}.",
+        "loadFailed": "Failed to load invoices.",
+        "methods": {
+          "BANK_TRANSFER": "Bank Transfer",
+          "INTERNATIONAL_WIRE": "International Wire (SWIFT)",
+          "CARD": "Card",
+          "UPI": "UPI",
+          "CASH": "Cash"
+        }
+      },
+      "claimsTab": {
+        "heading": "Patient Payment Claims",
+        "subtitle": "Verify submitted wire transfers and insurance letters before applying payments.",
+        "emptyTitle": "No payment claims yet",
+        "emptyDesc": "When patients submit transfer or insurance references, they appear here for review.",
+        "colRef": "Reference",
+        "colPatient": "Patient",
+        "colTarget": "Invoice / Bill",
+        "colAmount": "Amount",
+        "colMethod": "Method",
+        "colStatus": "Status",
+        "colSubmitted": "Submitted",
+        "colActions": "Actions",
+        "approveBtn": "Approve",
+        "rejectBtn": "Reject",
+        "approveTitle": "Approve Payment Claim?",
+        "approveMsg": "Confirm {amount} received (Ref: {ref}) and apply it to the balance.",
+        "rejectTitle": "Reject Payment Claim?",
+        "rejectMsg": "Reject {amount} claim (Ref: {ref}). Enter a clear reason.",
+        "reviewNotesLabel": "Review Notes",
+        "reviewNotesPlaceholder": "Add bank match note or rejection reason...",
+        "approveSuccess": "Payment claim approved and applied.",
+        "rejectSuccess": "Payment claim rejected.",
+        "loadFailed": "Failed to load payment claims.",
+        "actionFailed": "Failed to review payment claim."
       }
     },
     "transfers": {

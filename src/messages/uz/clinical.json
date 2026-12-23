@@ -849,7 +849,8 @@
       "invoicesCountLabel": "Ishdagi hisoblar",
       "totalBilledLabel": "Jami hisoblangan",
       "outstandingLabel": "Qoldiq qarz",
-      "issueBillBtn": "Rasmiy tibbiy hisob chiqarish"
+      "issueBillBtn": "Rasmiy tibbiy hisob chiqarish",
+      "formalUnpaidLabel": "Toʻlanmagan rasmiy hisoblar"
     },
     "visaTravel": {
       "formCTitle": "Hindiston FRRO Form 'C' roʻyxatga olish (24 soatlik muddat)",
@@ -938,7 +939,8 @@
         "DAY_7": "7-kun qaytishdan keyingi tekshiruv",
         "DAY_30": "30-kun tiklanish koʻrigi",
         "DAY_90": "90-kun uzoq muddatli natija nazorati"
-      }
+      },
+      "unpaidFormalInvoicesNotice": "Ishni yopishdan oldin {count} ta toʻlanmagan rasmiy hisob ham yopilishi kerak."
     },
     "toasts": {
       "assignFailed": "Klinik jamoani biriktirib boʻlmadi.",

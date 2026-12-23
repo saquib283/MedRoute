@@ -5,7 +5,7 @@
  * 2-step OCR auto-scan + itemized line-item builder promoted from modal.
  */
 
-import React, { Suspense, useState, useEffect, useMemo, useId } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -20,9 +20,11 @@ import { PageLoader } from '@/components/ui/PageLoader';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency/currencies';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   FileCheck2,
@@ -33,11 +35,30 @@ import {
 } from 'lucide-react';
 
 interface BillItemData {
+  key: string;
   description: string;
   quantity: number;
   unitPrice: number;
   amount: number;
   category: string;
+}
+
+const PRIORITY_CURRENCIES = ['UZS', 'RUB', 'USD', 'INR', 'GBP', 'EUR', 'AED', 'SAR', 'OMR', 'BDT'] as const;
+
+function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Math.sign(value) * 1e-9) * 100) / 100;
+}
+
+function deriveEffectiveBillStatus(
+  requestedStatus: string,
+  totalAmount: number,
+  paidAmount: number
+): string {
+  if (requestedStatus === 'CANCELLED') return 'CANCELLED';
+  if (totalAmount > 0 && paidAmount >= totalAmount - 0.005) return 'PAID';
+  if (paidAmount > 0.005) return 'PARTIALLY_PAID';
+  return requestedStatus === 'OVERDUE' ? 'OVERDUE' : 'PENDING';
 }
 
 interface CaseOption {
@@ -126,27 +147,59 @@ function CreateBillWizardContent() {
     [t]
   );
 
+  const currencyOptions: SelectOption[] = useMemo(() => {
+    const allCodes = Object.keys(SUPPORTED_CURRENCIES);
+    const ordered = [
+      ...PRIORITY_CURRENCIES.filter((code) => allCodes.includes(code)),
+      ...allCodes.filter((code) => !(PRIORITY_CURRENCIES as readonly string[]).includes(code)),
+    ];
+    return ordered.map((code) => ({
+      value: code,
+      label: t.has(`currencies.${code}`)
+        ? t(`currencies.${code}`)
+        : `${code} — ${SUPPORTED_CURRENCIES[code].name}`,
+    }));
+  }, [t]);
+
   const itemCategoryOptions: SelectOption[] = useMemo(
     () => [
       { value: 'SURGERY_OT', label: t('itemCategories.SURGERY_OT') },
       { value: 'BED_RENT', label: t('itemCategories.BED_RENT') },
+      { value: 'ICU_CARE', label: t('itemCategories.ICU_CARE') },
       { value: 'PHARMACY', label: t('itemCategories.PHARMACY') },
       { value: 'DIAGNOSTICS', label: t('itemCategories.DIAGNOSTICS') },
+      { value: 'LABS', label: t('itemCategories.LABS') },
+      { value: 'IMPLANT', label: t('itemCategories.IMPLANT') },
+      { value: 'ANESTHESIA', label: t('itemCategories.ANESTHESIA') },
       { value: 'CONSULTATION', label: t('itemCategories.CONSULTATION') },
+      { value: 'REHAB', label: t('itemCategories.REHAB') },
+      { value: 'ACCOMMODATION', label: t('itemCategories.ACCOMMODATION') },
       { value: 'ADMIN_SERVICE', label: t('itemCategories.ADMIN_SERVICE') },
+      { value: 'GENERAL', label: t('itemCategories.GENERAL') },
     ],
     [t]
   );
 
+  const nextItemKeyRef = useRef(1);
+  const makeBillItemKey = useCallback(() => {
+    const key = `item-${nextItemKeyRef.current}`;
+    nextItemKeyRef.current += 1;
+    return key;
+  }, []);
+
+  const defaultLineDescription = t('defaultSurgicalItem');
+
   const [caseOptions, setCaseOptions] = useState<CaseOption[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [createStep, setCreateStep] = useState<1 | 2>(1);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
   const [pendingCreateConfirm, setPendingCreateConfirm] = useState(false);
 
+  const [initialCaseId, setInitialCaseId] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState('');
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
   const [billTitle, setBillTitle] = useState('');
@@ -157,6 +210,7 @@ function CreateBillWizardContent() {
   const [dueDateInput, setDueDateInput] = useState('');
   const [notesInput, setNotesInput] = useState('');
   const [billFile, setBillFile] = useState<File | null>(null);
+  const [multiFileNotice, setMultiFileNotice] = useState<{ count: number; attachedName: string } | null>(null);
 
   const [isOcrScanning, setIsOcrScanning] = useState(false);
   const [ocrSuccessData, setOcrSuccessData] = useState<{
@@ -171,7 +225,8 @@ function CreateBillWizardContent() {
 
   const [lineItems, setLineItems] = useState<BillItemData[]>([
     {
-      description: t('defaultSurgicalItem'),
+      key: 'item-0',
+      description: defaultLineDescription,
       quantity: 1,
       unitPrice: 1500,
       amount: 1500,
@@ -179,71 +234,93 @@ function CreateBillWizardContent() {
     },
   ]);
 
+  const lineItemsDirty = useMemo(() => {
+    if (lineItems.length !== 1) return true;
+    const only = lineItems[0];
+    return (
+      only.description !== defaultLineDescription ||
+      only.quantity !== 1 ||
+      only.unitPrice !== 1500 ||
+      only.category !== 'SURGERY_OT'
+    );
+  }, [lineItems, defaultLineDescription]);
+
   const isDirty =
     !isSubmitting &&
     !submittedSuccessfully &&
-    Boolean(billTitle.trim() || billFile || notesInput.trim() || dueDateInput || selectedHospitalId);
+    Boolean(
+      (initialCaseId && selectedCaseId !== initialCaseId) ||
+        selectedHospitalId ||
+        billTitle.trim() ||
+        billCategory !== 'HOSPITAL_SURGERY' ||
+        currency !== 'USD' ||
+        billStatus !== 'PENDING' ||
+        (paidAmountInput.trim() && paidAmountInput !== '0') ||
+        dueDateInput ||
+        notesInput.trim() ||
+        billFile ||
+        lineItemsDirty
+    );
   useUnsavedChangesGuard(isDirty, t('createModal.subtitle'));
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadMeta() {
-      try {
-        const res = await fetch('/api/v1/manager/billing?meta=true');
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok || !data.success) {
-          toast.error(
-            translateApiError(data, tErrors, t('toasts.loadFailed')),
-            t('toasts.fetchErrorTitle')
-          );
-          return;
-        }
-        const rawCases: MetadataCaseItem[] = data.data.metadata?.cases || [];
-        const opts: CaseOption[] = rawCases.map((c) => ({
-          caseId: c.id,
-          patientId: c.patientId,
-          patientName: c.patient?.user?.fullName || t('patientFallback'),
-          caseStatus: c.status,
-        }));
-        setCaseOptions(opts);
-        setHospitals(data.data.metadata?.hospitals || []);
-
-        if (opts.length > 0) {
-          setSelectedCaseId((prev) => {
-            if (prev && opts.some((o) => o.caseId === prev)) return prev;
-            if (requestedCaseId && opts.some((o) => o.caseId === requestedCaseId)) {
-              return requestedCaseId;
-            }
-            return opts[0].caseId;
-          });
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('Failed to load billing metadata', err);
-          toast.error(
-            translateApiError(err, tErrors, t('toasts.loadFailed')),
-            t('toasts.fetchErrorTitle')
-          );
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
+  const loadMeta = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch('/api/v1/manager/billing?meta=true');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        const msg = translateApiError(data, tErrors, t('toasts.loadFailed'));
+        setLoadError(msg);
+        toast.error(msg, t('toasts.fetchErrorTitle'));
+        return;
       }
+      const rawCases: MetadataCaseItem[] = data.data?.metadata?.cases || [];
+      const opts: CaseOption[] = rawCases.map((c) => ({
+        caseId: c.id,
+        patientId: c.patientId,
+        patientName: c.patient?.user?.fullName || t('patientFallback'),
+        caseStatus: c.status,
+      }));
+      setCaseOptions(opts);
+      setHospitals(data.data?.metadata?.hospitals || []);
+
+      if (opts.length > 0) {
+        const defaultId =
+          requestedCaseId && opts.some((o) => o.caseId === requestedCaseId)
+            ? requestedCaseId
+            : opts[0].caseId;
+        setInitialCaseId((prev) => prev || defaultId);
+        setSelectedCaseId((prev) => {
+          if (prev && opts.some((o) => o.caseId === prev)) return prev;
+          return defaultId;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load billing metadata', err);
+      const msg = translateApiError(err, tErrors, t('toasts.loadFailed'));
+      setLoadError(msg);
+      toast.error(msg, t('toasts.fetchErrorTitle'));
+    } finally {
+      setIsLoading(false);
     }
+  }, [requestedCaseId, t, tErrors]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       void loadMeta();
     }, 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [requestedCaseId, t, tErrors]);
+    return () => clearTimeout(timer);
+  }, [loadMeta]);
 
   const handleOcrFileUpload = async (filesInput: FileList | File[]) => {
     const files = Array.from(filesInput).filter((f) => f && f.size > 0);
     if (files.length === 0) return;
 
     setBillFile(files[0]);
+    setMultiFileNotice(
+      files.length > 1 ? { count: files.length, attachedName: files[0].name } : null
+    );
     setIsOcrScanning(true);
     setOcrSuccessData(null);
 
@@ -256,22 +333,31 @@ function CreateBillWizardContent() {
         body: formData,
       });
 
-      const data = await res.json();
-      if (res.ok && data.success && data.data?.ocr) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.data?.ocr) {
         const ocr = data.data.ocr as OcrExtractionPayload;
         setBillTitle(ocr.title || t('createModal.ocrFallbackTitleDefault'));
         setBillCategory(ocr.category || 'HOSPITAL_SURGERY');
-        setCurrency(ocr.currency || 'USD');
+        setCurrency(
+          ocr.currency && Object.prototype.hasOwnProperty.call(SUPPORTED_CURRENCIES, ocr.currency.toUpperCase())
+            ? ocr.currency.toUpperCase()
+            : 'USD'
+        );
 
         if (ocr.items && ocr.items.length > 0) {
           setLineItems(
-            ocr.items.map((it) => ({
-              description: it.description,
-              quantity: it.quantity,
-              unitPrice: it.unitPrice,
-              amount: it.amount,
-              category: it.category,
-            }))
+            ocr.items.map((it) => {
+              const qty = Math.max(1, Math.round(Number(it.quantity) || 1));
+              const unit = Math.max(0, Number(it.unitPrice) || 0);
+              return {
+                key: makeBillItemKey(),
+                description: it.description,
+                quantity: qty,
+                unitPrice: unit,
+                amount: roundMoney(it.amount !== undefined ? Number(it.amount) : qty * unit),
+                category: it.category,
+              };
+            })
           );
         }
 
@@ -317,31 +403,60 @@ function CreateBillWizardContent() {
   const addLineItem = () => {
     setLineItems((prev) => [
       ...prev,
-      { description: '', quantity: 1, unitPrice: 0, amount: 0, category: 'SURGERY_OT' },
+      {
+        key: makeBillItemKey(),
+        description: '',
+        quantity: 1,
+        unitPrice: 0,
+        amount: 0,
+        category: 'SURGERY_OT',
+      },
     ]);
   };
 
-  const removeLineItem = (index: number) => {
-    setLineItems((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
+  const removeLineItem = (itemKey: string) => {
+    setLineItems((prev) => (prev.length === 1 ? prev : prev.filter((item) => item.key !== itemKey)));
   };
 
-  const updateLineItem = (index: number, field: keyof BillItemData, value: string | number) => {
-    setLineItems((prev) => {
-      const updated = [...prev];
-      const item = { ...updated[index], [field]: value };
-      if (field === 'quantity' || field === 'unitPrice') {
-        const qty = field === 'quantity' ? parseInt(String(value), 10) || 0 : item.quantity;
-        const price = field === 'unitPrice' ? parseFloat(String(value)) || 0 : item.unitPrice;
-        item.amount = qty * price;
-      }
-      updated[index] = item;
-      return updated;
-    });
+  const updateLineItem = (
+    itemKey: string,
+    field: Exclude<keyof BillItemData, 'key' | 'amount'>,
+    value: string | number
+  ) => {
+    setLineItems((prev) =>
+      prev.map((item) => {
+        if (item.key !== itemKey) return item;
+        const next: BillItemData = { ...item, [field]: value } as BillItemData;
+        if (field === 'quantity' || field === 'unitPrice') {
+          const qty = field === 'quantity' ? Number(value) : Number(item.quantity);
+          const price = field === 'unitPrice' ? Number(value) : Number(item.unitPrice);
+          const safeQty = Number.isFinite(qty) && qty > 0 ? qty : 0;
+          const safePrice = Number.isFinite(price) && price > 0 ? price : 0;
+          next.amount = roundMoney(safeQty * safePrice);
+        }
+        return next;
+      })
+    );
   };
 
   const computedTotal = useMemo(
-    () => lineItems.reduce((acc, item) => acc + (item.amount || 0), 0),
+    () => roundMoney(lineItems.reduce((acc, item) => acc + (Number(item.amount) || 0), 0)),
     [lineItems]
+  );
+
+  const parsedPaidAmount = useMemo(() => {
+    const num = paidAmountInput.trim() ? Number(paidAmountInput) : 0;
+    return Number.isFinite(num) ? roundMoney(num) : NaN;
+  }, [paidAmountInput]);
+
+  const derivedEffectiveStatus = useMemo(
+    () =>
+      deriveEffectiveBillStatus(
+        billStatus,
+        computedTotal,
+        Number.isFinite(parsedPaidAmount) ? parsedPaidAmount : 0
+      ),
+    [billStatus, computedTotal, parsedPaidAmount]
   );
 
   const selectedPatientId = useMemo(
@@ -382,11 +497,25 @@ function CreateBillWizardContent() {
       formData.append('title', billTitle.trim());
       formData.append('category', billCategory);
       formData.append('currency', currency);
-      formData.append('status', billStatus);
-      formData.append('paidAmount', paidAmountInput || '0');
+      formData.append('status', derivedEffectiveStatus);
+      formData.append('paidAmount', String(Number.isFinite(parsedPaidAmount) ? parsedPaidAmount : 0));
       if (dueDateInput) formData.append('dueDate', dueDateInput);
       if (notesInput) formData.append('notes', notesInput);
-      formData.append('items', JSON.stringify(lineItems));
+      formData.append(
+        'items',
+        JSON.stringify(
+          lineItems.map(({ key: _key, ...rest }) => {
+            void _key;
+            return {
+              ...rest,
+              description: rest.description.trim(),
+              quantity: Math.round(Number(rest.quantity)),
+              unitPrice: roundMoney(Number(rest.unitPrice)),
+              amount: roundMoney(Number(rest.amount)),
+            };
+          })
+        )
+      );
       if (billFile) formData.append('file', billFile);
 
       const res = await fetch('/api/v1/manager/billing', {
@@ -394,12 +523,12 @@ function CreateBillWizardContent() {
         body: formData,
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setSubmittedSuccessfully(true);
         toast.success(
           t('toasts.createSuccess', {
-            billNumber: data.data.bill.billNumber,
+            billNumber: data.data?.bill?.billNumber || '',
             count: lineItems.length,
           }),
           t('toasts.billCreatedTitle')
@@ -439,9 +568,36 @@ function CreateBillWizardContent() {
       return;
     }
 
-    const parsedPaid = paidAmountInput.trim() ? parseFloat(paidAmountInput) : 0;
-    if (!Number.isFinite(parsedPaid) || parsedPaid < 0 || parsedPaid > computedTotal + 0.005) {
+    const hasInvalidQty = lineItems.some((item) => {
+      const qty = Number(item.quantity);
+      return !Number.isFinite(qty) || !Number.isInteger(qty) || qty < 1;
+    });
+    if (hasInvalidQty) {
+      toast.error(t('validation.qtyPositive'), t('validation.title'));
+      return;
+    }
+
+    const hasInvalidPrice = lineItems.some((item) => {
+      const price = Number(item.unitPrice);
+      return !Number.isFinite(price) || price <= 0;
+    });
+    if (hasInvalidPrice || computedTotal <= 0) {
+      toast.error(t('validation.pricePositive'), t('validation.title'));
+      return;
+    }
+
+    if (!Number.isFinite(parsedPaidAmount) || parsedPaidAmount < 0 || parsedPaidAmount > computedTotal + 0.005) {
       toast.error(t('validation.paidInvalid'), t('validation.title'));
+      return;
+    }
+
+    if (billStatus === 'PAID' && parsedPaidAmount + 0.005 < computedTotal) {
+      toast.error(t('validation.paidStatusMismatch'), t('validation.title'));
+      return;
+    }
+
+    if (billStatus === 'PARTIALLY_PAID' && parsedPaidAmount <= 0.005) {
+      toast.error(t('validation.partialStatusMismatch'), t('validation.title'));
       return;
     }
 
@@ -450,6 +606,35 @@ function CreateBillWizardContent() {
 
   if (isLoading) {
     return <PageLoader label={t('loading')} />;
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={t('createModal.title')}
+          subtitle={t('createModal.subtitle')}
+          breadcrumbs={[
+            { label: t('title'), href: '/manager/billing' },
+            { label: tLayout('createBill') },
+          ]}
+        />
+        <Card className="p-6 max-w-2xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-surface-900">{t('toasts.fetchErrorTitle')}</p>
+                <p className="text-sm text-surface-600">{loadError}</p>
+              </div>
+            </div>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void loadMeta()}>
+              {t('retryBtn')}
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -735,18 +920,10 @@ function CreateBillWizardContent() {
 
                 <Select
                   label={t('createModal.currencyLabel')}
+                  searchable
                   value={currency}
                   onChange={(val) => setCurrency(val)}
-                  options={[
-                    { value: 'USD', label: t('currencies.USD') },
-                    { value: 'INR', label: t('currencies.INR') },
-                    { value: 'GBP', label: t('currencies.GBP') },
-                    { value: 'EUR', label: t('currencies.EUR') },
-                    { value: 'AED', label: t('currencies.AED') },
-                    { value: 'SAR', label: t('currencies.SAR') },
-                    { value: 'OMR', label: t('currencies.OMR') },
-                    { value: 'BDT', label: t('currencies.BDT') },
-                  ]}
+                  options={currencyOptions}
                 />
 
                 <DatePicker
@@ -767,13 +944,24 @@ function CreateBillWizardContent() {
                   id={billFileId}
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={(e) => setBillFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    setMultiFileNotice(null);
+                    setBillFile(e.target.files?.[0] || null);
+                  }}
                   className="w-full text-xs text-surface-600 file:me-4 file:py-2 file:px-3.5 file:rounded-md file:border file:border-surface-400 file:text-xs file:font-medium file:bg-white file:text-surface-700 hover:file:bg-surface-50 min-h-11"
                 />
                 {billFile && (
                   <p className="text-xs text-surface-600">
                     {t('createModal.attachedPrefix')}{' '}
                     <span className="font-medium text-surface-900">{billFile.name}</span>
+                  </p>
+                )}
+                {multiFileNotice && (
+                  <p className="text-xs text-warning-800 bg-warning-50 border border-warning-200 rounded-md px-2.5 py-1.5">
+                    {t('createModal.multiFileNotice', {
+                      count: multiFileNotice.count,
+                      fileName: multiFileNotice.attachedName,
+                    })}
                   </p>
                 )}
               </div>
@@ -847,7 +1035,7 @@ function CreateBillWizardContent() {
               <div className="space-y-2.5">
                 {lineItems.map((item, idx) => (
                   <div
-                    key={idx}
+                    key={item.key}
                     className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
                   >
                     <div className="sm:col-span-5">
@@ -859,7 +1047,7 @@ function CreateBillWizardContent() {
                         aria-label={t('createModal.descAria', { index: idx + 1 })}
                         placeholder={t('createModal.descPlaceholder')}
                         value={item.description}
-                        onChange={(e) => updateLineItem(idx, 'description', e.target.value)}
+                        onChange={(e) => updateLineItem(item.key, 'description', e.target.value)}
                         className="w-full min-h-11 px-2.5 py-1.5 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
                         required
                       />
@@ -869,7 +1057,7 @@ function CreateBillWizardContent() {
                       <Select
                         ariaLabel={t('createModal.catAria', { index: idx + 1 })}
                         value={item.category}
-                        onChange={(val) => updateLineItem(idx, 'category', val)}
+                        onChange={(val) => updateLineItem(item.key, 'category', val)}
                         options={itemCategoryOptions}
                       />
                     </div>
@@ -881,10 +1069,11 @@ function CreateBillWizardContent() {
                       <input
                         type="number"
                         min="1"
+                        step="1"
                         aria-label={t('createModal.qtyAria', { index: idx + 1 })}
                         placeholder={t('createModal.qtyPlaceholder')}
                         value={item.quantity}
-                        onChange={(e) => updateLineItem(idx, 'quantity', e.target.value)}
+                        onChange={(e) => updateLineItem(item.key, 'quantity', e.target.value)}
                         className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-center focus:outline-none focus:border-primary-600"
                       />
                     </div>
@@ -896,14 +1085,14 @@ function CreateBillWizardContent() {
                       <input
                         type="number"
                         step="0.01"
-                        min="0"
+                        min="0.01"
                         aria-label={t('createModal.unitPriceAria', {
                           index: idx + 1,
                           currency,
                         })}
                         placeholder={t('createModal.unitPricePlaceholder', { currency })}
                         value={item.unitPrice}
-                        onChange={(e) => updateLineItem(idx, 'unitPrice', e.target.value)}
+                        onChange={(e) => updateLineItem(item.key, 'unitPrice', e.target.value)}
                         className="w-full min-h-11 px-2 py-1.5 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-end focus:outline-none focus:border-primary-600"
                       />
                     </div>
@@ -918,7 +1107,7 @@ function CreateBillWizardContent() {
                         <button
                           type="button"
                           aria-label={t('createModal.removeItemAria', { index: idx + 1 })}
-                          onClick={() => removeLineItem(idx)}
+                          onClick={() => removeLineItem(item.key)}
                           className="min-h-11 min-w-11 inline-flex items-center justify-center text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -1000,7 +1189,9 @@ function CreateBillWizardContent() {
                 <PriceTag
                   amountInINR={Math.max(
                     0,
-                    computedTotal - (parseFloat(paidAmountInput || '0') || 0)
+                    roundMoney(
+                      computedTotal - (Number.isFinite(parsedPaidAmount) ? parsedPaidAmount : 0)
+                    )
                   )}
                   sourceCurrency={currency}
                   size="sm"
@@ -1069,7 +1260,7 @@ function CreateBillWizardContent() {
                 },
                 {
                   label: t('confirmSettle.detailTargetStatus'),
-                  value: localizeEnumLabel(billStatus, tEnums, 'status'),
+                  value: localizeEnumLabel(derivedEffectiveStatus, tEnums, 'status'),
                 },
                 {
                   label: t('confirmSettle.detailAmount'),

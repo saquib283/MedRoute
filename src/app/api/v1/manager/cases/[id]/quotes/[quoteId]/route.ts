@@ -10,6 +10,7 @@ import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 const quoteDecisionSchema = z.object({
   status: z.enum(['ACCEPTED_BY_PATIENT', 'REJECTED', 'EXPIRED']),
   reason: z.string().trim().max(500).optional(),
+  supersedeExisting: z.boolean().optional(),
 });
 
 async function handleQuoteDecision(
@@ -50,7 +51,7 @@ async function handleQuoteDecision(
       );
     }
 
-    const { status: nextStatus, reason } = parsed.data;
+    const { status: nextStatus, reason, supersedeExisting } = parsed.data;
 
     if (nextStatus === 'EXPIRED' && authUser.role === 'PATIENT') {
       return apiError(
@@ -71,6 +72,7 @@ async function handleQuoteDecision(
             hospitalId: true,
             managerId: true,
             totalEstimatedCost: true,
+            estimatedCostCurrency: true,
             patientId: true,
             patient: {
               select: {
@@ -118,13 +120,64 @@ async function handleQuoteDecision(
       );
     }
 
+    const now = new Date();
+    if (
+      nextStatus === 'ACCEPTED_BY_PATIENT' &&
+      quote.validUntil &&
+      new Date(quote.validUntil) < now
+    ) {
+      return apiError(
+        ERROR_CODES.INVALID_STATUS_TRANSITION,
+        'Cannot accept an expired hospital quote',
+        400
+      );
+    }
+
     const ipAddress = getClientIP(request);
     const userAgent = request.headers.get('user-agent') || null;
     const route = `/api/v1/manager/cases/${caseId}/quotes/${quoteId}`;
 
     const txResult = await prisma.$transaction(async (tx) => {
+      let supersededQuoteIds: string[] = [];
+
+      if (nextStatus === 'ACCEPTED_BY_PATIENT') {
+        const existingAccepted = await tx.hospitalQuote.findMany({
+          where: {
+            caseId,
+            id: { not: quote.id },
+            status: 'ACCEPTED_BY_PATIENT',
+          },
+          select: { id: true },
+        });
+        if (existingAccepted.length > 0 && !supersedeExisting) {
+          return { alreadyAccepted: true as const };
+        }
+        if (existingAccepted.length > 0 && supersedeExisting) {
+          supersededQuoteIds = existingAccepted.map((q) => q.id);
+          await tx.hospitalQuote.updateMany({
+            where: {
+              id: { in: supersededQuoteIds },
+              caseId,
+              status: 'ACCEPTED_BY_PATIENT',
+            },
+            data: { status: 'REJECTED' },
+          });
+        }
+      }
+
+      const claimWhere: Prisma.HospitalQuoteWhereInput = {
+        id: quote.id,
+        caseId,
+        status: 'SUBMITTED',
+        ...(nextStatus === 'ACCEPTED_BY_PATIENT'
+          ? {
+              OR: [{ validUntil: null }, { validUntil: { gte: now } }],
+            }
+          : {}),
+      };
+
       const claimed = await tx.hospitalQuote.updateMany({
-        where: { id: quote.id, caseId, status: 'SUBMITTED' },
+        where: claimWhere,
         data: { status: nextStatus },
       });
 
@@ -134,7 +187,8 @@ async function handleQuoteDecision(
 
       let rejectedCompetingCount = 0;
       let linkedCaseHospital = false;
-      let updatedEstimatedCost: string | number | null = null;
+      let updatedEstimatedCost: number | null = null;
+      let updatedEstimatedCostCurrency: string | null = null;
 
       if (nextStatus === 'ACCEPTED_BY_PATIENT') {
         const competing = await tx.hospitalQuote.updateMany({
@@ -147,23 +201,15 @@ async function handleQuoteDecision(
         });
         rejectedCompetingCount = competing.count;
 
-        const currentCost =
-          quote.case.totalEstimatedCost !== null &&
-          quote.case.totalEstimatedCost !== undefined
-            ? Number(quote.case.totalEstimatedCost)
-            : null;
+        const quoteCurrency = (quote.currency || 'INR').toUpperCase();
         const quoteCost = Number(quote.estimatedCost);
-
         const caseUpdateData: Prisma.CaseUncheckedUpdateInput = {
           hospitalId: quote.hospitalId,
+          totalEstimatedCost: quote.estimatedCost,
+          estimatedCostCurrency: quoteCurrency,
         };
-        if (
-          Number.isFinite(quoteCost) &&
-          (currentCost === null || !Number.isFinite(currentCost) || currentCost < quoteCost)
-        ) {
-          caseUpdateData.totalEstimatedCost = quote.estimatedCost;
-          updatedEstimatedCost = quoteCost;
-        }
+        updatedEstimatedCost = Number.isFinite(quoteCost) ? quoteCost : null;
+        updatedEstimatedCostCurrency = quoteCurrency;
 
         await tx.case.update({
           where: { id: caseId },
@@ -215,6 +261,7 @@ async function handleQuoteDecision(
             quote.case.totalEstimatedCost !== undefined
               ? Number(quote.case.totalEstimatedCost)
               : null,
+          estimatedCostCurrency: quote.case.estimatedCostCurrency ?? null,
         },
         newValue: {
           caseId,
@@ -225,7 +272,11 @@ async function handleQuoteDecision(
           ...(updatedEstimatedCost !== null
             ? { totalEstimatedCost: updatedEstimatedCost }
             : {}),
+          ...(updatedEstimatedCostCurrency !== null
+            ? { estimatedCostCurrency: updatedEstimatedCostCurrency }
+            : {}),
           ...(rejectedCompetingCount > 0 ? { rejectedCompetingCount } : {}),
+          ...(supersededQuoteIds.length > 0 ? { supersededQuoteIds } : {}),
         },
         ipAddress,
         userAgent,
@@ -235,16 +286,26 @@ async function handleQuoteDecision(
 
       return {
         conflict: false as const,
+        alreadyAccepted: false as const,
         quote: updatedQuote,
         rejectedCompetingCount,
+        supersededQuoteIds,
         linkedCaseHospital,
       };
     });
 
+    if ('alreadyAccepted' in txResult && txResult.alreadyAccepted) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'This case already has an accepted hospital quote; pass supersedeExisting to replace it',
+        409
+      );
+    }
+
     if (txResult.conflict) {
       return apiError(
         ERROR_CODES.CONFLICT,
-        'This quote has already been updated by another request',
+        'This quote has already been updated or expired',
         409
       );
     }
@@ -254,7 +315,7 @@ async function handleQuoteDecision(
         const hospitalStaffUsers =
           typeof prisma.user?.findMany === 'function'
             ? await prisma.user.findMany({
-                where: { hospitalId: quote.hospitalId, isActive: true },
+                where: { hospitalId: quote.hospitalId, role: 'HOSPITAL', isActive: true },
                 select: { id: true },
               })
             : [];

@@ -1,6 +1,7 @@
-import { NextResponse, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import { detectCountryFromHeaders, resolveCurrency } from '@/lib/currency/detector';
-import { getCurrencyMeta } from '@/lib/currency/currencies';
+import { COUNTRIES, getCurrencyMeta } from '@/lib/currency/currencies';
+import { apiSuccess } from '@/lib/api/response';
 
 export async function GET(request: NextRequest) {
   try {
@@ -8,21 +9,17 @@ export async function GET(request: NextRequest) {
     const currencyCode = resolveCurrency(country.code);
     const currency = getCurrencyMeta(currencyCode);
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        country,
-        currency,
-      },
+    return apiSuccess({
+      country,
+      currency,
+      isFallback: false,
     });
   } catch (err) {
     console.error('Geo detect error:', err);
-    return NextResponse.json({
-      success: true,
-      data: {
-        country: { code: 'US', name: 'United States', flag: '🇺🇸', defaultCurrency: 'USD' },
-        currency: getCurrencyMeta('USD'),
-      },
+    return apiSuccess({
+      country: COUNTRIES['US'],
+      currency: getCurrencyMeta('USD'),
+      isFallback: true,
     });
   }
 }

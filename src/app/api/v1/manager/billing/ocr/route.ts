@@ -4,14 +4,19 @@
  */
 
 import { NextRequest } from 'next/server';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { validateUploadBuffer } from '@/lib/services/document-storage.service';
 import {
+  MAX_TOTAL_INFLATE_BYTES,
   parseMultiPageMedicalBillOcr,
   type OcrInputFile,
 } from '@/lib/services/billing-ocr.service';
+
+const MAX_OCR_FILES = 10;
+const MAX_TOTAL_UPLOAD_BYTES = 30 * 1024 * 1024; // 30 MB cumulative upload limit
 
 export async function POST(request: NextRequest) {
   try {
@@ -44,10 +49,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (filesToProcess.length > MAX_OCR_FILES) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        `Too many files uploaded; maximum is ${MAX_OCR_FILES} pages per scan`,
+        400
+      );
+    }
+
+    const totalUploadBytes = filesToProcess.reduce((sum, file) => sum + file.size, 0);
+    if (totalUploadBytes > MAX_TOTAL_UPLOAD_BYTES) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Combined upload size exceeds the 30 MB OCR limit',
+        400
+      );
+    }
+
     const preparedFiles: OcrInputFile[] = [];
+    let totalBytes = 0;
     for (const file of filesToProcess) {
       const arrayBuffer = await file.arrayBuffer();
       const buffer = Buffer.from(arrayBuffer);
+      totalBytes += buffer.byteLength;
+      if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'Combined upload size exceeds the 30 MB OCR limit',
+          400
+        );
+      }
       const validation = validateUploadBuffer(buffer, file.name, file.type);
       if (!validation.valid) {
         return apiError(ERROR_CODES.BAD_REQUEST, validation.message, 400);
@@ -59,7 +90,28 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const result = parseMultiPageMedicalBillOcr(preparedFiles);
+    const sharedDecompressionBudget = { remainingBytes: MAX_TOTAL_INFLATE_BYTES };
+    const result = parseMultiPageMedicalBillOcr(preparedFiles, {
+      budget: sharedDecompressionBudget,
+    });
+
+    await createAuditLog({
+      actorId: authUser!.userId,
+      action: 'OCR_SCAN_BILL',
+      entityType: 'MedicalBillOcr',
+      entityId: 'batch',
+      newValue: {
+        fileCount: preparedFiles.length,
+        totalBytes,
+        extractionMode: result.extractionMode,
+        pageCount: result.pageCount,
+        itemsFound: result.items.length,
+      },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
+      requestMethod: request.method,
+      route: '/api/v1/manager/billing/ocr',
+    });
 
     return apiSuccess({ ocr: result });
   } catch (err) {

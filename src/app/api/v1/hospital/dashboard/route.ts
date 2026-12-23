@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { BASE_CURRENCY, DEFAULT_EXCHANGE_RATES } from '@/lib/currency/currencies';
 import {
   buildHospitalReferralWhere,
   resolveScopedHospitalContext,
@@ -10,13 +11,50 @@ import {
 } from '@/lib/hospital/hospital-scope';
 import {
   convertCurrencyAmount,
-  loadExchangeRates,
   roundCurrencyAmount,
 } from '@/lib/services/billing.service';
 
+const HOSPITAL_LINE_ITEM_CATEGORIES = new Set([
+  'PROCEDURE',
+  'ROOM',
+  'TREATMENT',
+  'ICU',
+  'SURGERY',
+  'DIAGNOSTICS',
+  'MEDICATION',
+  'CONSULTATION',
+]);
+
+async function loadBaseExchangeRates(): Promise<Record<string, number>> {
+  const rates: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, [BASE_CURRENCY]: 1 };
+  try {
+    if (typeof prisma?.exchangeRate?.findMany === 'function') {
+      const dbRates = await prisma.exchangeRate.findMany({
+        select: { toCurrency: true, rate: true },
+      });
+      if (Array.isArray(dbRates)) {
+        for (const row of dbRates) {
+          const code = row.toCurrency?.toUpperCase();
+          const numRate = Number(row.rate);
+          if (code && Number.isFinite(numRate) && numRate > 0) {
+            rates[code] = code === BASE_CURRENCY ? 1 : numRate;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Hospital Dashboard FX] Falling back to DEFAULT_EXCHANGE_RATES:', err);
+  }
+  return rates;
+}
+
 export async function GET(request: NextRequest) {
   try {
-    const { context, error } = await resolveScopedHospitalContext(request);
+    const requestedHospitalId = new URL(request.url).searchParams.get('hospitalId');
+    const { context, error } = await resolveScopedHospitalContext(request, {
+      explicitHospitalId: requestedHospitalId,
+      requireActive: true,
+    });
     if (error || !context) return error!;
 
     const { hospitalId, hospital } = context;
@@ -126,28 +164,88 @@ export async function GET(request: NextRequest) {
         status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
       },
       select: {
-        totalAmount: true,
+        id: true,
+        subtotal: true,
         currency: true,
         commissionAmount: true,
         commissionRate: true,
+        lineItems: {
+          select: {
+            category: true,
+            totalPrice: true,
+          },
+        },
       },
     });
 
-    const defaultCommRate = Number(hospital.commissionRate || 10);
+    const invoiceIds = invoices.map((inv) => inv.id);
+    const settlements =
+      invoiceIds.length > 0 && typeof prisma.partnerSettlement?.findMany === 'function'
+        ? await prisma.partnerSettlement.findMany({
+            where: {
+              partnerType: 'HOSPITAL',
+              partnerId: hospitalId,
+              invoiceId: { in: invoiceIds },
+            },
+            select: {
+              invoiceId: true,
+              grossAmount: true,
+              commissionRate: true,
+              commissionAmount: true,
+              currency: true,
+            },
+          })
+        : [];
+    const settlementByInvoiceId = new Map(settlements.map((s) => [s.invoiceId, s]));
+
+    const defaultCommRate =
+      hospital.commissionRate !== null &&
+      hospital.commissionRate !== undefined &&
+      Number.isFinite(Number(hospital.commissionRate))
+        ? Number(hospital.commissionRate)
+        : 10;
     const totalsByCurrency: Record<
       string,
       { totalInvoices: number; grossAmount: number; commissionAmount: number }
     > = {};
 
     const invoiceEntries = invoices.map((inv) => {
-      const currency = (inv.currency || 'INR').toUpperCase();
-      const grossAmount = roundCurrencyAmount(Number(inv.totalAmount));
-      const invRate = Number(inv.commissionRate ?? defaultCommRate);
-      const commissionAmount = roundCurrencyAmount(
-        inv.commissionAmount !== null && inv.commissionAmount !== undefined
-          ? Number(inv.commissionAmount)
-          : Number(inv.totalAmount) * (invRate / 100)
-      );
+      const settlement = settlementByInvoiceId.get(inv.id);
+      const currency = (settlement?.currency || inv.currency || 'INR').toUpperCase();
+
+      let grossAmount: number;
+      let commissionAmount: number;
+
+      if (settlement) {
+        grossAmount = roundCurrencyAmount(Number(settlement.grossAmount));
+        commissionAmount = roundCurrencyAmount(Number(settlement.commissionAmount));
+      } else {
+        const hospitalItemsTotal = (inv.lineItems ?? []).reduce((sum, item) => {
+          const cat = (item.category || '').toUpperCase();
+          return HOSPITAL_LINE_ITEM_CATEGORIES.has(cat) ? sum + Number(item.totalPrice) : sum;
+        }, 0);
+        grossAmount = roundCurrencyAmount(hospitalItemsTotal);
+        const invRate =
+          inv.commissionRate !== null &&
+          inv.commissionRate !== undefined &&
+          Number.isFinite(Number(inv.commissionRate))
+            ? Number(inv.commissionRate)
+            : defaultCommRate;
+        const rawSubtotal =
+          inv.subtotal !== null && inv.subtotal !== undefined ? Number(inv.subtotal) : null;
+        const isPureHospitalInvoice =
+          grossAmount > 0 && rawSubtotal !== null && Math.abs(rawSubtotal - grossAmount) < 0.01;
+        commissionAmount = roundCurrencyAmount(
+          grossAmount <= 0
+            ? 0
+            : isPureHospitalInvoice &&
+                inv.commissionAmount !== null &&
+                inv.commissionAmount !== undefined
+              ? Math.min(grossAmount, Math.max(0, Number(inv.commissionAmount)))
+              : grossAmount * (invRate / 100)
+        );
+      }
+
       if (!totalsByCurrency[currency]) {
         totalsByCurrency[currency] = {
           totalInvoices: 0,
@@ -177,18 +275,18 @@ export async function GET(request: NextRequest) {
       commissionDue = bucket.commissionAmount;
     } else if (isMixedCurrency) {
       reportingCurrency = 'INR';
-      const fxRates = await loadExchangeRates();
+      const baseRates = await loadBaseExchangeRates();
       grossHospitalBilled = roundCurrencyAmount(
         invoiceEntries.reduce(
           (sum, entry) =>
-            sum + convertCurrencyAmount(entry.grossAmount, entry.currency, 'INR', fxRates),
+            sum + convertCurrencyAmount(entry.grossAmount, entry.currency, 'INR', baseRates),
           0
         )
       );
       commissionDue = roundCurrencyAmount(
         invoiceEntries.reduce(
           (sum, entry) =>
-            sum + convertCurrencyAmount(entry.commissionAmount, entry.currency, 'INR', fxRates),
+            sum + convertCurrencyAmount(entry.commissionAmount, entry.currency, 'INR', baseRates),
           0
         )
       );

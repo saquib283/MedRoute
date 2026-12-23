@@ -607,9 +607,7 @@
     "settlementMethodLabel": "Toʻlov usuli",
     "wireDetailsTitle": "Qabul qiluvchi bank rekvizitlari (xalqaro oʻtkazma)",
     "beneficiaryLabel": "Qabul qiluvchi",
-    "beneficiaryValue": "Afzal Healthcare Escrow",
     "bankBranchLabel": "Bank va filial",
-    "bankBranchValue": "HDFC Bank, Fort Mumbai",
     "swiftCodeLabel": "SWIFT / BIC kodi",
     "escrowAccountLabel": "Himoyalangan hisob (eskrou)",
     "wireMemoNotePrefix": "Oʻtkazma izohiga hisob-faktura raqamini kiriting: ",
@@ -1068,7 +1066,8 @@
     "istHospitalSuffix": "IST (Shifoxona)",
     "timezoneIstLabel": "IST (Asia/Kolkata)",
     "availableDaysNotice": "Qabul kunlari (IST): {days}",
-    "doctorUnavailableOnDay": "Tanlangan shifokor faqat quyidagi kunlarda qabul qiladi: {days} (IST). Boshqa kunni tanlang."
+    "doctorUnavailableOnDay": "Tanlangan shifokor faqat quyidagi kunlarda qabul qiladi: {days} (IST). Boshqa kunni tanlang.",
+    "joinGoogleMeet": "Google Meetga ulanish"
   },
   "documents": {
     "title": "Safar va tibbiy hujjatlar ombori",

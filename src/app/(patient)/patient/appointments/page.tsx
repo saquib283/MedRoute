@@ -26,6 +26,7 @@ import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
   isDoctorAvailableOnDate,
+  isGoogleMeetUrl,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
 import {
@@ -689,7 +690,7 @@ export default function AppointmentsPage() {
                         className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                       >
                         <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t('joinVideo')}</span>
+                        <span>{isGoogleMeetUrl(app.meetingUrl) ? t('joinGoogleMeet') : t('joinVideo')}</span>
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     )}
@@ -795,7 +796,7 @@ export default function AppointmentsPage() {
                             className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                           >
                             <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{t('joinVideo')}</span>
+                            <span>{isGoogleMeetUrl(app.meetingUrl) ? t('joinGoogleMeet') : t('joinVideo')}</span>
                           </a>
                         )}
                         {app.status !== 'CANCELLED' && app.status !== 'COMPLETED' && (

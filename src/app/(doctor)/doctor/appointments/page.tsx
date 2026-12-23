@@ -22,6 +22,7 @@ import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { APPOINTMENT_MODES } from '@/lib/constants';
 import {
   formatConsultationScheduleDualTz,
+  isGoogleMeetUrl,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
 import {
@@ -382,7 +383,7 @@ export default function DoctorAppointmentsPage() {
                         className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
                       >
                         <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t('joinVideo')}</span>
+                        <span>{isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideo')}</span>
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     )}

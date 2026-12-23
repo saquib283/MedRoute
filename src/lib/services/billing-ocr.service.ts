@@ -43,6 +43,7 @@ export interface MultiPageOcrExtractionResult {
   pageCount: number;
   pages: PageOcrMetadata[];
   fileNames: string[];
+  warnings?: string[];
 }
 
 export interface OcrInputFile {
@@ -51,14 +52,77 @@ export interface OcrInputFile {
   buffer: Buffer;
 }
 
+export interface OcrDecompressionBudget {
+  remainingBytes: number;
+}
+
 const MAX_INFLATE_BYTES = 10 * 1024 * 1024; // 10 MB per-stream decompression guard
-const MAX_TOTAL_INFLATE_BYTES = 25 * 1024 * 1024; // 25 MB cumulative decompression budget per PDF
+export const MAX_TOTAL_INFLATE_BYTES = 25 * 1024 * 1024; // 25 MB cumulative decompression budget per request
+const MAX_OCR_LINE_LENGTH = 512;
+const MAX_FILE_NAME_LENGTH = 120;
+const CONTROL_AND_BIDI_REGEX = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const SUPPORTED_CURRENCIES = /\b(USD|INR|EUR|GBP|AED|OMR)\b/i;
-const INVOICE_NUM_REGEX = /\b(?:INV|BILL)[-_A-Z0-9]*\d[-_A-Z0-9]*\b/i;
+const INVOICE_NUM_REGEX = /\b(?:INV|BILL)(?:[-_A-Z]{0,16}\d[-_A-Z0-9]{0,24})\b/i;
 const HOSPITAL_LINE_REGEX =
-  /\b[A-Za-z0-9 &.,'-]*(?:Hospital|Medical Center|Clinic|Institute|Healthcare)\b/i;
+  /\b[A-Za-z0-9 &.,'-]{0,120}(?:Hospital|Medical Center|Clinic|Institute|Healthcare)\b/i;
 const SUMMARY_LINE_PREFIX =
   /^(?:total|sub\s*total|subtotal|grand\s*total|balance|amount\s*due|paid|tax|gst|discount)\b/i;
+
+// Sticky token regexes used with lastIndex to avoid per-character string slicing
+const PDF_NAME_STICKY = /\/([^\s()[\]<>\/%]+)/y;
+const PDF_TJ_OP_STICKY = /\s*(Tj|'|")/y;
+const PDF_TJ_ARRAY_OP_STICKY = /\s*TJ\b/y;
+const PDF_NUM_STICKY = /[+-]?(?:\d+\.?\d*|\.\d+)(?=\s|$|\[|\(|\/|<|>)/y;
+const PDF_WORD_STICKY = /[^\s()[\]<>\/%]+/y;
+
+function stripControlAndBidiChars(value: string): string {
+  return value.replace(CONTROL_AND_BIDI_REGEX, '');
+}
+
+function sanitizeOcrFileName(rawName: string): string {
+  const base = (rawName || 'upload').split(/[\\/]/).pop() ?? 'upload';
+  const cleaned = stripControlAndBidiChars(base).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'upload';
+  return cleaned.length > MAX_FILE_NAME_LENGTH ? cleaned.slice(0, MAX_FILE_NAME_LENGTH) : cleaned;
+}
+
+function isWordChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function findWordToken(text: string, token: string, fromIndex: number): number {
+  let idx = text.indexOf(token, fromIndex);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || !isWordChar(text.charCodeAt(idx - 1));
+    const end = idx + token.length;
+    const afterOk = end >= text.length || !isWordChar(text.charCodeAt(end));
+    if (beforeOk && afterOk) {
+      return idx;
+    }
+    idx = text.indexOf(token, idx + 1);
+  }
+  return -1;
+}
+
+function extractDelimitedSections(source: string, startMarker: string, endMarker: string): string[] {
+  const sections: string[] = [];
+  let cursor = 0;
+  while (cursor < source.length) {
+    const startIdx = source.indexOf(startMarker, cursor);
+    if (startIdx === -1) break;
+    const contentStart = startIdx + startMarker.length;
+    const endIdx = source.indexOf(endMarker, contentStart);
+    if (endIdx === -1) break;
+    sections.push(source.slice(contentStart, endIdx));
+    cursor = endIdx + endMarker.length;
+  }
+  return sections;
+}
 
 function unescapePdfLiteral(raw: string): string {
   let out = '';
@@ -150,7 +214,7 @@ function decodeHexToUtf16OrLatin(hexClean: string): string {
         out += String.fromCharCode(code);
       }
     }
-    return out;
+    return stripControlAndBidiChars(out);
   }
   let out = '';
   for (let k = 0; k < hexClean.length; k += 2) {
@@ -159,7 +223,7 @@ function decodeHexToUtf16OrLatin(hexClean: string): string {
       out += String.fromCharCode(code);
     }
   }
-  return out;
+  return stripControlAndBidiChars(out);
 }
 
 function parseToUnicodeCMap(cmapText: string): Map<string, string> {
@@ -168,21 +232,18 @@ function parseToUnicodeCMap(cmapText: string): Map<string, string> {
     return map;
   }
 
-  const bfCharRegex = /beginbfchar\s*([\s\S]*?)endbfchar/g;
-  let blockMatch: RegExpExecArray | null;
-  while ((blockMatch = bfCharRegex.exec(cmapText)) !== null) {
+  for (const bfCharSection of extractDelimitedSections(cmapText, 'beginbfchar', 'endbfchar')) {
     const pairRegex = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
     let pairMatch: RegExpExecArray | null;
-    while ((pairMatch = pairRegex.exec(blockMatch[1])) !== null) {
+    while ((pairMatch = pairRegex.exec(bfCharSection)) !== null) {
       map.set(pairMatch[1].toUpperCase(), decodeHexToUtf16OrLatin(pairMatch[2]));
     }
   }
 
-  const bfRangeRegex = /beginbfrange\s*([\s\S]*?)endbfrange/g;
-  while ((blockMatch = bfRangeRegex.exec(cmapText)) !== null) {
-    const rangeRegex = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:\[([\s\S]*?)\]|<([0-9A-Fa-f]+)>)/g;
+  for (const bfRangeSection of extractDelimitedSections(cmapText, 'beginbfrange', 'endbfrange')) {
+    const rangeRegex = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:\[([^[\]]*)\]|<([0-9A-Fa-f]+)>)/g;
     let rMatch: RegExpExecArray | null;
-    while ((rMatch = rangeRegex.exec(blockMatch[1])) !== null) {
+    while ((rMatch = rangeRegex.exec(bfRangeSection)) !== null) {
       const startHex = rMatch[1];
       const start = parseInt(startHex, 16);
       const end = parseInt(rMatch[2], 16);
@@ -267,12 +328,17 @@ function extractLinesFromContentStream(
   fallbackCMap?: Map<string, string>
 ): string[] {
   const lines: string[] = [];
-  const btRegex = /\bBT\b([\s\S]*?)\bET\b/g;
   const blocks: string[] = [];
 
-  let blockMatch: RegExpExecArray | null;
-  while ((blockMatch = btRegex.exec(streamText)) !== null) {
-    blocks.push(blockMatch[1]);
+  let cursor = 0;
+  while (cursor < streamText.length) {
+    const btIdx = findWordToken(streamText, 'BT', cursor);
+    if (btIdx === -1) break;
+    const contentStart = btIdx + 2;
+    const etIdx = findWordToken(streamText, 'ET', contentStart);
+    if (etIdx === -1) break;
+    blocks.push(streamText.slice(contentStart, etIdx));
+    cursor = etIdx + 2;
   }
   if (blocks.length === 0 && (streamText.includes('Tj') || streamText.includes('TJ'))) {
     blocks.push(streamText);
@@ -283,7 +349,9 @@ function extractLinesFromContentStream(
     let currentFontAlias: string | null = null;
     let lastWordName: string | null = null;
     const flushLine = () => {
-      const joined = currentLineTokens.join(' ').replace(/\s+/g, ' ').trim();
+      const joined = stripControlAndBidiChars(currentLineTokens.join(' '))
+        .replace(/\s+/g, ' ')
+        .trim();
       if (joined) lines.push(joined);
       currentLineTokens = [];
     };
@@ -310,10 +378,11 @@ function extractLinesFromContentStream(
 
       // PDF font resource name e.g. /DejaVuSans-7098 12 Tf
       if (ch === '/') {
-        const nameMatch = block.slice(i).match(/^\/([^\s()[\]<>\/%]+)/);
+        PDF_NAME_STICKY.lastIndex = i;
+        const nameMatch = PDF_NAME_STICKY.exec(block);
         if (nameMatch) {
           lastWordName = nameMatch[1];
-          i += nameMatch[0].length;
+          i = PDF_NAME_STICKY.lastIndex;
           continue;
         }
       }
@@ -325,14 +394,14 @@ function extractLinesFromContentStream(
         i = closeIdx === -1 ? len : closeIdx + 1;
         const activeMap = currentFontAlias ? fontAliasMaps?.get(currentFontAlias) ?? null : null;
         const text = decodePdfHexString(rawHex, activeMap, fallbackCMap ?? null);
-        const rest = block.slice(i);
-        const opMatch = rest.match(/^\s*(Tj|'|")/);
+        PDF_TJ_OP_STICKY.lastIndex = i;
+        const opMatch = PDF_TJ_OP_STICKY.exec(block);
         if (opMatch) {
           if (opMatch[1] === "'" || opMatch[1] === '"') {
             flushLine();
           }
           if (text.trim()) currentLineTokens.push(text.trim());
-          i += opMatch[0].length;
+          i = PDF_TJ_OP_STICKY.lastIndex;
         } else if (text.trim()) {
           currentLineTokens.push(text.trim());
         }
@@ -343,14 +412,14 @@ function extractLinesFromContentStream(
       if (ch === '(') {
         const { text, endIndex } = readBalancedParentheses(block, i);
         i = endIndex + 1;
-        const rest = block.slice(i);
-        const opMatch = rest.match(/^\s*(Tj|'|")/);
+        PDF_TJ_OP_STICKY.lastIndex = i;
+        const opMatch = PDF_TJ_OP_STICKY.exec(block);
         if (opMatch) {
           if (opMatch[1] === "'" || opMatch[1] === '"') {
             flushLine();
           }
           if (text.trim()) currentLineTokens.push(text.trim());
-          i += opMatch[0].length;
+          i = PDF_TJ_OP_STICKY.lastIndex;
         } else if (text.trim()) {
           currentLineTokens.push(text.trim());
         }
@@ -378,10 +447,10 @@ function extractLinesFromContentStream(
           }
         }
         i = j < len ? j + 1 : len;
-        const rest = block.slice(i);
-        const tjMatch = rest.match(/^\s*TJ\b/);
+        PDF_TJ_ARRAY_OP_STICKY.lastIndex = i;
+        const tjMatch = PDF_TJ_ARRAY_OP_STICKY.exec(block);
         if (tjMatch) {
-          i += tjMatch[0].length;
+          i = PDF_TJ_ARRAY_OP_STICKY.lastIndex;
         }
         if (arrayStrings.length > 0) {
           currentLineTokens.push(arrayStrings.join(' '));
@@ -390,19 +459,21 @@ function extractLinesFromContentStream(
       }
 
       // Numeric token
-      const numMatch = block.slice(i).match(/^[+-]?(?:\d+\.?\d*|\.\d+)(?=\s|$|\[|\(|\/|<|>)/);
+      PDF_NUM_STICKY.lastIndex = i;
+      const numMatch = PDF_NUM_STICKY.exec(block);
       if (numMatch) {
         recentNumbers.push(parseFloat(numMatch[0]));
         if (recentNumbers.length > 8) recentNumbers.shift();
-        i += numMatch[0].length;
+        i = PDF_NUM_STICKY.lastIndex;
         continue;
       }
 
       // Operator / keyword token
-      const wordMatch = block.slice(i).match(/^[^\s()[\]<>\/%]+/);
+      PDF_WORD_STICKY.lastIndex = i;
+      const wordMatch = PDF_WORD_STICKY.exec(block);
       if (wordMatch) {
         const word = wordMatch[0];
-        i += word.length;
+        i = PDF_WORD_STICKY.lastIndex;
         if (word === 'Td' || word === 'TD') {
           const dy = recentNumbers.length >= 1 ? recentNumbers[recentNumbers.length - 1] : 0;
           if (Math.abs(dy) > 0.01) {
@@ -436,8 +507,11 @@ function extractLinesFromContentStream(
  * Extract readable text lines from an uncompressed or /FlateDecode PDF buffer,
  * including Unicode /ToUnicode CMap hex glyph streams produced by pdf-lib.
  */
-export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
-  if (!buffer || buffer.length < 5) {
+export function extractTextFromPdfBuffer(
+  buffer: Buffer,
+  budget: OcrDecompressionBudget = { remainingBytes: MAX_TOTAL_INFLATE_BYTES }
+): string[] {
+  if (!buffer || buffer.length < 5 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
     return [];
   }
 
@@ -466,17 +540,23 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
   }
 
   const findOwningObjId = (offset: number): string | null => {
-    for (let idx = objPositions.length - 1; idx >= 0; idx -= 1) {
-      if (objPositions[idx].start <= offset) {
-        return objPositions[idx].objId;
+    let lo = 0;
+    let hi = objPositions.length - 1;
+    let result = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (objPositions[mid].start <= offset) {
+        result = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
       }
     }
-    return null;
+    return result >= 0 ? objPositions[result].objId : null;
   };
 
   const streamRegex = /stream(?:\r\n|\n|\r)/g;
   let match: RegExpExecArray | null;
-  let totalInflatedBytes = 0;
 
   while ((match = streamRegex.exec(rawLatin1)) !== null) {
     const streamStart = match.index + match[0].length;
@@ -495,23 +575,22 @@ export function extractTextFromPdfBuffer(buffer: Buffer): string[] {
     let contentText = '';
 
     if (isFlate && !hasUnsupportedPredictor) {
-      const remainingBudget = MAX_TOTAL_INFLATE_BYTES - totalInflatedBytes;
-      if (remainingBudget <= 0) {
+      if (budget.remainingBytes <= 0) {
         break;
       }
-      const streamMaxBytes = Math.min(MAX_INFLATE_BYTES, remainingBudget);
+      const streamMaxBytes = Math.min(MAX_INFLATE_BYTES, budget.remainingBytes);
       try {
         const decompressed = zlib.inflateSync(rawSlice, {
           maxOutputLength: streamMaxBytes,
         });
-        totalInflatedBytes += decompressed.byteLength;
+        budget.remainingBytes = Math.max(0, budget.remainingBytes - decompressed.byteLength);
         contentText = decompressed.toString('latin1');
       } catch {
         try {
           const decompressedRaw = zlib.inflateRawSync(rawSlice, {
             maxOutputLength: streamMaxBytes,
           });
-          totalInflatedBytes += decompressedRaw.byteLength;
+          budget.remainingBytes = Math.max(0, budget.remainingBytes - decompressedRaw.byteLength);
           contentText = decompressedRaw.toString('latin1');
         } catch {
           contentText = '';
@@ -606,8 +685,8 @@ function classifyOcrCategory(description: string): OcrItemCategory {
 }
 
 function parseLineItemFromText(line: string, pageNumber: number): OcrLineItem | null {
-  const trimmed = line.trim();
-  if (!trimmed || SUMMARY_LINE_PREFIX.test(trimmed)) {
+  const trimmed = stripControlAndBidiChars(line).trim();
+  if (!trimmed || trimmed.length > MAX_OCR_LINE_LENGTH || SUMMARY_LINE_PREFIX.test(trimmed)) {
     return null;
   }
 
@@ -617,7 +696,10 @@ function parseLineItemFromText(line: string, pageNumber: number): OcrLineItem | 
   );
   if (pipeMatch) {
     const description = pipeMatch[1].trim();
-    const quantity = Math.max(1, parseInt(pipeMatch[2], 10) || 1);
+    const quantity = parseInt(pipeMatch[2], 10);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return null;
+    }
     const unitPrice = parseNumericToken(pipeMatch[3]);
     const amount = pipeMatch[4]
       ? parseNumericToken(pipeMatch[4])
@@ -640,7 +722,10 @@ function parseLineItemFromText(line: string, pageNumber: number): OcrLineItem | 
   );
   if (multMatch) {
     const description = multMatch[1].trim();
-    const quantity = Math.max(1, parseInt(multMatch[2], 10) || 1);
+    const quantity = parseInt(multMatch[2], 10);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return null;
+    }
     const unitPrice = parseNumericToken(multMatch[3]);
     const amount = multMatch[4]
       ? parseNumericToken(multMatch[4])
@@ -680,12 +765,8 @@ function parseLineItemFromText(line: string, pageNumber: number): OcrLineItem | 
 }
 
 function isPdfBuffer(file: OcrInputFile): boolean {
-  if (file.buffer.length >= 5 && file.buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
-    return true;
-  }
   return (
-    file.type.toLowerCase() === 'application/pdf' ||
-    file.name.toLowerCase().endsWith('.pdf')
+    file.buffer.length >= 5 && file.buffer.subarray(0, 5).toString('ascii') === '%PDF-'
   );
 }
 
@@ -694,9 +775,11 @@ function isPdfBuffer(file: OcrInputFile): boolean {
  * falling back transparently to editable starter items for raster/image-only scans.
  */
 export function parseMultiPageMedicalBillOcr(
-  files: OcrInputFile[]
+  files: OcrInputFile[],
+  options?: { budget?: OcrDecompressionBudget }
 ): MultiPageOcrExtractionResult {
-  const fileNames = files.map((f) => f.name);
+  const budget = options?.budget ?? { remainingBytes: MAX_TOTAL_INFLATE_BYTES };
+  const sanitizedFileNames = files.map((f) => sanitizeOcrFileName(f.name));
   let hospitalName: string | undefined;
   let invoiceNumber: string | undefined;
   let currency = 'USD';
@@ -711,16 +794,16 @@ export function parseMultiPageMedicalBillOcr(
     const currentPageItems: OcrLineItem[] = [];
 
     if (isPdfBuffer(file)) {
-      const lines = extractTextFromPdfBuffer(file.buffer);
+      const lines = extractTextFromPdfBuffer(file.buffer, budget);
       for (const line of lines) {
         if (!invoiceNumber) {
-          const invMatch = line.match(INVOICE_NUM_REGEX);
+          const invMatch = line.slice(0, 200).match(INVOICE_NUM_REGEX);
           if (invMatch) {
             invoiceNumber = invMatch[0].toUpperCase();
           }
         }
 
-        const currMatch = line.match(SUPPORTED_CURRENCIES);
+        const currMatch = line.slice(0, 200).match(SUPPORTED_CURRENCIES);
         if (currMatch && !currencyExplicitlyMatched) {
           if (/currency/i.test(line)) {
             currency = currMatch[1].toUpperCase();
@@ -736,7 +819,7 @@ export function parseMultiPageMedicalBillOcr(
           !/^AFZAL HEALTHCARE - OFFICIAL/i.test(line) &&
           !/^Verified by Afzal Healthcare/i.test(line)
         ) {
-          const hospMatch = line.match(HOSPITAL_LINE_REGEX);
+          const hospMatch = line.slice(0, 200).match(HOSPITAL_LINE_REGEX);
           if (hospMatch) {
             hospitalName = hospMatch[0].trim();
           }
@@ -754,7 +837,7 @@ export function parseMultiPageMedicalBillOcr(
   });
 
   if (extractedItems.length >= 1) {
-    const pages: PageOcrMetadata[] = files.map((file, idx) => {
+    const pages: PageOcrMetadata[] = files.map((_file, idx) => {
       const pageNumber = idx + 1;
       const pageItems = pageItemsMap.get(pageNumber) ?? [];
       const pageSubtotal = Math.round(
@@ -762,7 +845,7 @@ export function parseMultiPageMedicalBillOcr(
       ) / 100;
       return {
         pageNumber,
-        fileName: file.name,
+        fileName: sanitizedFileNames[idx],
         itemsFound: pageItems.length,
         pageSubtotal,
       };
@@ -771,6 +854,66 @@ export function parseMultiPageMedicalBillOcr(
     const totalAmount = Math.round(
       extractedItems.reduce((sum, item) => sum + item.amount, 0) * 100
     ) / 100;
+
+    const warnings: string[] = [];
+    let mathMismatchCount = 0;
+    for (const item of extractedItems) {
+      const expected = Math.round(item.quantity * item.unitPrice * 100) / 100;
+      if (Math.abs(expected - item.amount) > 0.02) {
+        mathMismatchCount += 1;
+        warnings.push(
+          `Line "${item.description.slice(0, 60)}" math mismatch: ${item.quantity} x ${item.unitPrice.toFixed(2)} = ${expected.toFixed(2)}, parsed ${item.amount.toFixed(2)}.`
+        );
+      }
+    }
+
+    if (!currencyExplicitlyMatched) {
+      warnings.push(
+        currencyInferred
+          ? `Currency (${currency}) was inferred rather than explicitly labelled; please verify.`
+          : 'Currency was not detected and defaulted to USD; please verify.'
+      );
+    }
+    if (!invoiceNumber) {
+      warnings.push('Invoice number was not detected; please enter it manually if available.');
+    }
+    if (!hospitalName) {
+      warnings.push('Hospital name was not detected; please verify the provider.');
+    }
+    const emptyPages = pages.filter((p) => p.itemsFound === 0).map((p) => p.pageNumber);
+    if (emptyPages.length > 0) {
+      warnings.push(
+        `No itemized charges were extracted from page(s): ${emptyPages.join(', ')}.`
+      );
+    }
+    if (budget.remainingBytes <= 0) {
+      warnings.push(
+        'PDF decompression budget was reached; some embedded content may have been skipped.'
+      );
+    }
+
+    let score = 0.55;
+    if (hospitalName) score += 0.1;
+    if (invoiceNumber) score += 0.1;
+    if (currencyExplicitlyMatched) {
+      score += 0.08;
+    } else if (currencyInferred) {
+      score += 0.03;
+    }
+    if (mathMismatchCount === 0) {
+      score += 0.07;
+    } else {
+      score -= Math.min(0.25, mathMismatchCount * 0.08);
+    }
+    if (emptyPages.length === 0) {
+      score += 0.05;
+    } else {
+      score -= 0.05;
+    }
+    if (budget.remainingBytes <= 0) {
+      score -= 0.1;
+    }
+    const confidenceScore = Math.round(Math.min(0.95, Math.max(0.35, score)) * 100) / 100;
 
     return {
       hospitalName,
@@ -782,17 +925,18 @@ export function parseMultiPageMedicalBillOcr(
       currency,
       totalAmount,
       items: extractedItems,
-      confidenceScore: 0.94,
+      confidenceScore,
       extractionMode: 'PDF_TEXT',
       pageCount: files.length,
       pages,
-      fileNames,
+      fileNames: sanitizedFileNames,
+      warnings,
     };
   }
 
   // Transparent raster/image fallback: provide editable starter items per page
-  const fallbackItems: OcrLineItem[] = files.map((file, idx) => ({
-    description: `Scanned Page ${idx + 1} (${file.name}) — Enter Charge Description`,
+  const fallbackItems: OcrLineItem[] = files.map((_file, idx) => ({
+    description: `Scanned Page ${idx + 1} (${sanitizedFileNames[idx]}) — Enter Charge Description`,
     quantity: 1,
     unitPrice: 0,
     amount: 0,
@@ -800,12 +944,21 @@ export function parseMultiPageMedicalBillOcr(
     pageNumber: idx + 1,
   }));
 
-  const fallbackPages: PageOcrMetadata[] = files.map((file, idx) => ({
+  const fallbackPages: PageOcrMetadata[] = files.map((_file, idx) => ({
     pageNumber: idx + 1,
-    fileName: file.name,
+    fileName: sanitizedFileNames[idx],
     itemsFound: 1,
     pageSubtotal: 0,
   }));
+
+  const fallbackWarnings: string[] = [
+    'No extractable PDF text layer was found; enter and verify itemized charges manually.',
+  ];
+  if (budget.remainingBytes <= 0) {
+    fallbackWarnings.push(
+      'PDF decompression budget was reached; some embedded content may have been skipped.'
+    );
+  }
 
   return {
     hospitalName,
@@ -815,10 +968,11 @@ export function parseMultiPageMedicalBillOcr(
     currency,
     totalAmount: 0,
     items: fallbackItems,
-    confidenceScore: 0.65,
+    confidenceScore: 0.35,
     extractionMode: 'SCANNED_FALLBACK',
     pageCount: files.length,
     pages: fallbackPages,
-    fileNames,
+    fileNames: sanitizedFileNames,
+    warnings: fallbackWarnings,
   };
 }

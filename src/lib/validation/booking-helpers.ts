@@ -233,3 +233,13 @@ export function isSafeHttpUrl(url: string | null | undefined): boolean {
     return false;
   }
 }
+
+export function isGoogleMeetUrl(url: string | null | undefined): boolean {
+  if (!url || !isSafeHttpUrl(url)) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === 'meet.google.com';
+  } catch {
+    return false;
+  }
+}

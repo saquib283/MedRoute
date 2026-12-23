@@ -44,25 +44,36 @@ const TIMEZONE_COUNTRY_MAP: Record<string, string> = {
   'Asia/Vladivostok': 'RU',
 };
 
+const INVALID_GEO_COUNTRY_CODES = new Set(['XX', 'T1', 'A1', 'A2', 'O1']);
+
+function hasOwn<T extends object>(obj: T, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
 /**
- * Detect user's country from request headers (Server-side)
+ * Detect user's country from request headers (Server-side, display-only heuristic).
  */
 export function detectCountryFromHeaders(headers: Headers): CountryMeta {
-  // Check standard GeoIP proxy headers
-  const countryHeader =
-    headers.get('cf-ipcountry') ||
-    headers.get('x-vercel-ip-country') ||
-    headers.get('x-country-code') ||
-    headers.get('x-geo-country');
+  // Check standard GeoIP proxy headers in priority order
+  const candidates = [
+    headers.get('cf-ipcountry'),
+    headers.get('x-vercel-ip-country'),
+    headers.get('x-country-code'),
+    headers.get('x-geo-country'),
+  ];
 
-  if (countryHeader) {
-    const code = countryHeader.toUpperCase();
-    if (COUNTRIES[code]) {
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const code = raw.trim().toUpperCase();
+    if (!code || !/^[A-Z]{2}$/.test(code) || INVALID_GEO_COUNTRY_CODES.has(code)) {
+      continue;
+    }
+    if (hasOwn(COUNTRIES, code)) {
       return COUNTRIES[code];
     }
   }
 
-  // Fallback to default
+  // Fallback to default display country
   return COUNTRIES['US'] || COUNTRIES['IN'];
 }
 
@@ -76,9 +87,9 @@ export function detectClientCountry(): CountryMeta {
 
   try {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (timeZone && TIMEZONE_COUNTRY_MAP[timeZone]) {
+    if (timeZone && hasOwn(TIMEZONE_COUNTRY_MAP, timeZone)) {
       const code = TIMEZONE_COUNTRY_MAP[timeZone];
-      if (COUNTRIES[code]) return COUNTRIES[code];
+      if (hasOwn(COUNTRIES, code)) return COUNTRIES[code];
     }
 
     // Check timezone prefix
@@ -101,15 +112,20 @@ export function detectClientCountry(): CountryMeta {
 export function resolveCurrency(countryCodeOrNationality?: string): CurrencyCode {
   if (!countryCodeOrNationality) return 'USD';
 
-  const upper = countryCodeOrNationality.toUpperCase();
-  if (COUNTRIES[upper]) {
+  const trimmed = countryCodeOrNationality.trim();
+  if (!trimmed) return 'USD';
+
+  const upper = trimmed.toUpperCase();
+  if (INVALID_GEO_COUNTRY_CODES.has(upper)) return 'USD';
+
+  if (hasOwn(COUNTRIES, upper)) {
     return COUNTRIES[upper].defaultCurrency;
   }
 
-  const fromNat = getCountryForNationality(countryCodeOrNationality);
+  const fromNat = getCountryForNationality(trimmed);
   if (fromNat) return fromNat.defaultCurrency;
 
-  if (SUPPORTED_CURRENCIES[upper]) {
+  if (hasOwn(SUPPORTED_CURRENCIES, upper)) {
     return upper;
   }
 

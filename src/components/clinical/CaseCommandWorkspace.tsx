@@ -30,6 +30,7 @@ import { VisaAndTravelConciergeCard } from '@/components/clinical/VisaAndTravelC
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { PathwayBuilderEditor } from '@/components/clinical/PathwayBuilderEditor';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
+import { useCurrency } from '@/lib/currency/CurrencyContext';
 import {
   formatLocalizedDate,
   localizeEnumLabel,
@@ -338,6 +339,7 @@ export function CaseCommandWorkspace({
   const tErrors = useTranslations('errors');
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
+  const { convert, format } = useCurrency();
 
   const [snapshot, setSnapshot] = useState<LifecycleSnapshotData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -567,6 +569,7 @@ export function CaseCommandWorkspace({
   const hasClearedFitToFly = Boolean(snapshot?.case?.fitToFlyClearance?.isCleared === true);
   const unpaidBillCount = snapshot?.unpaidBillCount ?? 0;
   const unpaidInvoicesCount = snapshot?.unpaidInvoicesCount ?? 0;
+  const totalUnpaidCount = unpaidBillCount + unpaidInvoicesCount;
 
   const currentCaseStatus = snapshot?.case?.status ?? '';
 
@@ -656,17 +659,23 @@ export function CaseCommandWorkspace({
 
   const billMetrics = useMemo(() => {
     const bills = (snapshot?.medicalBills || []).filter((b) => b.status !== 'CANCELLED');
-    const totalAmount = bills.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
-    const paidAmount = bills.reduce((sum, b) => sum + (Number(b.paidAmount) || 0), 0);
-    const remaining = Math.max(0, totalAmount - paidAmount);
+    const totalAmountInr = bills.reduce(
+      (sum, b) => sum + convert(Number(b.totalAmount) || 0, 'INR', b.currency || 'USD'),
+      0
+    );
+    const paidAmountInr = bills.reduce(
+      (sum, b) => sum + convert(Number(b.paidAmount) || 0, 'INR', b.currency || 'USD'),
+      0
+    );
+    const remainingInr = Math.max(0, totalAmountInr - paidAmountInr);
     return {
       count: snapshot?.medicalBills?.length || 0,
       activeCount: bills.length,
-      totalAmount,
-      paidAmount,
-      remaining,
+      totalAmountInr,
+      paidAmountInr,
+      remainingInr,
     };
-  }, [snapshot?.medicalBills]);
+  }, [snapshot?.medicalBills, convert]);
 
   const isDirty = useMemo(() => {
     if (!snapshot) return false;
@@ -1195,10 +1204,10 @@ export function CaseCommandWorkspace({
       if (overrideReason.trim()) {
         details.push({ label: t('confirm.overrideReasonLabel'), value: overrideReason.trim() });
       }
-      if (pendingConfirm.isClosing && unpaidBillCount > 0) {
+      if (pendingConfirm.isClosing && totalUnpaidCount > 0) {
         details.push({
           label: t('confirm.unpaidInvoicesLabel'),
-          value: t('confirm.unpaidOverrideValue', { count: unpaidBillCount }),
+          value: t('confirm.unpaidOverrideValue', { count: totalUnpaidCount }),
         });
       }
 
@@ -1447,9 +1456,9 @@ export function CaseCommandWorkspace({
             <div className="px-3.5 py-2.5 rounded-lg bg-white border border-surface-200 col-span-2 sm:col-span-1">
               <p className="text-xs font-medium text-surface-600">{t('unpaidInvoicesCardLabel')}</p>
               <p className="text-xs font-semibold text-surface-900 mt-0.5 tabular-nums">
-                {unpaidBillCount === 0
+                {totalUnpaidCount === 0
                   ? t('allSettledCount')
-                  : t('pendingCount', { count: unpaidBillCount })}
+                  : t('pendingCount', { count: totalUnpaidCount })}
               </p>
             </div>
           </div>
@@ -1695,13 +1704,13 @@ export function CaseCommandWorkspace({
                   {t('triage.billingGateLabel')}
                 </span>
                 <Badge
-                  variant={unpaidBillCount === 0 ? 'success' : 'warning'}
+                  variant={totalUnpaidCount === 0 ? 'success' : 'warning'}
                   dot
                   size="sm"
                 >
-                  {unpaidBillCount === 0
+                  {totalUnpaidCount === 0
                     ? t('triage.settled')
-                    : t('triage.unpaidCount', { count: unpaidBillCount })}
+                    : t('triage.unpaidCount', { count: totalUnpaidCount })}
                 </Badge>
               </div>
             </div>
@@ -2471,16 +2480,22 @@ export function CaseCommandWorkspace({
                 <span className="text-surface-500">{t('plan.invoicesCountLabel')}</span>
                 <span className="font-semibold text-surface-900">{billMetrics.count}</span>
               </div>
+              {unpaidInvoicesCount > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-surface-500">{t('plan.formalUnpaidLabel')}</span>
+                  <span className="font-semibold text-warning-700">{unpaidInvoicesCount}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-surface-500">{t('plan.totalBilledLabel')}</span>
                 <span className="font-semibold text-surface-900">
-                  ${billMetrics.totalAmount.toLocaleString(intlTag, { minimumFractionDigits: 2 })}
+                  {format(billMetrics.totalAmountInr)}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-surface-500">{t('plan.outstandingLabel')}</span>
                 <span className="font-semibold text-danger-700">
-                  ${billMetrics.remaining.toLocaleString(intlTag, { minimumFractionDigits: 2 })}
+                  {format(billMetrics.remainingInr)}
                 </span>
               </div>
             </div>
@@ -2812,12 +2827,12 @@ export function CaseCommandWorkspace({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant={unpaidBillCount === 0 ? 'success' : 'warning'} dot>
-                  {unpaidBillCount === 0
+                <Badge variant={totalUnpaidCount === 0 ? 'success' : 'warning'} dot>
+                  {totalUnpaidCount === 0
                     ? t('discharge.allSettledBadge')
-                    : unpaidBillCount === 1
+                    : totalUnpaidCount === 1
                     ? t('discharge.unpaidOne')
-                    : t('discharge.unpaidMany', { count: unpaidBillCount })}
+                    : t('discharge.unpaidMany', { count: totalUnpaidCount })}
                 </Badge>
                 <Link
                   href={billingHref}
@@ -2828,13 +2843,20 @@ export function CaseCommandWorkspace({
               </div>
             </div>
 
+            {unpaidInvoicesCount > 0 && (
+              <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-warning-700 shrink-0" aria-hidden="true" />
+                <span>{t('discharge.unpaidFormalInvoicesNotice', { count: unpaidInvoicesCount })}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
               <div className="p-3.5 rounded-lg bg-surface-50 border border-surface-200">
                 <span className="text-xs font-medium text-surface-500 block">
                   {t('discharge.totalInvoiced')}
                 </span>
                 <span className="text-lg font-semibold text-surface-900 mt-1 block">
-                  ${billMetrics.totalAmount.toLocaleString(intlTag, { minimumFractionDigits: 2 })}
+                  {format(billMetrics.totalAmountInr)}
                 </span>
               </div>
               <div className="p-3.5 rounded-lg bg-surface-50 border border-surface-200">
@@ -2842,7 +2864,7 @@ export function CaseCommandWorkspace({
                   {t('discharge.paidToDate')}
                 </span>
                 <span className="text-lg font-semibold text-success-700 mt-1 block">
-                  ${billMetrics.paidAmount.toLocaleString(intlTag, { minimumFractionDigits: 2 })}
+                  {format(billMetrics.paidAmountInr)}
                 </span>
               </div>
               <div className="p-3.5 rounded-lg bg-surface-50 border border-surface-200">
@@ -2850,7 +2872,7 @@ export function CaseCommandWorkspace({
                   {t('discharge.remainingBalance')}
                 </span>
                 <span className="text-lg font-semibold text-danger-700 mt-1 block">
-                  ${billMetrics.remaining.toLocaleString(intlTag, { minimumFractionDigits: 2 })}
+                  {format(billMetrics.remainingInr)}
                 </span>
               </div>
             </div>

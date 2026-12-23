@@ -52,7 +52,7 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
     name: 'Omani Rial',
     symbol: 'OMR',
     flag: '🇴🇲',
-    decimals: 2,
+    decimals: 3,
     symbolPosition: 'prefix',
     spaceAfterSymbol: true,
   },
@@ -70,7 +70,7 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
     name: 'Kuwaiti Dinar',
     symbol: 'KWD',
     flag: '🇰🇼',
-    decimals: 2,
+    decimals: 3,
     symbolPosition: 'prefix',
     spaceAfterSymbol: true,
   },
@@ -79,7 +79,7 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
     name: 'Bahraini Dinar',
     symbol: 'BHD',
     flag: '🇧🇭',
-    decimals: 2,
+    decimals: 3,
     symbolPosition: 'prefix',
     spaceAfterSymbol: true,
   },
@@ -261,6 +261,12 @@ export const COUNTRIES: Record<CountryCode, CountryMeta> = {
 };
 
 /**
+ * ISO-8601 snapshot timestamp for the static DEFAULT_EXCHANGE_RATES fallback table.
+ * Surfaced to clients/operators whenever live DB exchange rates are unavailable.
+ */
+export const DEFAULT_EXCHANGE_RATES_AS_OF = '2026-01-01T00:00:00.000Z';
+
+/**
  * Standard baseline exchange rates against 1 INR (fallback table)
  * Rate: 1 INR = X target currency
  */
@@ -292,9 +298,11 @@ export const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
 };
 
 export function getCurrencyMeta(code: string): CurrencyMeta {
-  const upper = code?.toUpperCase();
+  const upper = code?.trim().toUpperCase();
   return (
-    SUPPORTED_CURRENCIES[upper] || {
+    (upper && Object.prototype.hasOwnProperty.call(SUPPORTED_CURRENCIES, upper)
+      ? SUPPORTED_CURRENCIES[upper]
+      : undefined) || {
       code: upper || 'INR',
       name: upper || 'Indian Rupee',
       symbol: upper === 'INR' ? '₹' : upper || '₹',

@@ -5,7 +5,7 @@
  * Separates USD stay commission economics from INR remittance vouchers under clear view tabs.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Download, Landmark, Receipt } from 'lucide-react';
 import { useCurrency } from '@/lib/currency/CurrencyContext';
@@ -69,6 +69,8 @@ interface FinancePayload {
     completedGrossUsd: number;
     completedNetUsd: number;
     totalSettledInr: number;
+    totalSettledUsd?: number;
+    totalSettledByCurrency?: Record<string, number>;
     totalsByCurrency?: Record<
       string,
       { gross: number; commission: number; netPayable: number; count: number }
@@ -88,6 +90,14 @@ function escapeCsvCell(value: string | number): string {
   return safe;
 }
 
+function formatLocalDateStamp(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export default function HotelFinancePage() {
   const locale = useLocale();
   const t = useTranslations('portals.hotel.finance');
@@ -99,6 +109,15 @@ export default function HotelFinancePage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'ledger' | 'vouchers'>('ledger');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<'ACTIVE' | 'CANCELLED' | 'ALL'>('ALL');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadFinance = useCallback(async () => {
     setLoading(true);
@@ -106,6 +125,7 @@ export default function HotelFinancePage() {
     try {
       const res = await fetch('/api/v1/hotel/finance');
       const json = await res.json().catch(() => ({}));
+      if (!mountedRef.current) return;
       if (res.ok && json.success && json.data) {
         setData(json.data as FinancePayload);
       } else {
@@ -114,45 +134,80 @@ export default function HotelFinancePage() {
         toast.error(msg);
       }
     } catch {
+      if (!mountedRef.current) return;
       const msg = t('networkError');
       setErrorMessage(msg);
       toast.error(msg);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [t, tErrors]);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/v1/hotel/finance')
-      .then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => ({})) }))
-      .then(({ ok, json }) => {
-        if (!active) return;
-        if (ok && json.success && json.data) {
-          setData(json.data as FinancePayload);
-        } else {
-          const msg = translateApiError(json.error, tErrors, t('loadError'));
-          setErrorMessage(msg);
-          toast.error(msg);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          const msg = t('networkError');
-          setErrorMessage(msg);
-          toast.error(msg);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [t, tErrors]);
+    const timer = setTimeout(() => {
+      void loadFinance();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadFinance]);
+
+  const filteredBookings = useMemo(() => {
+    if (!data) return [];
+    if (bookingStatusFilter === 'ACTIVE') {
+      return data.bookings.filter((b) => b.status !== 'CANCELLED');
+    }
+    if (bookingStatusFilter === 'CANCELLED') {
+      return data.bookings.filter((b) => b.status === 'CANCELLED');
+    }
+    return data.bookings;
+  }, [data, bookingStatusFilter]);
 
   const handleExportCsv = () => {
     if (!data) return;
+    if (activeTab === 'vouchers') {
+      if (data.settlements.length === 0) {
+        toast.info(t('vouchersEmptyTitle'));
+        return;
+      }
+      const headers = [
+        t('colVoucherNo'),
+        t('colInvoiceRef'),
+        t('colGrossAmount'),
+        t('colCommission'),
+        t('colNetPayable'),
+        t('colUtrRef'),
+        t('colStatus'),
+        'Currency',
+        'Paid Date',
+      ];
+      const rows = data.settlements.map((s) => [
+        escapeCsvCell(s.settlementNumber),
+        escapeCsvCell(s.invoiceRef || ''),
+        escapeCsvCell((s.grossAmount ?? 0).toFixed(2)),
+        escapeCsvCell(`${s.commissionRate}% (${(s.commissionAmount ?? 0).toFixed(2)})`),
+        escapeCsvCell((s.netPayable ?? 0).toFixed(2)),
+        escapeCsvCell(s.paymentReference || ''),
+        escapeCsvCell(s.status),
+        escapeCsvCell((s.currency || 'INR').toUpperCase()),
+        escapeCsvCell(s.paidAt ? new Date(s.paidAt).toISOString().slice(0, 10) : ''),
+      ]);
+      const csv = `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n')}`;
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hotel-settlement-vouchers-${formatLocalDateStamp()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t('exportSuccessToast'));
+      return;
+    }
+
+    if (filteredBookings.length === 0) {
+      toast.info(t('ledgerEmptyTitle'));
+      return;
+    }
     const headers = [
       t('csvHeaders.bookingNo'),
       t('csvHeaders.guestName'),
@@ -166,7 +221,7 @@ export default function HotelFinancePage() {
       t('csvHeaders.commissionUsd'),
       t('csvHeaders.netUsd'),
     ];
-    const rows = data.bookings.map((b) => [
+    const rows = filteredBookings.map((b) => [
       escapeCsvCell(b.bookingNo),
       escapeCsvCell(b.patient.user.fullName),
       escapeCsvCell(b.patient.nationality),
@@ -184,7 +239,7 @@ export default function HotelFinancePage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hotel-commission-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `hotel-commission-ledger-${formatLocalDateStamp()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -224,11 +279,9 @@ export default function HotelFinancePage() {
   }
 
   const { hotel, summary, bookings, settlements } = data;
-  const settledInrCount =
-    summary.totalsByCurrency?.INR?.count ??
-    settlements.filter(
-      (s) => s.status === 'PROCESSED' && (s.currency || 'INR').toUpperCase() === 'INR'
-    ).length;
+  const settledBuckets = Object.entries(summary.totalsByCurrency || {});
+  const totalProcessedCount = settledBuckets.reduce((sum, [, b]) => sum + b.count, 0);
+  const cancelledBookingCount = bookings.filter((b) => b.status === 'CANCELLED').length;
 
   return (
     <div className="space-y-6">
@@ -327,28 +380,59 @@ export default function HotelFinancePage() {
           </div>
         </div>
 
-        {/* Distinct INR Settlement Card */}
+        {/* Multi-Currency Processed Settlements Card (shows ALL processed currencies, never hides USD) */}
         <div className="xl:col-span-3 bg-primary-50/40 border border-surface-200 rounded-lg overflow-hidden flex flex-col justify-between">
           <div className="px-5 py-2.5 bg-surface-50 border-b border-surface-200 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-surface-700">
               {t('inrSectionTitle')}
             </span>
-            <span className="text-xs font-mono font-medium text-primary-700">INR</span>
+            <span className="text-xs font-mono font-medium text-primary-700 tabular-nums">
+              {settledBuckets.length > 0 ? settledBuckets.map(([c]) => c).join(' / ') : 'INR'}
+            </span>
           </div>
-          <div className="px-5 py-4 flex items-center justify-between gap-3 flex-1">
-            <div>
+          <div className="px-5 py-4 flex items-start justify-between gap-3 flex-1">
+            <div className="space-y-2 min-w-0 flex-1">
               <p className="text-xs font-medium text-surface-600">{t('settledTotalLabel')}</p>
-              <div className="mt-1.5">
+              {settledBuckets.length > 0 ? (
+                <div className="space-y-1.5">
+                  {settledBuckets.map(([code, bucket]) => (
+                    <div key={code} className="flex items-baseline justify-between gap-2">
+                      <PriceTag
+                        amountInINR={bucket.netPayable}
+                        sourceCurrency={code}
+                        currency={code}
+                        showCode
+                        size={settledBuckets.length === 1 ? 'lg' : 'sm'}
+                      />
+                      <span className="text-xs text-surface-500 tabular-nums shrink-0">
+                        {bucket.count}
+                      </span>
+                    </div>
+                  ))}
+                  {settledBuckets.length > 1 && (
+                    <p className="text-xs text-surface-600 pt-1 border-t border-surface-200 tabular-nums">
+                      ≈{' '}
+                      <PriceTag
+                        amountInINR={summary.totalSettledInr}
+                        sourceCurrency="INR"
+                        currency="INR"
+                        showCode
+                        size="xs"
+                      />
+                    </p>
+                  )}
+                </div>
+              ) : (
                 <PriceTag
-                  amountInINR={summary.totalSettledInr}
+                  amountInINR={0}
                   sourceCurrency="INR"
                   currency="INR"
                   showCode
                   size="lg"
                 />
-              </div>
-              <p className="text-xs text-surface-600 mt-1">
-                {t('vouchersSubProcessed', { count: settledInrCount })}
+              )}
+              <p className="text-xs text-surface-600">
+                {t('vouchersSubProcessed', { count: totalProcessedCount })}
               </p>
             </div>
             <div className="p-2.5 rounded-md bg-white border border-surface-200 text-primary-700 shrink-0" aria-hidden="true">
@@ -384,10 +468,27 @@ export default function HotelFinancePage() {
 
         {activeTab === 'ledger' ? (
           <TabPanel>
-            <div className="px-5 py-3.5 bg-surface-50 border-b border-surface-200">
-              <p className="text-xs text-surface-600">{t('ledgerSubtitle')}</p>
+            <div className="px-5 py-3.5 bg-surface-50 border-b border-surface-200 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-surface-600">
+                {t('ledgerSubtitle')}
+                {cancelledBookingCount > 0 && bookingStatusFilter !== 'ACTIVE'
+                  ? ` (${cancelledBookingCount} cancelled excluded from totals)`
+                  : ''}
+              </p>
+              <Tabs
+                variant="pills"
+                activeTab={bookingStatusFilter}
+                onChange={(val) => setBookingStatusFilter(val as 'ACTIVE' | 'CANCELLED' | 'ALL')}
+                tabs={[
+                  { id: 'ALL', label: 'All', badge: bookings.length },
+                  { id: 'ACTIVE', label: 'Active', badge: bookings.length - cancelledBookingCount },
+                  ...(cancelledBookingCount > 0
+                    ? [{ id: 'CANCELLED', label: 'Cancelled', badge: cancelledBookingCount }]
+                    : []),
+                ]}
+              />
             </div>
-            {bookings.length === 0 ? (
+            {filteredBookings.length === 0 ? (
               <div className="p-6">
                 <EmptyState title={t('ledgerEmptyTitle')} description={t('ledgerEmptyDesc')} />
               </div>
@@ -405,7 +506,7 @@ export default function HotelFinancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {bookings.map((b) => (
+                  {filteredBookings.map((b) => (
                     <TableRow key={b.id}>
                       <TableCell dataLabel={t('colBooking')} className="py-3.5">
                         <div>
@@ -488,6 +589,7 @@ export default function HotelFinancePage() {
                     <TableHead align="end">{t('colCommission')}</TableHead>
                     <TableHead align="end">{t('colNetPayable')}</TableHead>
                     <TableHead>{t('colUtrRef')}</TableHead>
+                    <TableHead>Paid Date</TableHead>
                     <TableHead>{t('colStatus')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -540,6 +642,9 @@ export default function HotelFinancePage() {
                         ) : (
                           <span>—</span>
                         )}
+                      </TableCell>
+                      <TableCell dataLabel="Paid Date" className="py-3.5 text-xs text-surface-600 tabular-nums">
+                        {s.paidAt ? formatLocalizedDate(s.paidAt, locale, 'short') : '—'}
                       </TableCell>
                       <TableCell dataLabel={t('colStatus')} className="py-3.5">
                         <StatusBadge status={s.status} size="sm" />

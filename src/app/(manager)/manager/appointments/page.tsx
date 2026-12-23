@@ -27,6 +27,7 @@ import { APPOINTMENT_MODES } from '@/lib/constants';
 import {
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
+  isGoogleMeetUrl,
   isSafeHttpUrl,
 } from '@/lib/validation/booking-helpers';
 import {
@@ -70,6 +71,7 @@ interface Appointment {
   appointmentType: AppointmentType;
   mode?: string;
   meetingUrl?: string | null;
+  meetingProvider?: string | null;
   interpreterLanguage?: string | null;
   scheduledAt: string;
   status: AppointmentStatus;
@@ -107,6 +109,8 @@ export default function AppointmentsManager() {
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
+  const [googleMeetConfigured, setGoogleMeetConfigured] = useState(false);
+  const [generatingMeet, setGeneratingMeet] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Tab Filtering & Search
@@ -154,6 +158,7 @@ export default function AppointmentsManager() {
           const metaData = await metaRes.json();
           setAppointments(apptsData.appointments);
           setHospitals(metaData.hospitals);
+          setGoogleMeetConfigured(Boolean(metaData.googleMeetConfigured));
         }
       } catch (err) {
         console.error('Failed to load appointments metadata:', err);
@@ -177,14 +182,38 @@ export default function AppointmentsManager() {
       });
 
       if (res.ok) {
+        const resData = await res.json().catch(() => null);
+        const updated = resData?.appointment as
+          | {
+              status?: AppointmentStatus;
+              meetingUrl?: string | null;
+              meetingProvider?: string | null;
+            }
+          | undefined;
         setAppointments((prev) =>
-          prev.map((a) => (a.id === appointmentId ? { ...a, status } : a))
+          prev.map((a) =>
+            a.id === appointmentId
+              ? {
+                  ...a,
+                  status: updated?.status ?? status,
+                  ...(updated?.meetingUrl !== undefined
+                    ? { meetingUrl: updated.meetingUrl }
+                    : {}),
+                  ...(updated?.meetingProvider !== undefined
+                    ? { meetingProvider: updated.meetingProvider }
+                    : {}),
+                }
+              : a
+          )
         );
         toast.success(
           tAdminAppts('markedStatusToast', {
             status: localizeEnumLabel(status, tEnums, 'status'),
           })
         );
+        if (resData?.meetSync?.status === 'failed') {
+          toast.warning(t('rescheduleModal.meetSyncFailed'));
+        }
       } else {
         const errData = await res.json().catch(() => null);
         toast.error(translateApiError(errData, tErrors, tAdminAppts('updateFailed')));
@@ -205,8 +234,13 @@ export default function AppointmentsManager() {
     setSubmitting(true);
 
     const hasNewDate = Boolean(rescheduleDateStr);
+    const trimmedUrl = editMeetingUrl.trim();
+    const shouldSendMeetingUrl =
+      editMode === APPOINTMENT_MODES.IN_PERSON
+        ? true
+        : Boolean(trimmedUrl) || Boolean(reschedulingAppt.meetingUrl && !trimmedUrl);
     const normalizedMeetingUrl =
-      editMode === APPOINTMENT_MODES.TELECONSULTATION ? editMeetingUrl.trim() || null : null;
+      editMode === APPOINTMENT_MODES.TELECONSULTATION ? trimmedUrl || null : null;
     const normalizedInterpreter = editInterpreterLanguage.trim() || null;
 
     try {
@@ -216,7 +250,7 @@ export default function AppointmentsManager() {
         body: JSON.stringify({
           appointmentId: reschedulingAppt.id,
           mode: editMode,
-          meetingUrl: normalizedMeetingUrl,
+          ...(shouldSendMeetingUrl ? { meetingUrl: normalizedMeetingUrl } : {}),
           interpreterLanguage: normalizedInterpreter,
           ...(hasNewDate
             ? {
@@ -235,6 +269,7 @@ export default function AppointmentsManager() {
               status?: AppointmentStatus;
               mode?: string;
               meetingUrl?: string | null;
+              meetingProvider?: string | null;
               interpreterLanguage?: string | null;
             }
           | undefined;
@@ -247,7 +282,12 @@ export default function AppointmentsManager() {
                   meetingUrl:
                     updated?.meetingUrl !== undefined
                       ? updated.meetingUrl
-                      : normalizedMeetingUrl,
+                      : shouldSendMeetingUrl
+                      ? normalizedMeetingUrl
+                      : a.meetingUrl,
+                  ...(updated?.meetingProvider !== undefined
+                    ? { meetingProvider: updated.meetingProvider }
+                    : {}),
                   interpreterLanguage:
                     updated?.interpreterLanguage !== undefined
                       ? updated.interpreterLanguage
@@ -265,6 +305,9 @@ export default function AppointmentsManager() {
         toast.success(
           hasNewDate ? tAdminAppts('rescheduleSuccess') : tDocAppts('updatedToast')
         );
+        if (data?.meetSync?.status === 'failed') {
+          toast.warning(t('rescheduleModal.meetSyncFailed'));
+        }
         setReschedulingAppt(null);
         setRescheduleDateStr('');
         setEditMeetingUrl('');
@@ -282,6 +325,55 @@ export default function AppointmentsManager() {
       toast.error(msg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleGenerateGoogleMeet = async () => {
+    if (!reschedulingAppt) return;
+    setFormError('');
+    setGeneratingMeet(true);
+    try {
+      const res = await fetch('/api/v1/manager/appointments', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appointmentId: reschedulingAppt.id,
+          mode: APPOINTMENT_MODES.TELECONSULTATION,
+          generateMeet: true,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.meetSync?.status === 'synced' && data?.appointment?.meetingUrl) {
+        const nextUrl = data.appointment.meetingUrl as string;
+        setEditMeetingUrl(nextUrl);
+        setAppointments((prev) =>
+          prev.map((a) =>
+            a.id === reschedulingAppt.id
+              ? {
+                  ...a,
+                  mode: APPOINTMENT_MODES.TELECONSULTATION,
+                  meetingUrl: nextUrl,
+                  meetingProvider: data.appointment.meetingProvider ?? 'GOOGLE_MEET',
+                }
+              : a
+          )
+        );
+        toast.success(t('rescheduleModal.meetGeneratedToast'));
+      } else if (data?.meetSync?.status === 'not_configured') {
+        const msg = t('rescheduleModal.meetNotConfigured');
+        setFormError(msg);
+        toast.error(msg);
+      } else {
+        const msg = data?.meetSync?.message || t('rescheduleModal.meetSyncFailed');
+        setFormError(msg);
+        toast.error(msg);
+      }
+    } catch {
+      const msg = t('rescheduleModal.errNetwork');
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setGeneratingMeet(false);
     }
   };
 
@@ -613,8 +705,8 @@ export default function AppointmentsManager() {
                               href={appt.meetingUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              aria-label={t('joinVideoBtn')}
-                              title={t('joinVideoBtn')}
+                              aria-label={isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideoBtn')}
+                              title={isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideoBtn')}
                               className="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2.5 rounded-md border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-medium transition-colors"
                             >
                               <Video className="w-3.5 h-3.5" aria-hidden="true" />
@@ -753,13 +845,43 @@ export default function AppointmentsManager() {
           />
 
           {editMode === APPOINTMENT_MODES.TELECONSULTATION && (
-            <Input
-              label={t('rescheduleModal.urlLabel')}
-              type="url"
-              placeholder={t('rescheduleModal.urlPlaceholder')}
-              value={editMeetingUrl}
-              onChange={(e) => setEditMeetingUrl(e.target.value)}
-            />
+            <div className="space-y-2.5">
+              <Input
+                label={t('rescheduleModal.urlLabel')}
+                type="url"
+                placeholder={t('rescheduleModal.urlPlaceholder')}
+                value={editMeetingUrl}
+                onChange={(e) => setEditMeetingUrl(e.target.value)}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                {googleMeetConfigured ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    isLoading={generatingMeet}
+                    disabled={generatingMeet || submitting}
+                    onClick={() => void handleGenerateGoogleMeet()}
+                  >
+                    <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('rescheduleModal.generateMeetBtn')}</span>
+                  </Button>
+                ) : (
+                  <span className="text-surface-500">
+                    {t('bookModal.googleMeetManualNote')}
+                  </span>
+                )}
+                <a
+                  href="https://meet.google.com/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-primary-700 font-medium transition-colors"
+                >
+                  <span>{t('bookModal.openGoogleMeet')}</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
           )}
 
           <Input

@@ -152,8 +152,10 @@ export async function POST(request: NextRequest) {
         status: true,
         hospitalId: true,
         hospitalQuotes: {
-          where: { hospitalId },
-          select: { id: true },
+          where: {
+            OR: [{ hospitalId }, { status: 'ACCEPTED_BY_PATIENT' }],
+          },
+          select: { id: true, hospitalId: true, status: true },
         },
         appointments: {
           where: { hospitalId, status: { not: 'CANCELLED' } },
@@ -175,12 +177,20 @@ export async function POST(request: NextRequest) {
 
     const isLinkedToHospital =
       existingCase.hospitalId === hospitalId ||
-      existingCase.hospitalQuotes.length > 0 ||
+      existingCase.hospitalQuotes.some((q) => q.hospitalId === hospitalId) ||
       existingCase.appointments.length > 0 ||
       existingCase.treatmentPlans.length > 0 ||
       existingCase.visaAssistances.length > 0;
     if (authUser.role !== 'ADMIN' && !isLinkedToHospital) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Case is not assigned or referred to your hospital', 403);
+    }
+
+    if (existingCase.hospitalQuotes.some((q) => q.status === 'ACCEPTED_BY_PATIENT')) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'Cannot submit a new quote because this case already has an accepted hospital quote',
+        409
+      );
     }
 
     if (doctorId) {

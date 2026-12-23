@@ -891,7 +891,8 @@
         "keepBtn": "Оставить приём",
         "confirmBtn": "Подтвердить отмену"
       },
-      "retry": "Повторить"
+      "retry": "Повторить",
+      "joinGoogleMeet": "Подключиться в Google Meet"
     },
     "patients": {
       "title": "Мои пациенты",
@@ -1351,7 +1352,11 @@
         "errMissingFields": "Укажите клинику, врача и время приёма.",
         "errCreateFailed": "Не удалось назначить приём.",
         "errCreateNet": "Ошибка при регистрации приёма.",
-        "caseLabel": "Кейс"
+        "caseLabel": "Кейс",
+        "googleMeetAutoNote": "Оставьте поле ссылки пустым, чтобы автоматически создать встречу Google Meet и отправить приглашения (без медицинских данных).",
+        "googleMeetManualNote": "Автоматическое создание Google Meet ещё не настроено. Создайте ссылку вручную в Google Meet или оставьте поле пустым.",
+        "openGoogleMeet": "Открыть Google Meet",
+        "meetSyncFailed": "Приём сохранён, но не удалось создать ссылку Google Meet. Повторите попытку или вставьте ссылку вручную."
       },
       "rescheduleModal": {
         "title": "Обновить видеоконсультацию и расписание",
@@ -1367,7 +1372,11 @@
         "saveBtn": "Сохранить изменения",
         "cancelBtn": "Отмена",
         "errUpdateFailed": "Не удалось обновить приём.",
-        "errNetwork": "Ошибка сети при обновлении приёма. Попробуйте ещё раз."
+        "errNetwork": "Ошибка сети при обновлении приёма. Попробуйте ещё раз.",
+        "generateMeetBtn": "Создать ссылку Google Meet",
+        "meetGeneratedToast": "Ссылка Google Meet создана, приглашения в календарь отправлены.",
+        "meetNotConfigured": "Интеграция Google Workspace Meet ещё не настроена на этом сервере.",
+        "meetSyncFailed": "Не удалось синхронизировать Google Meet. Повторите попытку или вставьте ссылку вручную."
       },
       "cancelModal": {
         "title": "Отменить приём",
@@ -1390,7 +1399,8 @@
         "actionComplete": "Отметить приём завершённым",
         "btnConfirm": "Подтвердить приём",
         "btnComplete": "Завершить"
-      }
+      },
+      "joinGoogleMeet": "Подключиться в Google Meet"
     },
     "billing": {
       "loading": "Загрузка раздела счетов...",
@@ -1446,7 +1456,14 @@
         "PHARMACY": "Аптека и импланты",
         "DIAGNOSTICS": "Диагностика и анализы",
         "CONSULTATION": "Консультация врача",
-        "ADMIN_SERVICE": "Административная услуга"
+        "ADMIN_SERVICE": "Административная услуга",
+        "GENERAL": "Общее лечение",
+        "ICU_CARE": "Реанимация и наблюдение",
+        "LABS": "Лабораторные анализы",
+        "IMPLANT": "Импланты и материалы",
+        "ANESTHESIA": "Анестезия",
+        "REHAB": "Физиотерапия и реабилитация",
+        "ACCOMMODATION": "Проживание в отеле"
       },
       "statuses": {
         "PAID": "Оплачен полностью",
@@ -1491,7 +1508,8 @@
         "savingBtn": "Сохранение изменений...",
         "saveBtn": "Сохранить оплату и статус",
         "downloadOfficialPdf": "Скачать официальный PDF-счёт",
-        "closeBtn": "Закрыть"
+        "closeBtn": "Закрыть",
+        "dueDateLabel": "Срок: {date}"
       },
       "createModal": {
         "title": "Создание медицинского счёта пациента",
@@ -1554,7 +1572,8 @@
         "backBtn": "Назад",
         "creatingBtn": "Формирование счёта...",
         "issueBtn": "Выставить медицинский счёт",
-        "ocrFallbackTitleDefault": "Многостраничный медицинский счёт клиники"
+        "ocrFallbackTitleDefault": "Многостраничный медицинский счёт клиники",
+        "multiFileNotice": "Просканировано файлов: {count}; к счёту прикреплён {fileName}."
       },
       "validation": {
         "title": "Ошибка проверки",
@@ -1563,7 +1582,13 @@
         "descReq": "Укажите описание для каждой позиции счёта.",
         "paidInvalid": "Депозит не может быть отрицательным или превышать общую сумму позиций.",
         "incrementPositive": "Сумма поступающего платежа должна быть положительной.",
-        "incrementExceeds": "Платёж не может превышать остаток задолженности ({amount})."
+        "incrementExceeds": "Платёж не может превышать остаток задолженности ({amount}).",
+        "qtyPositive": "Количество по каждой позиции должно быть целым числом не меньше 1.",
+        "pricePositive": "Цена единицы по каждой позиции должна быть больше нуля.",
+        "paidStatusMismatch": "Чтобы выбрать статус «Оплачен», внесённая сумма должна равняться итогу.",
+        "partialStatusMismatch": "Для статуса «Частично оплачен» укажите аванс больше нуля.",
+        "paidAtRequired": "Укажите дату оплаты.",
+        "rejectReasonRequired": "Укажите причину перед отклонением заявки."
       },
       "toasts": {
         "ocrFallbackWarn": "Загружен скан — проверьте и введите суммы по позициям вручную.",
@@ -1608,6 +1633,80 @@
         "amountPayment": "Платёж {paid} (Всего: {total})",
         "amountBalance": "{total} (Остаток: {remaining})",
         "patientCaseShort": "{patient} (Случай #{caseShort})"
+      },
+      "retryBtn": "Повторить",
+      "activeCaseFilter": "Фильтр по кейсу #{caseShort}",
+      "showAllCasesBtn": "Показать все",
+      "tabBills": "Медицинские счета",
+      "tabInvoices": "Счета-фактуры",
+      "tabClaims": "Заявки об оплате",
+      "invoicesTab": {
+        "heading": "Счета-фактуры и этапы оплаты",
+        "subtitle": "Управляйте счетами, отправляйте черновики пациентам и фиксируйте оплаты.",
+        "emptyTitle": "Счета-фактуры не найдены",
+        "emptyDesc": "Сформированные счета по вашим кейсам появятся здесь.",
+        "colInvoiceNo": "Счёт №",
+        "colCasePatient": "Пациент и кейс",
+        "colType": "Тип / Этап",
+        "colTotal": "Итого",
+        "colPaidDue": "Оплачено / Остаток",
+        "colStatus": "Статус",
+        "colDueDate": "Срок оплаты",
+        "colActions": "Действия",
+        "markSentBtn": "Отправить",
+        "recordPaymentBtn": "Внести оплату",
+        "cancelInvoiceBtn": "Отменить",
+        "confirmMarkSentTitle": "Отправить счёт пациенту?",
+        "confirmMarkSentMsg": "После отправки счёт {invoiceNo} станет доступен пациенту для оплаты.",
+        "confirmCancelTitle": "Отменить счёт?",
+        "confirmCancelMsg": "Отменить счёт {invoiceNo}? Отменённые счета исключаются из итогов.",
+        "payModalTitle": "Внести оплату по счёту",
+        "payModalSubtitle": "Счёт {invoiceNo} · Остаток к оплате: {due}",
+        "amountLabel": "Сумма оплаты ({currency})",
+        "methodLabel": "Способ оплаты",
+        "refLabel": "Референс / UTR (необязательно)",
+        "refPlaceholder": "например, UTR-2026-001",
+        "paidAtLabel": "Дата оплаты",
+        "notesLabel": "Комментарий (необязательно)",
+        "submitPayBtn": "Сохранить оплату",
+        "confirmPayTitle": "Подтвердить оплату по счёту?",
+        "confirmPayMsg": "Запись обновит остаток по счёту и статус оплаты кейса.",
+        "paymentSuccess": "Оплата по счёту {invoiceNo} записана.",
+        "statusUpdated": "Статус счёта {invoiceNo}: {status}.",
+        "loadFailed": "Не удалось загрузить счета-фактуры.",
+        "methods": {
+          "BANK_TRANSFER": "Банковский перевод",
+          "INTERNATIONAL_WIRE": "Международный перевод (SWIFT)",
+          "CARD": "Карта",
+          "UPI": "UPI",
+          "CASH": "Наличные"
+        }
+      },
+      "claimsTab": {
+        "heading": "Заявки пациентов об оплате",
+        "subtitle": "Проверьте банковские переводы и гарантии страховой до зачисления.",
+        "emptyTitle": "Заявок об оплате пока нет",
+        "emptyDesc": "Когда пациенты отправят референс перевода или страховки, он появится здесь.",
+        "colRef": "Референс",
+        "colPatient": "Пациент",
+        "colTarget": "Счёт / Билл",
+        "colAmount": "Сумма",
+        "colMethod": "Способ",
+        "colStatus": "Статус",
+        "colSubmitted": "Дата подачи",
+        "colActions": "Действия",
+        "approveBtn": "Одобрить",
+        "rejectBtn": "Отклонить",
+        "approveTitle": "Одобрить заявку об оплате?",
+        "approveMsg": "Подтвердить получение {amount} (Ref: {ref}) и зачислить на баланс.",
+        "rejectTitle": "Отклонить заявку об оплате?",
+        "rejectMsg": "Отклонить заявку на {amount} (Ref: {ref}). Укажите причину.",
+        "reviewNotesLabel": "Комментарий проверки",
+        "reviewNotesPlaceholder": "Примечание по банку или причина отказа...",
+        "approveSuccess": "Заявка одобрена, сумма зачислена.",
+        "rejectSuccess": "Заявка об оплате отклонена.",
+        "loadFailed": "Не удалось загрузить заявки об оплате.",
+        "actionFailed": "Не удалось обработать заявку."
       }
     },
     "transfers": {

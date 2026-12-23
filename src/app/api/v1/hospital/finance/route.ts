@@ -2,16 +2,54 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { BASE_CURRENCY, DEFAULT_EXCHANGE_RATES } from '@/lib/currency/currencies';
 import { resolveScopedHospitalContext } from '@/lib/hospital/hospital-scope';
 import {
   convertCurrencyAmount,
-  loadExchangeRates,
   roundCurrencyAmount,
 } from '@/lib/services/billing.service';
 
+const HOSPITAL_LINE_ITEM_CATEGORIES = new Set([
+  'PROCEDURE',
+  'ROOM',
+  'TREATMENT',
+  'ICU',
+  'SURGERY',
+  'DIAGNOSTICS',
+  'MEDICATION',
+  'CONSULTATION',
+]);
+
+async function loadBaseExchangeRates(): Promise<Record<string, number>> {
+  const rates: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, [BASE_CURRENCY]: 1 };
+  try {
+    if (typeof prisma?.exchangeRate?.findMany === 'function') {
+      const dbRates = await prisma.exchangeRate.findMany({
+        select: { toCurrency: true, rate: true },
+      });
+      if (Array.isArray(dbRates)) {
+        for (const row of dbRates) {
+          const code = row.toCurrency?.toUpperCase();
+          const numRate = Number(row.rate);
+          if (code && Number.isFinite(numRate) && numRate > 0) {
+            rates[code] = code === BASE_CURRENCY ? 1 : numRate;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Hospital Finance FX] Falling back to DEFAULT_EXCHANGE_RATES:', err);
+  }
+  return rates;
+}
+
 export async function GET(request: NextRequest) {
   try {
-    const { context, error } = await resolveScopedHospitalContext(request);
+    const requestedHospitalId = new URL(request.url).searchParams.get('hospitalId');
+    const { context, error } = await resolveScopedHospitalContext(request, {
+      explicitHospitalId: requestedHospitalId,
+      requireActive: true,
+    });
     if (error || !context) return error!;
 
     const { hospitalId, hospital } = context;
@@ -25,12 +63,17 @@ export async function GET(request: NextRequest) {
         id: true,
         invoiceNumber: true,
         subtotal: true,
-        totalAmount: true,
         currency: true,
         commissionRate: true,
         commissionAmount: true,
         status: true,
         issuedAt: true,
+        lineItems: {
+          select: {
+            category: true,
+            totalPrice: true,
+          },
+        },
         case: {
           select: {
             patient: {
@@ -40,10 +83,6 @@ export async function GET(request: NextRequest) {
               },
             },
           },
-        },
-        payments: {
-          select: { paidAt: true },
-          take: 1,
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -66,37 +105,62 @@ export async function GET(request: NextRequest) {
               commissionAmount: true,
               netPayable: true,
               currency: true,
+              paymentReference: true,
               paidAt: true,
             },
           })
         : [];
     const settlementByInvoiceId = new Map(settlements.map((s) => [s.invoiceId, s]));
 
-    const defaultCommissionRate = Number(hospital.commissionRate || 10);
+    const defaultCommissionRate =
+      hospital.commissionRate !== null &&
+      hospital.commissionRate !== undefined &&
+      Number.isFinite(Number(hospital.commissionRate))
+        ? Number(hospital.commissionRate)
+        : 10;
 
     const ledger = invoices.map((inv) => {
       const settlement = settlementByInvoiceId.get(inv.id);
-      const currency = (inv.currency || settlement?.currency || 'INR').toUpperCase();
-      const grossAmount = roundCurrencyAmount(Number(inv.totalAmount));
-      const commissionBase =
-        inv.subtotal !== null && inv.subtotal !== undefined
-          ? Number(inv.subtotal)
-          : grossAmount;
-      const effectiveRate = Number(
-        settlement?.commissionRate ?? inv.commissionRate ?? defaultCommissionRate
-      );
-      const commissionAmount = roundCurrencyAmount(
-        settlement?.commissionAmount !== null && settlement?.commissionAmount !== undefined
-          ? Number(settlement.commissionAmount)
-          : inv.commissionAmount !== null && inv.commissionAmount !== undefined
-            ? Number(inv.commissionAmount)
-            : commissionBase * (effectiveRate / 100)
-      );
-      const netPayableToHospital = roundCurrencyAmount(
-        settlement?.netPayable !== null && settlement?.netPayable !== undefined
-          ? Number(settlement.netPayable)
-          : grossAmount - commissionAmount
-      );
+      const currency = (settlement?.currency || inv.currency || 'INR').toUpperCase();
+
+      let grossAmount: number;
+      let effectiveRate: number;
+      let commissionAmount: number;
+      let netPayableToHospital: number;
+
+      if (settlement) {
+        grossAmount = roundCurrencyAmount(Number(settlement.grossAmount));
+        effectiveRate = Number(settlement.commissionRate);
+        commissionAmount = roundCurrencyAmount(Number(settlement.commissionAmount));
+        netPayableToHospital = roundCurrencyAmount(Number(settlement.netPayable));
+      } else {
+        const hospitalItemsTotal = (inv.lineItems ?? []).reduce((sum, item) => {
+          const cat = (item.category || '').toUpperCase();
+          return HOSPITAL_LINE_ITEM_CATEGORIES.has(cat) ? sum + Number(item.totalPrice) : sum;
+        }, 0);
+        grossAmount = roundCurrencyAmount(hospitalItemsTotal);
+        effectiveRate =
+          inv.commissionRate !== null &&
+          inv.commissionRate !== undefined &&
+          Number.isFinite(Number(inv.commissionRate))
+            ? Number(inv.commissionRate)
+            : defaultCommissionRate;
+        const rawSubtotal =
+          inv.subtotal !== null && inv.subtotal !== undefined ? Number(inv.subtotal) : null;
+        const isPureHospitalInvoice =
+          grossAmount > 0 && rawSubtotal !== null && Math.abs(rawSubtotal - grossAmount) < 0.01;
+        commissionAmount = roundCurrencyAmount(
+          grossAmount <= 0
+            ? 0
+            : isPureHospitalInvoice &&
+                inv.commissionAmount !== null &&
+                inv.commissionAmount !== undefined
+              ? Math.min(grossAmount, Math.max(0, Number(inv.commissionAmount)))
+              : grossAmount * (effectiveRate / 100)
+        );
+        netPayableToHospital = roundCurrencyAmount(Math.max(0, grossAmount - commissionAmount));
+      }
+
       const settlementStatus = settlement?.status ?? 'UNSETTLED';
 
       return {
@@ -111,7 +175,8 @@ export async function GET(request: NextRequest) {
         netPayableToHospital,
         status: inv.status,
         issuedAt: inv.issuedAt,
-        paidAt: settlement?.paidAt || inv.payments?.[0]?.paidAt || null,
+        paidAt: settlement?.paidAt ?? null,
+        paymentReference: settlement?.paymentReference ?? null,
         settlementStatus,
       };
     });
@@ -156,23 +221,24 @@ export async function GET(request: NextRequest) {
       totalNetHospital = bucket.totalNetHospital;
     } else if (isMixedCurrency) {
       reportingCurrency = 'INR';
-      const fxRates = await loadExchangeRates();
+      const baseRates = await loadBaseExchangeRates();
       totalGross = roundCurrencyAmount(
         ledger.reduce(
-          (sum, item) => sum + convertCurrencyAmount(item.grossAmount, item.currency, 'INR', fxRates),
+          (sum, item) => sum + convertCurrencyAmount(item.grossAmount, item.currency, 'INR', baseRates),
           0
         )
       );
       totalCommission = roundCurrencyAmount(
         ledger.reduce(
-          (sum, item) => sum + convertCurrencyAmount(item.commissionAmount, item.currency, 'INR', fxRates),
+          (sum, item) =>
+            sum + convertCurrencyAmount(item.commissionAmount, item.currency, 'INR', baseRates),
           0
         )
       );
       totalNetHospital = roundCurrencyAmount(
         ledger.reduce(
           (sum, item) =>
-            sum + convertCurrencyAmount(item.netPayableToHospital, item.currency, 'INR', fxRates),
+            sum + convertCurrencyAmount(item.netPayableToHospital, item.currency, 'INR', baseRates),
           0
         )
       );
