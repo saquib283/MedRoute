@@ -25,7 +25,7 @@ import {
   getDefaultStayDates,
   previewHotelStayCost,
 } from '@/lib/validation/booking-helpers';
-import { sanitizeHotelImageUrl } from '@/lib/validation/hotel-form';
+import { AccommodationGalleryCarousel } from '@/components/accommodations/AccommodationGalleryCarousel';
 import {
   ArrowLeft,
   Star,
@@ -101,7 +101,6 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   const [specialRequests, setSpecialRequests] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmBookingOpen, setConfirmBookingOpen] = useState(false);
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   useEffect(() => {
     async function loadHotelDetails() {
@@ -211,9 +210,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const images = (Array.isArray(hotel.images) ? hotel.images : [])
-    .map((imgUrl) => sanitizeHotelImageUrl(imgUrl))
-    .filter((imgUrl): imgUrl is string => Boolean(imgUrl));
+  const images = Array.isArray(hotel.images) ? hotel.images : [];
   const amenities = Array.isArray(hotel.amenities) ? hotel.amenities : [];
 
   return (
@@ -266,48 +263,23 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
 
-      {/* Gallery */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 rounded-lg overflow-hidden border border-surface-200 bg-surface-100">
-        <div className="lg:col-span-2 h-[300px] sm:h-[360px] relative flex items-center justify-center bg-surface-200">
-          {images.length > 0 ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={images[activeImageIndex] || images[0]}
-                alt={hotel.name}
-                className="w-full h-full object-cover"
-              />
-            </>
-          ) : (
-            <div className="flex flex-col items-center gap-2 text-surface-500">
-              <Building2 className="w-12 h-12" />
-              <span className="text-sm">{t('partnerHotelTag')}</span>
+      {/* Interactive Gallery Carousel */}
+      <div className="rounded-lg overflow-hidden border border-surface-200 bg-white p-2 sm:p-3">
+        <AccommodationGalleryCarousel
+          images={images}
+          altPrefix={hotel.name}
+          variant="hero"
+          aspectClassName="h-[300px] sm:h-[400px] rounded-md"
+          priorityFirstImage
+          showCounter
+          showThumbnails
+          overlays={
+            <div className="pointer-events-none absolute top-3 start-3 z-10 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-success-400" aria-hidden="true" />{' '}
+              {t('accreditedBadge')}
             </div>
-          )}
-          <div className="absolute top-3 start-3 bg-surface-950/85 text-white px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-success-400" /> {t('accreditedBadge')}
-          </div>
-        </div>
-
-        {images.length > 1 && (
-          <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 p-2 bg-white overflow-y-auto max-h-[360px]">
-            {images.map((imgUrl, idx) => (
-              <button
-                key={idx}
-                type="button"
-                aria-pressed={activeImageIndex === idx}
-                aria-label={`${hotel.name} #${idx + 1}`}
-                onClick={() => setActiveImageIndex(idx)}
-                className={`h-24 sm:h-28 rounded-lg overflow-hidden relative border-2 transition-colors ${
-                  activeImageIndex === idx ? 'border-primary-600' : 'border-transparent opacity-75 hover:opacity-100'
-                }`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={imgUrl} alt={`${hotel.name} #${idx + 1}`} className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-        )}
+          }
+        />
       </div>
 
       {/* Details & Booking Sidebar */}

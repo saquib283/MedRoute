@@ -444,6 +444,7 @@
       "hospitalityAmenitiesLabel": "Hospitality & Cultural Comfort",
       "galleryHeading": "Property Photo Gallery & Cover Selection",
       "galleryDesc": "Add verified HTTPS or root-relative image URLs. The cover image leads your card in the patient directory.",
+      "galleryUploadDesc": "Upload JPG, PNG, or WebP photos of suites, exterior, and accessibility facilities. Drag to reorder or set photo #1 as your directory cover.",
       "addPhotoUrlLabel": "Add Photo URL",
       "addPhotoPlaceholder": "https://images.unsplash.com/...",
       "addPhotoBtn": "Add Photo",

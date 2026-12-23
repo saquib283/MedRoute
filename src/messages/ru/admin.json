@@ -325,6 +325,7 @@
       "leadDossier": "Детали заявки",
       "createInvoice": "Выставить счёт клиники",
       "createAccommodation": "Добавить отель-партнёр",
+      "editAccommodation": "Редактировать отель-партнёр",
       "createHospital": "Добавить клинику-партнёра",
       "createDoctor": "Добавить врача-специалиста",
       "createPatient": "Добавить пациента",

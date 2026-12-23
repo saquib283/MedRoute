@@ -444,6 +444,7 @@
       "hospitalityAmenitiesLabel": "Mehmondoʻstlik va madaniy qulaylik",
       "galleryHeading": "Mehmonxona foto galereyasi va muqova tanlash",
       "galleryDesc": "Tasdiqlangan HTTPS yoki nisbiy rasm havolalarini qoʻshing. Muqova rasmi bemorlar katalogida birinchi boʻlib koʻrinadi.",
+      "galleryUploadDesc": "Xonalar, bino va qulayliklar uchun JPG, PNG yoki WebP rasmlarini yuklang. Tartibni oʻzgartiring yoki 1-rasmni asosiy muqova etib tanlang.",
       "addPhotoUrlLabel": "Rasm havolasini qoʻshish",
       "addPhotoPlaceholder": "https://images.unsplash.com/...",
       "addPhotoBtn": "Rasm qoʻshish",

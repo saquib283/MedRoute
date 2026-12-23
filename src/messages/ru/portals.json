@@ -444,6 +444,7 @@
       "hospitalityAmenitiesLabel": "Гостеприимство и комфорт",
       "galleryHeading": "Фотогалерея и выбор обложки",
       "galleryDesc": "Добавляйте проверенные HTTPS или локальные ссылки на фото. Обложка отображается первой в каталоге.",
+      "galleryUploadDesc": "Загрузите фотографии номеров, фасада и безбарьерной среды (JPG, PNG или WebP). Меняйте порядок слайдов или выберите обложку.",
       "addPhotoUrlLabel": "Добавить ссылку на фото",
       "addPhotoPlaceholder": "https://images.unsplash.com/...",
       "addPhotoBtn": "Добавить фото",

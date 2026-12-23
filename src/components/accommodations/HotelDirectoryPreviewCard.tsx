@@ -2,18 +2,19 @@
 
 /**
  * Afzal Healthcare — Live Partner Hotel Directory Card Preview
- * Renders an interactive WYSIWYG card preview matching the Partner Accommodations Directory.
+ * Renders an interactive WYSIWYG card preview with swipeable gallery carousel
+ * matching the Partner Accommodations Directory.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 import { Building2, MapPin, Star } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { PriceTag } from '@/components/ui/PriceTag';
+import { AccommodationGalleryCarousel } from '@/components/accommodations/AccommodationGalleryCarousel';
 import {
   DEFAULT_HOTEL_COVER_IMAGE,
   PRESET_HOTEL_AMENITIES,
-  sanitizeHotelImageUrl,
 } from '@/lib/validation/hotel-form';
 
 interface HotelDirectoryPreviewCardProps {
@@ -26,6 +27,7 @@ interface HotelDirectoryPreviewCardProps {
   nightlyRateUsd: number;
   commissionPercent: number;
   amenities: string[];
+  images?: string[];
   coverImageUrl?: string;
   description: string;
   isActive: boolean;
@@ -44,6 +46,7 @@ export function HotelDirectoryPreviewCard({
   nightlyRateUsd,
   commissionPercent,
   amenities,
+  images,
   coverImageUrl,
   description,
   isActive,
@@ -52,9 +55,13 @@ export function HotelDirectoryPreviewCard({
   const t = useTranslations('clinical.accommodations.createPage');
   const tProperty = useTranslations('portals.hotel.property');
 
-  const safeCover = sanitizeHotelImageUrl(coverImageUrl) || DEFAULT_HOTEL_COVER_IMAGE;
-  const [failedCoverSrc, setFailedCoverSrc] = useState<string | null>(null);
-  const resolvedCover = failedCoverSrc === safeCover ? DEFAULT_HOTEL_COVER_IMAGE : safeCover;
+  const resolvedImages =
+    Array.isArray(images) && images.length > 0
+      ? images
+      : coverImageUrl
+        ? [coverImageUrl]
+        : [];
+
   const displayTitle = name.trim() || t('previewPlaceholderName');
   const displayCity = city.trim() || t('previewPlaceholderCity');
   const displayAddress = address.trim() || t('previewPlaceholderAddress');
@@ -76,34 +83,34 @@ export function HotelDirectoryPreviewCard({
       }`}
     >
       <div>
-        <div className="relative h-44 w-full bg-surface-100 border-b border-surface-200 overflow-hidden">
-          <img
-            src={resolvedCover}
-            alt={displayTitle}
-            loading="lazy"
-            onError={() => {
-              if (resolvedCover !== DEFAULT_HOTEL_COVER_IMAGE) {
-                setFailedCoverSrc(safeCover);
-              }
-            }}
-            className="w-full h-full object-cover"
+        <div className="border-b border-surface-200">
+          <AccommodationGalleryCarousel
+            images={resolvedImages}
+            altPrefix={displayTitle}
+            variant="card"
+            fallbackImageUrl={DEFAULT_HOTEL_COVER_IMAGE}
+            overlays={
+              <>
+                <div className="pointer-events-none absolute top-2.5 start-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[70%]">
+                  {!isActive && (
+                    <span className="bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
+                      {t('previewInactive')}
+                    </span>
+                  )}
+                  {showCommissionBadge && (
+                    <span className="bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
+                      {t('previewFeeBadge', { percent: formattedFee })}
+                    </span>
+                  )}
+                </div>
+
+                <div className="pointer-events-none absolute top-2.5 end-2.5 z-10 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
+                  <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
+                  <span>{formattedStars}</span>
+                </div>
+              </>
+            }
           />
-          <div className="absolute top-3 end-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
-            <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
-            <span>{formattedStars}</span>
-          </div>
-
-          {showCommissionBadge && (
-            <div className="absolute bottom-3 start-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
-              {t('previewFeeBadge', { percent: formattedFee })}
-            </div>
-          )}
-
-          {!isActive && (
-            <div className="absolute top-3 start-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
-              {t('previewInactive')}
-            </div>
-          )}
         </div>
 
         <div className="p-4 space-y-2.5">

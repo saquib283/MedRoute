@@ -40,6 +40,14 @@ export async function GET(request: NextRequest) {
         where: includeInactive ? { id: hotelIdParam } : { id: hotelIdParam, isActive: true },
         include: {
           nearHospital: { select: { id: true, name: true, city: true } },
+          ...(authUser?.role === 'ADMIN'
+            ? {
+                _count: { select: { bookings: true } },
+                staffUsers: {
+                  select: { id: true, fullName: true, email: true, isActive: true },
+                },
+              }
+            : {}),
         },
       });
       if (!hotel) {

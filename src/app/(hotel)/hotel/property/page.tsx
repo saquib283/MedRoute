@@ -13,14 +13,12 @@ import {
   Building2,
   Camera,
   Check,
-  ImagePlus,
   MapPin,
   Phone,
   Plus,
   Save,
   Sparkles,
   Star,
-  Trash2,
   X,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -34,16 +32,15 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FormSectionCard } from '@/components/ui/FormSectionCard';
 import { toast } from '@/components/ui/Toast';
 import { HotelDirectoryPreviewCard } from '@/components/accommodations/HotelDirectoryPreviewCard';
+import { AccommodationPhotoUploader } from '@/components/accommodations/AccommodationPhotoUploader';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { translateApiError } from '@/lib/i18n/format';
 import {
   CLINICAL_HOTEL_AMENITIES,
-  CURATED_HOTEL_PHOTOS,
   HOSPITALITY_HOTEL_AMENITIES,
   PRESET_HOTEL_AMENITIES,
   combineInternationalPhone,
   parseInternationalPhone,
-  sanitizeHotelImageUrl,
 } from '@/lib/validation/hotel-form';
 
 interface HotelProperty {
@@ -90,16 +87,12 @@ export default function HotelPropertyPage() {
   const [amenities, setAmenities] = useState<string[]>([]);
   const [customAmenity, setCustomAmenity] = useState('');
   const [images, setImages] = useState<string[]>([]);
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [photoUrlInput, setPhotoUrlInput] = useState('');
-  const [photoError, setPhotoError] = useState('');
 
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
 
   const emailInputId = useId();
   const descriptionInputId = useId();
   const customAmenityInputId = useId();
-  const photoUrlInputId = useId();
 
   const buildSnapshot = (state: {
     phoneCountryCode: string;
@@ -191,33 +184,6 @@ export default function HotelPropertyPage() {
       setAmenities((prev) => [...prev, trimmed]);
     }
     setCustomAmenity('');
-  };
-
-  const addPhotoUrl = (rawUrl: string) => {
-    setPhotoError('');
-    const safeUrl = sanitizeHotelImageUrl(rawUrl);
-    if (!safeUrl) {
-      setPhotoError(t('invalidPhotoUrlError'));
-      return;
-    }
-    if (images.includes(safeUrl)) {
-      setPhotoError(t('duplicatePhotoError'));
-      return;
-    }
-    setImages((prev) => [...prev, safeUrl]);
-    setPhotoUrlInput('');
-  };
-
-  const setAsCoverPhoto = (index: number) => {
-    if (index <= 0 || index >= images.length) return;
-    setImages((prev) => {
-      const selected = prev[index];
-      return [selected, ...prev.filter((_, i) => i !== index)];
-    });
-  };
-
-  const removePhoto = (index: number) => {
-    setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -534,136 +500,25 @@ export default function HotelPropertyPage() {
             </div>
           </FormSectionCard>
 
-          {/* Interactive Photo Gallery & Cover Ordering */}
+          {/* Interactive Photo Gallery Uploader & Live Carousel */}
           <FormSectionCard
             icon={<Camera className="w-5 h-5" />}
             title={t('galleryHeading')}
-            description={t('galleryDesc')}
+            description={t('galleryUploadDesc')}
             headerActions={
               <Badge variant="default">
                 {t('photoCountBadge', { count: images.length })}
               </Badge>
             }
           >
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row gap-2 items-start">
-                <div className="flex-1 w-full">
-                  <Input
-                    id={photoUrlInputId}
-                    label={t('addPhotoUrlLabel')}
-                    placeholder={t('addPhotoPlaceholder')}
-                    value={photoUrlInput}
-                    onChange={(e) => {
-                      setPhotoUrlInput(e.target.value);
-                      if (photoError) setPhotoError('');
-                    }}
-                    error={photoError || undefined}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => addPhotoUrl(photoUrlInput)}
-                  className="sm:mt-6 shrink-0"
-                >
-                  <ImagePlus className="w-4 h-4 me-1.5" aria-hidden="true" />
-                  {t('addPhotoBtn')}
-                </Button>
-              </div>
-
-              <div>
-                <p className="text-xs font-medium text-surface-500 mb-2">
-                  {t('curatedSamplesLabel')}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {CURATED_HOTEL_PHOTOS.map((sample) => {
-                    const added = images.includes(sample.url);
-                    return (
-                      <button
-                        key={sample.id}
-                        type="button"
-                        disabled={added}
-                        onClick={() => addPhotoUrl(sample.url)}
-                        className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md border text-xs font-medium transition-colors ${
-                          added
-                            ? 'bg-surface-100 border-surface-200 text-surface-400 cursor-not-allowed'
-                            : 'bg-white border-surface-300 text-surface-700 hover:bg-surface-50'
-                        }`}
-                      >
-                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{t(`curatedPhotoNames.${sample.id}`)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {images.length === 0 ? (
-                <div className="p-5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
-                  {t('emptyGalleryNotice')}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {images.map((url, idx) => {
-                    const isCover = idx === 0;
-                    const safeThumb = sanitizeHotelImageUrl(url);
-                    return (
-                      <div
-                        key={`${url}-${idx}`}
-                        className="rounded-lg border border-surface-200 bg-white overflow-hidden"
-                      >
-                        <div className="relative h-36 bg-surface-100 border-b border-surface-200 overflow-hidden flex items-center justify-center">
-                          {safeThumb && !failedImages[safeThumb] ? (
-                            <img
-                              src={safeThumb}
-                              alt={`${property.name} ${idx + 1}`}
-                              loading="lazy"
-                              onError={() =>
-                                setFailedImages((prev) => ({ ...prev, [safeThumb]: true }))
-                              }
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <Building2 className="w-8 h-8 text-surface-400" aria-hidden="true" />
-                          )}
-                          {isCover && (
-                            <span className="absolute top-2.5 start-2.5 px-2 py-0.5 rounded bg-primary-700 text-white text-xs font-medium">
-                              {t('coverBadge')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="p-2.5 flex items-center justify-between gap-2">
-                          {isCover ? (
-                            <span className="text-xs font-medium text-primary-700 px-1">
-                              {t('coverBadge')}
-                            </span>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setAsCoverPhoto(idx)}
-                            >
-                              {t('setCoverBtn')}
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="text-danger-600 hover:bg-danger-50"
-                            onClick={() => removePhoto(idx)}
-                            aria-label={t('removePhotoAria', { index: idx + 1 })}
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <AccommodationPhotoUploader
+              images={images}
+              onChange={setImages}
+              uploadEndpoint="/api/v1/hotel/property/media"
+              hotelId={property.id}
+              propertyName={property.name}
+              disabled={saving}
+            />
           </FormSectionCard>
         </div>
 
@@ -687,7 +542,7 @@ export default function HotelPropertyPage() {
             nightlyRateUsd={property.nightlyRateUsd}
             commissionPercent={property.commissionPercent}
             amenities={amenities}
-            coverImageUrl={images[0]}
+            images={images}
             description={description}
             isActive={property.isActive}
             showCommissionBadge={false}

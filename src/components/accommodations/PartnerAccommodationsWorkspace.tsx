@@ -29,8 +29,8 @@ import {
 } from '@/lib/validation/booking-helpers';
 import {
   DEFAULT_HOTEL_COVER_IMAGE,
-  sanitizeHotelImageUrl,
 } from '@/lib/validation/hotel-form';
+import { AccommodationGalleryCarousel } from '@/components/accommodations/AccommodationGalleryCarousel';
 import {
   Plus,
   Star,
@@ -103,28 +103,12 @@ interface Metrics {
 
 type PendingAccommodationConfirm =
   | { kind: 'TOGGLE_HOTEL'; hotel: Hotel; currentlyActive: boolean }
-  | { kind: 'SAVE_HOTEL'; hotel: Hotel }
   | { kind: 'SAVE_BOOKING'; booking: Booking }
   | {
       kind: 'BOOKING_STATUS';
       booking: Booking;
       targetStatus: 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
     };
-
-const EMPTY_HOTEL_FORM = {
-  name: '',
-  city: '',
-  address: '',
-  distanceKm: '1.5',
-  starRating: '4.5',
-  nightlyRateUsd: '110',
-  commissionPercent: '15',
-  amenitiesInput: '',
-  imageUrlsInput: '',
-  description: '',
-  contactPhone: '',
-  contactEmail: '',
-};
 
 function formatDateInput(iso: string): string {
   const parsed = new Date(iso);
@@ -168,18 +152,6 @@ export default function PartnerAccommodationsWorkspace({
     tErrorsRef.current = tErrors;
   }, [t, tErrors]);
 
-  const hotelNameId = useId();
-  const hotelCityId = useId();
-  const hotelAddressId = useId();
-  const hotelDistId = useId();
-  const hotelStarsId = useId();
-  const hotelRateId = useId();
-  const hotelFeeId = useId();
-  const hotelPhoneId = useId();
-  const hotelEmailId = useId();
-  const hotelAmenitiesId = useId();
-  const hotelImagesId = useId();
-  const hotelDescId = useId();
   const bookingRoomTypeId = useId();
   const bookingGuestsId = useId();
   const bookingRequestsId = useId();
@@ -194,13 +166,8 @@ export default function PartnerAccommodationsWorkspace({
   const [showInactive, setShowInactive] = useState(false);
   const [activeTab, setActiveTab] = useState<'directory' | 'ledger'>('directory');
 
-  // Hotel Add / Edit Modal State
-  const [isHotelModalOpen, setIsHotelModalOpen] = useState(false);
-  const [editingHotel, setEditingHotel] = useState<Hotel | null>(null);
-  const [isSavingHotel, setIsSavingHotel] = useState(false);
+  // Hotel Active Status Toggle State
   const [togglingHotelId, setTogglingHotelId] = useState<string | null>(null);
-  const [defaultCommissionPercent, setDefaultCommissionPercent] = useState('15');
-  const [formData, setFormData] = useState(EMPTY_HOTEL_FORM);
 
   // Booking Lifecycle / Edit State
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
@@ -259,135 +226,6 @@ export default function PartnerAccommodationsWorkspace({
     }, 0);
     return () => clearTimeout(timer);
   }, [fetchData, isAdmin, showInactive]);
-
-  const isEditingHotelRef = useRef(false);
-  useEffect(() => {
-    isEditingHotelRef.current = Boolean(editingHotel);
-  }, [editingHotel]);
-
-  useEffect(() => {
-    if (!isAdmin) return;
-    let active = true;
-    fetch('/api/v1/admin/settings')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!active) return;
-        const rate = json?.data?.settings?.defaultCommissionRate;
-        if (typeof rate === 'number' && Number.isFinite(rate)) {
-          const feeStr = String(rate);
-          setDefaultCommissionPercent(feeStr);
-          setFormData((prev) =>
-            isEditingHotelRef.current ? prev : { ...prev, commissionPercent: feeStr }
-          );
-        }
-      })
-      .catch(() => {
-        // Graceful fallback to '15'
-      });
-    return () => {
-      active = false;
-    };
-  }, [isAdmin]);
-
-  const openEditModal = (hotel: Hotel) => {
-    const amenitiesList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
-    const imagesList = Array.isArray(hotel.images) ? hotel.images : [];
-    setEditingHotel(hotel);
-    setFormData({
-      name: hotel.name,
-      city: hotel.city,
-      address: hotel.address,
-      distanceKm: String(hotel.distanceKm ?? 1.5),
-      starRating: String(hotel.starRating ?? 4.5),
-      nightlyRateUsd: String(hotel.nightlyRateUsd ?? 110),
-      commissionPercent: String(hotel.commissionPercent ?? defaultCommissionPercent),
-      amenitiesInput: amenitiesList.join(', '),
-      imageUrlsInput: imagesList.join('\n'),
-      description: hotel.description || '',
-      contactPhone: hotel.contactPhone || '',
-      contactEmail: hotel.contactEmail || '',
-    });
-    setIsHotelModalOpen(true);
-  };
-
-  const executeSaveHotel = async () => {
-    setIsSavingHotel(true);
-
-    try {
-      const amenities = formData.amenitiesInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const images = formData.imageUrlsInput
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const payload = {
-        name: formData.name,
-        city: formData.city,
-        address: formData.address,
-        distanceKm: Number(formData.distanceKm),
-        starRating: Number(formData.starRating),
-        nightlyRateUsd: Number(formData.nightlyRateUsd),
-        commissionPercent: Number(formData.commissionPercent),
-        amenities,
-        images,
-        description: formData.description,
-        contactPhone: formData.contactPhone,
-        contactEmail: formData.contactEmail,
-      };
-
-      const isEdit = Boolean(editingHotel);
-      const res = await fetch('/api/v1/accommodations', {
-        method: isEdit ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isEdit ? { id: editingHotel!.id, ...payload } : payload),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        toast.success(
-          isEdit
-            ? t('toasts.hotelUpdated', { name: data.data.hotel.name })
-            : t('toasts.hotelRegistered', {
-                name: data.data.hotel.name,
-                fee: formData.commissionPercent,
-              }),
-          isEdit ? t('toasts.hotelUpdatedTitle') : t('toasts.hotelRegisteredTitle')
-        );
-        setIsHotelModalOpen(false);
-        setEditingHotel(null);
-        void fetchData(showInactive);
-      } else {
-        toast.error(
-          translateApiError(
-            data,
-            tErrors,
-            isEdit ? t('toasts.hotelUpdateFailed') : t('toasts.hotelRegisterFailed')
-          ),
-          isEdit ? t('toasts.updateErrorTitle') : t('toasts.registerErrorTitle')
-        );
-      }
-    } catch (err) {
-      toast.error(
-        translateApiError(err, tErrors, t('toasts.hotelSaveNetError')),
-        t('toasts.connectionErrorTitle')
-      );
-    } finally {
-      setIsSavingHotel(false);
-      setPendingConfirm(null);
-    }
-  };
-
-  const handleSaveHotel = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingHotel) {
-      setPendingConfirm({ kind: 'SAVE_HOTEL', hotel: editingHotel });
-      return;
-    }
-    void executeSaveHotel();
-  };
 
   const executeToggleHotelActive = async (hotel: Hotel, currentlyActive: boolean) => {
     setTogglingHotelId(hotel.id);
@@ -681,7 +519,6 @@ export default function PartnerAccommodationsWorkspace({
             {hotels.map((hotel) => {
               const imageList = Array.isArray(hotel.images) ? hotel.images : [];
               const amenityList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
-              const safeImg = sanitizeHotelImageUrl(imageList[0] || DEFAULT_HOTEL_COVER_IMAGE);
               const isActive = hotel.isActive !== false;
 
               return (
@@ -693,30 +530,38 @@ export default function PartnerAccommodationsWorkspace({
                   }`}
                 >
                   <div>
-                    {/* Photo Banner */}
-                    <div
-                      role="img"
-                      aria-label={hotel.name}
-                      className="relative h-44 w-full bg-surface-100 bg-cover bg-center border-b border-surface-200 overflow-hidden"
-                      style={safeImg ? { backgroundImage: `url("${safeImg}")` } : undefined}
-                    >
-                      <div className="absolute top-3 end-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
-                        <Star
-                          className="w-3 h-3 fill-warning-400 text-warning-400"
-                          aria-hidden="true"
-                        />{' '}
-                        {hotel.starRating}
-                      </div>
-                      {isAdmin && hotel.commissionPercent !== undefined && (
-                        <div className="absolute bottom-3 start-3 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
-                          {t('facilitationFeeBadge', { percent: String(hotel.commissionPercent) })}
-                        </div>
-                      )}
-                      {!isActive && (
-                        <div className="absolute top-3 start-3 bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
-                          {t('inactive')}
-                        </div>
-                      )}
+                    {/* Interactive Photo Gallery Carousel */}
+                    <div className="border-b border-surface-200">
+                      <AccommodationGalleryCarousel
+                        images={imageList}
+                        altPrefix={hotel.name}
+                        variant="card"
+                        fallbackImageUrl={DEFAULT_HOTEL_COVER_IMAGE}
+                        overlays={
+                          <>
+                            <div className="pointer-events-none absolute top-2.5 start-2.5 z-10 flex flex-wrap items-center gap-1.5 max-w-[70%]">
+                              {!isActive && (
+                                <span className="bg-danger-700 text-white px-2 py-0.5 rounded-md text-xs font-medium">
+                                  {t('inactive')}
+                                </span>
+                              )}
+                              {isAdmin && hotel.commissionPercent !== undefined && (
+                                <span className="bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums">
+                                  {t('facilitationFeeBadge', { percent: String(hotel.commissionPercent) })}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="pointer-events-none absolute top-2.5 end-2.5 z-10 bg-surface-900/85 text-white px-2 py-0.5 rounded-md text-xs font-medium tabular-nums flex items-center gap-1">
+                              <Star
+                                className="w-3 h-3 fill-warning-400 text-warning-400"
+                                aria-hidden="true"
+                              />{' '}
+                              {hotel.starRating}
+                            </div>
+                          </>
+                        }
+                      />
                     </div>
 
                     {/* Details */}
@@ -794,16 +639,13 @@ export default function PartnerAccommodationsWorkspace({
 
                     {isAdmin && (
                       <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openEditModal(hotel)}
-                          className="flex-1"
+                        <Link
+                          href={`/admin/accommodations/${hotel.id}/edit`}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 border border-surface-400 hover:border-surface-600 text-[13px] font-medium shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('edit')}</span>
-                        </Button>
+                        </Link>
                         <Button
                           type="button"
                           size="sm"
@@ -1007,230 +849,6 @@ export default function PartnerAccommodationsWorkspace({
         </TabPanel>
       )}
 
-      {/* ─── Edit Partner Hotel Modal ─────────────────────────────────── */}
-      <Modal
-        open={isHotelModalOpen}
-        onClose={() => {
-          if (isSavingHotel || pendingConfirm?.kind === 'SAVE_HOTEL') return;
-          setIsHotelModalOpen(false);
-          setEditingHotel(null);
-        }}
-        preventClose={isSavingHotel || pendingConfirm?.kind === 'SAVE_HOTEL'}
-        title={
-          editingHotel
-            ? t('hotelModal.editTitle', { name: editingHotel.name })
-            : t('hotelModal.newTitle')
-        }
-        subtitle={t('hotelModal.subtitle')}
-        maxWidthClass="max-w-2xl"
-      >
-        <form onSubmit={handleSaveHotel} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label htmlFor={hotelNameId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.nameLabel')}
-              </label>
-              <input
-                id={hotelNameId}
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder={t('hotelModal.namePlaceholder')}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={hotelCityId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.cityLabel')}
-              </label>
-              <input
-                id={hotelCityId}
-                type="text"
-                value={formData.city}
-                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                placeholder={t('hotelModal.cityPlaceholder')}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor={hotelAddressId} className="text-[13px] font-medium text-surface-700 block">
-              {t('hotelModal.addressLabel')}
-            </label>
-            <input
-              id={hotelAddressId}
-              type="text"
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder={t('hotelModal.addressPlaceholder')}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div className="space-y-1">
-              <label htmlFor={hotelDistId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.distanceLabel')}
-              </label>
-              <input
-                id={hotelDistId}
-                type="number"
-                step="0.1"
-                min="0"
-                value={formData.distanceKm}
-                onChange={(e) => setFormData({ ...formData, distanceKm: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={hotelStarsId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.starLabel')}
-              </label>
-              <input
-                id={hotelStarsId}
-                type="number"
-                step="0.1"
-                min="1"
-                max="5"
-                value={formData.starRating}
-                onChange={(e) => setFormData({ ...formData, starRating: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={hotelRateId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.rateLabel')}
-              </label>
-              <input
-                id={hotelRateId}
-                type="number"
-                step="0.01"
-                min="1"
-                value={formData.nightlyRateUsd}
-                onChange={(e) => setFormData({ ...formData, nightlyRateUsd: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-medium tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={hotelFeeId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.feeLabel')}
-              </label>
-              <input
-                id={hotelFeeId}
-                type="number"
-                step="0.1"
-                min="0"
-                max="100"
-                value={formData.commissionPercent}
-                onChange={(e) => setFormData({ ...formData, commissionPercent: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm font-semibold tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label htmlFor={hotelPhoneId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.phoneLabel')}
-              </label>
-              <input
-                id={hotelPhoneId}
-                type="text"
-                value={formData.contactPhone}
-                onChange={(e) => setFormData({ ...formData, contactPhone: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor={hotelEmailId} className="text-[13px] font-medium text-surface-700 block">
-                {t('hotelModal.emailLabel')}
-              </label>
-              <input
-                id={hotelEmailId}
-                type="email"
-                value={formData.contactEmail}
-                onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
-                className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor={hotelAmenitiesId} className="text-[13px] font-medium text-surface-700 block">
-              {t('hotelModal.amenitiesLabel')}
-            </label>
-            <input
-              id={hotelAmenitiesId}
-              type="text"
-              value={formData.amenitiesInput}
-              onChange={(e) => setFormData({ ...formData, amenitiesInput: e.target.value })}
-              className="w-full min-h-11 px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor={hotelImagesId} className="text-[13px] font-medium text-surface-700 block">
-              {t('hotelModal.imagesLabel')}
-            </label>
-            <textarea
-              id={hotelImagesId}
-              rows={3}
-              value={formData.imageUrlsInput}
-              onChange={(e) => setFormData({ ...formData, imageUrlsInput: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-xs text-surface-900 focus:outline-none focus:border-primary-600"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor={hotelDescId} className="text-[13px] font-medium text-surface-700 block">
-              {t('hotelModal.descLabel')}
-            </label>
-            <textarea
-              id={hotelDescId}
-              rows={2}
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full px-3 py-2 bg-white border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600"
-            />
-          </div>
-
-          <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-surface-200">
-            <Button
-              type="button"
-              size="sm"
-              disabled={isSavingHotel}
-              onClick={() => {
-                setIsHotelModalOpen(false);
-                setEditingHotel(null);
-              }}
-              variant="secondary"
-            >
-              {t('cancel')}
-            </Button>
-            <Button type="submit" size="sm" isLoading={isSavingHotel} disabled={isSavingHotel}>
-              {isSavingHotel
-                ? t('hotelModal.saving')
-                : editingHotel
-                ? t('hotelModal.saveChanges')
-                : t('hotelModal.registerBtn')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
       {/* ─── Edit Booking Stay Dates & Details Modal ──────────────────── */}
       <Modal
         open={Boolean(editingBooking)}
@@ -1370,51 +988,6 @@ export default function PartnerAccommodationsWorkspace({
               message=""
               onConfirm={() => {}}
               onCancel={() => setPendingConfirm(null)}
-            />
-          );
-        }
-
-        if (pendingConfirm.kind === 'SAVE_HOTEL') {
-          const { hotel } = pendingConfirm;
-          const prevRate = Number(hotel.nightlyRateUsd);
-          const nextRate = Number(formData.nightlyRateUsd);
-          const prevFee = Number(hotel.commissionPercent ?? defaultCommissionPercent);
-          const nextFee = Number(formData.commissionPercent);
-          const commercialsChanged = prevRate !== nextRate || prevFee !== nextFee;
-
-          const details: ConfirmDialogDetail[] = [
-            {
-              label: t('confirmHotel.nameLabel'),
-              value: formData.name.trim() || hotel.name,
-            },
-            {
-              label: t('confirmHotel.cityLabel'),
-              value: formData.city.trim() || hotel.city,
-            },
-            {
-              label: t('hotelModal.rateLabel'),
-              value: prevRate !== nextRate ? `$${prevRate} → $${nextRate}` : `$${nextRate}`,
-            },
-            {
-              label: t('hotelModal.feeLabel'),
-              value: prevFee !== nextFee ? `${prevFee}% → ${nextFee}%` : `${nextFee}%`,
-            },
-          ];
-
-          return (
-            <ConfirmDialog
-              open
-              title={t('hotelModal.editTitle', { name: formData.name.trim() || hotel.name })}
-              message={t('hotelModal.subtitle')}
-              details={details}
-              confirmLabel={t('hotelModal.saveChanges')}
-              cancelLabel={t('cancel')}
-              variant={commercialsChanged ? 'warning' : 'primary'}
-              loading={isSavingHotel}
-              onConfirm={() => void executeSaveHotel()}
-              onCancel={() => {
-                if (!isSavingHotel) setPendingConfirm(null);
-              }}
             />
           );
         }

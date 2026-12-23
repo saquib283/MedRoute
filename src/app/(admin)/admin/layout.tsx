@@ -283,6 +283,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/accommodations/create')) {
       return t('breadcrumbs.createAccommodation');
     }
+    if (pathname.startsWith('/admin/accommodations/') && pathname.endsWith('/edit')) {
+      return t('breadcrumbs.editAccommodation');
+    }
     if (pathname.startsWith('/admin/billing/create')) {
       return t('breadcrumbs.createInvoice');
     }

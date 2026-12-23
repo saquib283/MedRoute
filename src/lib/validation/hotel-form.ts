@@ -7,6 +7,18 @@
 export const DEFAULT_HOTEL_COVER_IMAGE =
   'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80';
 
+export const MAX_HOTEL_IMAGES = 15;
+export const MAX_HOTEL_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per photo
+export const ALLOWED_HOTEL_IMAGE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export const ALLOWED_HOTEL_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const;
+export const ACCOMMODATION_MEDIA_URL_PREFIX = '/api/v1/accommodations/media/';
+export const ACCOMMODATION_MEDIA_FILENAME_REGEX =
+  /^hotel_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/i;
+
 export interface CuratedHotelPhoto {
   id: 'exterior' | 'recoverySuite' | 'accessibleBath' | 'diningLounge';
   url: string;
@@ -76,6 +88,27 @@ export function sanitizeHotelImageUrl(url: string | undefined): string | null {
     return trimmed.replace(/["'()\\]/g, '');
   }
   return null;
+}
+
+/**
+ * Extract the validated managed accommodation media filename from a stored URL, or null.
+ */
+export function extractAccommodationMediaFilename(url: string | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith(ACCOMMODATION_MEDIA_URL_PREFIX)) return null;
+  const remainder = trimmed.slice(ACCOMMODATION_MEDIA_URL_PREFIX.length);
+  if (!remainder || remainder.includes('/') || remainder.includes('\\') || remainder.includes('..')) {
+    return null;
+  }
+  return ACCOMMODATION_MEDIA_FILENAME_REGEX.test(remainder) ? remainder : null;
+}
+
+/**
+ * Check whether an image URL points to a locally uploaded accommodation media asset.
+ */
+export function isManagedAccommodationMediaUrl(url: string | undefined): boolean {
+  return extractAccommodationMediaFilename(url) !== null;
 }
 
 /**
@@ -191,7 +224,8 @@ export type HotelFormErrorCode =
   | 'feeInvalid'
   | 'emailInvalid'
   | 'descriptionTooLong'
-  | 'imagesInvalid';
+  | 'imagesInvalid'
+  | 'imagesTooMany';
 
 export type HotelFormFieldName =
   | 'name'
@@ -274,7 +308,9 @@ export function validatePartnerHotelDraft(
     errors.description = 'descriptionTooLong';
   }
 
-  if (draft.images.some((url) => !isSafeHotelImageUrl(url))) {
+  if (draft.images.length > MAX_HOTEL_IMAGES) {
+    errors.images = 'imagesTooMany';
+  } else if (draft.images.some((url) => !isSafeHotelImageUrl(url))) {
     errors.images = 'imagesInvalid';
   }
 

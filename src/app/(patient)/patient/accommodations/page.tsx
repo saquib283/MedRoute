@@ -23,6 +23,7 @@ import {
   getDefaultStayDates,
   previewHotelStayCost,
 } from '@/lib/validation/booking-helpers';
+import { AccommodationGalleryCarousel } from '@/components/accommodations/AccommodationGalleryCarousel';
 import {
   Building2,
   Star,
@@ -75,15 +76,6 @@ interface Booking {
 const DEFAULT_IMAGE_URL =
   'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80';
 
-function getSafeImageUrl(url: string | undefined): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
-    return trimmed.replace(/["'()\\]/g, '');
-  }
-  return null;
-}
-
 export default function PatientAccommodationsPage() {
   const locale = useLocale();
   const t = useTranslations('patient.accommodations');
@@ -125,7 +117,6 @@ export default function PatientAccommodationsPage() {
 
   const [cancelTargetBooking, setCancelTargetBooking] = useState<Booking | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
 
   const [defaultDates] = useState(() => getDefaultStayDates());
   const [checkInDate, setCheckInDate] = useState(defaultDates.checkInDate);
@@ -453,8 +444,6 @@ export default function PatientAccommodationsPage() {
               {hotels.map((hotel) => {
                 const imageList = Array.isArray(hotel.images) ? hotel.images : [];
                 const amenityList = Array.isArray(hotel.amenities) ? hotel.amenities : [];
-                const safeImg = getSafeImageUrl(imageList[0] || DEFAULT_IMAGE_URL);
-                const showImage = Boolean(safeImg) && !failedImageIds.has(hotel.id);
 
                 return (
                   <Card
@@ -464,37 +453,27 @@ export default function PatientAccommodationsPage() {
                     className="overflow-hidden flex flex-col justify-between"
                   >
                     <div>
-                      <div className="relative h-44 w-full bg-surface-100 overflow-hidden border-b border-surface-200 flex items-center justify-center">
-                        {showImage ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={safeImg!}
-                            alt={hotel.name}
-                            loading="lazy"
-                            onError={() =>
-                              setFailedImageIds((prev) => {
-                                if (prev.has(hotel.id)) return prev;
-                                const next = new Set(prev);
-                                next.add(hotel.id);
-                                return next;
-                              })
-                            }
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center gap-1.5 text-surface-500">
-                            <Building2 className="w-8 h-8" aria-hidden="true" />
-                            <span className="text-xs font-medium">{t('partnerHotelTag')}</span>
-                          </div>
-                        )}
-                        <div className="absolute top-2.5 end-2.5 bg-surface-900/85 text-white px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1">
-                          <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
-                          <span>{hotel.starRating}.0</span>
-                        </div>
-                        <div className="absolute bottom-2.5 start-2.5 bg-white/95 text-surface-800 px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1 border border-surface-200">
-                          <MapPin className="w-3 h-3 text-primary-600" aria-hidden="true" />
-                          <span>{t('distanceFromHospital', { km: hotel.distanceKm })}</span>
-                        </div>
+                      <div className="border-b border-surface-200">
+                        <AccommodationGalleryCarousel
+                          images={imageList}
+                          altPrefix={hotel.name}
+                          variant="card"
+                          fallbackImageUrl={DEFAULT_IMAGE_URL}
+                          overlays={
+                            <>
+                              <div className="pointer-events-none absolute top-2.5 start-2.5 z-10 bg-white/95 text-surface-800 px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1 border border-surface-200 max-w-[68%]">
+                                <MapPin className="w-3 h-3 text-primary-600 shrink-0" aria-hidden="true" />
+                                <span className="truncate">
+                                  {t('distanceFromHospital', { km: hotel.distanceKm })}
+                                </span>
+                              </div>
+                              <div className="pointer-events-none absolute top-2.5 end-2.5 z-10 bg-surface-900/85 text-white px-2 py-0.5 rounded text-xs font-medium tabular-nums flex items-center gap-1">
+                                <Star className="w-3 h-3 fill-warning-400 text-warning-400" aria-hidden="true" />
+                                <span>{hotel.starRating}</span>
+                              </div>
+                            </>
+                          }
+                        />
                       </div>
 
                       <div className="p-4 space-y-2.5">

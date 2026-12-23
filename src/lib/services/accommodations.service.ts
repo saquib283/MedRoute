@@ -13,7 +13,9 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { calculateHotelStayNights } from '@/lib/validation/booking-helpers';
 import { getSystemSettings } from '@/lib/services/system-settings.service';
+import { cleanupOrphanedAccommodationMedia } from '@/lib/services/accommodation-media.service';
 import { sanitizeHotelBookingForPartner } from '@/lib/hotel/hotel-scope';
+import { MAX_HOTEL_IMAGES } from '@/lib/validation/hotel-form';
 import type { ServiceResult } from '@/lib/services/clinical-pathway.service';
 
 export const HOTEL_BOOKING_STATUSES = [
@@ -213,7 +215,7 @@ const createPartnerHotelSchema = z.object({
   nightlyRateUsd: requiredPositiveNumber('nightlyRateUsd'),
   commissionPercent: optionalNumberInRange('commissionPercent', { min: 0, max: 100 }),
   amenities: z.array(z.string().trim().min(1)).optional(),
-  images: z.array(safeImageUrl).optional(),
+  images: z.array(safeImageUrl).max(MAX_HOTEL_IMAGES, `At most ${MAX_HOTEL_IMAGES} photos allowed`).optional(),
   description: optionalNullableString(5000),
   contactPhone: optionalNullableString(60),
   contactEmail: optionalNullableEmail,
@@ -231,7 +233,7 @@ const updatePartnerHotelSchema = z.object({
   nightlyRateUsd: optionalNumberInRange('nightlyRateUsd', { gt: 0 }),
   commissionPercent: optionalNumberInRange('commissionPercent', { min: 0, max: 100 }),
   amenities: z.array(z.string().trim().min(1)).optional(),
-  images: z.array(safeImageUrl).optional(),
+  images: z.array(safeImageUrl).max(MAX_HOTEL_IMAGES, `At most ${MAX_HOTEL_IMAGES} photos allowed`).optional(),
   description: optionalNullableString(5000),
   contactPhone: optionalNullableString(60),
   contactEmail: optionalNullableEmail,
@@ -244,7 +246,7 @@ const updateOwnHotelProfileSchema = z.object({
   address: z.string().trim().min(1, 'Address cannot be empty').max(500).optional(),
   nightlyRateUsd: optionalNumberInRange('nightlyRateUsd', { gt: 0 }),
   amenities: z.array(z.string().trim().min(1)).optional(),
-  images: z.array(safeImageUrl).optional(),
+  images: z.array(safeImageUrl).max(MAX_HOTEL_IMAGES, `At most ${MAX_HOTEL_IMAGES} photos allowed`).optional(),
   description: optionalNullableString(5000),
   contactPhone: optionalNullableString(60),
   contactEmail: optionalNullableEmail,
@@ -523,6 +525,17 @@ export async function updatePartnerHotel(
     },
   });
 
+  if (data.images !== undefined) {
+    const prevImages = Array.isArray(existing.images)
+      ? existing.images.filter((item): item is string => typeof item === 'string')
+      : [];
+    const nextSet = new Set(data.images);
+    const removedUrls = prevImages.filter((url) => !nextSet.has(url));
+    if (removedUrls.length > 0) {
+      void cleanupOrphanedAccommodationMedia(removedUrls);
+    }
+  }
+
   await createAuditLog({
     actorId: actor.userId,
     action: AUDIT_ACTIONS.UPDATE,
@@ -662,6 +675,17 @@ export async function updateOwnHotelProfile(
       nearHospital: { select: { id: true, name: true, city: true } },
     },
   });
+
+  if (data.images !== undefined) {
+    const prevImages = Array.isArray(existing.images)
+      ? existing.images.filter((item): item is string => typeof item === 'string')
+      : [];
+    const nextSet = new Set(data.images);
+    const removedUrls = prevImages.filter((url) => !nextSet.has(url));
+    if (removedUrls.length > 0) {
+      void cleanupOrphanedAccommodationMedia(removedUrls);
+    }
+  }
 
   await createAuditLog({
     actorId: actor.userId,

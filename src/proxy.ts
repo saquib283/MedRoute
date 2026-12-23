@@ -87,9 +87,15 @@ export default async function proxy(request: NextRequest) {
     (pathname === '/api/v1/currency/rates' || pathname.startsWith('/api/v1/currency/rates/')) &&
     (request.method === 'GET' || request.method === 'HEAD');
 
+  // Public read access for non-PHI partner accommodation gallery photos (uploads/deletes require JWT auth)
+  const isPublicAccommodationMediaRead =
+    pathname.startsWith('/api/v1/accommodations/media/') &&
+    (request.method === 'GET' || request.method === 'HEAD');
+
   // Allow public routes (strip any client-spoofed internal auth headers first)
   if (
     isPublicCurrencyRatesRead ||
+    isPublicAccommodationMediaRead ||
     PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(route + '/'))
   ) {
     const cleanHeaders = stripUserHeaders(request.headers);

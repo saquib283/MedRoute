@@ -425,6 +425,46 @@ dialog::backdrop {
   --fade-dir: left;
 }
 
+/* ─── Native Scroll-Snap Accommodation Gallery Carousel ─────────── */
+.accommodation-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  scrollbar-width: none;
+}
+
+.accommodation-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .accommodation-carousel-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.accommodation-carousel-slide {
+  flex: 0 0 100%;
+  min-width: 100%;
+  scroll-snap-align: center;
+}
+
+/* Continuous CSS order-based slide parking for 3+ slide carousels (no DOM cloning) */
+.accommodation-carousel-track[data-looping="true"] > .accommodation-carousel-slide:first-child {
+  order: clamp(0, var(--current) - (var(--children-count, sibling-count()) - 3), 1);
+}
+
+.accommodation-carousel-track[data-looping="true"] > .accommodation-carousel-slide:last-child {
+  order: calc(-1 * clamp(0, 2 - var(--current), 1));
+}
+
+.accommodation-carousel-marker {
+  background-clip: padding-box;
+  touch-action: manipulation;
+}
+
 /* ─── Forced-Colors-Safe Accessible Underline Tab ───────────────── */
 .clinical-tab {
   position: relative;

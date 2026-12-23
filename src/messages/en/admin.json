@@ -325,6 +325,7 @@
       "leadDossier": "Lead Details",
       "createInvoice": "Create Hospital Invoice",
       "createAccommodation": "Add Partner Hotel",
+      "editAccommodation": "Edit Partner Hotel",
       "createHospital": "Add Partner Hospital",
       "createDoctor": "Add Specialist Doctor",
       "createPatient": "Add Patient",
