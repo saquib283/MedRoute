@@ -39,7 +39,7 @@ function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) 
   const isObject = (val: unknown): val is Record<string, unknown> =>
     Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 
-  if (!oldVal && !newVal) return <span className="text-surface-400 text-xs">—</span>;
+  if (!oldVal && !newVal) return <span className="text-surface-500 text-xs">—</span>;
 
   // Handle primitive values diff
   if (!isObject(oldVal) || !isObject(newVal)) {
@@ -192,7 +192,7 @@ export default function AdminAuditLogsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

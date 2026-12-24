@@ -339,8 +339,8 @@ export function PatientNextActionCard({
       <Card className="p-5 space-y-4 h-full">
         <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-sm font-semibold text-surface-900">{t('heading')}</h2>
-            <p className="text-xs font-normal text-surface-500 mt-0.5">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('heading')}</h2>
+            <p className="text-[13px] font-normal text-surface-500 mt-0.5 leading-[1.45]">
               {t('subheading')}
             </p>
           </div>
@@ -383,14 +383,14 @@ export function PatientNextActionCard({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm font-medium text-surface-900">{resolved.title}</h3>
+                      <h3 className="text-[15px] font-semibold leading-[1.4] text-surface-900">{resolved.title}</h3>
                       {action.priority === 'CRITICAL' && (
                         <Badge variant="danger" size="sm">
                           {t('urgentBadge')}
                         </Badge>
                       )}
                     </div>
-                    <p className="text-xs font-normal text-surface-500 mt-0.5 leading-relaxed">
+                    <p className="text-[13px] font-normal text-surface-500 mt-0.5 leading-[1.45]">
                       {resolved.description}
                     </p>
                   </div>
@@ -440,16 +440,16 @@ export function PatientNextActionCard({
             )}
           </div>
         ) : (
-          <div className="py-5 px-4 rounded-md bg-surface-50 border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-md bg-success-50 text-success-700 border border-success-200 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-sm font-medium text-surface-900">
+                <h3 className="text-[15px] font-semibold leading-[1.4] text-surface-900">
                   {t('allDoneTitle')}
                 </h3>
-                <p className="text-xs font-normal text-surface-500 mt-0.5 leading-relaxed">
+                <p className="text-[13px] font-normal text-surface-500 mt-0.5 leading-[1.45]">
                   {caseStatus === 'CLOSED'
                     ? t('allDoneClosed')
                     : t('allDoneActive')}
@@ -491,52 +491,52 @@ export function PatientNextActionCard({
       >
         {treatmentPlan ? (
           <form onSubmit={handleAcceptTreatmentPlan} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm">
-              <div>
-                <span className="text-xs font-medium text-surface-500 block">{t('partnerHospitalLabel')}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-surface-200 border border-surface-200 rounded-md overflow-hidden text-sm">
+              <div className="p-3.5 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('partnerHospitalLabel')}</span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
                   {hospitalName || t('assignedPartnerHospital')}
                 </span>
               </div>
-              <div>
-                <span className="text-xs font-medium text-surface-500 block">{t('attendingSpecialistLabel')}</span>
+              <div className="p-3.5 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('attendingSpecialistLabel')}</span>
                 <span className="font-semibold text-surface-900 mt-0.5 block">
                   {doctorName || t('assignedSpecialistDoctor')}
                 </span>
               </div>
-              <div>
-                <span className="text-xs font-medium text-surface-500 block">{t('clinicalDiagnosisLabel')}</span>
+              <div className="p-3.5 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('clinicalDiagnosisLabel')}</span>
                 <span className="font-medium text-surface-900 mt-0.5 block">
                   {treatmentPlan.diagnosis}
                 </span>
               </div>
-              <div>
-                <span className="text-xs font-medium text-surface-500 block">{t('proposedProcedureLabel')}</span>
+              <div className="p-3.5 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('proposedProcedureLabel')}</span>
                 <span className="font-medium text-surface-900 mt-0.5 block">
                   {treatmentPlan.procedureName}
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 rounded-md border border-surface-200 bg-white">
-                <span className="text-xs font-medium text-surface-500 block">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 border border-surface-200 rounded-md overflow-hidden">
+              <div className="p-3 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                   {t('hospitalStayLabel')}
                 </span>
-                <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
+                <span className="text-base font-bold text-surface-900 tabular-nums mt-0.5 block">
                   {t('nightsUnit', { count: treatmentPlan.hospitalLosDays })}
                 </span>
               </div>
-              <div className="p-3 rounded-md border border-surface-200 bg-white">
-                <span className="text-xs font-medium text-surface-500 block">
+              <div className="p-3 bg-white">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                   {t('recoveryStayLabel')}
                 </span>
-                <span className="text-base font-semibold text-surface-900 tabular-nums mt-0.5 block">
+                <span className="text-base font-bold text-surface-900 tabular-nums mt-0.5 block">
                   {t('nightsUnit', { count: treatmentPlan.recoveryStayDays })}
                 </span>
               </div>
-              <div className="p-3 rounded-md border border-primary-200 bg-primary-50/60">
-                <span className="text-xs font-medium text-primary-800 block">
+              <div className="p-3 bg-primary-50/70">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-primary-800 block">
                   {t('allInEstimateLabel')}
                 </span>
                 <div className="mt-0.5">
@@ -545,7 +545,7 @@ export function PatientNextActionCard({
                     sourceCurrency={(treatmentPlan.currency as CurrencyCode) || 'USD'}
                     size="md"
                     showOriginalINR
-                    className="text-primary-900"
+                    className="text-primary-900 font-bold"
                   />
                 </div>
                 {typeof treatmentPlan.depositRequiredUsd === 'number' &&
@@ -565,10 +565,10 @@ export function PatientNextActionCard({
 
             {((treatmentPlan.inclusions && treatmentPlan.inclusions.length > 0) ||
               (treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0)) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-surface-200 text-sm">
                 {treatmentPlan.inclusions && treatmentPlan.inclusions.length > 0 && (
-                  <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
-                    <p className="font-medium text-surface-900">{t('packageInclusionsLabel')}</p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-600">{t('packageInclusionsLabel')}</p>
                     <ul className="list-disc ps-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.inclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
@@ -578,8 +578,8 @@ export function PatientNextActionCard({
                 )}
 
                 {treatmentPlan.exclusions && treatmentPlan.exclusions.length > 0 && (
-                  <div className="p-3 rounded-md border border-surface-200 bg-white space-y-1.5">
-                    <p className="font-medium text-surface-900">{t('exclusionsLabel')}</p>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-600">{t('exclusionsLabel')}</p>
                     <ul className="list-disc ps-4 space-y-1 text-surface-600 font-normal">
                       {treatmentPlan.exclusions.map((item, idx) => (
                         <li key={idx}>{item}</li>
@@ -591,8 +591,8 @@ export function PatientNextActionCard({
             )}
 
             {treatmentPlan.doctorOpinionNotes && (
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm text-surface-700">
-                <span className="text-[13px] font-medium text-surface-900 block mb-1">
+              <div className="pt-3 border-t border-surface-200 text-sm text-surface-700">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-1">
                   {t('specialistNotesLabel')}
                 </span>
                 <p className="font-normal leading-relaxed">{treatmentPlan.doctorOpinionNotes}</p>
@@ -629,8 +629,8 @@ export function PatientNextActionCard({
                   </div>
                 )}
 
-                <div className="space-y-3 text-base text-surface-800 leading-relaxed max-w-prose">
-                  <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                <div className="divide-y divide-surface-200 border-y border-surface-200 text-base text-surface-800 leading-relaxed max-w-prose">
+                  <label className="flex items-start gap-3 py-3 min-h-11 hover:bg-surface-50 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={consent1}
@@ -643,7 +643,7 @@ export function PatientNextActionCard({
                     <span>{t('consentCheckbox1')}</span>
                   </label>
 
-                  <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                  <label className="flex items-start gap-3 py-3 min-h-11 hover:bg-surface-50 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={consent2}
@@ -656,7 +656,7 @@ export function PatientNextActionCard({
                     <span>{t('consentCheckbox2')}</span>
                   </label>
 
-                  <label className="flex items-start gap-3 p-3 min-h-11 rounded-md border border-surface-200 bg-white hover:bg-surface-50 cursor-pointer">
+                  <label className="flex items-start gap-3 py-3 min-h-11 hover:bg-surface-50 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={consent3}
@@ -676,8 +676,8 @@ export function PatientNextActionCard({
                   </label>
                 </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-surface-100">
-                  <label htmlFor={signerInputId} className="block text-[13px] font-semibold text-surface-700">
+                <div className="space-y-1.5 pt-2">
+                  <label htmlFor={signerInputId} className="block text-xs font-semibold text-surface-600">
                     {t('signerLabel')} <span className="text-danger-600">*</span>
                   </label>
                   <input
@@ -699,7 +699,7 @@ export function PatientNextActionCard({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="consent-patient-notes"
-                    className="block text-[13px] font-medium text-surface-700"
+                    className="block text-xs font-semibold text-surface-600"
                   >
                     {t('notesOptionalLabel')}
                   </label>
@@ -779,9 +779,9 @@ export function PatientNextActionCard({
             required
           />
 
-          <div className="space-y-2 p-3.5 rounded-md border border-surface-200 bg-surface-50">
+          <div className="space-y-2 pt-3 border-t border-surface-200">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="recovery-pain-scale" className="text-[13px] font-medium text-surface-700">
+              <label htmlFor="recovery-pain-scale" className="text-xs font-semibold text-surface-600">
                 {t('painScaleLabel')}
               </label>
               <span className="px-2 py-0.5 rounded-md bg-white border border-surface-200 text-xs font-semibold text-surface-900 tabular-nums">
@@ -821,7 +821,7 @@ export function PatientNextActionCard({
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-danger-900">
+                  <h3 className="text-[15px] font-semibold leading-[1.4] text-danger-900">
                     {t('emergencyTitle')}
                   </h3>
                   <p className="text-sm text-danger-800 leading-relaxed">
@@ -851,7 +851,7 @@ export function PatientNextActionCard({
           <div className="space-y-1.5">
             <label
               htmlFor="recovery-patient-notes"
-              className="block text-[13px] font-medium text-surface-700"
+              className="block text-xs font-semibold text-surface-600"
             >
               {t('recoveryNotesLabel')}
             </label>

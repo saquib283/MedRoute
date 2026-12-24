@@ -276,7 +276,7 @@ export default function AdminAppointmentsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Button
@@ -476,7 +476,7 @@ export default function AdminAppointmentsPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor={clinicalNotesId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={clinicalNotesId} className="block text-xs font-semibold text-surface-600">
                   {t('labelClinicalNotes')}
                 </label>
                 <textarea
@@ -596,7 +596,7 @@ export default function AdminAppointmentsPage() {
       >
         <form onSubmit={handleCancel} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={cancelReasonId} className="block text-[13px] font-medium text-surface-700">
+            <label htmlFor={cancelReasonId} className="block text-xs font-semibold text-surface-600">
               {t('cancelReasonLabel')}
             </label>
             <textarea

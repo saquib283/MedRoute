@@ -780,7 +780,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-[-0.015em] text-surface-900">
+              <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
                 {lead.fullName}
               </h1>
               <span className="font-mono text-xs text-surface-500 tabular-nums">
@@ -851,7 +851,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold text-warning-900">
+              <h2 className="text-[15px] font-semibold text-warning-900">
                 {t('dossier.duplicateTitle')}
               </h2>
               <p className="text-xs text-warning-800 mt-0.5">
@@ -942,7 +942,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           {/* Contact & Clinical Summary (Hairline-First, zero nested boxes) */}
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-3.5 border-b border-surface-200 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('dossier.intakeProfileTitle')}
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -973,12 +973,12 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     {lead.email}
                   </a>
                 ) : (
-                  <p className="text-[13px] text-surface-400 mt-1">—</p>
+                  <p className="text-[13px] text-surface-500 mt-1">—</p>
                 )}
               </div>
               <div className="bg-surface-50/70 px-5 py-3 min-w-0">
                 <p className="text-surface-500 font-medium flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                  <Phone className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                   <span>{t('dossier.phoneLabel')}</span>
                 </p>
                 {lead.phone ? (
@@ -989,7 +989,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     {lead.phone}
                   </a>
                 ) : (
-                  <p className="text-[13px] text-surface-400 mt-1">—</p>
+                  <p className="text-[13px] text-surface-500 mt-1">—</p>
                 )}
               </div>
               <div className="bg-surface-50/70 px-5 py-3 min-w-0">
@@ -1068,10 +1068,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           <Card padding="none">
             <div className="px-5 py-3.5 border-b border-surface-200 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold text-surface-900">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                   {t('dossier.composerTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-[13px] text-surface-500 mt-0.5">
                   {t('dossier.composerSubtitle')}
                 </p>
               </div>
@@ -1193,7 +1193,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           {/* Activity & Follow-Up Checklist Timeline (flat hairline rows) */}
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-3.5 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('dossier.timelineTitle')}
               </h2>
               <Badge variant="default" className="tabular-nums">
@@ -1279,10 +1279,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
         <div className="lg:col-span-1 lg:sticky lg:top-[4.5rem]">
           <Card padding="none">
             <div className="px-5 py-3.5 border-b border-surface-200 bg-surface-50/50 rounded-t-lg">
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-[15px] font-semibold text-surface-900">
                 {t('dossier.rightRailTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('dossier.rightRailSubtitle')}
               </p>
             </div>
@@ -1338,7 +1338,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       <div className="space-y-1">
                         <label
                           htmlFor="lost-notes"
-                          className="block text-[13px] font-medium text-surface-700"
+                          className="block text-xs font-semibold text-surface-600"
                         >
                           {t('dossier.lostNotesLabel')}
                         </label>
@@ -1374,7 +1374,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     />
                   ) : (
                     <div className="space-y-1">
-                      <span className="block text-[13px] font-medium text-surface-700">
+                      <span className="block text-xs font-semibold text-surface-600">
                         {t('dossier.ownerCoordinatorLabel')}
                       </span>
                       <div className="min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 text-sm text-surface-800 flex items-center">
@@ -1466,7 +1466,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   <div className="space-y-1.5">
                     <label
                       htmlFor="quote-notes"
-                      className="block text-[13px] font-medium text-surface-700"
+                      className="block text-xs font-semibold text-surface-600"
                     >
                       {t('dossier.quoteBreakdownLabel')}
                     </label>

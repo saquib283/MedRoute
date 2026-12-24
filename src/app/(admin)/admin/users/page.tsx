@@ -381,7 +381,7 @@ export default function AdminUsersPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('pageTitle')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('pageTitle')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('pageSubtitle')}</p>
         </div>
         <div className="flex gap-2">
@@ -568,7 +568,7 @@ export default function AdminUsersPage() {
         /* Workload Reassignment Panel */
         <form onSubmit={handleBulkReassign} className="space-y-6">
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('loadBalancerTitle')}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 border-b border-surface-200 pb-3">{t('loadBalancerTitle')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Select
                 label={t('sourceMgrLabel')}
@@ -599,7 +599,7 @@ export default function AdminUsersPage() {
           {sourceManagerId && (
             <Card padding="lg" className="space-y-4">
               <div className="flex items-center justify-between border-b border-surface-200 pb-3">
-                <h3 className="text-sm sm:text-base font-semibold text-surface-900">{t('sourceCasesTitle')}</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('sourceCasesTitle')}</h3>
                 <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
@@ -688,11 +688,11 @@ export default function AdminUsersPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={userNameId} className="block text-[13px] font-medium text-surface-700">{t('labelFullName')}</label>
+            <label htmlFor={userNameId} className="block text-xs font-semibold text-surface-600">{t('labelFullName')}</label>
             <input id={userNameId} type="text" required value={formData.fullName} onChange={(e) => setFormData({ ...formData, fullName: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600" />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={userEmailId} className="block text-[13px] font-medium text-surface-700">{t('labelEmail')}</label>
+            <label htmlFor={userEmailId} className="block text-xs font-semibold text-surface-600">{t('labelEmail')}</label>
             <input id={userEmailId} type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm text-surface-900 focus:outline-none focus:border-primary-600" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
@@ -710,7 +710,7 @@ export default function AdminUsersPage() {
               className="col-span-1"
             />
             <div className="space-y-1.5">
-              <label htmlFor={userPhoneId} className="block text-[13px] font-medium text-surface-700">{t('labelPhone')}</label>
+              <label htmlFor={userPhoneId} className="block text-xs font-semibold text-surface-600">{t('labelPhone')}</label>
               <input id={userPhoneId} type="text" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600" />
             </div>
           </div>

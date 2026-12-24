@@ -285,7 +285,7 @@ export default function PatientAccommodationsPage() {
       {/* Flat Aligned Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
           <p className="text-sm text-surface-600 mt-1 max-w-prose leading-relaxed">
@@ -312,7 +312,7 @@ export default function PatientAccommodationsPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorTitle')}</h2>
+              <h2 className="text-[15px] font-semibold">{t('loadErrorTitle')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
             </div>
           </div>
@@ -326,7 +326,7 @@ export default function PatientAccommodationsPage() {
       {/* Reserved Stay Vouchers */}
       {myBookings.length > 0 && (
         <section aria-labelledby="reserved-vouchers-heading" className="space-y-3">
-          <h2 id="reserved-vouchers-heading" className="text-sm font-semibold text-surface-900">
+          <h2 id="reserved-vouchers-heading" className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
             {t('yourVouchers')}
           </h2>
 
@@ -428,7 +428,7 @@ export default function PatientAccommodationsPage() {
       {/* Partner Hotels Grid */}
       {!loadError && (
         <section aria-labelledby="partner-hotels-heading" className="space-y-3.5">
-          <h2 id="partner-hotels-heading" className="text-sm font-semibold text-surface-900">
+          <h2 id="partner-hotels-heading" className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
             {t('nearbyHotels', { count: hotels.length })}
           </h2>
 
@@ -601,7 +601,7 @@ export default function PatientAccommodationsPage() {
               />
 
               <div className="space-y-1.5">
-                <label htmlFor="hotel-num-guests" className="text-xs font-medium text-surface-700 block">
+                <label htmlFor="hotel-num-guests" className="text-xs font-semibold text-surface-600 block">
                   {t('guestsLabel')}
                 </label>
                 <input
@@ -620,7 +620,7 @@ export default function PatientAccommodationsPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="hotel-special-requests"
-                className="text-xs font-medium text-surface-700 block"
+                className="text-xs font-semibold text-surface-600 block"
               >
                 {t('notesLabel')}
               </label>

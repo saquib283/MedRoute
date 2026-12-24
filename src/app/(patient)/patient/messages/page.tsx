@@ -268,12 +268,12 @@ export default function SecureMessagesPage() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-surface-900">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] leading-[1.2] text-surface-900 truncate">
                   {manager ? manager.fullName : t('awaitingCoordinator')}
                 </h1>
                 {manager && <Badge variant="primary" size="sm">{t('assignedBadge')}</Badge>}
               </div>
-              <p className="text-xs text-surface-500 truncate mt-0.5">
+              <p className="text-[13px] text-surface-500 truncate mt-0.5 leading-[1.45]">
                 {manager
                   ? t('coordinatorSubline', { email: manager.email })
                   : t('coordinatorAwaitingDesc')}
@@ -282,7 +282,7 @@ export default function SecureMessagesPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-1.5 bg-surface-50 border border-surface-200 px-2.5 py-1 rounded-md text-xs text-surface-600">
+            <div className="hidden md:flex items-center gap-1.5 text-xs font-medium text-surface-600">
               <Lock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
               <span>{t('encryptedChannel')}</span>
             </div>
@@ -384,10 +384,10 @@ export default function SecureMessagesPage() {
               <div className="w-11 h-11 rounded-md bg-white border border-surface-200 flex items-center justify-center text-surface-500">
                 <MessageSquare className="w-5 h-5" aria-hidden="true" />
               </div>
-              <h2 className="text-sm font-semibold text-surface-900">
+              <h2 className="text-[15px] font-semibold leading-[1.4] text-surface-900">
                 {t('emptyTitle')}
               </h2>
-              <p className="text-xs text-surface-500 max-w-sm leading-relaxed">
+              <p className="text-[13px] text-surface-500 max-w-sm leading-[1.45]">
                 {t('emptyDesc')}
               </p>
             </div>

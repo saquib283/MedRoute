@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
       {step === 'email' && (
         <>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('title')}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">{t('title')}</h1>
             <p className="text-sm text-surface-500">
               {t('subtitle')}
             </p>
@@ -114,7 +114,7 @@ export default function ForgotPasswordPage() {
       {step === 'otp' && (
         <>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('otpTitle')}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">{t('otpTitle')}</h1>
             <p className="text-sm text-surface-500">
               {t('otpSubtitle', { email })}
             </p>
@@ -174,7 +174,7 @@ export default function ForgotPasswordPage() {
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('successHeading')}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">{t('successHeading')}</h1>
             <p className="text-sm text-surface-500">
               {t('successSubtext')}
             </p>

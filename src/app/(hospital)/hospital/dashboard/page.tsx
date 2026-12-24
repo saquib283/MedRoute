@@ -287,8 +287,8 @@ export default function HospitalDashboardPage() {
         <Card className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-surface-200">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">{t('opinionsTitle')}</h2>
-              <p className="text-xs text-surface-500">{t('opinionsSubtitle')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('opinionsTitle')}</h2>
+              <p className="text-[13px] text-surface-500">{t('opinionsSubtitle')}</p>
             </div>
             <Link
               href="/hospital/cases"
@@ -333,7 +333,7 @@ export default function HospitalDashboardPage() {
         {/* Right Col: Quick Referral Inflow */}
         <Card className="lg:col-span-1 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-surface-200">
-            <h2 className="text-base font-semibold text-surface-900">{t('referralsTitle')}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('referralsTitle')}</h2>
             <Link
               href="/hospital/cases"
               className="inline-flex items-center min-h-11 px-3 rounded-md text-xs font-medium text-surface-700 hover:bg-surface-100 transition-colors"
@@ -349,7 +349,7 @@ export default function HospitalDashboardPage() {
               {data.recentReferrals.map((r) => {
                 const hasQuote = r.hospitalQuotes.length > 0;
                 return (
-                  <div key={r.id} className="p-3 bg-surface-50 rounded-lg border border-surface-200 space-y-1.5 text-xs">
+                  <div key={r.id} className="p-3 bg-surface-50 rounded-lg space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-surface-900 truncate">
                         {r.patient?.user?.fullName || t('patientFallback')}

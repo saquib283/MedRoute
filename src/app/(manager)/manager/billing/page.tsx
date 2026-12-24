@@ -700,7 +700,7 @@ function ManagerBillingContent() {
             <button
               type="button"
               onClick={() => router.push('/manager/billing')}
-              className="inline-flex items-center gap-1 min-h-7 px-2 rounded bg-white border border-primary-200 text-primary-800 hover:bg-primary-100 transition-colors"
+              className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-white border border-primary-200 text-primary-800 hover:bg-primary-100 transition-colors"
             >
               <X className="w-3 h-3" aria-hidden="true" />
               <span>{t('showAllCasesBtn')}</span>
@@ -713,8 +713,8 @@ function ManagerBillingContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiTotalInvoiced')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiTotalInvoiced')}</p>
+            <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
               {format(metrics.totalRevINR)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiActiveSub')}</p>
@@ -726,8 +726,8 @@ function ManagerBillingContent() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiPaidAmount')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPaidAmount')}</p>
+            <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
               {format(metrics.paidRevINR)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiPaidSub')}</p>
@@ -739,8 +739,8 @@ function ManagerBillingContent() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiPendingInvoices')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPendingInvoices')}</p>
+            <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
               {metrics.pendingCount}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiPendingSub')}</p>
@@ -752,8 +752,8 @@ function ManagerBillingContent() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiPartiallyPaid')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPartiallyPaid')}</p>
+            <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
               {metrics.partialCount}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiPartialSub')}</p>
@@ -979,8 +979,8 @@ function ManagerBillingContent() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('invoicesTab.heading')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('invoicesTab.subtitle')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('invoicesTab.heading')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('invoicesTab.subtitle')}</p>
             </div>
 
             {invoicesError ? (
@@ -1108,8 +1108,8 @@ function ManagerBillingContent() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('claimsTab.heading')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('claimsTab.subtitle')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('claimsTab.heading')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('claimsTab.subtitle')}</p>
             </div>
 
             {claimsError ? (
@@ -1251,9 +1251,9 @@ function ManagerBillingContent() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-50 p-3.5 rounded-md border border-surface-200 text-xs">
-              <div>
-                <span className="text-surface-500 font-medium block">{t('detailsModal.invoiceTotal')}</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden text-xs">
+              <div className="bg-white px-3.5 py-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('detailsModal.invoiceTotal')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Number(selectedBillForDetails.totalAmount)}
@@ -1264,8 +1264,8 @@ function ManagerBillingContent() {
                   />
                 </div>
               </div>
-              <div>
-                <span className="text-surface-500 font-medium block">{t('detailsModal.paidSoFar')}</span>
+              <div className="bg-white px-3.5 py-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('detailsModal.paidSoFar')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Number(selectedBillForDetails.paidAmount)}
@@ -1275,8 +1275,8 @@ function ManagerBillingContent() {
                   />
                 </div>
               </div>
-              <div>
-                <span className="text-surface-500 font-medium block">{t('detailsModal.remainingDue')}</span>
+              <div className="bg-white px-3.5 py-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('detailsModal.remainingDue')}</span>
                 <div className="mt-1">
                   <PriceTag
                     amountInINR={Math.max(
@@ -1291,7 +1291,7 @@ function ManagerBillingContent() {
             </div>
 
             <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-surface-900">
+              <h3 className="text-[15px] font-semibold text-surface-900">
                 {t('detailsModal.breakdownHeading')}
               </h3>
 
@@ -1352,13 +1352,13 @@ function ManagerBillingContent() {
               </Table>
             </div>
 
-            <div className="p-4 bg-surface-50 rounded-md border border-surface-200 space-y-4">
+            <div className="pt-5 border-t border-surface-200 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-surface-900">
+                  <h3 className="text-[15px] font-semibold text-surface-900">
                     {t('detailsModal.settlementHeading')}
                   </h3>
-                  <p className="text-xs text-surface-500 mt-0.5">
+                  <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                     {t('detailsModal.settlementDesc')}
                   </p>
                 </div>
@@ -1382,7 +1382,7 @@ function ManagerBillingContent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor={settlePayId} className="text-[13px] font-medium text-surface-700 block">
+                  <label htmlFor={settlePayId} className="text-xs font-semibold text-surface-600 block">
                     {t('detailsModal.recordPaymentLabel', { currency: selectedBillForDetails.currency })}
                   </label>
                   <input
@@ -1412,7 +1412,7 @@ function ManagerBillingContent() {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor={settleNotesId} className="text-[13px] font-medium text-surface-700 block">
+                <label htmlFor={settleNotesId} className="text-xs font-semibold text-surface-600 block">
                   {t('detailsModal.notesLabel')}
                 </label>
                 <textarea
@@ -1488,7 +1488,7 @@ function ManagerBillingContent() {
         {payingInvoice && (
           <form onSubmit={handleInvoicePaymentSubmit} className="space-y-4">
             <div className="space-y-1">
-              <label htmlFor={invAmountId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={invAmountId} className="block text-xs font-semibold text-surface-600">
                 {t('invoicesTab.amountLabel', { currency: payingInvoice.currency || 'INR' })}
               </label>
               <input
@@ -1518,7 +1518,7 @@ function ManagerBillingContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label htmlFor={invRefId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={invRefId} className="block text-xs font-semibold text-surface-600">
                   {t('invoicesTab.refLabel')}
                 </label>
                 <input
@@ -1532,7 +1532,7 @@ function ManagerBillingContent() {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor={invDateId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={invDateId} className="block text-xs font-semibold text-surface-600">
                   {t('invoicesTab.paidAtLabel')}
                 </label>
                 <input
@@ -1547,7 +1547,7 @@ function ManagerBillingContent() {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={invNotesId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={invNotesId} className="block text-xs font-semibold text-surface-600">
                 {t('invoicesTab.notesLabel')}
               </label>
               <textarea
@@ -1606,7 +1606,7 @@ function ManagerBillingContent() {
         {pendingClaimReview && (
           <div className="space-y-4">
             <div className="space-y-1">
-              <label htmlFor={claimNotesId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={claimNotesId} className="block text-xs font-semibold text-surface-600">
                 {t('claimsTab.reviewNotesLabel')}
                 {pendingClaimReview.action === 'REJECT' && <span className="text-danger-600"> *</span>}
               </label>

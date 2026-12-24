@@ -214,7 +214,7 @@ export function DatePicker({
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
+        <label id={labelId} htmlFor={controlId} className="block text-xs font-semibold text-surface-600">
           {label} {required && <span className="text-danger-600" aria-hidden="true">*</span>}
         </label>
       )}
@@ -424,7 +424,7 @@ export function DatePicker({
             {/* Time Picker Controls (If hasTimePicker is true) */}
             {hasTimePicker && (
               <div className="pt-3 border-t border-surface-100 flex items-center justify-between gap-2">
-                <label htmlFor={timeInputId} className="text-[13px] font-semibold text-surface-700 flex items-center gap-1">
+                <label htmlFor={timeInputId} className="text-xs font-semibold text-surface-600 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
                   <span>{tCommon('timeLabel')}{timezoneLabel ? ` (${timezoneLabel})` : ''}:</span>
                 </label>

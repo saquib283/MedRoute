@@ -733,7 +733,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
       {/* ─── Header ─────────────────────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-[-0.015em] text-surface-900">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('pipeline.title')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
@@ -1153,7 +1153,7 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="text-primary-700 hover:text-primary-800 font-medium min-h-9 px-2 rounded-md hover:bg-primary-50/70 transition-colors"
+                className="text-primary-700 hover:text-primary-800 font-medium min-h-11 px-3 rounded-md hover:bg-primary-50/70 transition-colors"
               >
                 {t('pipeline.clearAllFilters')}
               </button>

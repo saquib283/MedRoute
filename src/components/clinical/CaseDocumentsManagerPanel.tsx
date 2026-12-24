@@ -391,7 +391,7 @@ export function CaseDocumentsManagerPanel({
       {showIssueForm && (
         <form
           onSubmit={handleIssueSubmit}
-          className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3 text-xs"
+          className="p-4 rounded-md bg-surface-50 space-y-3 text-xs"
         >
           <Select
             label={t('categoryLabel')}
@@ -403,7 +403,7 @@ export function CaseDocumentsManagerPanel({
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor={notesInputId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={notesInputId} className="block text-xs font-semibold text-surface-600">
                 {effectiveCategory === 'DISCHARGE_SUMMARY'
                   ? t('dischargeDetailsLabel')
                   : t('notesOptionalLabel')}
@@ -438,7 +438,7 @@ export function CaseDocumentsManagerPanel({
           </div>
 
           <div className="space-y-1">
-            <label htmlFor={attachmentInputId} className="block text-[13px] font-medium text-surface-700">
+            <label htmlFor={attachmentInputId} className="block text-xs font-semibold text-surface-600">
               {t('attachmentLabel')}
             </label>
             <div className="flex items-center gap-2 flex-wrap">

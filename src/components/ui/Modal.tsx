@@ -185,13 +185,13 @@ export function Modal({
         <div className="min-w-0">
           <h2
             id={titleId}
-            className="text-base font-semibold text-surface-900 flex items-center gap-2"
+            className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2"
           >
             {icon && <span className="text-primary-600 shrink-0" aria-hidden="true">{icon}</span>}
             <span>{title}</span>
           </h2>
           {subtitle && (
-            <p id={descId} className="text-sm text-surface-500 mt-1 leading-relaxed">
+            <p id={descId} className="text-[13px] text-surface-500 mt-1 leading-relaxed">
               {subtitle}
             </p>
           )}

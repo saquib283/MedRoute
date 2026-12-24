@@ -667,7 +667,7 @@ export default function AdminCreateDoctorPage() {
         {/* Right Sticky Sidebar */}
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
           <Card padding="md" className="space-y-3">
-            <h2 className="text-sm font-semibold text-surface-900">
+            <h2 className="text-[15px] font-semibold text-surface-900">
               {tCreate('doctors.previewTitle')}
             </h2>
 

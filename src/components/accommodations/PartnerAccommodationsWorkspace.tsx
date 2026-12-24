@@ -412,7 +412,7 @@ export default function PartnerAccommodationsWorkspace({
       {/* ─── Header ───────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -449,8 +449,8 @@ export default function PartnerAccommodationsWorkspace({
       <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('metricTotal')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('metricTotal')}</p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {t('staysBooked', { count: metrics.totalBookings })}
             </p>
             <p className="text-xs text-surface-500 mt-1">
@@ -464,7 +464,7 @@ export default function PartnerAccommodationsWorkspace({
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('metricGross')}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('metricGross')}</p>
             <div className="mt-1.5">
               <PriceTag
                 amountInINR={metrics.totalGrossRevenue}
@@ -485,7 +485,7 @@ export default function PartnerAccommodationsWorkspace({
         {isAdmin && (
           <Card className="p-5 flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-surface-500">{t('metricCommission')}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('metricCommission')}</p>
               <div className="mt-1.5">
                 <PriceTag
                   amountInINR={metrics.totalCommissionEarned}
@@ -894,7 +894,7 @@ export default function PartnerAccommodationsWorkspace({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label htmlFor={bookingRoomTypeId} className="text-[13px] font-medium text-surface-700 block">
+                <label htmlFor={bookingRoomTypeId} className="text-xs font-semibold text-surface-600 block">
                   {t('stayModal.roomTypeLabel')}
                 </label>
                 <input
@@ -909,7 +909,7 @@ export default function PartnerAccommodationsWorkspace({
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor={bookingGuestsId} className="text-[13px] font-medium text-surface-700 block">
+                <label htmlFor={bookingGuestsId} className="text-xs font-semibold text-surface-600 block">
                   {t('stayModal.guestsLabel')}
                 </label>
                 <input
@@ -928,7 +928,7 @@ export default function PartnerAccommodationsWorkspace({
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={bookingRequestsId} className="text-[13px] font-medium text-surface-700 block">
+              <label htmlFor={bookingRequestsId} className="text-xs font-semibold text-surface-600 block">
                 {t('stayModal.requestsLabel')}
               </label>
               <textarea

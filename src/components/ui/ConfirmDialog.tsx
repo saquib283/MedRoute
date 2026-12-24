@@ -130,24 +130,24 @@ export function ConfirmDialog({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-base font-semibold text-surface-900">
+            <h2 id={titleId} className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
               {title}
             </h2>
-            <p id={descId} className="text-sm text-surface-700 mt-1.5 leading-relaxed">
+            <p id={descId} className="text-sm text-surface-600 mt-1.5 leading-relaxed">
               {message}
             </p>
           </div>
         </div>
 
         {details && details.length > 0 && (
-          <dl className="bg-surface-50 border border-surface-200 rounded-md p-3 space-y-1.5 text-sm">
+          <dl className="border-y border-surface-200 divide-y divide-surface-100 text-sm">
             {details.map((item, idx) => (
               <div
                 key={`${item.label}-${idx}`}
-                className="flex items-baseline justify-between gap-4"
+                className="py-2.5 flex items-baseline justify-between gap-4"
               >
-                <dt className="text-surface-500 shrink-0">{item.label}</dt>
-                <dd className="text-surface-900 font-medium tabular-nums text-end break-words">
+                <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 shrink-0">{item.label}</dt>
+                <dd className="text-surface-900 font-semibold tabular-nums text-end break-words">
                   {item.value}
                 </dd>
               </div>

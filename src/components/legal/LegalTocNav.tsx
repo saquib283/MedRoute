@@ -13,12 +13,16 @@ interface LegalTocNavProps {
   items: LegalTocItem[];
   contactEmail?: string;
   contactLabel?: string;
+  onThisPageLabel?: string;
+  navAriaLabel?: string;
 }
 
 export function LegalTocNav({
   items,
   contactEmail,
   contactLabel,
+  onThisPageLabel = 'On this page',
+  navAriaLabel = 'Policy sections',
 }: LegalTocNavProps) {
   const [activeId, setActiveId] = useState<string>(items[0]?.id ?? '');
 
@@ -59,14 +63,14 @@ export function LegalTocNav({
       {/* Mobile / tablet collapsible index */}
       <details className="lg:hidden no-print bg-white border border-surface-200 rounded-lg group">
         <summary className="list-none cursor-pointer min-h-11 px-4 py-3 flex items-center justify-between gap-3 text-sm font-semibold text-surface-900 select-none [&::-webkit-details-marker]:hidden">
-          <span>On this page</span>
+          <span>{onThisPageLabel}</span>
           <ChevronDown
             className="w-4 h-4 text-surface-500 transition-transform duration-150 group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>
         <nav
-          aria-label="Policy sections"
+          aria-label={navAriaLabel}
           className="border-t border-surface-200 px-2 py-2 flex flex-col gap-0.5"
         >
           {items.map((item) => {
@@ -82,7 +86,7 @@ export function LegalTocNav({
                     : 'text-surface-600 hover:bg-surface-100 hover:text-surface-900'
                 }`}
               >
-                <span className="tabular-nums text-xs text-surface-400 w-4 shrink-0">
+                <span className="tabular-nums text-xs text-surface-500 w-4 shrink-0">
                   {item.number}
                 </span>
                 <span className="leading-snug">{item.label}</span>
@@ -94,9 +98,9 @@ export function LegalTocNav({
 
       {/* Desktop sticky rail */}
       <aside className="hidden lg:block no-print lg:sticky lg:top-24 self-start">
-        <nav aria-label="Policy sections" className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-surface-500 px-2.5">
-            On this page
+        <nav aria-label={navAriaLabel} className="space-y-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 px-2.5">
+            {onThisPageLabel}
           </p>
           <ul className="space-y-0.5">
             {items.map((item) => {
@@ -115,7 +119,7 @@ export function LegalTocNav({
                   >
                     <span
                       className={`tabular-nums text-xs mt-px w-4 shrink-0 ${
-                        isActive ? 'text-primary-600' : 'text-surface-400'
+                        isActive ? 'text-primary-700' : 'text-surface-500'
                       }`}
                     >
                       {item.number}

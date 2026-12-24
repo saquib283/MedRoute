@@ -192,7 +192,7 @@ export default function PatientPrivacyPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">
+              <h2 className="text-[15px] font-semibold">
                 {t.has('loadErrorTitle') ? t('loadErrorTitle') : t('fetchError')}
               </h2>
               <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
@@ -243,8 +243,8 @@ export default function PatientPrivacyPage() {
       {/* Signed Consent History */}
       <Card className="space-y-4">
         <div className="pb-3 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h2>
-          <p className="text-xs text-surface-500">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('consentsTitle')}</h2>
+          <p className="text-[13px] text-surface-500">
             {t('consentsSubtitle')}
           </p>
         </div>

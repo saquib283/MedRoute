@@ -568,7 +568,7 @@ export default function CasesPipeline() {
                   <div className="flex justify-between items-start gap-4 flex-wrap sm:flex-nowrap">
                     <div className="min-w-0">
                       <div className="flex items-center flex-wrap gap-2">
-                        <h2 className="font-semibold text-surface-900 text-sm sm:text-base">
+                        <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                           <button
                             type="button"
                             onClick={() => selectCaseForEdit(c)}
@@ -600,7 +600,7 @@ export default function CasesPipeline() {
                   </div>
 
                   {c.notes && (
-                    <div className="mt-3 bg-surface-50 p-3 rounded-md border border-surface-200 text-xs text-surface-700 leading-relaxed break-words">
+                    <div className="mt-3 bg-surface-50 p-3 rounded-md text-xs text-surface-700 leading-relaxed break-words">
                       {c.notes}
                     </div>
                   )}
@@ -714,7 +714,7 @@ export default function CasesPipeline() {
           {editingCase ? (
             <Card className="p-5 space-y-4 sticky top-6">
               <div className="flex justify-between items-center pb-3 border-b border-surface-200 gap-2">
-                <h2 className="font-semibold text-surface-900 text-sm sm:text-base">
+                <h2 className="text-[15px] font-semibold text-surface-900">
                   {t('modifyTitle')}
                 </h2>
                 <button
@@ -905,7 +905,7 @@ export default function CasesPipeline() {
 
                 {/* Case Assessment Notes */}
                 <div className="space-y-1">
-                  <label htmlFor="notes" className="text-[13px] font-medium text-surface-700 block">
+                  <label htmlFor="notes" className="text-xs font-semibold text-surface-600 block">
                     {t('notesLabel')}
                   </label>
                   <textarea
@@ -935,7 +935,7 @@ export default function CasesPipeline() {
 
                   {showEscalationField && (
                     <div className="space-y-1">
-                      <label htmlFor="escalation" className="text-[13px] font-medium text-danger-800 block">
+                      <label htmlFor="escalation" className="text-xs font-semibold text-danger-700 block">
                         {t('escalationLabel')}
                       </label>
                       <textarea

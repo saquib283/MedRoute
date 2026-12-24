@@ -368,7 +368,22 @@
     "resolveSuccess": "Срочный случай закрыт",
     "confirmTitle": "Закрыть срочный случай",
     "confirmMessage": "Отметить срочный случай «{name}» как решённый? Заметка будет очищена.",
-    "confirmLabel": "Урегулировать"
+    "confirmLabel": "Урегулировать",
+    "refreshBtn": "Обновить",
+    "filterAll": "Все",
+    "filterUrgent": "Срочные",
+    "statOpen": "Открытые отметки",
+    "statUrgent": "Срочный приоритет",
+    "statCoordinators": "Координаторы",
+    "showingCount": "Показано {count} из {total}",
+    "colPatientCase": "Пациент и кейс",
+    "colStagePriority": "Этап и приоритет",
+    "colNote": "Причина отметки",
+    "colOwnerAge": "Координатор и дата",
+    "colActions": "Действия",
+    "loadFailed": "Не удалось загрузить срочные кейсы. Попробуйте снова.",
+    "retryBtn": "Повторить",
+    "filterGroupAria": "Фильтр срочных кейсов по приоритету"
   },
   "revenue": {
     "title": "Сводка по выручке",
@@ -1044,7 +1059,15 @@
     "detailTypeConsolidated": "Общий счёт ({count} поз.)",
     "detailTotalAmount": "Итоговая сумма и валюта",
     "confirmMilestonesBtn": "Подтвердить и создать",
-    "confirmMasterBtn": "Создать счёт"
+    "confirmMasterBtn": "Создать счёт",
+    "loadCasesFailed": "Не удалось загрузить кейсы.",
+    "loadRulesFailed": "Не удалось загрузить правила комиссий партнёров.",
+    "loadNetworkError": "Ошибка сети при загрузке конструктора счетов.",
+    "lineDescRequired": "Позиция №{index}: введите описание.",
+    "lineQtyInvalid": "Позиция №{index}: количество должно быть целым числом не меньше 1.",
+    "linePriceInvalid": "Позиция №{index}: цена за единицу должна быть больше нуля.",
+    "subtotalPositive": "Промежуточный итог счёта должен быть больше нуля.",
+    "previewBaseRatesNote": "Предпросмотр использует базовые ставки; при сохранении сервер применит активные правила."
   },
   "appointments": {
     "title": "Все приёмы",

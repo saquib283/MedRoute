@@ -505,7 +505,7 @@ export default function AdminCreateReferralPartnerPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor={notesId}
-                className="block text-[13px] font-medium text-surface-700"
+                className="block text-xs font-semibold text-surface-600"
               >
                 {t('labelNotes')}
               </label>
@@ -591,7 +591,7 @@ export default function AdminCreateReferralPartnerPage() {
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
           <Card padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-surface-900">
+              <h2 className="text-[15px] font-semibold text-surface-900">
                 {tCreate('referralPartners.trackingLinkTitle')}
               </h2>
               <Badge variant={isActive ? 'success' : 'default'} dot>

@@ -141,8 +141,8 @@ export default function AdminNotificationsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
+          <p className="text-[13px] sm:text-sm text-surface-500 mt-1 leading-relaxed">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -163,7 +163,7 @@ export default function AdminNotificationsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Broadcast Form */}
         <Card padding="lg" className="lg:col-span-1">
-          <h2 className="text-sm sm:text-base font-semibold text-surface-900 mb-4">{t('formTitle')}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-4">{t('formTitle')}</h2>
           <form onSubmit={handleBroadcast} className="space-y-4">
             <Select
               label={t('audienceLabel')}
@@ -182,7 +182,7 @@ export default function AdminNotificationsPage() {
             />
 
             <div className="space-y-1.5">
-              <label htmlFor={titleInputId} className="block text-[13px] font-medium text-surface-700">{t('alertTitleLabel')}</label>
+              <label htmlFor={titleInputId} className="block text-xs font-semibold text-surface-600">{t('alertTitleLabel')}</label>
               <input
                 id={titleInputId}
                 type="text"
@@ -195,7 +195,7 @@ export default function AdminNotificationsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor={messageInputId} className="block text-[13px] font-medium text-surface-700">{t('messageLabel')}</label>
+              <label htmlFor={messageInputId} className="block text-xs font-semibold text-surface-600">{t('messageLabel')}</label>
               <textarea
                 id={messageInputId}
                 required
@@ -216,8 +216,8 @@ export default function AdminNotificationsPage() {
         {/* Broadcast History Logs */}
         <Card padding="none" className="overflow-hidden lg:col-span-2">
           <div className="px-5 py-4 border-b border-surface-200">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">{t('logsTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-0.5">{t('logsSubtitle')}</p>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('logsTitle')}</h2>
+            <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('logsSubtitle')}</p>
           </div>
 
           {loadingLogs ? (

@@ -892,7 +892,7 @@ function CreateBillWizardContent() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor={billTitleId}
-                    className="text-[13px] font-medium text-surface-700 block"
+                    className="text-xs font-semibold text-surface-600 block"
                   >
                     {t('createModal.invoiceTitleLabel')}{' '}
                     <span className="text-danger-600">*</span>
@@ -936,7 +936,7 @@ function CreateBillWizardContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor={billFileId}
-                  className="text-[13px] font-medium text-surface-700 block"
+                  className="text-xs font-semibold text-surface-600 block"
                 >
                   {t('createModal.attachPdfLabel')}
                 </label>
@@ -991,7 +991,7 @@ function CreateBillWizardContent() {
           </div>
         ) : (
           <Card className="space-y-5">
-            <div className="p-3.5 rounded-md bg-surface-50 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="pb-4 border-b border-surface-200 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="min-w-0">
                 <p className="font-semibold text-surface-900 truncate">{billTitle}</p>
                 <p className="text-surface-600 mt-0.5 truncate">
@@ -1023,7 +1023,7 @@ function CreateBillWizardContent() {
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-surface-900">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                   {t('createModal.subChargesHeading')}
                 </h2>
                 <Button type="button" size="sm" onClick={addLineItem} variant="secondary">
@@ -1032,14 +1032,14 @@ function CreateBillWizardContent() {
                 </Button>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="divide-y divide-surface-200 border-y border-surface-200">
                 {lineItems.map((item, idx) => (
                   <div
                     key={item.key}
-                    className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+                    className="py-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
                   >
                     <div className="sm:col-span-5">
-                      <label className="text-[13px] text-surface-600 block sm:sr-only mb-1">
+                      <label className="text-xs font-semibold text-surface-600 block sm:sr-only mb-1">
                         {t('createModal.descSrLabel')}
                       </label>
                       <input
@@ -1063,7 +1063,7 @@ function CreateBillWizardContent() {
                     </div>
 
                     <div className="sm:col-span-1">
-                      <label className="text-[13px] text-surface-600 block sm:sr-only mb-1">
+                      <label className="text-xs font-semibold text-surface-600 block sm:sr-only mb-1">
                         {t('createModal.qtySrLabel')}
                       </label>
                       <input
@@ -1079,7 +1079,7 @@ function CreateBillWizardContent() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="text-[13px] text-surface-600 block sm:sr-only mb-1">
+                      <label className="text-xs font-semibold text-surface-600 block sm:sr-only mb-1">
                         {t('createModal.unitPriceSrLabel', { currency })}
                       </label>
                       <input
@@ -1135,7 +1135,7 @@ function CreateBillWizardContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor={billPaidId}
-                  className="text-[13px] font-medium text-surface-700 block"
+                  className="text-xs font-semibold text-surface-600 block"
                 >
                   {t('createModal.paidDepositLabel', { currency })}
                 </label>
@@ -1154,7 +1154,7 @@ function CreateBillWizardContent() {
               <div className="space-y-1.5 sm:col-span-2">
                 <label
                   htmlFor={billNotesId}
-                  className="text-[13px] font-medium text-surface-700 block"
+                  className="text-xs font-semibold text-surface-600 block"
                 >
                   {t('createModal.billingNotesLabel')}
                 </label>
@@ -1169,7 +1169,7 @@ function CreateBillWizardContent() {
               </div>
             </div>
 
-            <div className="p-3.5 bg-surface-50 rounded-md border border-surface-200 space-y-2">
+            <div className="pt-4 border-t border-surface-200 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-surface-600">
                   {lineItems.length === 1

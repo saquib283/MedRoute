@@ -373,11 +373,11 @@ export default function HotelDashboardPage() {
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">
-            <span className="text-xs font-medium text-surface-500 block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('shiftFormCOpen')}
             </span>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl font-semibold text-surface-900 tabular-nums">
+              <span className="text-2xl font-bold text-surface-900 tabular-nums">
                 {stats.pendingFormCCount}
               </span>
               {stats.overdueFormCCount > 0 ? (
@@ -404,11 +404,11 @@ export default function HotelDashboardPage() {
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">
-            <span className="text-xs font-medium text-surface-500 block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('shiftArrivals')}
             </span>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl font-semibold text-surface-900 tabular-nums">
+              <span className="text-2xl font-bold text-surface-900 tabular-nums">
                 {stats.pendingCount + stats.confirmedCount}
               </span>
               <span className="text-xs text-surface-500 truncate">
@@ -424,11 +424,11 @@ export default function HotelDashboardPage() {
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">
-            <span className="text-xs font-medium text-surface-500 block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('shiftInHouse')}
             </span>
             <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl font-semibold text-surface-900 tabular-nums">
+              <span className="text-2xl font-bold text-surface-900 tabular-nums">
                 {stats.checkedInCount}
               </span>
               <span className="text-xs text-surface-500 truncate">
@@ -447,10 +447,10 @@ export default function HotelDashboardPage() {
             <div className="px-5 py-4 border-b border-surface-200 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-surface-900">
+                  <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                     {t('dispatchQueueTitle')}
                   </h2>
-                  <p className="text-xs text-surface-500 mt-0.5">
+                  <p className="text-[13px] text-surface-500 mt-0.5">
                     {t('dispatchQueueSubtitle')}
                   </p>
                 </div>

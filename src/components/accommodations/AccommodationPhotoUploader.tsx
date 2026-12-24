@@ -335,7 +335,7 @@ export function AccommodationPhotoUploader({
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-surface-600">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
                 {t('liveCarouselPreviewLabel')}
               </span>
               <span className="text-xs text-surface-500 tabular-nums">

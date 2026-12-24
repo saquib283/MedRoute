@@ -166,10 +166,10 @@ export default function PatientGrievancePage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">
+              <h2 className="text-[15px] font-semibold leading-[1.4]">
                 {t.has('loadErrorTitle') ? t('loadErrorTitle') : t('fetchError')}
               </h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <p className="text-[13px] text-danger-800 mt-0.5 leading-[1.45]">{loadError}</p>
             </div>
           </div>
           <Button
@@ -198,12 +198,12 @@ export default function PatientGrievancePage() {
             <Scale className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
           )}
           <div className="space-y-1 max-w-prose">
-            <h2 className="text-sm font-bold">
+            <h2 className="text-[15px] font-semibold leading-[1.4]">
               {isEmergencySelected
                 ? t('emergencyBannerTitle')
                 : t('slaBannerTitle')}
             </h2>
-            <p className={`text-xs leading-relaxed ${isEmergencySelected ? 'text-danger-800' : 'text-primary-800'}`}>
+            <p className={`text-[13px] leading-[1.45] ${isEmergencySelected ? 'text-danger-800' : 'text-primary-800'}`}>
               {isEmergencySelected
                 ? t('emergencyBannerDesc')
                 : t('slaBannerDesc')}
@@ -239,7 +239,7 @@ export default function PatientGrievancePage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Grievance Submission Form */}
         <Card className="space-y-4 lg:col-span-1">
-          <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900 flex items-center gap-2">
             <FileText className="w-4 h-4 text-primary-700" aria-hidden="true" /> {t('formTitle')}
           </h2>
 
@@ -271,7 +271,7 @@ export default function PatientGrievancePage() {
             />
 
             <div className="space-y-1.5">
-              <label htmlFor={subjectId} className="block font-semibold text-surface-700">
+              <label htmlFor={subjectId} className="block text-xs font-semibold text-surface-600">
                 {t('subjectLabel')}
               </label>
               <input
@@ -286,7 +286,7 @@ export default function PatientGrievancePage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor={descId} className="block font-semibold text-surface-700">
+              <label htmlFor={descId} className="block text-xs font-semibold text-surface-600">
                 {t('descriptionLabel')}
               </label>
               <textarea
@@ -319,7 +319,7 @@ export default function PatientGrievancePage() {
 
         {/* Right Column: Active Grievances Table */}
         <Card className="space-y-4 lg:col-span-2">
-          <h2 className="text-base font-semibold text-surface-900">{t('listTitle')}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('listTitle')}</h2>
 
           {loading ? (
             <PageLoader />
@@ -331,9 +331,9 @@ export default function PatientGrievancePage() {
               className="py-10"
             />
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-surface-200 border-t border-surface-200">
               {grievances.map((g) => (
-                <div key={g.id} className="p-4 bg-surface-50 rounded-lg border border-surface-200 space-y-2 text-xs">
+                <div key={g.id} className="py-4 last:pb-1 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-semibold text-primary-700 tabular-nums">{g.ticketNumber}</span>
@@ -346,17 +346,17 @@ export default function PatientGrievancePage() {
                     <StatusBadge status={g.status} />
                   </div>
 
-                  <p className="font-semibold text-surface-900 text-sm">{g.subject}</p>
-                  <p className="text-surface-600 leading-relaxed max-w-prose">{g.description}</p>
+                  <p className="font-semibold text-surface-900 text-[15px] leading-[1.4]">{g.subject}</p>
+                  <p className="text-sm text-surface-600 leading-relaxed max-w-prose">{g.description}</p>
 
                   {g.resolutionNotes && (
                     <div className="p-3 bg-success-50 rounded-lg border border-success-200 text-success-900 mt-2">
-                      <span className="font-semibold block text-xs">{t('resolutionSummaryLabel')}</span>
-                      <p className="mt-0.5 leading-relaxed">{g.resolutionNotes}</p>
+                      <span className="text-xs font-semibold uppercase tracking-[0.05em] text-success-800 block">{t('resolutionSummaryLabel')}</span>
+                      <p className="mt-0.5 text-[13px] leading-relaxed">{g.resolutionNotes}</p>
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-surface-200 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-600">
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
                     <span className="tabular-nums">
                       {t('filedDate', { date: formatLocalizedDate(g.createdAt, locale, 'short') })}
                     </span>

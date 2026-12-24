@@ -191,7 +191,7 @@ export default function AnalyticsPage() {
         <div className="w-12 h-12 rounded-md bg-danger-50 text-danger-600 border border-danger-200 flex items-center justify-center mx-auto mb-4">
           <Lock className="w-6 h-6" aria-hidden="true" />
         </div>
-        <h2 className="text-base font-semibold text-surface-900">{t('accessDeniedTitle')}</h2>
+        <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('accessDeniedTitle')}</h2>
         <p className="text-sm text-surface-500 mt-1.5">
           {t('accessDeniedDesc')}
         </p>
@@ -249,10 +249,10 @@ export default function AnalyticsPage() {
       {/* Header (Preserving Task 4 Hub Cross-Links) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
-          <p className="text-sm text-surface-500 mt-1">
+          <p className="text-[13px] sm:text-sm text-surface-500 mt-1 leading-relaxed">
             {t('subtitle')}
           </p>
         </div>
@@ -288,8 +288,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">{t('kpiPatientsTitle')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPatientsTitle')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                     {p.totalPatients}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
@@ -305,8 +305,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">{t('kpiCasesTitle')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiCasesTitle')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                     {p.totalCases}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
@@ -322,8 +322,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">{t('kpiApptsTitle')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiApptsTitle')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                     {p.totalAppointments}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
@@ -339,8 +339,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-xs font-medium text-surface-500">{t('kpiNetworkTitle')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiNetworkTitle')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                     {p.totalHospitals}
                   </p>
                   <p className="text-xs text-surface-500 tabular-nums">
@@ -360,10 +360,10 @@ export default function AnalyticsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <Card padding="lg" className="lg:col-span-2">
-              <h2 className="text-base font-semibold text-surface-900 mb-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('monthlyRegsTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mb-5">{t('monthlyRegsSub')}</p>
+              <p className="text-[13px] text-surface-500 mt-1 mb-5 leading-relaxed">{t('monthlyRegsSub')}</p>
               <div className="flex items-end gap-1.5 h-40">
                 {data.monthlyRegistrations.map((m) => {
                   const pct = Math.max((m.total / maxMonthly) * 100, 4);
@@ -397,7 +397,7 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="lg">
-              <h2 className="text-base font-semibold text-surface-900 mb-5">{t('apptTypesTitle')}</h2>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-5">{t('apptTypesTitle')}</h2>
               <div className="space-y-4">
                 {data.appointmentTypeBreakdown.map((a) => {
                   const pct = Math.round((a.count / totalApptTypes) * 100);
@@ -435,16 +435,16 @@ export default function AnalyticsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card padding="lg">
-              <h2 className="text-base font-semibold text-surface-900 mb-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('nationalityTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mb-5">{t('nationalitySub')}</p>
+              <p className="text-[13px] text-surface-500 mt-1 mb-5 leading-relaxed">{t('nationalitySub')}</p>
               <div className="space-y-2.5">
                 {data.nationalityDistribution.map((n, i) => {
                   const pct = Math.round((n.count / maxNationality) * 100);
                   return (
                     <div key={n.nationality} className="flex items-center gap-3">
-                      <span className="text-xs font-medium tabular-nums text-surface-400 w-5 text-end">
+                      <span className="text-xs font-medium tabular-nums text-surface-500 w-5 text-end">
                         {i + 1}
                       </span>
                       <div className="flex-1">
@@ -473,31 +473,31 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="lg">
-              <h2 className="text-base font-semibold text-surface-900 mb-5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-5">
                 {t('lifecycleTitle')}
               </h2>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">{t('totalCasesLabel')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+              <div className="grid grid-cols-2 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden">
+                <div className="p-4 bg-white">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('totalCasesLabel')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.totalCases}
                   </p>
                 </div>
-                <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">{t('closedCasesLabel')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                <div className="p-4 bg-white">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('closedCasesLabel')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.closedCases}
                   </p>
                 </div>
-                <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">{t('completionRateLabel')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                <div className="p-4 bg-white">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('completionRateLabel')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {data.caseLifecycle.completionRate}%
                   </p>
                 </div>
-                <div className="p-4 bg-surface-100 rounded-md border border-surface-200">
-                  <p className="text-xs font-medium text-surface-500">{t('avgDurationLabel')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                <div className="p-4 bg-white">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('avgDurationLabel')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {t('avgDurationDays', { days: data.caseLifecycle.avgDurationDays })}
                   </p>
                 </div>
@@ -512,8 +512,8 @@ export default function AnalyticsPage() {
         <TabPanel className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card padding="md">
-              <p className="text-xs font-medium text-surface-500">{t('finTotalInvoiced')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finTotalInvoiced')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalInvoiced}
                   sourceCurrency={billingSourceCurrency}
@@ -524,8 +524,8 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-success-700">{t('finCollected')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-800 mt-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finCollected')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-success-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalCollected}
                   sourceCurrency={billingSourceCurrency}
@@ -539,8 +539,8 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-warning-700">{t('finOutstanding')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-warning-800 mt-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finOutstanding')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-warning-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.totalOutstanding}
                   sourceCurrency={billingSourceCurrency}
@@ -552,8 +552,8 @@ export default function AnalyticsPage() {
             </Card>
 
             <Card padding="md">
-              <p className="text-xs font-medium text-primary-700">{t('finEstCommission')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-800 mt-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finEstCommission')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-primary-800 mt-1">
                 <PriceTag
                   amountInINR={rev.medicalBilling.estimatedHospitalCommission}
                   sourceCurrency={billingSourceCurrency}
@@ -571,10 +571,10 @@ export default function AnalyticsPage() {
             <Card padding="lg" className="lg:col-span-2 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-surface-900">
+                  <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                     {t('finIntelligenceTitle')}
                   </h2>
-                  <p className="text-xs text-surface-500 mt-0.5">
+                  <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                     {t('finIntelligenceSub')}
                   </p>
                 </div>
@@ -600,23 +600,23 @@ export default function AnalyticsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-surface-200">
-                <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">{t('finDisplayCurrency')}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-surface-200">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finDisplayCurrency')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
                     {currencyMeta.flag} {currentCurrency} ({currencyMeta.name})
                   </p>
                 </div>
-                <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">{t('finLiveFxRef')}</p>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finLiveFxRef')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
                     {currentCurrency === 'INR'
                       ? t('finBaseCurrencyVal')
                       : t('finInverseFxVal', { code: currentCurrency, rate: inverseInrRate.toFixed(2) })}
                   </p>
                 </div>
-                <div className="p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <p className="text-xs text-surface-500 font-medium">{t('finAvgBaseComm')}</p>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('finAvgBaseComm')}</p>
                   <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
                     {t('finAvgBaseCommVal', { rate: rev.avgCommissionRate, count: rev.completedAppointments })}
                   </p>
@@ -626,22 +626,22 @@ export default function AnalyticsPage() {
 
             <Card padding="lg" className="flex flex-col justify-between space-y-4">
               <div>
-                <h2 className="text-base font-semibold text-surface-900">{t('hotelRevTitle')}</h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('hotelRevTitle')}</h2>
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                   {t('hotelRevSub')}
                 </p>
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <span className="text-xs font-medium text-surface-600">{t('hotelActiveBookings')}</span>
-                  <span className="text-lg font-semibold tracking-tight tabular-nums text-surface-900">
+              <div className="divide-y divide-surface-200 border-y border-surface-200">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('hotelActiveBookings')}</span>
+                  <span className="text-xl font-bold tracking-[-0.02em] tabular-nums text-surface-900">
                     {rev.accommodations.activeBookings}
                   </span>
                 </div>
-                <div className="flex items-center justify-between p-3 rounded-md bg-surface-100 border border-surface-200">
-                  <span className="text-xs font-medium text-surface-600">{t('hotelGrossVolume')}</span>
-                  <span className="text-lg font-semibold tracking-tight tabular-nums text-surface-900">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('hotelGrossVolume')}</span>
+                  <span className="text-xl font-bold tracking-[-0.02em] tabular-nums text-surface-900">
                     <PriceTag
                       amountInINR={rev.accommodations.grossRevenueUsd}
                       sourceCurrency="USD"
@@ -649,9 +649,9 @@ export default function AnalyticsPage() {
                     />
                   </span>
                 </div>
-                <div className="flex items-center justify-between p-3 rounded-md bg-primary-50 border border-primary-200">
-                  <span className="text-xs font-medium text-primary-700">{t('hotelPartnerCommission')}</span>
-                  <span className="text-lg font-semibold tracking-tight tabular-nums text-primary-800">
+                <div className="flex items-center justify-between py-3">
+                  <span className="text-xs font-semibold uppercase tracking-[0.05em] text-primary-700">{t('hotelPartnerCommission')}</span>
+                  <span className="text-xl font-bold tracking-[-0.02em] tabular-nums text-primary-800">
                     <PriceTag
                       amountInINR={rev.accommodations.partnerCommissionUsd}
                       sourceCurrency="USD"
@@ -686,10 +686,10 @@ export default function AnalyticsPage() {
             <>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-surface-900">
+                  <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                     {t('funnelTitle')}
                   </h2>
-                  <p className="text-xs text-surface-500 mt-0.5">
+                  <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                     {t('funnelSub')}
                   </p>
                 </div>
@@ -714,8 +714,8 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">{t('kpiTotalLeads')}</p>
-                      <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                      <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiTotalLeads')}</p>
+                      <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                         {funnel.totalLeads}
                       </p>
                       <p className="text-xs text-surface-500 mt-1 tabular-nums">
@@ -731,8 +731,8 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">{t('kpiConvertedLeads')}</p>
-                      <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-700 mt-1">
+                      <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiConvertedLeads')}</p>
+                      <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-success-700 mt-1">
                         {funnel.convertedLeads}
                       </p>
                       <p className="text-xs text-surface-500 mt-1 tabular-nums">
@@ -748,8 +748,8 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">{t('kpiAvgFirstResponse')}</p>
-                      <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                      <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiAvgFirstResponse')}</p>
+                      <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                         {t('kpiAvgResponseMin', { min: funnel.avgFirstResponseMinutes })}
                       </p>
                       <p className="text-xs text-surface-500 mt-1">{t('kpiSpeedToLeadSub')}</p>
@@ -763,8 +763,8 @@ export default function AnalyticsPage() {
                 <Card padding="md">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-surface-500">{t('kpiSlaCompliance')}</p>
-                      <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-700 mt-1">
+                      <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiSlaCompliance')}</p>
+                      <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-primary-700 mt-1">
                         {funnel.slaCompliancePercent}%
                       </p>
                       <p
@@ -796,10 +796,10 @@ export default function AnalyticsPage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card padding="lg" className="lg:col-span-2">
-                  <h3 className="text-base font-semibold text-surface-900 mb-0.5">
+                  <h3 className="text-[15px] font-semibold text-surface-900">
                     {t('stageDistTitle')}
                   </h3>
-                  <p className="text-xs text-surface-500 mb-4">
+                  <p className="text-[13px] text-surface-500 mt-1 mb-4 leading-relaxed">
                     {t('stageDistSub')}
                   </p>
                   <div className="space-y-3">
@@ -835,10 +835,10 @@ export default function AnalyticsPage() {
 
                 <Card padding="lg" className="space-y-6">
                   <div>
-                    <h3 className="text-base font-semibold text-surface-900 mb-0.5">
+                    <h3 className="text-[15px] font-semibold text-surface-900">
                       {t('sourceAttrTitle')}
                     </h3>
-                    <p className="text-xs text-surface-500 mb-3">
+                    <p className="text-[13px] text-surface-500 mt-1 mb-3 leading-relaxed">
                       {t('sourceAttrSub')}
                     </p>
                     <div className="space-y-2.5">
@@ -876,17 +876,17 @@ export default function AnalyticsPage() {
                   </div>
 
                   <div className="border-t border-surface-200 pt-4">
-                    <h3 className="text-xs font-semibold text-surface-800 mb-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 mb-2">
                       {t('lostReasonsTitle')}
                     </h3>
                     {funnel.lostReasonBreakdown.length === 0 ? (
                       <p className="text-xs text-surface-500">{t('noLostLeads')}</p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="divide-y divide-surface-200">
                         {funnel.lostReasonBreakdown.map((item) => (
                           <div
                             key={item.reason}
-                            className="flex items-center justify-between p-2 rounded-md bg-surface-100 border border-surface-200 text-xs"
+                            className="flex items-center justify-between py-2 text-xs"
                           >
                             <span className="text-surface-700 font-medium truncate pe-2">
                               {localizeEnumLabel(item.reason, tEnums, 'label')}
@@ -905,10 +905,10 @@ export default function AnalyticsPage() {
               <Card padding="none" className="overflow-hidden">
                 <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-base font-semibold text-surface-900">
+                    <h3 className="text-[15px] font-semibold text-surface-900">
                       {t('b2bRoiTitle')}
                     </h3>
-                    <p className="text-xs text-surface-500 mt-0.5">
+                    <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                       {t('b2bRoiSub')}
                     </p>
                   </div>
@@ -998,8 +998,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">{t('netPartnerHospitals')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('netPartnerHospitals')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {p.totalHospitals}
                   </p>
                 </div>
@@ -1012,8 +1012,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">{t('netAttendingDoctors')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('netAttendingDoctors')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {p.totalDoctors}
                   </p>
                 </div>
@@ -1026,8 +1026,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">{t('netAvgBaseComm')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('netAvgBaseComm')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
                     {rev.avgCommissionRate}%
                   </p>
                 </div>
@@ -1040,8 +1040,8 @@ export default function AnalyticsPage() {
             <Card padding="md">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-medium text-surface-500">{t('netActiveOverrides')}</p>
-                  <p className="text-2xl font-semibold tracking-tight tabular-nums text-warning-800 mt-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('netActiveOverrides')}</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-warning-800 mt-1">
                     {rev.activeCommissionOverrides}
                   </p>
                 </div>
@@ -1055,8 +1055,8 @@ export default function AnalyticsPage() {
           {/* Hospital Utilization Table — Full Width */}
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('hospUtilTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('hospUtilTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                 {t('hospUtilSub')}
               </p>
             </div>
@@ -1127,10 +1127,10 @@ export default function AnalyticsPage() {
           {/* Doctor Consultation Leaderboard */}
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('docLeaderboardTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('docLeaderboardSub')}</p>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('docLeaderboardSub')}</p>
             </div>
             <div className="divide-y divide-surface-200">
               {data.doctorLeaderboard.map((d, i) => {

@@ -459,7 +459,7 @@ export default function DocumentVaultPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <h2 className="text-[15px] font-semibold">{t('loadErrorHeading')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">
                 {loadError === '__LOAD_NET__'
                   ? t('loadNetworkError')
@@ -511,7 +511,7 @@ export default function DocumentVaultPage() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h2 className="text-sm font-semibold">
+                  <h2 className="text-[15px] font-semibold">
                     {t('rejectedBannerTitle', { count: rejectedDocuments.length })}
                   </h2>
                   <p className="text-xs font-normal text-danger-800 mt-0.5">
@@ -559,7 +559,7 @@ export default function DocumentVaultPage() {
           <Card padding="none" className="overflow-hidden">
             <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white">
               <div className="flex flex-wrap items-center gap-3 min-w-0">
-                <h2 className="text-xs sm:text-sm font-semibold text-surface-900">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                   {checklistTab === 'PRE_TRAVEL' ? t('preTravelTitle') : t('dischargePackTitle')}
                 </h2>
                 <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-surface-50 border border-surface-200 text-xs">

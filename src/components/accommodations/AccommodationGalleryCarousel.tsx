@@ -505,10 +505,10 @@ export function AccommodationGalleryCarousel({
                 e.stopPropagation();
                 navigateStep(-1);
               }}
-              className={`pointer-events-auto inline-flex items-center justify-center rounded-md bg-surface-900/75 hover:bg-surface-900/90 text-white border border-white/20 shadow-xs transition-opacity disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white touch-manipulation ${
+              className={`pointer-events-auto inline-flex items-center justify-center rounded-md bg-surface-900/75 hover:bg-surface-900/90 text-white border border-white/20 shadow-xs transition-opacity disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white touch-manipulation min-h-[44px] min-w-[44px] w-11 h-11 ${
                 variant === 'hero'
-                  ? 'min-h-[44px] min-w-[44px] w-11 h-11'
-                  : 'min-h-[32px] min-w-[32px] w-8 h-8 opacity-90 sm:opacity-80 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                  ? ''
+                  : 'opacity-90 sm:opacity-80 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
               }`}
             >
               <ChevronLeft className={variant === 'hero' ? 'w-5 h-5 rtl-flip' : 'w-4 h-4 rtl-flip'} aria-hidden="true" />
@@ -524,10 +524,10 @@ export function AccommodationGalleryCarousel({
                 e.stopPropagation();
                 navigateStep(1);
               }}
-              className={`pointer-events-auto inline-flex items-center justify-center rounded-md bg-surface-900/75 hover:bg-surface-900/90 text-white border border-white/20 shadow-xs transition-opacity disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white touch-manipulation ${
+              className={`pointer-events-auto inline-flex items-center justify-center rounded-md bg-surface-900/75 hover:bg-surface-900/90 text-white border border-white/20 shadow-xs transition-opacity disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white touch-manipulation min-h-[44px] min-w-[44px] w-11 h-11 ${
                 variant === 'hero'
-                  ? 'min-h-[44px] min-w-[44px] w-11 h-11'
-                  : 'min-h-[32px] min-w-[32px] w-8 h-8 opacity-90 sm:opacity-80 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                  ? ''
+                  : 'opacity-90 sm:opacity-80 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
               }`}
             >
               <ChevronRight className={variant === 'hero' ? 'w-5 h-5 rtl-flip' : 'w-4 h-4 rtl-flip'} aria-hidden="true" />
@@ -617,11 +617,11 @@ export function AccommodationGalleryCarousel({
                       e.stopPropagation();
                       navigateToMarker(idx);
                     }}
-                    className="accommodation-carousel-marker min-w-[24px] min-h-[24px] inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white cursor-pointer"
+                    className="accommodation-carousel-marker min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white cursor-pointer"
                   >
                     <span
                       aria-hidden="true"
-                      className={`block rounded-full transition-all ${
+                      className={`block rounded-full transition-[width,background-color] ${
                         isActive
                           ? 'w-5 h-2 bg-white ring-1 ring-surface-950/60'
                           : 'w-2 h-2 bg-white/65 hover:bg-white/90'
@@ -650,7 +650,7 @@ export function AccommodationGalleryCarousel({
                 aria-label={resolvedLabels.goToSlide(idx + 1)}
                 aria-current={isActive ? 'true' : undefined}
                 onClick={() => navigateToMarker(idx)}
-                className={`relative shrink-0 w-20 h-14 min-h-[44px] rounded-md overflow-hidden border-2 transition-all cursor-pointer ${
+                className={`relative shrink-0 w-20 h-14 min-h-[44px] rounded-md overflow-hidden border-2 transition-[border-color,opacity,box-shadow] cursor-pointer ${
                   isActive
                     ? 'border-primary-600 ring-2 ring-primary-200 opacity-100'
                     : 'border-surface-200 opacity-75 hover:opacity-100 hover:border-surface-400'

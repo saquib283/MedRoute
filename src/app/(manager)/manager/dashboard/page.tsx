@@ -73,7 +73,7 @@ export default function ManagerDashboard() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-sm text-surface-500 mt-1">
             {t('subtitle')}
           </p>
@@ -99,8 +99,8 @@ export default function ManagerDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiAssignedCohort')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiAssignedCohort')}</p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics ? metrics.totalPatients : '—'}
             </p>
           </div>
@@ -111,8 +111,8 @@ export default function ManagerDashboard() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiActiveCases')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiActiveCases')}</p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics ? metrics.activeCases : '—'}
             </p>
           </div>
@@ -123,8 +123,8 @@ export default function ManagerDashboard() {
 
         <Card className="p-5 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-surface-500">{t('kpiUpcomingAppts')}</p>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiUpcomingAppts')}</p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums text-surface-900 mt-1.5">
               {metrics ? metrics.upcomingAppointments : '—'}
             </p>
           </div>
@@ -136,8 +136,8 @@ export default function ManagerDashboard() {
         <Card className="p-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-surface-500">{t('kpiActiveLeads')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1.5">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiActiveLeads')}</p>
+              <p className="text-2xl font-bold tracking-tight tabular-nums text-surface-900 mt-1.5">
                 {metrics ? (metrics.openLeads ?? 0) : '—'}
               </p>
             </div>
@@ -156,9 +156,9 @@ export default function ManagerDashboard() {
         <Card className="p-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-surface-500">{t('kpiSlaAttention')}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiSlaAttention')}</p>
               <p
-                className={`text-2xl font-semibold tracking-tight tabular-nums mt-1.5 ${
+                className={`text-2xl font-bold tracking-tight tabular-nums mt-1.5 ${
                   (metrics?.slaBreachedLeads ?? 0) > 0 ? 'text-danger-700' : 'text-surface-900'
                 }`}
               >
@@ -188,8 +188,8 @@ export default function ManagerDashboard() {
         {/* Core Actions Card */}
         <Card className="p-5 flex flex-col justify-between">
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">{t('quickActionsTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-1 leading-relaxed">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('quickActionsTitle')}</h2>
+            <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
               {t('quickActionsSubtitle')}
             </p>
           </div>
@@ -220,7 +220,7 @@ export default function ManagerDashboard() {
 
         {/* Operational Overview description */}
         <Card className="lg:col-span-2 p-5">
-          <h2 className="text-sm sm:text-base font-semibold text-surface-900 mb-3">{t('guidelinesTitle')}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-3">{t('guidelinesTitle')}</h2>
           <div className="space-y-3 text-xs sm:text-sm text-surface-600 leading-relaxed">
             <p>
               {t('guidelinesIntroPrefix')}
@@ -232,7 +232,7 @@ export default function ManagerDashboard() {
               <li>{t('guideline2')}</li>
               <li>{t('guideline3')}</li>
             </ul>
-            <div className="p-3 bg-surface-50 rounded-md border border-surface-200 flex items-start gap-2.5 mt-4">
+            <div className="p-3 bg-surface-50 rounded-md flex items-start gap-2.5 mt-4">
               <Info className="w-4 h-4 text-surface-500 shrink-0 mt-0.5" aria-hidden="true" />
               <p className="text-xs text-surface-600">
                 {t('guidelinesNote')}

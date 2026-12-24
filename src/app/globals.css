@@ -818,10 +818,11 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 
+  /* Stop spatial/looping motion while preserving subtle color/opacity state feedback */
   *,
   ::before,
   ::after {
-    transition-duration: 0.01ms !important;
+    transition-property: color, background-color, border-color, outline-color, opacity !important;
   }
 
   .animate-fade-in,

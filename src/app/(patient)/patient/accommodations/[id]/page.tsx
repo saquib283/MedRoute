@@ -225,7 +225,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
             <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> {t('backToHotels')}
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold text-surface-900 tracking-tight">{hotel.name}</h1>
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{hotel.name}</h1>
             <span className="px-2.5 py-0.5 bg-warning-50 text-warning-800 border border-warning-200 rounded-md text-xs font-semibold inline-flex items-center gap-1 tabular-nums">
               <Star className="w-3.5 h-3.5 fill-warning-400 text-warning-500" aria-hidden="true" /> {hotel.starRating} / 5.0
             </span>
@@ -287,7 +287,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
         <div className="lg:col-span-2 space-y-6">
           <Card className="space-y-4">
             <div className="border-b border-surface-200 pb-3">
-              <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-primary-700" /> {t('overviewHeading')}
               </h2>
             </div>
@@ -296,7 +296,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
+              <div className="p-3.5 bg-surface-50 rounded-lg flex items-start gap-2.5">
                 <HeartHandshake className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <h3 className="font-semibold text-surface-900 text-sm">{t('hospitalityTitle')}</h3>
@@ -304,7 +304,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
                 </div>
               </div>
 
-              <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg flex items-start gap-2.5">
+              <div className="p-3.5 bg-surface-50 rounded-lg flex items-start gap-2.5">
                 <Car className="w-4 h-4 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
                   <h3 className="font-semibold text-surface-900 text-sm">{t('shuttleTitle')}</h3>
@@ -322,14 +322,14 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           {amenities.length > 0 && (
             <Card className="space-y-4">
               <div className="border-b border-surface-200 pb-3">
-                <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-primary-700" /> {t('amenitiesHeading')}
                 </h2>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                 {amenities.map((amenity) => (
-                  <div key={amenity} className="p-2.5 bg-surface-50 border border-surface-200 rounded-lg flex items-center gap-2 font-medium text-surface-800 text-sm">
+                  <div key={amenity} className="p-2.5 bg-surface-50 rounded-lg flex items-center gap-2 font-medium text-surface-800 text-sm">
                     <CheckCircle2 className="w-4 h-4 text-success-600 shrink-0" />
                     <span>{amenity}</span>
                   </div>
@@ -340,7 +340,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
 
           <Card className="space-y-4">
             <div className="border-b border-surface-200 pb-3">
-              <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                 <BedDouble className="w-4 h-4 text-primary-700" /> {t('suiteCategoriesHeading')}
               </h2>
             </div>
@@ -375,7 +375,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           <Card className="p-6 border-primary-200 shadow-sm bg-white space-y-5">
             <div className="flex justify-between items-baseline border-b border-surface-200 pb-4">
               <div>
-                <span className="text-xs uppercase font-semibold text-surface-600 tracking-wider">{t('nightlyRate')}</span>
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('nightlyRate')}</span>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <PriceTag amountInINR={baseRate} sourceCurrency="USD" size="xl" showCode showOriginalINR />
                   <span className="text-sm text-surface-500 font-medium">{t('perNight')}</span>
@@ -424,7 +424,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={guestsId} className="block text-[13px] font-medium text-surface-700">{t('guestsLabel')}</label>
+                <label htmlFor={guestsId} className="block text-xs font-semibold text-surface-600">{t('guestsLabel')}</label>
                 <input
                   id={guestsId}
                   type="number"
@@ -438,7 +438,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={notesId} className="block text-[13px] font-medium text-surface-700">{t('notesLabel')}</label>
+                <label htmlFor={notesId} className="block text-xs font-semibold text-surface-600">{t('notesLabel')}</label>
                 <textarea
                   id={notesId}
                   rows={2}

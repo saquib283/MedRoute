@@ -278,12 +278,12 @@ export default function HotelPropertyPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('contractedTermsHeading')}
               </h2>
               <Badge variant="default">{t('managedByAdminBadge')}</Badge>
             </div>
-            <p className="text-xs text-surface-500 mt-1 leading-relaxed">
+            <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
               {t('contractedTermsNotice')}
             </p>
           </div>
@@ -376,7 +376,7 @@ export default function HotelPropertyPage() {
             <div>
               <label
                 htmlFor={descriptionInputId}
-                className="block text-[13px] font-medium text-surface-700 mb-1.5"
+                className="block text-xs font-semibold text-surface-600 mb-1.5"
               >
                 {t('overviewLabel')}
               </label>
@@ -525,11 +525,11 @@ export default function HotelPropertyPage() {
         {/* Sticky Patient Directory Card Preview & Save */}
         <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-1.5">
+            <h2 className="text-[15px] font-semibold text-surface-900 flex items-center gap-1.5">
               <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
               <span>{t('livePreviewHeading')}</span>
             </h2>
-            <p className="text-xs text-surface-500">{t('livePreviewSubtitle')}</p>
+            <p className="text-[13px] text-surface-500">{t('livePreviewSubtitle')}</p>
           </div>
 
           <HotelDirectoryPreviewCard

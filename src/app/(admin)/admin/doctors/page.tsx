@@ -297,7 +297,7 @@ export default function AdminDoctorsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +463,7 @@ export default function AdminDoctorsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={docNameId} className="block text-[13px] font-medium text-surface-700">{t('labelFullName')}</label>
+            <label htmlFor={docNameId} className="block text-xs font-semibold text-surface-600">{t('labelFullName')}</label>
             <input
               id={docNameId}
               type="text"
@@ -495,7 +495,7 @@ export default function AdminDoctorsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={qualId} className="block text-[13px] font-medium text-surface-700">{t('labelQualification')}</label>
+              <label htmlFor={qualId} className="block text-xs font-semibold text-surface-600">{t('labelQualification')}</label>
               <input
                 id={qualId}
                 type="text"
@@ -505,7 +505,7 @@ export default function AdminDoctorsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={feeId} className="block text-[13px] font-medium text-surface-700">{t('labelFee')}</label>
+              <label htmlFor={feeId} className="block text-xs font-semibold text-surface-600">{t('labelFee')}</label>
               <input
                 id={feeId}
                 type="number"
@@ -579,7 +579,7 @@ export default function AdminDoctorsPage() {
             {form.accountMode === 'create' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label htmlFor={loginEmailId} className="block text-[13px] font-medium text-surface-700">{t('labelLoginEmail')}</label>
+                  <label htmlFor={loginEmailId} className="block text-xs font-semibold text-surface-600">{t('labelLoginEmail')}</label>
                   <input
                     id={loginEmailId}
                     type="email"
@@ -591,7 +591,7 @@ export default function AdminDoctorsPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor={loginPassId} className="block text-[13px] font-medium text-surface-700">{t('labelTempPassword')}</label>
+                  <label htmlFor={loginPassId} className="block text-xs font-semibold text-surface-600">{t('labelTempPassword')}</label>
                   <input
                     id={loginPassId}
                     type="password"

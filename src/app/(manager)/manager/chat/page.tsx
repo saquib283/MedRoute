@@ -260,7 +260,7 @@ export default function ChatCenter() {
           }`}
         >
           <div className="px-4 py-3 border-b border-surface-200 bg-surface-50 space-y-2.5 shrink-0">
-            <h2 className="font-semibold text-surface-900 text-sm">{t('threadsHeading')}</h2>
+            <h2 className="text-[15px] font-semibold text-surface-900">{t('threadsHeading')}</h2>
             <div className="relative">
               <Search
                 className="w-3.5 h-3.5 text-surface-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -341,7 +341,7 @@ export default function ChatCenter() {
                   {selectedThread.fullName.charAt(0)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold text-surface-900 text-sm truncate">{selectedThread.fullName}</h2>
+                  <h2 className="text-[15px] font-semibold text-surface-900 truncate">{selectedThread.fullName}</h2>
                   <p className="text-xs text-surface-500 truncate">{selectedThread.email}</p>
                 </div>
               </div>

@@ -213,7 +213,7 @@ export function Select({
   return (
     <div className={`space-y-1.5 ${className}`} ref={containerRef}>
       {label && (
-        <label id={labelId} htmlFor={controlId} className="block text-[13px] font-medium text-surface-700">
+        <label id={labelId} htmlFor={controlId} className="block text-xs font-semibold text-surface-600">
           {label} {required && <span className="text-danger-600" aria-hidden="true">*</span>}
         </label>
       )}

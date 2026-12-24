@@ -377,7 +377,7 @@ export default function CurrencySettingsPage() {
         <Card padding="md" className="space-y-2 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-medium text-surface-500">{t('statBufferTitle')}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('statBufferTitle')}</p>
               {editingGlobalMarkup ? (
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <input
@@ -412,7 +412,7 @@ export default function CurrencySettingsPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-2 mt-1">
-                  <p className="text-2xl font-semibold text-surface-900 tabular-nums">{globalMarkup}%</p>
+                  <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-surface-900 tabular-nums">{globalMarkup}%</p>
                   <button
                     type="button"
                     onClick={() => setEditingGlobalMarkup(true)}
@@ -436,8 +436,8 @@ export default function CurrencySettingsPage() {
       <Card padding="lg" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-surface-100">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">{t('ratesHeading')}</h2>
-            <p className="text-xs text-surface-500">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('ratesHeading')}</h2>
+            <p className="text-[13px] text-surface-500">
               {t('ratesSubtitle')}
             </p>
           </div>

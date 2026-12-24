@@ -37,9 +37,9 @@ export function FormSectionCard({
             {icon}
           </div>
           <div>
-            <h2 className="text-base font-semibold text-surface-900">{title}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{title}</h2>
             {description && (
-              <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                 {description}
               </p>
             )}
@@ -76,7 +76,7 @@ export function ReadinessChecklistCard({
 }: ReadinessChecklistCardProps) {
   return (
     <Card className="space-y-3">
-      <h2 className="text-sm font-semibold text-surface-900">{title}</h2>
+      <h2 className="text-[15px] font-semibold text-surface-900">{title}</h2>
       <ul className="space-y-2">
         {items.map((item) => (
           <li key={item.id} className="flex items-center justify-between gap-2 text-xs">

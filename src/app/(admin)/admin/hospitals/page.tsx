@@ -349,7 +349,7 @@ export default function AdminHospitalsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
         <Link
@@ -482,7 +482,7 @@ export default function AdminHospitalsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-1 space-y-6">
             <Card padding="lg" className="space-y-4">
-              <h3 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('overrideHeading')}</h3>
+              <h3 className="text-[15px] font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('overrideHeading')}</h3>
 
               <Select
                 label={t('selectHospitalLabel')}
@@ -501,7 +501,7 @@ export default function AdminHospitalsPage() {
               {selectedHospitalId && (
                 <form onSubmit={handleAddOverride} className="space-y-4 animate-fade-in">
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideRateId} className="block text-[13px] font-medium text-surface-700">{t('overrideRateLabel')}</label>
+                    <label htmlFor={overrideRateId} className="block text-xs font-semibold text-surface-600">{t('overrideRateLabel')}</label>
                     <input
                       id={overrideRateId}
                       type="number"
@@ -531,7 +531,7 @@ export default function AdminHospitalsPage() {
                   />
 
                   <div className="space-y-1.5">
-                    <label htmlFor={overrideNotesId} className="block text-[13px] font-medium text-surface-700">{t('overrideNotesLabel')}</label>
+                    <label htmlFor={overrideNotesId} className="block text-xs font-semibold text-surface-600">{t('overrideNotesLabel')}</label>
                     <textarea
                       id={overrideNotesId}
                       placeholder={t('overrideNotesPlaceholder')}
@@ -552,7 +552,7 @@ export default function AdminHospitalsPage() {
           <div className="lg:col-span-2">
             <Card padding="none" className="overflow-hidden">
               <div className="px-5 py-4 border-b border-surface-200">
-                <h3 className="text-sm sm:text-base font-semibold text-surface-900">{t('overridesTableTitle')}</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('overridesTableTitle')}</h3>
               </div>
 
               {!selectedHospitalId ? (
@@ -612,7 +612,7 @@ export default function AdminHospitalsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={hospNameId} className="block text-[13px] font-medium text-surface-700">{t('labelName')}</label>
+            <label htmlFor={hospNameId} className="block text-xs font-semibold text-surface-600">{t('labelName')}</label>
             <input
               id={hospNameId}
               type="text"
@@ -624,7 +624,7 @@ export default function AdminHospitalsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospCityId} className="block text-[13px] font-medium text-surface-700">{t('labelCity')}</label>
+              <label htmlFor={hospCityId} className="block text-xs font-semibold text-surface-600">{t('labelCity')}</label>
               <input
                 id={hospCityId}
                 type="text"
@@ -635,7 +635,7 @@ export default function AdminHospitalsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospAccredId} className="block text-[13px] font-medium text-surface-700">{t('labelAccreditation')}</label>
+              <label htmlFor={hospAccredId} className="block text-xs font-semibold text-surface-600">{t('labelAccreditation')}</label>
               <input
                 id={hospAccredId}
                 type="text"
@@ -646,7 +646,7 @@ export default function AdminHospitalsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospAddrId} className="block text-[13px] font-medium text-surface-700">{t('labelAddress')}</label>
+            <label htmlFor={hospAddrId} className="block text-xs font-semibold text-surface-600">{t('labelAddress')}</label>
             <textarea
               id={hospAddrId}
               rows={2}
@@ -658,7 +658,7 @@ export default function AdminHospitalsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor={hospContactId} className="block text-[13px] font-medium text-surface-700">{t('labelContactPerson')}</label>
+              <label htmlFor={hospContactId} className="block text-xs font-semibold text-surface-600">{t('labelContactPerson')}</label>
               <input
                 id={hospContactId}
                 type="text"
@@ -668,7 +668,7 @@ export default function AdminHospitalsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor={hospCommId} className="block text-[13px] font-medium text-surface-700">{t('labelCommissionPct')}</label>
+              <label htmlFor={hospCommId} className="block text-xs font-semibold text-surface-600">{t('labelCommissionPct')}</label>
               <input
                 id={hospCommId}
                 type="number"
@@ -680,7 +680,7 @@ export default function AdminHospitalsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={hospDeptId} className="block text-[13px] font-medium text-surface-700">{t('labelDepartments')}</label>
+            <label htmlFor={hospDeptId} className="block text-xs font-semibold text-surface-600">{t('labelDepartments')}</label>
             <input
               id={hospDeptId}
               type="text"

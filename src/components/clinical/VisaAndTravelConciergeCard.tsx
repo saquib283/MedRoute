@@ -369,11 +369,11 @@ export function VisaAndTravelConciergeCard({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <Plane className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
-              <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">
                 {t('title')}
               </h2>
             </div>
-            <p className="text-xs font-normal text-surface-500 mt-1">
+            <p className="text-[13px] font-normal text-surface-500 mt-1 leading-[1.45]">
               {t('subtitle')}
             </p>
           </div>
@@ -417,14 +417,14 @@ export function VisaAndTravelConciergeCard({
         </div>
 
         {!caseId ? (
-          <div className="p-4 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
+          <div className="py-2 text-[13px] text-surface-600 leading-[1.45]">
             {t('noCaseNotice')}
           </div>
         ) : !isEditing && hasSavedLogistics ? (
           <div className="space-y-4 text-sm">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5 tabular-nums">
-                <span className="text-xs font-medium text-surface-500 block">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-surface-200 border border-surface-200 rounded-md overflow-hidden">
+              <div className="p-4 bg-white space-y-1.5 tabular-nums">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                   {t('passportSectionTitle')}
                 </span>
                 <p className="text-sm font-semibold text-surface-900">
@@ -442,8 +442,8 @@ export function VisaAndTravelConciergeCard({
                 )}
               </div>
 
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5 tabular-nums">
-                <span className="text-xs font-medium text-surface-500 block">
+              <div className="p-4 bg-white space-y-1.5 tabular-nums">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                   {t('summaryInboundLabel')}
                 </span>
                 <p className="text-sm font-semibold text-surface-900">
@@ -464,8 +464,8 @@ export function VisaAndTravelConciergeCard({
                 )}
               </div>
 
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-1.5">
-                <span className="text-xs font-medium text-surface-500 block">
+              <div className="p-4 bg-white space-y-1.5">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                   {t('summaryCompanionsLabel')} ({attendants.length} / 2)
                 </span>
                 {attendants.length === 0 ? (
@@ -508,13 +508,13 @@ export function VisaAndTravelConciergeCard({
             )}
 
             {/* Section 1: Passport Validity & Approved Visa Details */}
-            <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-4">
+            <div className="pb-5 border-b border-surface-200 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                <h3 className="text-[15px] font-semibold leading-[1.4] text-surface-900 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-primary-600" aria-hidden="true" />
                   <span>{t('passportSectionTitle')}</span>
                 </h3>
-                <span className="text-xs font-normal text-surface-500">
+                <span className="text-[13px] font-normal text-surface-500">
                   {t('passportRuleNote')}
                 </span>
               </div>
@@ -549,11 +549,11 @@ export function VisaAndTravelConciergeCard({
             <div className="space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-semibold text-surface-900 flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                  <h3 className="text-[15px] font-semibold leading-[1.4] text-surface-900 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-primary-600" aria-hidden="true" />
                     <span>{t('attendantsSectionTitle', { count: attendants.length })}</span>
                   </h3>
-                  <p className="text-xs font-normal text-surface-500 mt-0.5">
+                  <p className="text-[13px] font-normal text-surface-500 mt-0.5 leading-[1.45]">
                     {t('attendantsSubtitle')}
                   </p>
                 </div>
@@ -573,20 +573,20 @@ export function VisaAndTravelConciergeCard({
               </div>
 
               {attendants.length === 0 ? (
-                <div className="p-4 rounded-md border border-dashed border-surface-400 bg-surface-50/50 text-xs text-surface-500">
+                <div className="p-4 rounded-md border border-dashed border-surface-300 text-[13px] text-surface-500">
                   {t('noAttendants')}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="divide-y divide-surface-200 border-t border-surface-200">
                   {attendants.map((att, index) => {
                     const isMasked = isMaskedPassportValue(att.passportNo);
                     return (
                       <div
                         key={index}
-                        className="p-4 rounded-md border border-surface-200 bg-white space-y-3"
+                        className="py-4 last:pb-1 space-y-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-surface-700 tabular-nums">
+                          <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 tabular-nums">
                             {t('companionLabel', { index: index + 1 })}
                           </span>
                           <button
@@ -644,8 +644,8 @@ export function VisaAndTravelConciergeCard({
             </div>
 
             {/* Section 3: Inbound & Outbound Flight Itinerary + Airport Reception */}
-            <div className="space-y-4">
-              <h3 className="text-xs font-semibold text-surface-900">
+            <div className="pt-5 border-t border-surface-200 space-y-4">
+              <h3 className="text-[15px] font-semibold leading-[1.4] text-surface-900">
                 {t('flightsSectionTitle')}
               </h3>
 
@@ -682,7 +682,7 @@ export function VisaAndTravelConciergeCard({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-medium text-surface-700">
+                  <div className="flex items-center justify-between text-xs font-semibold text-surface-600">
                     <GlossaryTerm
                       glossaryKey="WCHR"
                       label={t('ssrLabel')}
@@ -741,7 +741,7 @@ export function VisaAndTravelConciergeCard({
                 )}
               </div>
 
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+              <div className="pt-4 border-t border-surface-200 space-y-3">
                 <label className="flex items-start gap-3 min-h-11 cursor-pointer">
                   <input
                     type="checkbox"
@@ -792,7 +792,7 @@ export function VisaAndTravelConciergeCard({
                   </div>
                 )}
 
-                <div className="p-3 rounded-md bg-white border border-surface-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="pt-3 border-t border-surface-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-surface-700">
                     {hasFormC ? (
                       <CheckCircle2 className="w-4 h-4 text-success-600 shrink-0" aria-hidden="true" />
@@ -827,7 +827,7 @@ export function VisaAndTravelConciergeCard({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-surface-100">
+            <div className="flex items-center justify-end gap-2 pt-4 border-t border-surface-200">
               {hasSavedLogistics && (
                 <Button
                   type="button"

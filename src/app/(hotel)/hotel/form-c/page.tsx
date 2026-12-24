@@ -298,23 +298,23 @@ export default function HotelFormCPage() {
       {/* Unified Compliance Metric Strip */}
       <div className="bg-surface-200 border border-surface-200 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden">
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('totalFilings')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('totalFilings')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {summary.total}
           </p>
           <p className="text-xs text-surface-500 mt-0.5">{t('totalFilingsSub')}</p>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('pendingSubmission')}</p>
-          <p className="text-2xl font-semibold text-warning-700 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('pendingSubmission')}</p>
+          <p className="text-2xl font-bold text-warning-700 mt-1 tabular-nums">
             {summary.pendingCount}
           </p>
           <p className="text-xs text-surface-500 mt-0.5">{t('pendingSubmissionSub')}</p>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('overdue')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('overdue')}</p>
           <p
-            className={`text-2xl font-semibold mt-1 tabular-nums ${
+            className={`text-2xl font-bold mt-1 tabular-nums ${
               summary.overdueCount > 0 ? 'text-danger-700' : 'text-surface-900'
             }`}
           >
@@ -323,8 +323,8 @@ export default function HotelFormCPage() {
           <p className="text-xs text-surface-500 mt-0.5">{t('overdueSub')}</p>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('compliant')}</p>
-          <p className="text-2xl font-semibold text-success-700 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('compliant')}</p>
+          <p className="text-2xl font-bold text-success-700 mt-1 tabular-nums">
             {summary.compliantCount}
           </p>
           <p className="text-xs text-surface-500 mt-0.5">{t('compliantSub')}</p>
@@ -607,7 +607,7 @@ export default function HotelFormCPage() {
             <div>
               <label
                 htmlFor={boiNotesId}
-                className="block text-[13px] font-medium text-surface-700 mb-1.5"
+                className="block text-xs font-semibold text-surface-600 mb-1.5"
               >
                 {t('auditNoteLabel')}
               </label>

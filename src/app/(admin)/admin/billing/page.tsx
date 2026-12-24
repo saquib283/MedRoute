@@ -694,44 +694,52 @@ export default function AdminBillingMasterPage() {
         <div className="space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card padding="md" className="space-y-1">
-              <span className="text-xs font-medium text-surface-500 block">{t('summaryBilledTitle')}</span>
-              <PriceTag amountInINR={invoiceSummary.totalBilled} sourceCurrency={summaryCurrency} size="2xl" showCode />
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('summaryBilledTitle')}</span>
+              <div className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
+                <PriceTag amountInINR={invoiceSummary.totalBilled} sourceCurrency={summaryCurrency} size="inherit" showCode />
+              </div>
               <span className="text-xs text-surface-500 block">{t('summaryBilledSub', { currency: summaryCurrency })}</span>
             </Card>
 
             <Card padding="md" className="space-y-1">
-              <span className="text-xs font-medium text-surface-500 block">{t('summaryCommissionTitle')}</span>
-              <PriceTag
-                amountInINR={invoiceSummary.totalCommission}
-                sourceCurrency={summaryCurrency}
-                size="2xl"
-                showCode
-                className="text-primary-800"
-              />
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('summaryCommissionTitle')}</span>
+              <div className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-primary-800">
+                <PriceTag
+                  amountInINR={invoiceSummary.totalCommission}
+                  sourceCurrency={summaryCurrency}
+                  size="inherit"
+                  showCode
+                  className="text-primary-800"
+                />
+              </div>
               <span className="text-xs text-surface-500 block">{t('summaryCommissionSub')}</span>
             </Card>
 
             <Card padding="md" className="space-y-1">
-              <span className="text-xs font-medium text-surface-500 block">{t('summaryCollectedTitle')}</span>
-              <PriceTag
-                amountInINR={invoiceSummary.totalPaid}
-                sourceCurrency={summaryCurrency}
-                size="2xl"
-                showCode
-                className="text-success-700"
-              />
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('summaryCollectedTitle')}</span>
+              <div className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-success-700">
+                <PriceTag
+                  amountInINR={invoiceSummary.totalPaid}
+                  sourceCurrency={summaryCurrency}
+                  size="inherit"
+                  showCode
+                  className="text-success-700"
+                />
+              </div>
               <span className="text-xs text-surface-500 block">{t('summaryCollectedSub')}</span>
             </Card>
 
             <Card padding="md" className="space-y-1">
-              <span className="text-xs font-medium text-surface-500 block">{t('summaryOutstandingTitle')}</span>
-              <PriceTag
-                amountInINR={invoiceSummary.totalOutstanding}
-                sourceCurrency={summaryCurrency}
-                size="2xl"
-                showCode
-                className="text-warning-700"
-              />
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">{t('summaryOutstandingTitle')}</span>
+              <div className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-warning-700">
+                <PriceTag
+                  amountInINR={invoiceSummary.totalOutstanding}
+                  sourceCurrency={summaryCurrency}
+                  size="inherit"
+                  showCode
+                  className="text-warning-700"
+                />
+              </div>
               <span className="text-xs text-surface-500 block">{t('summaryOutstandingSub')}</span>
             </Card>
           </div>
@@ -775,8 +783,8 @@ export default function AdminBillingMasterPage() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('overviewHeading')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('overviewSub')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('overviewHeading')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('overviewSub')}</p>
             </div>
 
             {invoicesError ? (
@@ -912,8 +920,8 @@ export default function AdminBillingMasterPage() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('claimsHeading')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('claimsSub')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('claimsHeading')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('claimsSub')}</p>
             </div>
 
             {claimsError ? (
@@ -1014,8 +1022,8 @@ export default function AdminBillingMasterPage() {
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-semibold text-surface-900">{t('rulesHeading')}</h2>
-                <p className="text-xs text-surface-500 mt-0.5">{t('rulesSub')}</p>
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('rulesHeading')}</h2>
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('rulesSub')}</p>
               </div>
 
               <Button
@@ -1036,15 +1044,15 @@ export default function AdminBillingMasterPage() {
             </div>
 
             {showRuleForm && (
-              <div className="px-5 py-4 border-b border-surface-200 bg-surface-50/60">
-                <form onSubmit={handleSaveRuleSubmit} className="p-4 bg-white rounded-md border border-surface-200 space-y-4 text-sm animate-scale-in">
-                  <span className="font-semibold text-surface-900 text-sm block">
+              <div className="px-5 py-5 border-b border-surface-200 bg-white">
+                <form onSubmit={handleSaveRuleSubmit} className="space-y-4 text-sm animate-scale-in">
+                  <span className="font-semibold text-surface-900 text-[15px] block">
                     {editingRuleId ? t('editRuleHeading') : t('newRuleHeading')}
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                      <label htmlFor={ruleNameId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleNameId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelRuleName')}
                       </label>
                       <input
@@ -1097,7 +1105,7 @@ export default function AdminBillingMasterPage() {
                     />
 
                     <div>
-                      <label htmlFor={ruleRateId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleRateId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelCommissionRate')}
                       </label>
                       <input
@@ -1116,7 +1124,7 @@ export default function AdminBillingMasterPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                      <label htmlFor={ruleFlatId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleFlatId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelFlatFee')}
                       </label>
                       <input
@@ -1131,7 +1139,7 @@ export default function AdminBillingMasterPage() {
                     </div>
 
                     <div>
-                      <label htmlFor={ruleMinId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleMinId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelMinFee')}
                       </label>
                       <input
@@ -1146,7 +1154,7 @@ export default function AdminBillingMasterPage() {
                     </div>
 
                     <div>
-                      <label htmlFor={ruleMaxId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleMaxId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelMaxFee')}
                       </label>
                       <input
@@ -1171,7 +1179,7 @@ export default function AdminBillingMasterPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label htmlFor={ruleStartId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleStartId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelStartDate')}
                       </label>
                       <input
@@ -1184,7 +1192,7 @@ export default function AdminBillingMasterPage() {
                     </div>
 
                     <div>
-                      <label htmlFor={ruleEndId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleEndId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelEndDate')}
                       </label>
                       <input
@@ -1197,7 +1205,7 @@ export default function AdminBillingMasterPage() {
                     </div>
 
                     <div>
-                      <label htmlFor={ruleNotesId} className="block text-[13px] font-medium text-surface-700 mb-1">
+                      <label htmlFor={ruleNotesId} className="block text-xs font-semibold text-surface-600 mb-1">
                         {t('labelNotes')}
                       </label>
                       <input
@@ -1339,8 +1347,8 @@ export default function AdminBillingMasterPage() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-base font-semibold text-surface-900">{t('settlementsHeading')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">{t('settlementsSub')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('settlementsHeading')}</h2>
+              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('settlementsSub')}</p>
             </div>
 
             {settlementsError ? (
@@ -1460,7 +1468,7 @@ export default function AdminBillingMasterPage() {
                               )}
                             </div>
                             {s.status === 'APPROVED' && !invoiceIsPaid && (
-                              <span className="text-[11px] text-warning-700">{t('settlementNotPaidHint')}</span>
+                              <span className="text-xs text-warning-700">{t('settlementNotPaidHint')}</span>
                             )}
                           </div>
                         </TableCell>
@@ -1496,7 +1504,7 @@ export default function AdminBillingMasterPage() {
         {payingInvoice && (
           <form onSubmit={handlePaySubmit} className="space-y-4">
             <div className="space-y-1">
-              <label htmlFor={payAmountId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={payAmountId} className="block text-xs font-semibold text-surface-600">
                 {t('amountLabel', { currency: payingInvoice.currency || 'INR' })}
               </label>
               <input
@@ -1526,7 +1534,7 @@ export default function AdminBillingMasterPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label htmlFor={payRefId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={payRefId} className="block text-xs font-semibold text-surface-600">
                   {t('refLabel')}
                 </label>
                 <input
@@ -1540,7 +1548,7 @@ export default function AdminBillingMasterPage() {
               </div>
 
               <div className="space-y-1">
-                <label htmlFor={payDateId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={payDateId} className="block text-xs font-semibold text-surface-600">
                   {t('paidAtLabel')}
                 </label>
                 <input
@@ -1555,7 +1563,7 @@ export default function AdminBillingMasterPage() {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor={payNotesId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={payNotesId} className="block text-xs font-semibold text-surface-600">
                 {t('notesLabel')}
               </label>
               <textarea
@@ -1605,7 +1613,7 @@ export default function AdminBillingMasterPage() {
         {pendingClaimReview && (
           <div className="space-y-4">
             <div className="space-y-1">
-              <label htmlFor={claimNotesId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={claimNotesId} className="block text-xs font-semibold text-surface-600">
                 {t('reviewNotesLabel')}
                 {pendingClaimReview.action === 'REJECT' && <span className="text-danger-600"> *</span>}
               </label>
@@ -1657,7 +1665,7 @@ export default function AdminBillingMasterPage() {
       >
         <form onSubmit={submitSettlement} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={utrRefId} className="block text-[13px] font-semibold text-surface-700">
+            <label htmlFor={utrRefId} className="block text-xs font-semibold text-surface-600">
               {t('utrLabel')}
             </label>
             <input

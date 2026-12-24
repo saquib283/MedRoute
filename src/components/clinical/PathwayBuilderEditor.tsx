@@ -598,7 +598,7 @@ export function PathwayBuilderEditor({
           <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" /> {backLabel}
         </Link>
         <Card className="p-6 border-danger-200 bg-danger-50 text-center space-y-1.5">
-          <h2 className="text-sm sm:text-base font-semibold text-danger-900">{t('unableTitle')}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-danger-900">{t('unableTitle')}</h2>
           <p className="text-xs text-danger-700">
             {translateApiError(loadErrorState.raw, tErrors, t('toasts.loadFailed'))}
           </p>
@@ -614,10 +614,10 @@ export function PathwayBuilderEditor({
       {embedded ? (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-surface-200">
           <div>
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
               {t('embeddedTitle')}
             </h2>
-            <p className="text-xs font-normal text-surface-500 mt-0.5">
+            <p className="text-[13px] font-normal text-surface-500 mt-0.5">
               {t('embeddedSubtitle')}
             </p>
           </div>
@@ -660,7 +660,7 @@ export function PathwayBuilderEditor({
             >
               <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" /> {backLabel}
             </Link>
-            <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
               {t('pageTitle')}
             </h1>
             <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -711,7 +711,7 @@ export function PathwayBuilderEditor({
       {showPresetsPanel && (
         <Card className="p-5 bg-surface-50 border-surface-200 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
               {t('presetsTitle')}
             </h2>
             <span className="text-xs font-medium text-surface-500">
@@ -903,7 +903,7 @@ export function PathwayBuilderEditor({
             {isExpanded && (
               <div className="pt-3 border-t border-surface-200 space-y-3">
                 <div>
-                  <label className="text-[13px] font-medium text-surface-600 block mb-1">
+                  <label className="text-xs font-semibold text-surface-600 block mb-1">
                     {t('stageNameLabel')}
                   </label>
                   <input
@@ -943,7 +943,7 @@ export function PathwayBuilderEditor({
                       return (
                         <div
                           key={step.id || stepIdx}
-                          className="p-3 bg-surface-50/70 rounded-md border border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          className="p-3 bg-surface-50/70 rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1009,7 +1009,7 @@ export function PathwayBuilderEditor({
                     >
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
                         <div className="md:col-span-5 space-y-1">
-                          <label className="text-[13px] font-medium text-surface-600 block">
+                          <label className="text-xs font-semibold text-surface-600 block">
                             {t('milestoneTitleLabel')}
                           </label>
                           <input
@@ -1122,7 +1122,7 @@ export function PathwayBuilderEditor({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[13px] font-medium text-surface-600 block">
+                          <label className="text-xs font-semibold text-surface-600 block">
                             {t('notesLabel')}
                           </label>
                           <input

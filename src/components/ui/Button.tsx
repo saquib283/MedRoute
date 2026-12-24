@@ -33,6 +33,7 @@ const sizeStyles: Record<string, string> = {
 };
 
 export function Button({
+  type = 'button',
   variant = 'primary',
   size = 'md',
   isLoading = false,
@@ -46,6 +47,7 @@ export function Button({
   const isDisabled = Boolean(disabled || isLoading);
   return (
     <button
+      type={type}
       className={`
         inline-flex items-center justify-center gap-2
         font-medium rounded-md

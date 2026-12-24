@@ -322,7 +322,7 @@ export function LeadBulkImportWorkspace() {
               </>
             }
           >
-            <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600 space-y-1.5">
+            <div className="p-3.5 rounded-md bg-surface-50 text-xs text-surface-600 space-y-1.5">
               <p className="font-semibold text-surface-800">
                 {t('pipeline.importModal.headersHeading')}
               </p>
@@ -341,7 +341,7 @@ export function LeadBulkImportWorkspace() {
             <div>
               <label
                 htmlFor={uploadInputId}
-                className="block text-[13px] font-medium text-surface-700 mb-1.5"
+                className="block text-xs font-semibold text-surface-600 mb-1.5"
               >
                 {t('pipeline.importModal.uploadLabel')}
               </label>
@@ -358,7 +358,7 @@ export function LeadBulkImportWorkspace() {
             <div className="space-y-1.5">
               <label
                 htmlFor={pasteAreaId}
-                className="block text-[13px] font-medium text-surface-700"
+                className="block text-xs font-semibold text-surface-600"
               >
                 {parsedRows.length === 1
                   ? t('pipeline.importModal.pasteLabelOne')
@@ -384,7 +384,7 @@ export function LeadBulkImportWorkspace() {
         {/* Right Sticky Sidebar */}
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
           <Card className="space-y-4">
-            <h2 className="text-sm font-semibold text-surface-900">
+            <h2 className="text-[15px] font-semibold text-surface-900">
               {t('pipeline.importPage.summaryTitle')}
             </h2>
 
@@ -473,10 +473,10 @@ export function LeadBulkImportWorkspace() {
                   <Table2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-surface-900">
+                  <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                     {t('pipeline.importPage.previewSection')}
                   </h2>
-                  <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">
+                  <p className="text-[13px] text-surface-500 mt-0.5 leading-relaxed">
                     {t('pipeline.importPage.previewDesc')}
                   </p>
                 </div>
@@ -587,7 +587,7 @@ export function LeadBulkImportWorkspace() {
                 </Link>
               }
             >
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3 text-xs">
+              <div className="p-4 rounded-md bg-surface-50 space-y-3 text-xs">
                 <p className="font-semibold text-surface-900 tabular-nums">
                   {t('pipeline.importModal.resultSummary', {
                     created: importResult.createdCount,

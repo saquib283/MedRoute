@@ -110,7 +110,7 @@ export default function HospitalDoctorsPage() {
                     <Stethoscope className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-surface-900 truncate">
+                    <h2 className="text-[15px] font-semibold text-surface-900 truncate">
                       {formatDoctorDisplayName(doc.fullName)}
                     </h2>
                     <span className="text-xs font-medium text-primary-700 block truncate">

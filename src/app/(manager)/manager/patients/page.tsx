@@ -190,7 +190,7 @@ export default function PatientsRoster() {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
             {t('subtitle')}
           </p>
@@ -303,7 +303,7 @@ export default function PatientsRoster() {
                   {selectedPatient.user.fullName.charAt(0)}
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-semibold text-surface-900 text-sm sm:text-base leading-tight truncate">
+                  <h2 className="text-[15px] font-semibold text-surface-900 leading-tight truncate">
                     {selectedPatient.user.fullName}
                   </h2>
                   <p className="text-xs text-surface-500 truncate">{selectedPatient.user.email}</p>
@@ -315,15 +315,15 @@ export default function PatientsRoster() {
 
               {/* Personal details */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-surface-900">{t('travelVitalTitle')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('travelVitalTitle')}</h3>
                 <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="bg-surface-50 p-3 rounded-md border border-surface-200">
+                  <div className="bg-surface-50 p-3 rounded-md">
                     <p className="text-surface-500 font-medium">{t('dobLabel')}</p>
                     <p className="font-semibold text-surface-900 mt-0.5 tabular-nums">
                       {formatLocalizedDate(selectedPatient.dob, locale, 'short')}
                     </p>
                   </div>
-                  <div className="bg-surface-50 p-3 rounded-md border border-surface-200">
+                  <div className="bg-surface-50 p-3 rounded-md">
                     <p className="text-surface-500 font-medium">{t('bloodGroupLabel')}</p>
                     <p className="font-semibold text-surface-900 mt-0.5">{selectedPatient.bloodGroup || '—'}</p>
                   </div>
@@ -332,9 +332,9 @@ export default function PatientsRoster() {
 
               {/* Emergency Contact */}
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-surface-900">{t('emergencyContactTitle')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('emergencyContactTitle')}</h3>
                 {selectedPatient.emergencyContact ? (
-                  <div className="p-3 bg-surface-50 rounded-md border border-surface-200 text-xs space-y-1">
+                  <div className="p-3 bg-surface-50 rounded-md text-xs space-y-1">
                     <p className="font-semibold text-surface-900">
                       {selectedPatient.emergencyContact.name || '—'}
                     </p>
@@ -352,7 +352,7 @@ export default function PatientsRoster() {
 
               {/* Medical Profile Chips */}
               <div className="space-y-3.5 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">{t('dossierTitle')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('dossierTitle')}</h3>
 
                 {/* Allergies */}
                 <div className="space-y-1">
@@ -394,7 +394,7 @@ export default function PatientsRoster() {
                   ) : (
                     <div className="space-y-1.5">
                       {formatJSONMedications(selectedPatient.medicalProfile?.medications).map((med, idx) => (
-                        <div key={idx} className="bg-surface-50 p-2.5 rounded-md border border-surface-200 text-xs flex justify-between gap-2">
+                        <div key={idx} className="bg-surface-50 p-2.5 rounded-md text-xs flex justify-between gap-2">
                           <span className="font-medium text-surface-800">{med.name || formatProfileItem(med)}</span>
                           {(med.dosage || med.frequency) && (
                             <span className="text-surface-500">
@@ -410,7 +410,7 @@ export default function PatientsRoster() {
 
               {/* Linked Cases */}
               <div className="space-y-2 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">{t('careCasesTitle')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('careCasesTitle')}</h3>
                 {selectedPatient.cases.length === 0 ? (
                   <p className="text-xs text-surface-500">{t('noCareCases')}</p>
                 ) : (
@@ -419,7 +419,7 @@ export default function PatientsRoster() {
                       <Link
                         key={c.id}
                         href={`/manager/cases/${c.id}`}
-                        className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 transition-colors"
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-surface-50 hover:bg-surface-100 transition-colors"
                       >
                         <CaseStatusBadge status={c.status} />
                         <span className="text-xs font-medium text-primary-700 shrink-0">
@@ -433,13 +433,13 @@ export default function PatientsRoster() {
 
               {/* Document vault */}
               <div className="space-y-2 pt-4 border-t border-surface-200">
-                <h3 className="text-xs font-semibold text-surface-900">{t('documentVaultTitle')}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('documentVaultTitle')}</h3>
                 {selectedPatient.documents.length === 0 ? (
                   <p className="text-xs text-surface-500">{t('noDocuments')}</p>
                 ) : (
                   <div className="space-y-1.5">
                     {selectedPatient.documents.map((doc) => (
-                      <div key={doc.id} className="flex items-center justify-between p-2.5 bg-surface-50 border border-surface-200 rounded-md text-xs">
+                      <div key={doc.id} className="flex items-center justify-between p-2.5 bg-surface-50 rounded-md text-xs">
                         <div className="min-w-0 flex-1 me-2">
                           <p className="font-medium text-surface-800 truncate">{doc.fileName}</p>
                           <p className="text-xs text-surface-500">

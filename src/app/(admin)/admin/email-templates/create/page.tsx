@@ -273,7 +273,7 @@ export default function CreateEmailTemplatePage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor={bodyId} className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor={bodyId} className="block text-xs font-semibold text-surface-600">
                 {tTemplates('labelBody').replace(/\s*\*+$/, '')}{' '}
                 <span className="text-danger-600 ms-0.5">*</span>
               </label>
@@ -307,8 +307,8 @@ export default function CreateEmailTemplatePage() {
                   <Eye className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-sm font-semibold text-surface-900">{t('previewTitle')}</h2>
-                  <p className="text-xs text-surface-500 mt-0.5">{t('previewSubtitle')}</p>
+                  <h2 className="text-[15px] font-semibold text-surface-900">{t('previewTitle')}</h2>
+                  <p className="text-[13px] text-surface-500 mt-0.5">{t('previewSubtitle')}</p>
                 </div>
               </div>
             </div>

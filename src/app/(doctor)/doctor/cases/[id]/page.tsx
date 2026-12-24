@@ -796,17 +796,21 @@ export default function DoctorCaseWorkspacePage({
       />
 
       {/* Clinical Safety Strip */}
-      <Card className="p-4">
+      <Card padding="none" className="overflow-hidden">
         {/* Decrypted ePHI Clinical Safety Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-surface-200 text-xs">
           <div
-            className={`p-3 rounded-md border ${
+            className={`p-4 ${
               allergies.length > 0
-                ? 'bg-danger-50/70 border-danger-200 text-danger-900'
-                : 'bg-surface-50 border-surface-200 text-surface-600'
+                ? 'bg-danger-50/70 text-danger-900'
+                : 'bg-white text-surface-600'
             }`}
           >
-            <p className="font-semibold flex items-center gap-1.5 mb-1">
+            <p
+              className={`text-xs font-semibold uppercase tracking-[0.05em] flex items-center gap-1.5 mb-1.5 ${
+                allergies.length > 0 ? 'text-danger-700' : 'text-surface-500'
+              }`}
+            >
               <AlertTriangle
                 className={`w-4 h-4 ${allergies.length > 0 ? 'text-danger-600' : 'text-surface-400'}`}
               />
@@ -819,8 +823,8 @@ export default function DoctorCaseWorkspacePage({
             )}
           </div>
 
-          <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-            <p className="font-semibold text-surface-700 flex items-center gap-1.5 mb-1">
+          <div className="p-4 bg-white">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 flex items-center gap-1.5 mb-1.5">
               <Pill className="w-4 h-4 text-surface-500" />
               {t('caseWorkspace.activeMedications')}
             </p>
@@ -829,8 +833,8 @@ export default function DoctorCaseWorkspacePage({
             </p>
           </div>
 
-          <div className="p-3 rounded-md bg-surface-50 border border-surface-200">
-            <p className="font-semibold text-surface-700 flex items-center gap-1.5 mb-1">
+          <div className="p-4 bg-white">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 flex items-center gap-1.5 mb-1.5">
               <HeartPulse className="w-4 h-4 text-surface-500" />
               {t('caseWorkspace.chronicConditions')}
             </p>
@@ -848,11 +852,11 @@ export default function DoctorCaseWorkspacePage({
           <Card className="p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-200">
               <div>
-                <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                   <Layers className="w-4 h-4 text-primary-600" />
                   {t('caseWorkspace.milestonesTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                   {t('caseWorkspace.milestonesSubtitle')}
                 </p>
               </div>
@@ -896,7 +900,7 @@ export default function DoctorCaseWorkspacePage({
                           <span className="px-2 py-0.5 rounded text-xs font-medium bg-white text-surface-700 border border-surface-200 tabular-nums shrink-0">
                             {t('caseWorkspace.stageLabel', { order: stage.stageOrder })}
                           </span>
-                          <h3 className="text-sm font-semibold text-surface-900 truncate">
+                          <h3 className="text-[15px] font-semibold text-surface-900 truncate">
                             {stage.stageName}
                           </h3>
                         </div>
@@ -1000,14 +1004,14 @@ export default function DoctorCaseWorkspacePage({
                                 </div>
 
                                 {!isEditingThis && step.doctorNotes && (
-                                  <p className="text-xs text-surface-700 bg-surface-50 border border-surface-200 rounded-md px-3 py-2 leading-relaxed">
+                                  <p className="text-[13px] text-surface-700 leading-relaxed">
                                     {step.doctorNotes}
                                   </p>
                                 )}
 
                                 {canDoctorModify ? (
                                   isEditingThis ? (
-                                    <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+                                    <div className="pt-3 border-t border-surface-200 space-y-3">
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <Select
                                           label={t('caseWorkspace.milestoneStatusLabel')}
@@ -1037,7 +1041,7 @@ export default function DoctorCaseWorkspacePage({
                                       </div>
 
                                       <div className="space-y-1">
-                                        <label htmlFor={`step-notes-${step.id}`} className="block text-[13px] font-medium text-surface-700">
+                                        <label htmlFor={`step-notes-${step.id}`} className="block text-xs font-semibold text-surface-600">
                                           {t('caseWorkspace.doctorNotesLabel')}
                                         </label>
                                         <textarea
@@ -1117,11 +1121,11 @@ export default function DoctorCaseWorkspacePage({
           <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-surface-200">
               <div>
-                <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                   <ClipboardList className="w-4 h-4 text-primary-600" />
                   {t('caseWorkspace.planTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                   {t('caseWorkspace.planSubtitle')}
                 </p>
               </div>
@@ -1164,19 +1168,19 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {treatmentPlan?.procedureName && (
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2.5 text-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.diagnosisLabel')}</span>
-                    <span className="font-semibold text-surface-900">{treatmentPlan.diagnosis}</span>
+                    <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-0.5">{t('caseWorkspace.diagnosisLabel')}</span>
+                    <span className="text-[15px] font-semibold text-surface-900">{treatmentPlan.diagnosis}</span>
                   </div>
                   <div>
-                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.procedureLabel')}</span>
-                    <span className="font-semibold text-surface-900">{treatmentPlan.procedureName}</span>
+                    <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-0.5">{t('caseWorkspace.procedureLabel')}</span>
+                    <span className="text-[15px] font-semibold text-surface-900">{treatmentPlan.procedureName}</span>
                   </div>
                   <div className="tabular-nums">
-                    <span className="text-xs text-surface-500 block">{t('caseWorkspace.stayEstimateLabel')}</span>
-                    <span className="font-semibold text-surface-900">
+                    <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-0.5">{t('caseWorkspace.stayEstimateLabel')}</span>
+                    <span className="text-[15px] font-semibold text-surface-900">
                       {t('caseWorkspace.staySummary', {
                         hospital: treatmentPlan.hospitalLosDays,
                         recovery: treatmentPlan.recoveryStayDays,
@@ -1185,7 +1189,7 @@ export default function DoctorCaseWorkspacePage({
                   </div>
                 </div>
                 {treatmentPlan.doctorOpinionNotes && (
-                  <p className="text-sm leading-relaxed text-surface-700 pt-2 border-t border-surface-200">
+                  <p className="text-sm leading-relaxed text-surface-700 pt-3 border-t border-surface-200">
                     <span className="font-medium text-surface-900">{t('caseWorkspace.specialistOpinionLabel')}</span>{' '}
                     {treatmentPlan.doctorOpinionNotes}
                   </p>
@@ -1208,7 +1212,7 @@ export default function DoctorCaseWorkspacePage({
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-diagnosis" className="block text-[13px] font-medium text-surface-700">
+                    <label htmlFor="doc-plan-diagnosis" className="block text-xs font-semibold text-surface-600">
                       {t('caseWorkspace.primaryDiagnosisField')}
                     </label>
                     <input
@@ -1222,7 +1226,7 @@ export default function DoctorCaseWorkspacePage({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-procedure" className="block text-[13px] font-medium text-surface-700">
+                    <label htmlFor="doc-plan-procedure" className="block text-xs font-semibold text-surface-600">
                       {t('caseWorkspace.proposedProcedureField')}
                     </label>
                     <input
@@ -1239,7 +1243,7 @@ export default function DoctorCaseWorkspacePage({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-hlos" className="block text-[13px] font-medium text-surface-700">
+                    <label htmlFor="doc-plan-hlos" className="block text-xs font-semibold text-surface-600">
                       {t('caseWorkspace.hospitalLosField')}
                     </label>
                     <input
@@ -1253,7 +1257,7 @@ export default function DoctorCaseWorkspacePage({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="doc-plan-rlos" className="block text-[13px] font-medium text-surface-700">
+                    <label htmlFor="doc-plan-rlos" className="block text-xs font-semibold text-surface-600">
                       {t('caseWorkspace.recoveryStayField')}
                     </label>
                     <input
@@ -1269,7 +1273,7 @@ export default function DoctorCaseWorkspacePage({
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="doc-plan-opinion" className="block text-[13px] font-medium text-surface-700">
+                  <label htmlFor="doc-plan-opinion" className="block text-xs font-semibold text-surface-600">
                     {t('caseWorkspace.opinionNotesField')}
                   </label>
                   <textarea
@@ -1296,17 +1300,17 @@ export default function DoctorCaseWorkspacePage({
           <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-surface-200">
               <div>
-                <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-primary-600" />
                   {t('caseWorkspace.followUpTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                   {t('caseWorkspace.followUpSubtitle')}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden">
               {(followUps.length > 0
                 ? followUps
                 : FOLLOW_UP_MILESTONES.map(
@@ -1328,7 +1332,7 @@ export default function DoctorCaseWorkspacePage({
                 return (
                   <div
                     key={item.milestone}
-                    className="p-3.5 rounded-md border border-surface-200 bg-surface-50/50 space-y-2.5 text-sm flex flex-col justify-between"
+                    className="p-4 bg-white space-y-2.5 text-sm flex flex-col justify-between"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -1365,8 +1369,8 @@ export default function DoctorCaseWorkspacePage({
                       )}
 
                       {item.patientNotes && (
-                        <div className="p-2.5 rounded-md bg-white border border-surface-200 text-sm text-surface-700 leading-relaxed">
-                          <span className="text-[13px] font-medium text-surface-900 block mb-0.5">
+                        <div className="pt-2 border-t border-surface-200 text-sm text-surface-700 leading-relaxed">
+                          <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-0.5">
                             {t('caseWorkspace.patientReport')}
                           </span>
                           {item.patientNotes}
@@ -1401,7 +1405,7 @@ export default function DoctorCaseWorkspacePage({
                           )}
                         </div>
                         {item.doctorFeedback && (
-                          <p className="text-xs text-surface-700 bg-white border border-surface-200 rounded-md p-2.5 leading-relaxed">
+                          <p className="text-xs text-surface-700 leading-relaxed">
                             {item.doctorFeedback}
                           </p>
                         )}
@@ -1410,7 +1414,7 @@ export default function DoctorCaseWorkspacePage({
                       <div className="space-y-2 pt-2 border-t border-surface-200">
                         <label
                           htmlFor={`followup-feedback-${item.milestone}`}
-                          className="block text-[13px] font-medium text-surface-700"
+                          className="block text-xs font-semibold text-surface-600"
                         >
                           {t('caseWorkspace.specialistFeedbackLabel')}
                         </label>
@@ -1476,11 +1480,11 @@ export default function DoctorCaseWorkspacePage({
           <Card className="p-5 space-y-4">
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-surface-200">
               <div>
-                <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
                   <Plane className="w-4 h-4 text-primary-600" />
                   {t('caseWorkspace.ftfTitle')}
                 </h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                   {t('caseWorkspace.ftfSubtitle')}
                 </p>
               </div>
@@ -1509,7 +1513,11 @@ export default function DoctorCaseWorkspacePage({
             </div>
 
             {fitToFly && (
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-sm space-y-1.5">
+              <div
+                className={`text-sm space-y-1.5 ${
+                  !fitToFly.isCleared || isEditingFitToFly ? 'pb-4 border-b border-surface-200' : ''
+                }`}
+              >
                 <p className="font-semibold text-surface-800">
                   {t('caseWorkspace.statusPrefix')}{' '}
                   {fitToFly.isCleared
@@ -1578,7 +1586,7 @@ export default function DoctorCaseWorkspacePage({
             {(!fitToFly?.isCleared || isEditingFitToFly) && (
               <form onSubmit={handleFitToFlySubmit} className="space-y-3 text-sm">
                 <div className="space-y-1.5">
-                  <span className="block text-[13px] font-medium text-surface-700">
+                  <span className="block text-xs font-semibold text-surface-600">
                     {t('caseWorkspace.clearanceDecision')}
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -1610,8 +1618,8 @@ export default function DoctorCaseWorkspacePage({
                 </div>
 
                 {/* 5-Point IATA Physiological Flight-Safety Checklist */}
-                <div className="p-3 rounded-md bg-surface-50 border border-surface-200 space-y-2">
-                  <p className="text-[13px] font-semibold text-surface-800">
+                <div className="pt-3 border-t border-surface-200 space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
                     {t('caseWorkspace.iataChecklistTitle')}
                   </p>
                   <div className="space-y-1.5">
@@ -1651,7 +1659,7 @@ export default function DoctorCaseWorkspacePage({
                   disabled={isClosed || savingFitToFly}
                 />
 
-                <label className="flex items-center gap-2.5 min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 cursor-pointer">
+                <label className="flex items-center gap-2.5 min-h-11 py-2 border-t border-surface-200 cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={isClosed || savingFitToFly}
@@ -1666,7 +1674,7 @@ export default function DoctorCaseWorkspacePage({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label htmlFor="ftf-flight-no" className="block text-[13px] font-medium text-surface-700">
+                    <label htmlFor="ftf-flight-no" className="block text-xs font-semibold text-surface-600">
                       {t('caseWorkspace.returnFlightField')}
                     </label>
                     <input
@@ -1688,7 +1696,7 @@ export default function DoctorCaseWorkspacePage({
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="ftf-restrictions" className="block text-[13px] font-medium text-surface-700">
+                  <label htmlFor="ftf-restrictions" className="block text-xs font-semibold text-surface-600">
                     {t('caseWorkspace.restrictionsField')}
                   </label>
                   <textarea
@@ -1710,7 +1718,7 @@ export default function DoctorCaseWorkspacePage({
                 />
 
                 <div className="space-y-1">
-                  <label htmlFor="ftf-cert-file" className="block text-[13px] font-medium text-surface-700">
+                  <label htmlFor="ftf-cert-file" className="block text-xs font-semibold text-surface-600">
                     {t('caseWorkspace.attachmentField')}
                   </label>
                   <div className="flex items-center gap-2 flex-wrap">

@@ -148,7 +148,7 @@ export default function RevenueDashboardPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Commission Breakdown */}
             <Card padding="lg">
-              <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
+              <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-5 flex items-center gap-2">
                 <PieChart className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('breakdownHeading')}
               </h3>
               <div className="space-y-4">
@@ -169,7 +169,7 @@ export default function RevenueDashboardPage() {
                       </div>
                       <div className="w-full bg-surface-100 rounded-full h-2">
                         <div
-                          className={`h-2 rounded-full transition-all duration-500 ${item.color}`}
+                          className={`h-2 rounded-full transition-[width] duration-500 ${item.color}`}
                           style={{ width: `${Math.min(100, Math.max(pct, item.value > 0 ? 2 : 0))}%` }}
                         />
                       </div>
@@ -182,7 +182,7 @@ export default function RevenueDashboardPage() {
 
             {/* Invoice Status Distribution */}
             <Card padding="lg">
-              <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
+              <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-5 flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('invoiceStatusHeading')}
               </h3>
               {invoiceStats.length === 0 ? (
@@ -204,7 +204,7 @@ export default function RevenueDashboardPage() {
 
           {/* Revenue by Hospital */}
           <Card padding="lg">
-            <h3 className="text-sm font-semibold text-surface-900 mb-5 flex items-center gap-2">
+            <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 mb-5 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('byHospitalHeading')}
             </h3>
             {revenueByHospital.length === 0 ? (

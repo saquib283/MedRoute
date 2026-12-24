@@ -597,28 +597,28 @@ export default function PatientProfilePage() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+                <h1 className="text-2xl sm:text-[28px] font-bold text-surface-900 tracking-[-0.02em] leading-[1.2]">
                   {fullName || t('defaultTitle')}
                 </h1>
                 <Badge variant="default">{nationality || t('internationalPatient')}</Badge>
               </div>
-              <p className="text-xs text-surface-500 mt-0.5 truncate tabular-nums">
+              <p className="text-[13px] text-surface-500 mt-0.5 truncate tabular-nums leading-[1.45]">
                 {email} • {phone || t('phoneNotProvided')}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 bg-surface-50 border border-surface-200 px-3 py-1.5 rounded-md text-xs font-medium text-surface-700 self-start md:self-auto shrink-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 self-start md:self-auto shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
             <span>{t('encryptedBadge')}</span>
           </div>
         </div>
 
-        <div className="border-t border-surface-100 pt-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="border-t border-surface-200 pt-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex-1 max-w-md">
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="font-medium text-surface-600">{t('completenessLabel')}</span>
-              <span className="font-semibold text-surface-900 tabular-nums">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('completenessLabel')}</span>
+              <span className="font-bold text-surface-900 tabular-nums">
                 {completionPercentage}%
               </span>
             </div>
@@ -629,7 +629,7 @@ export default function PatientProfilePage() {
               />
             </div>
           </div>
-          <p className="text-xs text-surface-500">
+          <p className="text-[13px] text-surface-500 leading-[1.45]">
             {t('completenessHelp')}
           </p>
         </div>
@@ -644,8 +644,8 @@ export default function PatientProfilePage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
-              <p className="text-xs text-danger-800 mt-0.5">
+              <h2 className="text-[15px] font-semibold leading-[1.4]">{t('loadErrorHeading')}</h2>
+              <p className="text-[13px] text-danger-800 mt-0.5 leading-[1.45]">
                 {loadError === '__LOAD_NET__'
                   ? t('loadNetworkError')
                   : loadError === '__LOAD_FAILED__'
@@ -729,8 +729,8 @@ export default function PatientProfilePage() {
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-surface-900">{t('identityCardTitle')}</h2>
-                <p className="text-xs text-surface-500 mt-0.5">
+                <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('identityCardTitle')}</h2>
+                <p className="text-[13px] text-surface-500 mt-0.5 leading-[1.45]">
                   {t('identityCardSubtitle')}
                 </p>
               </div>
@@ -787,8 +787,8 @@ export default function PatientProfilePage() {
 
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('clinicalLangCardTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('clinicalLangCardTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5 leading-[1.45]">
                 {t('clinicalLangCardSubtitle')}
               </p>
             </div>
@@ -811,7 +811,7 @@ export default function PatientProfilePage() {
                 icon={<Globe className="w-4 h-4" />}
               />
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-surface-700 block">
+                <span className="text-xs font-semibold text-surface-600 block">
                   {tCommon('language')}
                 </span>
                 <LanguageSwitcher variant="full" className="w-full" />
@@ -831,8 +831,8 @@ export default function PatientProfilePage() {
         <div>
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('emergencyCardTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('emergencyCardTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5 leading-[1.45]">
                 {t('emergencyCardSubtitle')}
               </p>
             </div>
@@ -873,7 +873,7 @@ export default function PatientProfilePage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-danger-600" aria-hidden="true" />
                 <span>{t('allergiesCardTitle')}</span>
               </h2>
@@ -927,7 +927,7 @@ export default function PatientProfilePage() {
 
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900 flex items-center gap-2">
                 <Stethoscope className="w-4 h-4 text-warning-600" aria-hidden="true" />
                 <span>{t('conditionsCardTitle')}</span>
               </h2>
@@ -978,8 +978,8 @@ export default function PatientProfilePage() {
               </div>
 
               {allergies.length === 0 && conditions.length === 0 && (
-                <div className="space-y-1">
-                  <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+                <div className="space-y-1 pt-3 border-t border-surface-200">
+                  <label className="flex items-start gap-2.5 text-xs text-surface-700 cursor-pointer min-h-11">
                     <input
                       type="checkbox"
                       checked={noKnownConditionsConfirmed}
@@ -988,7 +988,7 @@ export default function PatientProfilePage() {
                     />
                     <span>{t('noKnownConditionsCheckbox')}</span>
                   </label>
-                  <p className="text-xs text-surface-500 px-1">
+                  <p className="text-xs text-surface-500">
                     {t.has('localConfirmationNote')
                       ? t('localConfirmationNote')
                       : 'This confirmation only updates the on-screen completeness meter for this session and is not stored in your medical record.'}
@@ -1009,7 +1009,7 @@ export default function PatientProfilePage() {
         <div className="space-y-5">
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('medicationsCardTitle')}</h2>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('medicationsCardTitle')}</h2>
               <Button
                 type="button"
                 variant={isAddingMed ? 'ghost' : 'secondary'}
@@ -1031,7 +1031,7 @@ export default function PatientProfilePage() {
             </div>
 
             {isAddingMed && (
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+              <div className="py-4 border-b border-surface-200 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Input
                     label={t('medNameLabel')}
@@ -1121,7 +1121,7 @@ export default function PatientProfilePage() {
 
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('surgeriesCardTitle')}</h2>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('surgeriesCardTitle')}</h2>
               <Button
                 type="button"
                 variant={isAddingSurg ? 'ghost' : 'secondary'}
@@ -1143,7 +1143,7 @@ export default function PatientProfilePage() {
             </div>
 
             {isAddingSurg && (
-              <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
+              <div className="py-4 border-b border-surface-200 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Input
                     label={t('surgNameLabel')}
@@ -1233,8 +1233,8 @@ export default function PatientProfilePage() {
             </Table>
 
             {medications.length === 0 && surgeries.length === 0 && (
-              <div className="space-y-1">
-                <label className="flex items-start gap-2.5 p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 cursor-pointer min-h-11">
+              <div className="space-y-1 pt-3 border-t border-surface-200">
+                <label className="flex items-start gap-2.5 text-xs text-surface-700 cursor-pointer min-h-11">
                   <input
                     type="checkbox"
                     checked={noKnownMedsConfirmed}
@@ -1243,7 +1243,7 @@ export default function PatientProfilePage() {
                   />
                   <span>{t('noKnownMedsCheckbox')}</span>
                 </label>
-                <p className="text-xs text-surface-500 px-1">
+                <p className="text-xs text-surface-500">
                   {t.has('localConfirmationNote')
                     ? t('localConfirmationNote')
                     : 'This confirmation only updates the on-screen completeness meter for this session and is not stored in your medical record.'}
@@ -1263,8 +1263,8 @@ export default function PatientProfilePage() {
         <div>
           <Card className="p-5 space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('specialtiesCardTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('specialtiesCardTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5 leading-[1.45]">
                 {t('specialtiesCardSubtitle')}
               </p>
             </div>

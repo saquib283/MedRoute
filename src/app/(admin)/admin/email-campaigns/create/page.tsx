@@ -408,8 +408,8 @@ export default function CreateEmailCampaignPage() {
                 <Eye className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-surface-900">{t('previewTitle')}</h2>
-                <p className="text-xs text-surface-500 mt-0.5">{t('previewSubtitle')}</p>
+                <h2 className="text-[15px] font-semibold text-surface-900">{t('previewTitle')}</h2>
+                <p className="text-[13px] text-surface-500 mt-0.5">{t('previewSubtitle')}</p>
               </div>
             </div>
 

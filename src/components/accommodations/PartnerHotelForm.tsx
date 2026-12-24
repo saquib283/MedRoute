@@ -199,8 +199,8 @@ function SectionHeader({
         {icon}
       </div>
       <div>
-        <h2 className="text-base font-semibold text-surface-900">{title}</h2>
-        <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">{description}</p>
+        <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{title}</h2>
+        <p className="text-[13px] text-surface-500 mt-0.5 leading-relaxed">{description}</p>
       </div>
     </div>
   );
@@ -729,7 +729,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
             <div className="flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <h2 className="text-sm font-semibold text-surface-900">
+                <h2 className="text-[15px] font-semibold text-surface-900">
                   {loadError === 'not_found' ? tEdit('notFoundTitle') : tEdit('loadErrorTitle')}
                 </h2>
                 <p className="text-xs text-surface-600 mt-1">
@@ -840,7 +840,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden shadow-2xs">
           <div className="bg-white p-4 flex items-center justify-between gap-3">
             <div>
-              <span className="text-xs font-medium text-surface-500 block">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                 {tEdit('statusStripLabel')}
               </span>
               <div className="mt-1.5">
@@ -856,10 +856,10 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
 
           <div className="bg-white p-4 flex items-center justify-between gap-3">
             <div>
-              <span className="text-xs font-medium text-surface-500 block">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                 {tEdit('historicalStaysLabel')}
               </span>
-              <p className="text-base font-semibold text-surface-900 tabular-nums mt-1">
+              <p className="text-base font-bold text-surface-900 tabular-nums mt-1">
                 {tEdit('historicalStaysCount', { count: bookingsCount })}
               </p>
             </div>
@@ -870,7 +870,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
 
           <div className="bg-white p-4 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-xs font-medium text-surface-500 block">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
                 {tEdit('portalStaffLabel')}
               </span>
               {staffUsers.length > 0 ? (
@@ -1113,9 +1113,9 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
             </div>
 
             {/* Live Economics Split */}
-            <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3">
+            <div className="p-4 bg-surface-50 rounded-lg space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-surface-600">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
                   {t('breakdownHeading')}
                 </span>
                 <Badge variant="primary">USD</Badge>
@@ -1173,8 +1173,8 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
                   <HeartPulse className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-surface-900">{t('amenitiesTitle')}</h2>
-                  <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">{t('amenitiesDesc')}</p>
+                  <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('amenitiesTitle')}</h2>
+                  <p className="text-[13px] text-surface-500 mt-0.5 leading-relaxed">{t('amenitiesDesc')}</p>
                 </div>
               </div>
 
@@ -1202,7 +1202,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-surface-500">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
                   {t('clinicalGroupTitle')}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -1229,7 +1229,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-surface-500">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
                   {t('hospitalityGroupTitle')}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -1371,7 +1371,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor={descId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={descId} className="block text-xs font-semibold text-surface-600">
                   {t('descLabel')}
                 </label>
                 <span className="text-xs text-surface-500 tabular-nums">
@@ -1403,7 +1403,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
 
           {/* 6. Listing Visibility */}
           <Card className="space-y-4">
-            <h2 className="text-base font-semibold text-surface-900">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
               {isEdit ? tEdit('visibilityTitle') : t('visibilityTitle')}
             </h2>
 
@@ -1473,8 +1473,8 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
         <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
           <div className="space-y-2.5">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900">{t('previewTitle')}</h2>
-              <p className="text-xs text-surface-500">{t('previewSubtitle')}</p>
+              <h2 className="text-[15px] font-semibold text-surface-900">{t('previewTitle')}</h2>
+              <p className="text-[13px] text-surface-500">{t('previewSubtitle')}</p>
             </div>
 
             <HotelDirectoryPreviewCard
@@ -1494,7 +1494,7 @@ export function PartnerHotelForm({ mode, hotelId }: PartnerHotelFormProps) {
           </div>
 
           <Card className="space-y-3">
-            <h2 className="text-sm font-semibold text-surface-900">{t('checklistTitle')}</h2>
+            <h2 className="text-[15px] font-semibold text-surface-900">{t('checklistTitle')}</h2>
             <ul className="space-y-2">
               {checklistItems.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-2 text-xs">

@@ -875,7 +875,7 @@ export default function AppointmentsManager() {
                   href="https://meet.google.com/new"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-primary-700 font-medium transition-colors"
+                  className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-primary-700 font-medium transition-colors"
                 >
                   <span>{t('bookModal.openGoogleMeet')}</span>
                   <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -933,7 +933,7 @@ export default function AppointmentsManager() {
       >
         <form onSubmit={handleCancel} className="space-y-4 text-sm text-surface-700">
           <div className="space-y-1.5">
-            <label htmlFor="reason" className="block text-[13px] font-medium text-surface-700">
+            <label htmlFor="reason" className="block text-xs font-semibold text-surface-600">
               {t('cancelModal.reasonLabel')}
             </label>
             <textarea

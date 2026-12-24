@@ -162,7 +162,7 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
               strokeDasharray="4 8"
               className="auth-svg-center auth-orbit-slow"
             />
-            <circle r="258" fill="#ffffff" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.2" strokeWidth="1.25" />
+            <circle r="258" fill="white" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.2" strokeWidth="1.25" />
             {/* Latitude parallels */}
             <ellipse rx="258" ry="62" stroke="var(--color-surface-500)" strokeOpacity="0.18" strokeWidth="1" />
             <ellipse cy="-92" rx="240" ry="48" stroke="var(--color-surface-500)" strokeOpacity="0.16" strokeWidth="1" />
@@ -329,7 +329,7 @@ export function AuthShell({ children, maxWidth }: AuthShellProps) {
             <circle r="196" stroke="var(--color-surface-500)" strokeOpacity="0.14" strokeWidth="1" />
             {/* Rotating compass dial: mid ring, crosshair axes & cardinal hub dots */}
             <g className="auth-svg-center auth-compass-dial">
-              <circle r="142" fill="#ffffff" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.19" strokeWidth="1.25" />
+              <circle r="142" fill="white" fillOpacity="0.28" stroke="var(--color-primary-600)" strokeOpacity="0.19" strokeWidth="1.25" />
               <line x1="-220" y1="0" x2="220" y2="0" stroke="var(--color-surface-400)" strokeOpacity="0.18" strokeWidth="1" />
               <line x1="0" y1="-220" x2="0" y2="220" stroke="var(--color-surface-400)" strokeOpacity="0.18" strokeWidth="1" />
               <circle cx="0" cy="-142" r="4" fill="var(--color-primary-600)" fillOpacity="0.38" />

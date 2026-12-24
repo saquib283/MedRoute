@@ -278,7 +278,7 @@ export function ClinicalRoadmapTree({
       <div className="p-5 border-b border-surface-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 id="care-roadmap-heading" className="text-base font-semibold text-surface-900">
+            <h2 id="care-roadmap-heading" className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
               {t('heading')}
             </h2>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary-50 text-primary-800 border border-primary-200 text-xs font-medium">
@@ -286,7 +286,7 @@ export function ClinicalRoadmapTree({
               {humanCurrentStatus}
             </span>
           </div>
-          <p className="text-xs text-surface-500">
+          <p className="text-[13px] text-surface-500">
             {t('subheading')}
           </p>
         </div>

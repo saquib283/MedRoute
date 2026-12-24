@@ -33,11 +33,11 @@ export function StatCard({ title, value, subtitle, icon, trend, variant = 'defau
   return (
     <div className={`rounded-lg border p-5 shadow-2xs ${variantStyles[variant]} ${className}`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1 min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-surface-600 leading-snug">{title}</p>
-          <div className="text-2xl font-semibold text-surface-900 tracking-tight tabular-nums leading-tight">{value}</div>
+        <div className="space-y-1.5 min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 leading-snug">{title}</p>
+          <div className="text-2xl sm:text-3xl font-bold text-surface-900 tracking-[-0.025em] tabular-nums leading-tight">{value}</div>
           {subtitle && (
-            <p className="text-xs text-surface-500 leading-relaxed">{subtitle}</p>
+            <p className="text-[13px] text-surface-500 leading-relaxed">{subtitle}</p>
           )}
           {trend && (
             <div className={`flex items-center gap-1 text-xs font-semibold tabular-nums ${

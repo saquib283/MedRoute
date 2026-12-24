@@ -525,8 +525,8 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       {/* Header bar with Focused vs Expand All toggle */}
       <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-surface-900">{t('heading')}</h2>
-          <p className="text-xs text-surface-500 mt-0.5">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('heading')}</h2>
+          <p className="text-[13px] text-surface-500 mt-0.5">
             {t('subheading')}
           </p>
         </div>

@@ -435,7 +435,7 @@ export default function DoctorAppointmentsPage() {
 
                 {/* Existing Notes Preview */}
                 {!isEditingNotes && appt.clinicalNotes && (
-                  <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700">
+                  <div className="p-3 rounded-md bg-surface-50 text-xs text-surface-700">
                     <span className="font-semibold text-surface-900 block mb-1">{t('notesModal.title')}</span>
                     <p className="whitespace-pre-wrap">{appt.clinicalNotes}</p>
                   </div>
@@ -443,8 +443,8 @@ export default function DoctorAppointmentsPage() {
 
                 {/* Inline Clinical Notes Editor */}
                 {isEditingNotes && (
-                  <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-3">
-                    <label htmlFor={`notes-${appt.id}`} className="block text-xs font-medium text-surface-700">
+                  <div className="p-4 rounded-md bg-surface-50 space-y-3">
+                    <label htmlFor={`notes-${appt.id}`} className="block text-xs font-semibold text-surface-600">
                       {t('notesModal.label')}
                     </label>
                     <textarea

@@ -506,12 +506,12 @@ export default function PatientBillingPage() {
           <div className="flex items-start gap-3 min-w-0">
             <Clock className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1.5 min-w-0 max-w-prose">
-              <h2 className="text-sm font-semibold text-warning-950">
+              <h2 className="text-[15px] font-semibold leading-[1.4] text-warning-950">
                 {t.has('pendingVerificationTitle')
                   ? t('pendingVerificationTitle')
                   : 'Payment Reference Submitted — Pending Verification'}
               </h2>
-              <p className="text-xs text-warning-900 leading-relaxed">
+              <p className="text-[13px] text-warning-900 leading-[1.45]">
                 {t.has('pendingVerificationDesc')
                   ? t('pendingVerificationDesc', {
                       statementNo: pendingVerificationClaim.statementNumber,
@@ -520,7 +520,7 @@ export default function PatientBillingPage() {
               </p>
               {pendingVerificationClaim.claimReference && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <span className="text-xs font-medium text-warning-900">
+                  <span className="text-xs font-semibold uppercase tracking-[0.05em] text-warning-900">
                     {t.has('claimRefLabel') ? t('claimRefLabel') : 'Claim Reference:'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-warning-300 font-mono text-xs font-semibold text-surface-900 tabular-nums">
@@ -561,10 +561,10 @@ export default function PatientBillingPage() {
 
       {pendingClaims.length > 0 && (
         <Card className="p-4 border-warning-200 bg-warning-50/50 space-y-2.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-warning-950">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-[1.4] text-warning-950">
             <Clock className="w-4 h-4 text-warning-700 shrink-0" aria-hidden="true" />
             <span>Pending payment verifications ({pendingClaims.length})</span>
-          </div>
+          </h2>
           <div className="divide-y divide-warning-200/80 text-xs">
             {pendingClaims.map((claim) => (
               <div key={claim.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
@@ -598,8 +598,8 @@ export default function PatientBillingPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorTitle')}</h2>
-              <p className="text-xs text-danger-800 mt-0.5">{loadError}</p>
+              <h2 className="text-[15px] font-semibold leading-[1.4]">{t('loadErrorTitle')}</h2>
+              <p className="text-[13px] text-danger-800 mt-0.5 leading-[1.45]">{loadError}</p>
             </div>
           </div>
           <Button
@@ -617,8 +617,8 @@ export default function PatientBillingPage() {
           <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
             <Receipt className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h2 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h2>
-          <p className="text-xs text-surface-500 max-w-sm mx-auto">
+          <h2 className="text-[15px] font-semibold leading-[1.4] text-surface-900">{t('emptyTitle')}</h2>
+          <p className="text-[13px] text-surface-500 max-w-sm mx-auto leading-[1.45]">
             {t('emptyDesc')}
           </p>
         </Card>
@@ -644,10 +644,10 @@ export default function PatientBillingPage() {
                       </span>
                       {renderStatusBadge(bill.status)}
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-surface-900 pt-0.5">
+                    <h2 className="text-lg sm:text-xl font-semibold tracking-[-0.015em] leading-[1.3] text-surface-900 pt-0.5">
                       {bill.title}
                     </h2>
-                    <p className="text-xs text-surface-500 tabular-nums">
+                    <p className="text-[13px] text-surface-500 tabular-nums leading-[1.45]">
                       {t('issuedDate', {
                         date: formatLocalizedDate(bill.createdAt, locale, 'short'),
                       })}
@@ -658,7 +658,7 @@ export default function PatientBillingPage() {
                   </div>
 
                   <div className="sm:text-end sm:border-s sm:border-surface-200 sm:ps-6">
-                    <p className="text-xs font-medium text-surface-500">{t('totalInvoice')}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('totalInvoice')}</p>
                     <div className="mt-0.5">
                       <PriceTag
                         amountInINR={total}
@@ -666,6 +666,7 @@ export default function PatientBillingPage() {
                         size="2xl"
                         showCode
                         showOriginalINR
+                        className="font-bold"
                       />
                     </div>
                     {due > 0 ? (
@@ -687,10 +688,10 @@ export default function PatientBillingPage() {
                 </div>
 
                 {/* Settlement Progress */}
-                <div className="bg-surface-50 px-4 py-3 rounded-md border border-surface-200 space-y-2">
+                <div className="pb-4 border-b border-surface-200 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                    <span className="font-medium text-surface-600">{t('settlementProgress')}</span>
-                    <span className="font-medium text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
+                    <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('settlementProgress')}</span>
+                    <span className="font-bold text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
                       <span>{t('percentSettledPrefix', { percent: paidPercent })}</span>
                       <PriceTag
                         amountInINR={paid}
@@ -722,7 +723,7 @@ export default function PatientBillingPage() {
                     onClick={() => toggleBillItems(bill.id)}
                     aria-expanded={expanded}
                     aria-controls={breakdownPanelId}
-                    className="w-full min-h-11 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
+                    className="w-full min-h-11 px-2 py-2 rounded-md border-b border-surface-200 hover:bg-surface-50 flex items-center justify-between gap-3 text-xs font-semibold text-surface-800 transition-colors"
                   >
                     <span className="inline-flex items-center gap-2">
                       <span>{t('itemizedCharges')}</span>
@@ -835,7 +836,7 @@ export default function PatientBillingPage() {
 
                 {/* Hospital & Billing Note */}
                 {(bill.hospital || bill.notes) && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-surface-600 bg-surface-50 px-3.5 py-2.5 rounded-md border border-surface-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] text-surface-600 pt-4 border-t border-surface-200">
                     {bill.hospital && (
                       <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
                         <Building2 className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
@@ -913,10 +914,10 @@ export default function PatientBillingPage() {
                       </span>
                       {renderStatusBadge(inv.status)}
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-surface-900 pt-0.5">
+                    <h2 className="text-lg sm:text-xl font-semibold tracking-[-0.015em] leading-[1.3] text-surface-900 pt-0.5">
                       {inv.milestoneName || localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
                     </h2>
-                    <p className="text-xs text-surface-500 tabular-nums">
+                    <p className="text-[13px] text-surface-500 tabular-nums leading-[1.45]">
                       {t('issuedDate', {
                         date: formatLocalizedDate(inv.issuedAt || inv.createdAt, locale, 'short'),
                       })}
@@ -927,7 +928,7 @@ export default function PatientBillingPage() {
                   </div>
 
                   <div className="sm:text-end sm:border-s sm:border-surface-200 sm:ps-6">
-                    <p className="text-xs font-medium text-surface-500">{t('totalInvoice')}</p>
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('totalInvoice')}</p>
                     <div className="mt-0.5">
                       <PriceTag
                         amountInINR={total}
@@ -935,6 +936,7 @@ export default function PatientBillingPage() {
                         size="2xl"
                         showCode
                         showOriginalINR
+                        className="font-bold"
                       />
                     </div>
                     {due > 0 ? (
@@ -955,10 +957,10 @@ export default function PatientBillingPage() {
                   </div>
                 </div>
 
-                <div className="bg-surface-50 px-4 py-3 rounded-md border border-surface-200 space-y-2">
+                <div className="pb-4 border-b border-surface-200 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                    <span className="font-medium text-surface-600">{t('settlementProgress')}</span>
-                    <span className="font-medium text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
+                    <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('settlementProgress')}</span>
+                    <span className="font-bold text-surface-900 tabular-nums inline-flex items-center gap-1 flex-wrap">
                       <span>{t('percentSettledPrefix', { percent: paidPercent })}</span>
                       <PriceTag amountInINR={paid} sourceCurrency={invCurrency} size="xs" />
                       <span>{t('ofWord')}</span>
@@ -982,7 +984,7 @@ export default function PatientBillingPage() {
                       onClick={() => toggleBillItems(`inv-${inv.id}`)}
                       aria-expanded={expanded}
                       aria-controls={breakdownPanelId}
-                      className="w-full min-h-11 px-3.5 py-2 rounded-md border border-surface-200 bg-surface-50/70 hover:bg-surface-100 flex items-center justify-between gap-3 text-xs font-medium text-surface-800 transition-colors"
+                      className="w-full min-h-11 px-2 py-2 rounded-md border-b border-surface-200 hover:bg-surface-50 flex items-center justify-between gap-3 text-xs font-semibold text-surface-800 transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         <span>{t('itemizedCharges')}</span>
@@ -1088,8 +1090,8 @@ export default function PatientBillingPage() {
                 )}
 
                 {inv.payments && inv.payments.length > 0 && (
-                  <div className="rounded-md border border-surface-200 bg-surface-50/70 px-3.5 py-3 space-y-2 text-xs">
-                    <p className="font-semibold text-surface-800">Payment history ({inv.payments.length})</p>
+                  <div className="pt-4 border-t border-surface-200 space-y-2 text-xs">
+                    <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">Payment history ({inv.payments.length})</p>
                     <div className="divide-y divide-surface-200">
                       {inv.payments.map((pmt) => (
                         <div key={pmt.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 tabular-nums">
@@ -1098,7 +1100,7 @@ export default function PatientBillingPage() {
                             {localizeEnumLabel(pmt.paymentMethod, tEnums, 'label')}
                             {pmt.referenceNo ? ` · Ref ${pmt.referenceNo}` : ''}
                           </span>
-                          <span className="font-semibold text-success-700">
+                          <span className="font-bold text-success-700 tabular-nums">
                             {formatExact(Number(pmt.amount), invCurrency)}
                           </span>
                         </div>
@@ -1108,7 +1110,7 @@ export default function PatientBillingPage() {
                 )}
 
                 {(inv.hospital || inv.notes) && (
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-surface-600 bg-surface-50 px-3.5 py-2.5 rounded-md border border-surface-200">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] text-surface-600 pt-4 border-t border-surface-200">
                     {inv.hospital && (
                       <span className="inline-flex items-center gap-1.5 font-medium text-surface-800">
                         <Building2 className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
@@ -1168,19 +1170,20 @@ export default function PatientBillingPage() {
       >
         {paymentModalTarget && (
           <form onSubmit={handlePaymentSubmit} className="space-y-4">
-            <div className="px-3.5 py-3 bg-surface-50 rounded-md border border-surface-200 flex items-center justify-between text-xs">
-              <span className="font-medium text-surface-600">{t('remainingDue')}</span>
+            <div className="pb-3 border-b border-surface-200 flex items-center justify-between text-xs">
+              <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('remainingDue')}</span>
               <PriceTag
                 amountInINR={modalDue}
                 sourceCurrency={(paymentModalTarget.currency as CurrencyCode) || 'USD'}
                 size="md"
                 showCode
                 showOriginalINR
+                className="font-bold"
               />
             </div>
 
             <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-surface-700">{t('paymentAmountLegend')}</legend>
+              <legend className="text-xs font-semibold text-surface-600">{t('paymentAmountLegend')}</legend>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -1226,7 +1229,7 @@ export default function PatientBillingPage() {
                 <div className="pt-1">
                   <label
                     htmlFor="custom-payment-amount"
-                    className="block text-xs font-medium text-surface-700 mb-1"
+                    className="block text-xs font-semibold text-surface-600 mb-1"
                   >
                     {t('installmentAmountLabel', { currency: paymentModalTarget.currency })} (billed in {paymentModalTarget.currency})
                   </label>
@@ -1264,12 +1267,12 @@ export default function PatientBillingPage() {
             </p>
 
             {paymentMethod === 'WIRE_TRANSFER' && (
-              <div className="rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 overflow-hidden">
+              <div className="border-y border-surface-200 text-xs text-surface-700 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowWireDetails((prev) => !prev)}
                   aria-expanded={showWireDetails}
-                  className="w-full min-h-11 px-3.5 py-2.5 flex items-center justify-between gap-2 font-medium text-surface-900 hover:bg-surface-100 transition-colors"
+                  className="w-full min-h-11 px-1 py-2.5 flex items-center justify-between gap-2 font-semibold text-surface-900 hover:bg-surface-50 transition-colors rounded-md"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Landmark className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
@@ -1287,16 +1290,16 @@ export default function PatientBillingPage() {
                 </button>
 
                 {showWireDetails && (
-                  <div className="px-3.5 pb-3.5 pt-2 border-t border-surface-200 space-y-2">
+                  <div className="px-1 pb-3.5 pt-2.5 border-t border-surface-200 space-y-2">
                     {bankDetails ? (
-                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
                         <div>
-                          <dt className="text-surface-500">{t('beneficiaryLabel')}</dt>
-                          <dd className="font-medium text-surface-900">{bankDetails.accountName}</dd>
+                          <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('beneficiaryLabel')}</dt>
+                          <dd className="font-medium text-surface-900 mt-0.5">{bankDetails.accountName}</dd>
                         </div>
                         <div>
-                          <dt className="text-surface-500">{t('bankBranchLabel')}</dt>
-                          <dd className="font-medium text-surface-900">
+                          <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('bankBranchLabel')}</dt>
+                          <dd className="font-medium text-surface-900 mt-0.5">
                             {bankDetails.branch
                               ? `${bankDetails.bankName}, ${bankDetails.branch}`
                               : bankDetails.bankName}
@@ -1304,7 +1307,7 @@ export default function PatientBillingPage() {
                         </div>
                         {bankDetails.swiftCode && (
                           <div>
-                            <dt className="text-surface-500">{t('swiftCodeLabel')}</dt>
+                            <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('swiftCodeLabel')}</dt>
                             <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
                               <span>{bankDetails.swiftCode}</span>
                               <button
@@ -1320,7 +1323,7 @@ export default function PatientBillingPage() {
                         )}
                         {bankDetails.ifscCode && (
                           <div>
-                            <dt className="text-surface-500">IFSC Code</dt>
+                            <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">IFSC Code</dt>
                             <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900">
                               <span>{bankDetails.ifscCode}</span>
                               <button
@@ -1335,7 +1338,7 @@ export default function PatientBillingPage() {
                           </div>
                         )}
                         <div>
-                          <dt className="text-surface-500">{t('escrowAccountLabel')}</dt>
+                          <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('escrowAccountLabel')}</dt>
                           <dd className="flex items-center gap-1.5 font-mono font-medium text-surface-900 tabular-nums">
                             <span>{bankDetails.accountNumber}</span>
                             <button
@@ -1370,7 +1373,7 @@ export default function PatientBillingPage() {
             )}
 
             {paymentMethod === 'INSURANCE_DIRECT' && (
-              <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-700 flex items-start gap-2.5">
+              <div className="py-3 border-y border-surface-200 text-xs text-surface-700 flex items-start gap-2.5">
                 <FileCheck className="w-4 h-4 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="leading-relaxed">
                   {t('insuranceNote')}
@@ -1381,7 +1384,7 @@ export default function PatientBillingPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="payment-reference-input"
-                className="text-xs font-medium text-surface-700 block"
+                className="text-xs font-semibold text-surface-600 block"
               >
                 {paymentMethod === 'INSURANCE_DIRECT'
                   ? t('refLabelInsurance')

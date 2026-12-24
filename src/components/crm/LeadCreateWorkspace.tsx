@@ -447,12 +447,12 @@ export function LeadCreateWorkspace({ role }: LeadCreateWorkspaceProps) {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <div className="space-y-1 min-w-0">
-              <h2 className="text-base font-semibold text-warning-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-warning-900">
                 {t('pipeline.createPage.dupSectionTitle', {
                   ref: createdDuplicateState.lead.referenceNo,
                 })}
               </h2>
-              <p className="text-xs text-warning-800 leading-relaxed">
+              <p className="text-[13px] text-warning-800 leading-relaxed">
                 {t('pipeline.createPage.dupSectionDesc')}
               </p>
             </div>
@@ -628,7 +628,7 @@ export function LeadCreateWorkspace({ role }: LeadCreateWorkspaceProps) {
               <div className="space-y-1.5">
                 <label
                   htmlFor={conditionId}
-                  className="block text-[13px] font-medium text-surface-700"
+                  className="block text-xs font-semibold text-surface-600"
                 >
                   {t('pipeline.createModal.conditionLabel')}{' '}
                   <span className="text-danger-600">*</span>
@@ -742,7 +742,7 @@ export function LeadCreateWorkspace({ role }: LeadCreateWorkspaceProps) {
           <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
             <Card className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-surface-900">
+                <h2 className="text-[15px] font-semibold text-surface-900">
                   {t('pipeline.createPage.summaryTitle')}
                 </h2>
                 <LeadTemperatureBadge

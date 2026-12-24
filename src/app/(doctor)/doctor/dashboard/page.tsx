@@ -204,10 +204,10 @@ export default function DoctorDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-surface-500">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
               {t('todayVisits')}
             </p>
-            <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
+            <p className="text-2xl font-bold text-surface-900 tabular-nums mt-1.5">
               {metrics?.todayAppointments ?? 0}
             </p>
           </div>
@@ -218,10 +218,10 @@ export default function DoctorDashboardPage() {
 
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-surface-500">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
               {t('pendingAssessments')}
             </p>
-            <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
+            <p className="text-2xl font-bold text-surface-900 tabular-nums mt-1.5">
               {metrics?.pendingAssessments ?? 0}
             </p>
           </div>
@@ -232,10 +232,10 @@ export default function DoctorDashboardPage() {
 
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-surface-500">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
               {t('upcomingSurgeries')}
             </p>
-            <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
+            <p className="text-2xl font-bold text-surface-900 tabular-nums mt-1.5">
               {metrics?.upcomingSurgeries ?? 0}
             </p>
           </div>
@@ -246,10 +246,10 @@ export default function DoctorDashboardPage() {
 
         <Card className="p-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-surface-500">
+            <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
               {t('activePatients')}
             </p>
-            <p className="text-2xl font-semibold text-surface-900 tabular-nums mt-1.5">
+            <p className="text-2xl font-bold text-surface-900 tabular-nums mt-1.5">
               {metrics?.activeCases ?? 0}
             </p>
           </div>
@@ -265,8 +265,8 @@ export default function DoctorDashboardPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">{t('upcomingTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('upcomingTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('upcomingSubtitle')}
               </p>
             </div>
@@ -339,10 +339,10 @@ export default function DoctorDashboardPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-surface-200">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {t('reviewTitle')}
               </h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('reviewSubtitle')}
               </p>
             </div>

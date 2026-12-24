@@ -259,8 +259,8 @@ export default function HospitalFinancePage() {
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">{t('ledgerTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-0.5">{t('ledgerSubtitle')}</p>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('ledgerTitle')}</h2>
+            <p className="text-[13px] text-surface-500 mt-0.5">{t('ledgerSubtitle')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

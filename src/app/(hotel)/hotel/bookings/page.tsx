@@ -227,13 +227,13 @@ export default function HotelBookingsPage() {
       {/* Unified Filterable USD Metric Strip */}
       <div className="bg-surface-200 border border-surface-200 rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden">
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('shownStays')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('shownStays')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {metrics.totalBookings}
           </p>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('grossTariff')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('grossTariff')}</p>
           <div className="mt-1">
             <PriceTag
               amountInINR={metrics.grossRevenueUsd}
@@ -245,7 +245,7 @@ export default function HotelBookingsPage() {
           </div>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('afzalCommission')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('afzalCommission')}</p>
           <div className="mt-1">
             <PriceTag
               amountInINR={metrics.commissionAmountUsd}
@@ -257,7 +257,7 @@ export default function HotelBookingsPage() {
           </div>
         </div>
         <div className="bg-white px-5 py-3.5">
-          <p className="text-xs font-medium text-surface-500">{t('netHotelPayout')}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('netHotelPayout')}</p>
           <div className="mt-1">
             <PriceTag
               amountInINR={metrics.netPayoutUsd}

@@ -677,7 +677,7 @@ export default function ComprehensiveComplianceHub() {
             <Card padding="lg" className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-100">
                 <div>
-                  <h3 className="text-base font-semibold text-surface-900">{t('auditCardTitle')}</h3>
+                  <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('auditCardTitle')}</h3>
                   <p className="text-sm text-surface-600 mt-0.5">
                     {t('auditCardDesc')}
                   </p>
@@ -782,7 +782,7 @@ export default function ComprehensiveComplianceHub() {
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-surface-900">{t('consentsTitle')}</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('consentsTitle')}</h3>
                 <p className="text-xs text-surface-600 mt-0.5">
                   {t('consentsDesc')}
                 </p>
@@ -865,7 +865,7 @@ export default function ComprehensiveComplianceHub() {
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-surface-900">{t('formCTitle')}</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('formCTitle')}</h3>
                 <p className="text-xs text-surface-600 mt-0.5">
                   {t('formCDescBefore')}<strong>{t('formCDescBold')}</strong>{t('formCDescAfter')}
                 </p>
@@ -977,7 +977,7 @@ export default function ComprehensiveComplianceHub() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h3 className="text-base font-semibold text-surface-900">{t('thotaTitle')}</h3>
+              <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('thotaTitle')}</h3>
               <p className="text-xs text-surface-600 mt-0.5">
                 {t('thotaDescBefore')}<strong>{t('thotaDescBold')}</strong>{t('thotaDescAfter')}
               </p>
@@ -1105,7 +1105,7 @@ export default function ComprehensiveComplianceHub() {
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-surface-900">{t('grievancesTitle')}</h3>
+                <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('grievancesTitle')}</h3>
                 <p className="text-xs text-surface-600 mt-0.5">
                   {t('grievancesSla')}
                 </p>
@@ -1233,7 +1233,7 @@ export default function ComprehensiveComplianceHub() {
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
             <div className="px-5 py-4 border-b border-surface-200">
-              <h3 className="text-base font-semibold text-surface-900">{t('femaTitle')}</h3>
+              <h3 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('femaTitle')}</h3>
               <p className="text-xs text-surface-600 mt-0.5">
                 {t('femaDesc')}
               </p>
@@ -1314,7 +1314,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitResolveGrievance} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={resolveNotesId} className="block text-[13px] font-semibold text-surface-700">
+            <label htmlFor={resolveNotesId} className="block text-xs font-semibold text-surface-600">
               {t('resolveSummaryLabel')}
             </label>
             <textarea
@@ -1362,7 +1362,7 @@ export default function ComprehensiveComplianceHub() {
       >
         <form onSubmit={submitFormC} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor={formCAppNoId} className="block text-[13px] font-semibold text-surface-700">
+            <label htmlFor={formCAppNoId} className="block text-xs font-semibold text-surface-600">
               {t('formCRefLabel')}
             </label>
             <input

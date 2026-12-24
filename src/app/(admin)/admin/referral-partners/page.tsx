@@ -306,7 +306,7 @@ const EMPTY_FORM: PartnerFormState = {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-600 mt-1">
@@ -331,26 +331,26 @@ const EMPTY_FORM: PartnerFormState = {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">{t('kpiTotal')}</p>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiTotal')}</p>
+          <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
             {summaryStats.total}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">{t('kpiActive')}</p>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary-700 mt-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiActive')}</p>
+          <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-primary-700 mt-1">
             {summaryStats.active}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">{t('kpiLeads')}</p>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900 mt-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiLeads')}</p>
+          <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1">
             {summaryStats.leads}
           </p>
         </Card>
         <Card padding="md">
-          <p className="text-xs font-medium text-surface-600">{t('kpiCases')}</p>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums text-success-700 mt-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiCases')}</p>
+          <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-success-700 mt-1">
             {summaryStats.cases}
           </p>
         </Card>
@@ -660,7 +660,7 @@ const EMPTY_FORM: PartnerFormState = {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor={notesInputId} className="block text-[13px] font-medium text-surface-700">
+            <label htmlFor={notesInputId} className="block text-xs font-semibold text-surface-600">
               {t('labelNotes')}
             </label>
             <textarea

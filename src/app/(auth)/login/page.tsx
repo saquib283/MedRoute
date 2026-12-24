@@ -246,7 +246,7 @@ export default function LoginPage() {
       {step === 'credentials' && (
         <div className="space-y-4 sm:space-y-5">
           <div className="space-y-1">
-            <h1 className="text-2xl leading-tight font-semibold text-surface-900 tracking-[-0.015em]">
+            <h1 className="text-2xl leading-tight font-bold tracking-[-0.02em] text-surface-900">
               {t('title')}
             </h1>
             <p className="text-sm text-surface-600 leading-snug">
@@ -355,7 +355,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaTitle')}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">{t('twoFaTitle')}</h1>
             <p className="text-sm text-surface-600 mt-1">
               {t('twoFaSubtitle')}
             </p>
@@ -373,7 +373,7 @@ export default function LoginPage() {
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="totp-verify-input" className="block text-[13px] font-medium text-surface-700">
+              <label htmlFor="totp-verify-input" className="block text-xs font-semibold text-surface-600">
                 {t('twoFaCodeLabel')}
               </label>
               <input
@@ -419,7 +419,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <h1 className="text-xl font-semibold text-surface-900 tracking-tight">{t('twoFaSetupTitle')}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">{t('twoFaSetupTitle')}</h1>
             <p className="text-sm text-surface-600 mt-1 leading-relaxed">
               {t('twoFaSetupSubtitle')}
             </p>
@@ -473,7 +473,7 @@ export default function LoginPage() {
                   <div className="space-y-3 border-t border-surface-200 p-3">
                     {totpSecret && (
                       <div className="space-y-1.5">
-                        <label htmlFor="totp-secret-value" className="block text-[13px] font-medium text-surface-700">
+                        <label htmlFor="totp-secret-value" className="block text-xs font-semibold text-surface-600">
                           {t('secretKeyLabel')}
                         </label>
                         <p className="text-xs text-surface-600">
@@ -505,7 +505,7 @@ export default function LoginPage() {
 
                     {totpUri && (
                       <div className="space-y-1.5">
-                        <label htmlFor="totp-uri-value" className="block text-[13px] font-medium text-surface-700">
+                        <label htmlFor="totp-uri-value" className="block text-xs font-semibold text-surface-600">
                           {t('setupUriLabel')}
                         </label>
                         <div className="bg-white border border-surface-200 p-2 rounded-md flex items-center justify-between gap-2 text-[13px]">
@@ -542,7 +542,7 @@ export default function LoginPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="totp-setup-input" className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor="totp-setup-input" className="block text-xs font-semibold text-surface-600">
                   {t('verifySetupCodeLabel')}
                 </label>
                 <input

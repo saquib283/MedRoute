@@ -334,8 +334,8 @@ export default function AdminCasesPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
+          <p className="text-[13px] sm:text-sm text-surface-500 mt-1 leading-relaxed">{t('subtitle')}</p>
         </div>
         <Button
           variant="secondary"
@@ -471,26 +471,26 @@ export default function AdminCasesPage() {
       >
         {selectedCase && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-surface-50 rounded-md border border-surface-200">
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelPatient')}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden">
+              <div className="bg-white px-3.5 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('labelPatient')}</p>
                 <p className="text-sm font-semibold text-surface-900 mt-0.5">{selectedCase.patient.user.fullName}</p>
                 <p className="text-xs text-surface-500">{selectedCase.patient.user.email}</p>
               </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelCoordinator')}</p>
+              <div className="bg-white px-3.5 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('labelCoordinator')}</p>
                 <p className="text-sm text-surface-700 mt-0.5">{selectedCase.manager?.fullName || t('unassigned')}</p>
               </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelStatus')}</p>
+              <div className="bg-white px-3.5 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('labelStatus')}</p>
                 <p className="mt-1">
                   <Badge variant={STATUS_BADGE[selectedCase.status] || 'default'}>
                     {localizeEnumLabel(selectedCase.status, tEnums, 'status')}
                   </Badge>
                 </p>
               </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelAppointments')}</p>
+              <div className="bg-white px-3.5 py-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('labelAppointments')}</p>
                 <p className="text-sm text-surface-700 tabular-nums mt-0.5">{selectedCase._count.appointments}</p>
               </div>
             </div>
@@ -569,7 +569,7 @@ export default function AdminCasesPage() {
 
                     {targetStatus !== 'FIT_TO_FLY_CLEARED' && (
                       <div className="space-y-1 pt-1">
-                        <label htmlFor={overrideFieldId} className="block text-[13px] font-medium text-surface-700">
+                        <label htmlFor={overrideFieldId} className="block text-xs font-semibold text-surface-600">
                           {tWorkspace('triage.overrideField')}
                         </label>
                         <input
@@ -588,7 +588,7 @@ export default function AdminCasesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={notesFieldId} className="block text-[13px] font-medium text-surface-700">
+                <label htmlFor={notesFieldId} className="block text-xs font-semibold text-surface-600">
                   {t('notesLabel')}
                 </label>
                 <textarea
@@ -619,7 +619,7 @@ export default function AdminCasesPage() {
 
               {(isUrgent || escalationNote.trim().length > 0 || Boolean(selectedCase.escalationNote)) && (
                 <div className="space-y-1.5">
-                  <label htmlFor={escalationFieldId} className="block text-[13px] font-medium text-warning-800">
+                  <label htmlFor={escalationFieldId} className="block text-xs font-semibold text-warning-800">
                     {t('escalationNoteLabel')}
                   </label>
                   <textarea

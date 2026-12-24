@@ -327,7 +327,7 @@ export default function PatientDashboard() {
       {/* ─── Clean Flat Page Header with Active Stage & Care Progress ────── */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {firstName ? t('welcomeBack', { name: firstName }) : t('careOverview')}
           </h1>
           <p className="text-sm text-surface-500 mt-1 leading-relaxed">
@@ -394,7 +394,7 @@ export default function PatientDashboard() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <h2 className="text-[15px] font-semibold">{t('loadErrorHeading')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">{t('loadError')}</p>
             </div>
           </div>
@@ -447,8 +447,8 @@ export default function PatientDashboard() {
         <Card className="lg:col-span-1 p-5 space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-sm font-semibold text-surface-900">{t('assignedCareTeamTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-[15px] font-semibold text-surface-900">{t('assignedCareTeamTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('assignedCareTeamSubtitle')}
               </p>
             </div>
@@ -568,8 +568,8 @@ export default function PatientDashboard() {
         <Card className="p-5 space-y-5">
           <div className="border-b border-surface-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">{t('fallbackJourneyTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('fallbackJourneyTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('fallbackJourneySubtitle')}
               </p>
             </div>
@@ -644,7 +644,7 @@ export default function PatientDashboard() {
               </div>
 
               {activeCase.notes && (
-                <div className="mt-6 p-4 bg-surface-50 rounded-md border border-surface-200 flex items-start gap-3">
+                <div className="mt-6 p-4 bg-surface-50 rounded-md flex items-start gap-3">
                   <MessageSquare
                     className="w-4 h-4 text-primary-600 shrink-0 mt-0.5"
                     aria-hidden="true"

@@ -190,7 +190,7 @@ export default function VerificationPage({
               <div className="w-12 h-12 rounded-md bg-danger-100 text-danger-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{tVerify('failedHeading')}</h1>
+              <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{tVerify('failedHeading')}</h1>
               <p className="text-sm text-surface-600 mt-1 max-w-md mx-auto">
                 {error === '__CERT_NOT_FOUND__'
                   ? tVerify('certNotFound')
@@ -249,7 +249,7 @@ export default function VerificationPage({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
+                    <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
                       {tVerify('certificateTitle')}
                     </h1>
                     {data.isValid ? (

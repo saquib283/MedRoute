@@ -295,7 +295,7 @@ export default function PublicInquiryPage() {
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">
               {t('receiptHeading')}
             </h1>
             <p className="text-sm text-surface-600">
@@ -342,7 +342,7 @@ export default function PublicInquiryPage() {
 
         <div className="space-y-3 pt-1">
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-surface-900">
+            <h2 className="text-[15px] font-semibold text-surface-900">
               {t('portalBannerTitle')}
             </h2>
             <p className="text-[13px] text-surface-600 leading-relaxed">
@@ -390,7 +390,7 @@ export default function PublicInquiryPage() {
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold text-surface-900 tracking-tight">
+        <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">
           {t('headingShort')}
         </h1>
         <p className="text-sm text-surface-600">
@@ -505,7 +505,7 @@ export default function PublicInquiryPage() {
         <div className="space-y-1.5">
           <label
             htmlFor="inquiry-medical-condition"
-            className="block text-[13px] font-medium text-surface-700"
+            className="block text-xs font-semibold text-surface-600"
           >
             {t('notesLabel')}
             <span className="text-danger-600 ms-0.5" aria-hidden="true">*</span>

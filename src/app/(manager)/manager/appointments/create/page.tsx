@@ -392,7 +392,7 @@ function CreateAppointmentContent() {
                     href="https://meet.google.com/new"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-primary-700 font-medium transition-colors shrink-0"
+                    className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md border border-surface-300 bg-white hover:bg-surface-100 text-primary-700 font-medium transition-colors shrink-0"
                   >
                     <span>{t('bookModal.openGoogleMeet')}</span>
                     <ExternalLink className="w-3 h-3" aria-hidden="true" />

@@ -368,7 +368,22 @@
     "resolveSuccess": "Urgent case resolved",
     "confirmTitle": "Resolve Urgent Case",
     "confirmMessage": "Mark the urgent flag for \"{name}\" as resolved? This will clear the note.",
-    "confirmLabel": "Resolve"
+    "confirmLabel": "Resolve",
+    "refreshBtn": "Refresh",
+    "filterAll": "All",
+    "filterUrgent": "Urgent",
+    "statOpen": "Open Flags",
+    "statUrgent": "Urgent Priority",
+    "statCoordinators": "Coordinators",
+    "showingCount": "Showing {count} of {total}",
+    "colPatientCase": "Patient & Case",
+    "colStagePriority": "Stage & Priority",
+    "colNote": "Flag Reason",
+    "colOwnerAge": "Owner & Date",
+    "colActions": "Actions",
+    "loadFailed": "Could not load urgent cases. Please try again.",
+    "retryBtn": "Retry",
+    "filterGroupAria": "Filter urgent cases by priority"
   },
   "revenue": {
     "title": "Revenue Summary",
@@ -1044,7 +1059,15 @@
     "detailTypeConsolidated": "Combined Invoice ({count} line item(s))",
     "detailTotalAmount": "Total Amount & Currency",
     "confirmMilestonesBtn": "Create 3-Step Invoices",
-    "confirmMasterBtn": "Create Invoice"
+    "confirmMasterBtn": "Create Invoice",
+    "loadCasesFailed": "Failed to load cases.",
+    "loadRulesFailed": "Failed to load partner commission rules.",
+    "loadNetworkError": "Network error while loading invoice builder data.",
+    "lineDescRequired": "Line item #{index}: enter a description.",
+    "lineQtyInvalid": "Line item #{index}: quantity must be a whole number of at least 1.",
+    "linePriceInvalid": "Line item #{index}: unit price must be greater than 0.",
+    "subtotalPositive": "Invoice subtotal must be greater than 0.",
+    "previewBaseRatesNote": "Preview uses base partner rates; server applies active rules and overrides on save."
   },
   "appointments": {
     "title": "All Appointments",

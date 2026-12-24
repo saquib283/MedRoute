@@ -498,11 +498,11 @@ export default function HospitalCaseOpinionPage({
       <Card className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-surface-200">
           <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wide text-surface-500 block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {tCreate('caseSummaryHeading')}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-surface-900">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                 {caseItem.patient.user.fullName}
               </h2>
               <Badge variant="primary">{caseItem.patient.nationality}</Badge>
@@ -524,7 +524,7 @@ export default function HospitalCaseOpinionPage({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div className="p-3 bg-surface-50 rounded-lg space-y-1">
-            <span className="font-semibold text-surface-500 text-xs uppercase block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('conditionHeading')}
             </span>
             <p className="text-surface-800 font-medium leading-relaxed">
@@ -533,7 +533,7 @@ export default function HospitalCaseOpinionPage({
           </div>
 
           <div className="p-3 bg-surface-50 rounded-lg space-y-1">
-            <span className="font-semibold text-surface-500 text-xs uppercase block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('allergiesMedsHeading')}
             </span>
             <p className="text-surface-800 font-medium leading-relaxed">
@@ -542,7 +542,7 @@ export default function HospitalCaseOpinionPage({
           </div>
 
           <div className="p-3 bg-surface-50 rounded-lg space-y-1">
-            <span className="font-semibold text-surface-500 text-xs uppercase block">
+            <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
               {t('docsHeading')}
             </span>
             <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -640,7 +640,7 @@ export default function HospitalCaseOpinionPage({
             <div className="space-y-1.5">
               <label
                 htmlFor={descId}
-                className="block text-[13px] font-medium text-surface-700"
+                className="block text-xs font-semibold text-surface-600"
               >
                 {t('clinicalOpinionLabel')}
                 <span className="text-danger-600 ms-0.5">*</span>
@@ -881,15 +881,15 @@ export default function HospitalCaseOpinionPage({
           {/* Live Quote Summary Preview Card */}
           <Card className="space-y-4">
             <div className="pb-3 border-b border-surface-200 space-y-1">
-              <h2 className="text-sm font-semibold text-surface-900">
+              <h2 className="text-[15px] font-semibold text-surface-900">
                 {tCreate('summaryTitle')}
               </h2>
-              <p className="text-xs text-surface-600 truncate">
+              <p className="text-[13px] text-surface-500 truncate">
                 {title.trim() || t('packageTitleLabel')}
               </p>
             </div>
 
-            <div className="p-3.5 bg-surface-50 border border-surface-200 rounded-lg space-y-1">
+            <div className="p-3.5 bg-surface-50 rounded-lg space-y-1">
               <span className="text-xs text-surface-500 block">
                 {t('estimatedCostLabel')}
               </span>

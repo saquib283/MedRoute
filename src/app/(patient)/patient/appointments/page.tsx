@@ -450,7 +450,7 @@ export default function AppointmentsPage() {
       {/* Flat Aligned Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900 tracking-tight">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">
@@ -477,7 +477,7 @@ export default function AppointmentsPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold">{t('loadErrorHeading')}</h2>
+              <h2 className="text-[15px] font-semibold">{t('loadErrorHeading')}</h2>
               <p className="text-xs text-danger-800 mt-0.5">
                 {loadError === '__LOAD_NET__'
                   ? t('loadNetworkError')
@@ -502,29 +502,29 @@ export default function AppointmentsPage() {
       {/* Restrained Neutral Summary Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">{t('stats.upcoming')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('stats.upcoming')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {upcomingAppointments.length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">{t('stats.confirmedCompleted')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('stats.confirmedCompleted')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {appointments.filter((a) => a.status === 'CONFIRMED' || a.status === 'COMPLETED').length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">{t('stats.partnerHospitals')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('stats.partnerHospitals')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {hospitals.length}
           </p>
         </Card>
 
         <Card className="p-4">
-          <p className="text-xs font-medium text-surface-500">{t('stats.pastVisits')}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1 tabular-nums">
+          <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('stats.pastVisits')}</p>
+          <p className="text-2xl font-bold text-surface-900 mt-1 tabular-nums">
             {pastAppointments.length}
           </p>
         </Card>
@@ -615,7 +615,7 @@ export default function AppointmentsPage() {
                       <span className="text-xs text-surface-600 font-medium">
                         {localizeEnumLabel(app.appointmentType, tEnums, 'label')}
                       </span>
-                      <h2 className="text-sm sm:text-base font-semibold text-surface-900 truncate">
+                      <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 truncate">
                         {formatDoctorDisplayName(app.doctor.fullName)}
                       </h2>
                       {app.doctor.qualification && (
@@ -649,7 +649,7 @@ export default function AppointmentsPage() {
                   )}
                 </div>
 
-                <div className="bg-surface-50 px-3.5 py-3 rounded-md border border-surface-200 space-y-1.5 text-xs text-surface-700">
+                <div className="bg-surface-50 px-3.5 py-3 rounded-md space-y-1.5 text-xs text-surface-700">
                   <div className="flex items-center gap-2">
                     <Building2 className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
                     <span className="font-medium text-surface-900">{app.hospital.name}</span>
@@ -830,7 +830,7 @@ export default function AppointmentsPage() {
           <div className="w-10 h-10 rounded-md bg-surface-100 text-surface-500 border border-surface-200 flex items-center justify-center mx-auto">
             <Calendar className="w-5 h-5" aria-hidden="true" />
           </div>
-          <h2 className="text-sm font-semibold text-surface-900">{t('emptyTitle')}</h2>
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('emptyTitle')}</h2>
           <p className="text-xs text-surface-500 max-w-sm mx-auto">
             {selectedFilter === 'ALL' ? t('emptyAllDesc') : t('emptyFilterDesc')}
           </p>
@@ -1053,7 +1053,7 @@ export default function AppointmentsPage() {
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="patient-cancel-reason" className="block font-medium text-surface-700">
+              <label htmlFor="patient-cancel-reason" className="block text-xs font-semibold text-surface-600">
                 {t('cancelReasonLabel')}
               </label>
               <textarea

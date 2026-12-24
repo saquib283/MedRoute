@@ -85,10 +85,10 @@ export function PageHeader({
       )}
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="space-y-1 min-w-0">
-          <h1 className="text-xl sm:text-2xl font-semibold text-surface-900 tracking-tight">{title}</h1>
+        <div className="space-y-1.5 min-w-0">
+          <h1 className="text-2xl sm:text-[28px] font-bold text-surface-900 tracking-[-0.02em] leading-[1.2]">{title}</h1>
           {subtitle && (
-            <p className="text-sm text-surface-600 leading-relaxed max-w-prose">{subtitle}</p>
+            <p className="text-[13px] sm:text-sm text-surface-500 leading-relaxed max-w-prose">{subtitle}</p>
           )}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}

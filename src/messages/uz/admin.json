@@ -368,7 +368,22 @@
     "resolveSuccess": "Shoshilinch ish hal qilindi",
     "confirmTitle": "Shoshilinch ishni hal qilish",
     "confirmMessage": "\"{name}\" boʻyicha shoshilinch belgini hal qilingan deb belgilaysizmi? Izoh tozalanadi.",
-    "confirmLabel": "Hal qilish"
+    "confirmLabel": "Hal qilish",
+    "refreshBtn": "Yangilash",
+    "filterAll": "Barchasi",
+    "filterUrgent": "Shoshilinch",
+    "statOpen": "Ochiq belgilar",
+    "statUrgent": "Shoshilinch ustuvorlik",
+    "statCoordinators": "Koordinatorlar",
+    "showingCount": "{total} tadan {count} tasi koʻrsatilmoqda",
+    "colPatientCase": "Bemor va ish",
+    "colStagePriority": "Bosqich va muhimlik",
+    "colNote": "Sabab / Izoh",
+    "colOwnerAge": "Masʼul va sana",
+    "colActions": "Amallar",
+    "loadFailed": "Shoshilinch ishlarni yuklab boʻlmadi. Qayta urinib koʻring.",
+    "retryBtn": "Qayta urinish",
+    "filterGroupAria": "Shoshilinch ishlarni muhimlik boʻyicha filtrlash"
   },
   "revenue": {
     "title": "Daromad xulosasi",
@@ -1044,7 +1059,15 @@
     "detailTypeConsolidated": "Umumiy hisob ({count} ta qator)",
     "detailTotalAmount": "Jami summa va valyuta",
     "confirmMilestonesBtn": "Tasdiqlash va yaratish",
-    "confirmMasterBtn": "Hisobni yaratish"
+    "confirmMasterBtn": "Hisobni yaratish",
+    "loadCasesFailed": "Ishlarni yuklab boʻlmadi.",
+    "loadRulesFailed": "Hamkor komissiya qoidalarini yuklab boʻlmadi.",
+    "loadNetworkError": "Hisob-faktura maʼlumotlarini yuklashda tarmoq xatoligi.",
+    "lineDescRequired": "#{index}-band: tavsif kiriting.",
+    "lineQtyInvalid": "#{index}-band: miqdor kamida 1 ta butun son boʻlishi kerak.",
+    "linePriceInvalid": "#{index}-band: birlik narxi noldan katta boʻlishi kerak.",
+    "subtotalPositive": "Hisob summasi noldan katta boʻlishi kerak.",
+    "previewBaseRatesNote": "Oldindan koʻrish asosiy hamkor stavkalarini ishlatadi; saqlashda faol qoidalar qoʻllanadi."
   },
   "appointments": {
     "title": "Barcha qabullar",

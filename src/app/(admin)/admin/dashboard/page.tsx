@@ -69,7 +69,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string; colorVar: string
 const PERIOD_KEYS = ['7d', '30d', '90d', 'all'] as const;
 
 function TrendBadge({ value }: { value: number }) {
-  if (value === 0) return <span className="text-xs text-surface-400 font-medium">—</span>;
+  if (value === 0) return <span className="text-xs text-surface-500 font-medium">—</span>;
   const isUp = value > 0;
   return (
     <span
@@ -135,7 +135,7 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('opsTitle')}
           </h1>
           <p className="text-sm text-surface-500 mt-1">
@@ -170,8 +170,8 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">{t('kpiActiveCases')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiActiveCases')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                 {m?.activeCases || 0}
               </p>
             </div>
@@ -188,9 +188,9 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">{t('kpiPendingEscalations')}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPendingEscalations')}</p>
               <p
-                className={`text-2xl font-semibold tracking-tight tabular-nums ${
+                className={`text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums ${
                   pendingEscalations > 0 ? 'text-danger-700' : 'text-surface-900'
                 }`}
               >
@@ -220,8 +220,8 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">{t('kpiActiveLeads')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiActiveLeads')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                 {m?.openLeads ?? 0}
               </p>
             </div>
@@ -255,8 +255,8 @@ export default function AdminDashboardPage() {
         <Card padding="md">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-medium text-surface-500">{t('kpiAppointments')}</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums text-surface-900">
+              <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiAppointments')}</p>
+              <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900">
                 {m?.appointmentsThisPeriod || 0}
               </p>
             </div>
@@ -327,8 +327,8 @@ export default function AdminDashboardPage() {
         <Card padding="lg">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">{t('caseDistributionTitle')}</h2>
-              <p className="text-xs text-surface-500 mt-0.5">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('caseDistributionTitle')}</h2>
+              <p className="text-[13px] text-surface-500 mt-0.5">
                 {t('caseDistributionSub')}
               </p>
             </div>
@@ -395,8 +395,8 @@ export default function AdminDashboardPage() {
         {/* Coordinator Workload */}
         <Card padding="lg">
           <div className="mb-5">
-            <h2 className="text-base font-semibold text-surface-900">{t('workloadTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-0.5">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('workloadTitle')}</h2>
+            <p className="text-[13px] text-surface-500 mt-0.5">
               {t('workloadSub')}
             </p>
           </div>
@@ -426,7 +426,7 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="h-1.5 bg-surface-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-primary-600 transition-all duration-500"
+                          className="h-full rounded-full bg-primary-600 transition-[width] duration-500"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -447,8 +447,8 @@ export default function AdminDashboardPage() {
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-surface-900">{t('topHospitalsTitle')}</h2>
-            <p className="text-xs text-surface-500 mt-0.5">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('topHospitalsTitle')}</h2>
+            <p className="text-[13px] text-surface-500 mt-0.5">
               {t('topHospitalsSub')}
             </p>
           </div>
@@ -496,8 +496,8 @@ export default function AdminDashboardPage() {
       {/* Row 4: Recent Activities Timeline */}
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">{t('auditTitle')}</h2>
-          <p className="text-xs text-surface-500 mt-0.5">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('auditTitle')}</h2>
+          <p className="text-[13px] text-surface-500 mt-0.5">
             {t('auditSub')}
           </p>
         </div>

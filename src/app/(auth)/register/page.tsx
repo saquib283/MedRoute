@@ -212,7 +212,7 @@ export default function RegisterPage() {
     <div className="space-y-5">
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold text-surface-900 tracking-tight">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-surface-900">
             {t('title')}
           </h1>
           <span className="text-xs font-medium text-surface-500 tabular-nums">
@@ -491,7 +491,7 @@ export default function RegisterPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="medical-condition"
-                className="block text-xs font-medium text-surface-700"
+                className="block text-xs font-semibold text-surface-600"
               >
                 {t('conditionLabel')}
               </label>

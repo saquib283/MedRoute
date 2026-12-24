@@ -495,7 +495,7 @@ export default function ManagerTransfersPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor={notesId} className="block text-[13px] font-medium text-surface-700">
+            <label htmlFor={notesId} className="block text-xs font-semibold text-surface-600">
               {t('notesLabel')}
             </label>
             <textarea
@@ -574,7 +574,7 @@ export default function ManagerTransfersPage() {
           <div className="space-y-1.5">
             <label
               htmlFor={editNotesId}
-              className="block text-[13px] font-medium text-surface-700"
+              className="block text-xs font-semibold text-surface-600"
             >
               {t('notesLabel')}
             </label>

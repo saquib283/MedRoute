@@ -120,7 +120,7 @@ export default function AdminSettingsPage() {
         <div className="w-12 h-12 rounded-md bg-danger-50 border border-danger-200 text-danger-600 flex items-center justify-center mx-auto mb-4">
           <AlertTriangle className="w-6 h-6" aria-hidden="true" />
         </div>
-        <h2 className="text-base font-semibold text-surface-900">{t('accessDeniedTitle')}</h2>
+        <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('accessDeniedTitle')}</h2>
         <p className="text-sm text-surface-500 mt-1.5">{t('accessDeniedDesc')}</p>
       </div>
     );
@@ -130,7 +130,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-surface-200">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-surface-900">{t('title')}</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">{t('title')}</h1>
           <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
         </div>
       </div>
@@ -138,7 +138,7 @@ export default function AdminSettingsPage() {
       {/* Platform Configuration & Communications Hub */}
       <Card padding="md" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-surface-900">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
             {t('hubHeading')}
           </h2>
         </div>
@@ -177,10 +177,10 @@ export default function AdminSettingsPage() {
       {settings && (
         <form onSubmit={handleSave} className="space-y-6">
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionThresholds')}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 border-b border-surface-200 pb-3">{t('sectionThresholds')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={maxPatientsId} className="block text-[13px] font-medium text-surface-700">{t('maxPatientsLabel')}</label>
+                <label htmlFor={maxPatientsId} className="block text-xs font-semibold text-surface-600">{t('maxPatientsLabel')}</label>
                 <input
                   id={maxPatientsId}
                   type="number"
@@ -193,7 +193,7 @@ export default function AdminSettingsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={defaultCommId} className="block text-[13px] font-medium text-surface-700">{t('defaultCommLabel')}</label>
+                <label htmlFor={defaultCommId} className="block text-xs font-semibold text-surface-600">{t('defaultCommLabel')}</label>
                 <input
                   id={defaultCommId}
                   type="number"
@@ -209,10 +209,10 @@ export default function AdminSettingsPage() {
           </Card>
 
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSecurity')}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 border-b border-surface-200 pb-3">{t('sectionSecurity')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor={sessionTimeoutId} className="block text-[13px] font-medium text-surface-700">{t('sessionTimeoutLabel')}</label>
+                <label htmlFor={sessionTimeoutId} className="block text-xs font-semibold text-surface-600">{t('sessionTimeoutLabel')}</label>
                 <input
                   id={sessionTimeoutId}
                   type="number"
@@ -258,10 +258,10 @@ export default function AdminSettingsPage() {
           </Card>
 
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-sm sm:text-base font-semibold text-surface-900 border-b border-surface-200 pb-3">{t('sectionSchedule')}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 border-b border-surface-200 pb-3">{t('sectionSchedule')}</h2>
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label htmlFor={alertBannerId} className="block text-[13px] font-medium text-surface-700">{t('alertBannerLabel')}</label>
+                <label htmlFor={alertBannerId} className="block text-xs font-semibold text-surface-600">{t('alertBannerLabel')}</label>
                 <input
                   id={alertBannerId}
                   type="text"

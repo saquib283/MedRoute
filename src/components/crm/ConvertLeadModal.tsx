@@ -581,7 +581,7 @@ function ConvertLeadModalBody({
         />
 
         <div className="space-y-1.5">
-          <label htmlFor="convert-notes" className="block text-[13px] font-medium text-surface-700">
+          <label htmlFor="convert-notes" className="block text-xs font-semibold text-surface-600">
             {t('convertModal.handoverNotesLabel')}
           </label>
           <textarea

@@ -55,9 +55,9 @@ export function CardHeader({
   return (
     <div className={`flex items-start justify-between gap-4 mb-4 ${className}`}>
       <div>
-        <h3 className="text-base font-semibold text-surface-900">{title}</h3>
+        <h3 className="text-[15px] font-semibold text-surface-900">{title}</h3>
         {subtitle && (
-          <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">{subtitle}</p>
+          <p className="text-[13px] text-surface-500 mt-0.5 leading-relaxed">{subtitle}</p>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}

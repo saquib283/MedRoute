@@ -121,7 +121,7 @@ export default function HospitalVisaDeskPage() {
       <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
-          <h2 className="text-sm font-semibold text-primary-950">{t('bannerTitle')}</h2>
+          <h2 className="text-[15px] font-semibold text-primary-950">{t('bannerTitle')}</h2>
           <p className="text-sm text-primary-800 mt-0.5 leading-normal">
             {t('bannerDesc')}
           </p>
@@ -131,8 +131,8 @@ export default function HospitalVisaDeskPage() {
       {/* Issued Visa Letters Table inside flush Card padding="none" */}
       <Card padding="none" className="overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">{t('issuedHeading')}</h2>
-          <p className="text-xs text-surface-500 mt-0.5">
+          <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('issuedHeading')}</h2>
+          <p className="text-[13px] text-surface-500 mt-0.5">
             {t('issuedSubtitle')}
           </p>
         </div>
@@ -256,7 +256,7 @@ export default function HospitalVisaDeskPage() {
                 </p>
               </div>
               <div className="sm:text-end shrink-0">
-                <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-primary-900 text-white inline-block">
+                <span className="text-xs font-semibold uppercase tracking-[0.05em] px-2.5 py-1 rounded-md bg-primary-900 text-white inline-block">
                   {t('printLetter.badgeTitle')}
                 </span>
                 <span className="text-xs font-mono text-surface-600 block mt-1.5 tabular-nums">

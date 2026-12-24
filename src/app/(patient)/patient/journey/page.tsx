@@ -467,7 +467,7 @@ export default function PatientJourneyPage() {
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t border-surface-100">
-                      <label htmlFor={signerInputId} className="block text-[13px] font-semibold text-surface-700">
+                      <label htmlFor={signerInputId} className="block text-xs font-semibold text-surface-600">
                         {t('treatmentTab.signerLabel')} <span className="text-danger-600">*</span>
                       </label>
                       <input

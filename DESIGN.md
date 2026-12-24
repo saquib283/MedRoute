@@ -22,6 +22,18 @@ colors:
   success-ink: "#166534"
   success-tint: "#f0fdf4"
 typography:
+  hero:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
+  hero-mobile:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
   display:
     fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
     fontSize: "1.5rem"
@@ -30,12 +42,19 @@ typography:
     letterSpacing: "-0.015em"
   headline:
     fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1rem"
+    fontSize: "1.25rem"
     fontWeight: 600
-    lineHeight: 1.4
+    lineHeight: 1.3
+    letterSpacing: "-0.02em"
+  section:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "-0.015em"
   title:
     fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "0.9375rem"
     fontWeight: 600
     lineHeight: 1.4
   body:
@@ -43,11 +62,27 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.5
-  label:
+  body-lg:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.625
+  subtitle:
     fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.8125rem"
-    fontWeight: 500
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 600
     lineHeight: 1.35
+  meta:
+    fontFamily: "\"Plus Jakarta Sans\", \"Noto Sans\", ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "0.05em"
 rounded:
   control: "6px"
   container: "8px"
@@ -119,11 +154,12 @@ The palette pairs one restrained clinical-teal primary family with a cool-slate 
 **Character:** Clean geometric sans-serif headings weighted at medium-to-semibold (`500`–`600`) preserve authoritative medical legibility across English, Uzbek Latin, and Russian Cyrillic scripts without heavy display weights.
 
 ### Hierarchy
-- **Display** (`600`, `1.5rem`, `line-height: 1.3`, `-0.015em` tracking): Page titles and primary metric callouts inside `PageHeader` and shift counters.
-- **Headline** (`600`, `1rem`, `line-height: 1.4`): Section and card panel headings inside `FormSectionCard`, dispatch queues, and pass headers.
-- **Title** (`600`, `0.875rem`, `line-height: 1.4`): Selected guest titles, sticky checklist headers, and interactive tab labels.
-- **Body** (`400`, `0.875rem`, `line-height: 1.5`): Standard UI copy, concierge notes, descriptions, and table cells.
-- **Label** (`500`, `0.8125rem` / `13px`, `line-height: 1.35`): Form input labels (`13px`), compact metadata headers, column labels, badge labels, and timestamps.
+- **Display** (`700`, `1.75rem`–`2rem` / `28px`–`32px`, `line-height: 1.15`, `-0.025em` tracking): Entity and case detail `h1` titles, `PageHeader` titles (`24px`–`28px` bold), and primary KPI figures (`24px`–`30px` bold `tabular-nums`).
+- **Headline** (`600`, `1.125rem`–`1.25rem` / `18px`–`20px`, `-0.015em` to `-0.02em` tracking): Section and card panel `h2` headings inside workspaces, treatment plans, and command panels.
+- **Title** (`600`, `0.9375rem`–`1rem` / `15px`–`16px`, `line-height: 1.4`): Item `h3` titles, patient names inside queues, quote titles, and companion panel headers.
+- **Body** (`400`, `0.875rem` / `14px`, `line-height: 1.5`): Standard UI copy, concierge notes, descriptions, and table cells; secondary subtitles step down to `0.8125rem` (`13px`) in `text-surface-500`.
+- **Form Label** (`600`, `0.75rem` / `12px`, `line-height: 1.35`, `text-surface-600`): Field labels above `Input`, `Select`, and `textarea` controls (`text-danger-700` for escalation alerts).
+- **Meta / Data Label** (`600`, `0.75rem` / `12px`, `uppercase`, `0.05em` tracking, `text-surface-500`): Key-value `<dt>` metadata labels, KPI labels, table column headers, and mobile `::before` labels.
 
 ### Named Rules
 **The Tabular Ledger Rule.** Financial totals, SLA countdown hours, booking IDs, and date windows must apply `tabular-nums` (and `font-mono` for reference IDs) so vertical columns align cleanly under rapid desk scanning.
@@ -170,7 +206,7 @@ Flat white panels engineered for quiet density and fast scanning.
 
 ### Inputs & Fields
 Accessible single-row inputs built for rapid data entry without clipping.
-- **Style:** Pure white surface, `1px` border (`#8492a6`), `6px` radius, minimum `44px` height, `13px` medium label above field.
+- **Style:** Pure white surface, `1px` border (`#8492a6`), `6px` radius, minimum `44px` height, `12px` semibold label (`text-surface-600`) above field.
 - **Focus:** Direct border color transition to Clinical Teal (`#146c62`) with high-contrast placeholder (`#526075`).
 - **Error / Disabled:** Shifts border to `#dc2626` with inline alert message, or `#f1f5f9` fill with `#526075` text when disabled.
 

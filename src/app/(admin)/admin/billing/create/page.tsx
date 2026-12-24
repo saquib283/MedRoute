@@ -113,14 +113,14 @@ export default function CreateMasterInvoicePage() {
       const rulesData = await rulesRes.json().catch(() => null);
 
       if (!casesRes.ok) {
-        const msg = translateApiError(casesData?.error, tErrors, 'Failed to load cases.');
+        const msg = translateApiError(casesData?.error, tErrors, t('loadCasesFailed'));
         setLoadError(msg);
         toast.error(msg);
         return;
       }
 
       if (!rulesRes.ok) {
-        const msg = translateApiError(rulesData?.error, tErrors, 'Failed to load partner commission rules.');
+        const msg = translateApiError(rulesData?.error, tErrors, t('loadRulesFailed'));
         setLoadError(msg);
         toast.error(msg);
         return;
@@ -158,13 +158,13 @@ export default function CreateMasterInvoicePage() {
         })
       );
     } catch {
-      const msg = 'Network error while loading invoice builder data.';
+      const msg = t('loadNetworkError');
       setLoadError(msg);
       toast.error(msg);
     } finally {
       setLoadingInitial(false);
     }
-  }, [tErrors]);
+  }, [t, tErrors]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -271,20 +271,20 @@ export default function CreateMasterInvoicePage() {
     for (let idx = 0; idx < lineItems.length; idx += 1) {
       const item = lineItems[idx];
       if (!item.description.trim()) {
-        toast.error(`Line item #${idx + 1}: enter a description.`);
+        toast.error(t('lineDescRequired', { index: idx + 1 }));
         return;
       }
       if (!Number.isInteger(item.quantity) || item.quantity < 1) {
-        toast.error(`Line item #${idx + 1}: quantity must be a whole number of at least 1.`);
+        toast.error(t('lineQtyInvalid', { index: idx + 1 }));
         return;
       }
       if (!Number.isFinite(item.unitPrice) || item.unitPrice <= 0) {
-        toast.error(`Line item #${idx + 1}: unit price must be greater than 0.`);
+        toast.error(t('linePriceInvalid', { index: idx + 1 }));
         return;
       }
     }
     if (subtotal <= 0) {
-      toast.error('Invoice subtotal must be greater than 0.');
+      toast.error(t('subtotalPositive'));
       return;
     }
     if (!idempotencyKeyRef.current) {
@@ -414,7 +414,7 @@ export default function CreateMasterInvoicePage() {
         {/* Top Configuration Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card padding="lg" className="space-y-4 lg:col-span-2">
-            <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
               <Receipt className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('sectionAssociation')}
             </h2>
 
@@ -503,7 +503,7 @@ export default function CreateMasterInvoicePage() {
                 <div>
                   <label
                     htmlFor={procedureTitleId}
-                    className="block text-[13px] font-medium text-primary-950 mb-1"
+                    className="block text-xs font-semibold text-primary-950 mb-1"
                   >
                     {t.has('labelProcedureTitle') ? t('labelProcedureTitle') : 'Procedure / Package Title'}
                   </label>
@@ -527,7 +527,7 @@ export default function CreateMasterInvoicePage() {
 
           {/* Live Commission Margins Widget */}
           <Card padding="lg" className="space-y-3 lg:col-span-1">
-            <h2 className="text-sm font-semibold text-surface-900 flex items-center gap-1.5">
+            <h2 className="text-[15px] font-semibold text-surface-900 flex items-center gap-1.5">
               <Calculator className="w-4 h-4 text-primary-600" aria-hidden="true" /> {t('previewHeading')}
             </h2>
 
@@ -607,8 +607,8 @@ export default function CreateMasterInvoicePage() {
                   size="lg"
                   showCode
                 />
-                <p className="text-[11px] text-primary-800">
-                  Preview uses base partner rates; server applies active rules &amp; overrides on save.
+                <p className="text-xs text-primary-800">
+                  {t('previewBaseRatesNote')}
                 </p>
               </div>
             </div>
@@ -619,8 +619,8 @@ export default function CreateMasterInvoicePage() {
         <Card padding="lg" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-100">
             <div>
-              <h2 className="text-base font-semibold text-surface-900">{t('itemsHeading')}</h2>
-              <p className="text-xs text-surface-500">{t('itemsSubtitle')}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('itemsHeading')}</h2>
+              <p className="text-[13px] text-surface-500">{t('itemsSubtitle')}</p>
             </div>
             <Button type="button" size="sm" variant="secondary" onClick={addLineItem}>
               <Plus className="w-3.5 h-3.5 me-1" aria-hidden="true" /> {t('addLineItemBtn')}
@@ -636,7 +636,7 @@ export default function CreateMasterInvoicePage() {
               return (
               <div key={item.id} className="p-3 bg-surface-50 rounded-md border border-surface-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center text-xs">
                 <div className="md:col-span-4">
-                  <label htmlFor={descId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelDescription')}</label>
+                  <label htmlFor={descId} className="block text-xs font-semibold text-surface-600 mb-1">{t('labelDescription')}</label>
                   <input
                     id={descId}
                     type="text"
@@ -662,7 +662,7 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-1">
-                  <label htmlFor={qtyId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelQty')}</label>
+                  <label htmlFor={qtyId} className="block text-xs font-semibold text-surface-600 mb-1">{t('labelQty')}</label>
                   <input
                     id={qtyId}
                     type="number"
@@ -676,7 +676,7 @@ export default function CreateMasterInvoicePage() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label htmlFor={priceId} className="block text-[13px] font-medium text-surface-600 mb-1">{t('labelUnitPrice', { currency })}</label>
+                  <label htmlFor={priceId} className="block text-xs font-semibold text-surface-600 mb-1">{t('labelUnitPrice', { currency })}</label>
                   <input
                     id={priceId}
                     type="number"

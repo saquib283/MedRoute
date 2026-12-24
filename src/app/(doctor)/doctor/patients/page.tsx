@@ -224,10 +224,10 @@ export default function DoctorPatientsPage() {
                   {/* Patient Header */}
                   <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-surface-200">
                     <div className="min-w-0">
-                      <h2 className="text-base font-semibold text-surface-900">
+                      <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
                         {patient.user.fullName}
                       </h2>
-                      <p className="text-xs text-surface-500 mt-0.5">
+                      <p className="text-[13px] text-surface-500 mt-0.5">
                         {patient.nationality}
                       </p>
                       {patient.medicalCondition && (

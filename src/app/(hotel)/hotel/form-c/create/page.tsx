@@ -535,7 +535,7 @@ export default function HotelFormCCreatePage() {
               <div>
                 <label
                   htmlFor={notesId}
-                  className="block text-[13px] font-medium text-surface-700 mb-1.5"
+                  className="block text-xs font-semibold text-surface-600 mb-1.5"
                 >
                   {t('frontDeskRemarksLabel')}
                 </label>
@@ -556,17 +556,17 @@ export default function HotelFormCCreatePage() {
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-primary-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h2 className="text-sm font-semibold text-surface-900">
+                  <h2 className="text-[15px] font-semibold text-surface-900">
                     {tCreate('slaTitle')}
                   </h2>
-                  <p className="text-xs text-surface-600 mt-1 leading-relaxed">
+                  <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">
                     {tCreate('slaDesc')}
                   </p>
                 </div>
               </div>
 
               {computedSlaDeadlineIso && (
-                <div className="px-3.5 py-2.5 rounded-md bg-surface-50 border border-surface-200 text-xs">
+                <div className="px-3.5 py-2.5 rounded-md bg-surface-50 text-xs">
                   <span className="text-surface-500 block">{t('colWindow')}</span>
                   <span className="font-semibold text-surface-900 tabular-nums mt-0.5 block">
                     {t('deadlinePrefix', {

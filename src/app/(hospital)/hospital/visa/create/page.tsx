@@ -367,7 +367,7 @@ export default function HospitalVisaCreatePage() {
       <div className="p-4 bg-primary-50 border border-primary-200 rounded-lg flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-primary-700 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
-          <h2 className="text-sm font-semibold text-primary-950">{t('bannerTitle')}</h2>
+          <h2 className="text-[15px] font-semibold text-primary-950">{t('bannerTitle')}</h2>
           <p className="text-sm text-primary-800 mt-0.5 leading-normal">{t('bannerDesc')}</p>
         </div>
       </div>
@@ -519,10 +519,10 @@ export default function HospitalVisaCreatePage() {
           {/* Live Official VIL Letterhead Preview Card */}
           <Card className="space-y-4">
             <div className="space-y-0.5">
-              <h2 className="text-sm font-semibold text-surface-900">
+              <h2 className="text-[15px] font-semibold text-surface-900">
                 {tCreate('previewTitle')}
               </h2>
-              <p className="text-xs text-surface-500">{tCreate('previewSubtitle')}</p>
+              <p className="text-[13px] text-surface-500">{tCreate('previewSubtitle')}</p>
             </div>
 
             <div className="p-4 bg-surface-50 border border-surface-200 rounded-lg space-y-3 text-xs">
@@ -543,7 +543,7 @@ export default function HospitalVisaCreatePage() {
               </div>
 
               <div className="space-y-1 font-serif text-surface-800">
-                <p className="text-xs text-surface-500 uppercase font-sans font-semibold">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 font-sans">
                   {t('printLetter.toLabel')}
                 </p>
                 <p className="font-medium text-surface-900">{t('printLetter.consularOfficer')}</p>
@@ -551,7 +551,7 @@ export default function HospitalVisaCreatePage() {
                   className={
                     embassyLocation.trim()
                       ? 'text-surface-800'
-                      : 'text-surface-400 italic'
+                      : 'text-surface-500 italic'
                   }
                 >
                   {embassyLocation.trim() || tCreate('previewUnset')}
