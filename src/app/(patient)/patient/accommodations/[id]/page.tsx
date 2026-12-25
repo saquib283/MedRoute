@@ -195,7 +195,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
   if (!hotel) {
     return (
       <div className="max-w-4xl mx-auto py-16 text-center space-y-4">
-        <Building2 className="w-12 h-12 text-surface-400 mx-auto" />
+        <Building2 className="w-12 h-12 text-surface-400 mx-auto" aria-hidden="true" />
         <h2 className="text-xl font-bold text-surface-900">{t('notFoundTitle')}</h2>
         <p className="text-sm text-surface-600">
           {t('notFoundDesc')}
@@ -204,7 +204,7 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
           href="/patient/accommodations"
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-md border border-surface-400 bg-white hover:bg-surface-50 text-surface-800 text-xs font-medium shadow-2xs transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" /> {t('backToHotels')}
+          <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" /> {t('backToHotels')}
         </Link>
       </div>
     );

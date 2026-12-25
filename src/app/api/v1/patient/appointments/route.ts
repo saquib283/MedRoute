@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { bookAppointmentSchema } from '@/lib/validation/schemas';
@@ -119,7 +120,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient access required', 403);
     }
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
 
     // Verify patient profile
     const patient = await prisma.patient.findFirst({
@@ -293,8 +296,9 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Patient profile not found', 404);
     }
 
-    const body = await request.json();
-    const parsed = patientCancelSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = patientCancelSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, parsed.error.issues[0].message, 400);
     }

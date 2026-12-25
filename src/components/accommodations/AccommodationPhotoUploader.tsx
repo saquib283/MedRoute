@@ -265,6 +265,9 @@ export function AccommodationPhotoUploader({
               : 'border-surface-300 bg-surface-50/70 hover:border-surface-400'
         } ${disabled || isAtCapacity ? 'opacity-70' : ''}`}
       >
+        <label htmlFor={fileInputId} className="sr-only">
+          {t('dropzoneTitle')}
+        </label>
         <input
           ref={fileInputRef}
           id={fileInputId}

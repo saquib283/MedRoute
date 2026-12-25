@@ -12,11 +12,12 @@ import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { hashPassword } from '@/lib/auth/password';
 import { onboardPatient } from '@/lib/services/onboarding.service';
 import { formatPatientForViewer } from '@/lib/services/phi.service';
+import { paginationSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 
 const createUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8),
+  password: z.string().min(8).max(128),
   fullName: z.string().min(1),
   role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']),
   hospitalId: z.string().nullable().optional(),
@@ -54,8 +55,14 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search') || '';
     const role = searchParams.get('role') || '';
     const isActiveParam = searchParams.get('isActive');
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const paginationParsed = paginationSchema.safeParse({
+      page: searchParams.get('page') || undefined,
+      limit: searchParams.get('limit') || undefined,
+    });
+    if (!paginationParsed.success) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid pagination parameters', 400);
+    }
+    const { page, limit } = paginationParsed.data;
 
     const where: Record<string, unknown> = {};
     if (search) {
@@ -109,7 +116,12 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
     const result = createUserSchema.safeParse(body);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
@@ -214,6 +226,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ user }, undefined, 201);
   } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'P2002') {
+      return apiError(ERROR_CODES.USER_ALREADY_EXISTS, 'Email already exists', 409);
+    }
     console.error('[Admin Users POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to create user', 500);
   }
@@ -227,7 +242,12 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
     const result = updateUserSchema.safeParse(body);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
@@ -252,15 +272,11 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404);
     }
 
-    if (updateData.isActive === false) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-    }
-
     const nextRole = updateData.role ?? existingUser.role;
     const nextUpdateData: typeof updateData = { ...updateData };
+    if (updateData.email !== undefined) {
+      nextUpdateData.email = updateData.email.trim().toLowerCase();
+    }
 
     if (nextRole === 'HOSPITAL') {
       const targetHospitalId =
@@ -292,10 +308,31 @@ export async function PUT(request: NextRequest) {
       nextUpdateData.hotelId = null;
     }
 
-    const user = await prisma.user.update({
-      where: { id },
-      data: nextUpdateData,
-      select: { id: true, email: true, fullName: true, role: true, hospitalId: true, hotelId: true, isActive: true },
+    const nextHospitalId =
+      nextUpdateData.hospitalId !== undefined ? nextUpdateData.hospitalId : existingUser.hospitalId;
+    const nextHotelId =
+      nextUpdateData.hotelId !== undefined ? nextUpdateData.hotelId : existingUser.hotelId;
+    const shouldRevokeTokens =
+      nextUpdateData.isActive === false ||
+      nextRole !== existingUser.role ||
+      nextHospitalId !== existingUser.hospitalId ||
+      nextHotelId !== existingUser.hotelId;
+
+    const user = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: nextUpdateData,
+        select: { id: true, email: true, fullName: true, role: true, hospitalId: true, hotelId: true, isActive: true },
+      });
+
+      if (shouldRevokeTokens) {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      return updated;
     });
 
     await createAuditLog({
@@ -303,13 +340,23 @@ export async function PUT(request: NextRequest) {
       action: AUDIT_ACTIONS.UPDATE,
       entityType: 'User',
       entityId: id,
-      oldValue: { email: existingUser.email, role: existingUser.role, fullName: existingUser.fullName, isActive: existingUser.isActive },
-      newValue: updateData,
+      oldValue: {
+        email: existingUser.email,
+        role: existingUser.role,
+        hospitalId: existingUser.hospitalId,
+        hotelId: existingUser.hotelId,
+        fullName: existingUser.fullName,
+        isActive: existingUser.isActive,
+      },
+      newValue: nextUpdateData,
       ipAddress: getClientIP(request),
     });
 
     return apiSuccess({ user });
   } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'P2002') {
+      return apiError(ERROR_CODES.USER_ALREADY_EXISTS, 'Email already exists', 409);
+    }
     console.error('[Admin Users PUT Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update user', 500);
   }

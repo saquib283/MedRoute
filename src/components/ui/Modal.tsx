@@ -142,10 +142,9 @@ export function Modal({
 
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
     e.preventDefault();
-    if (preventClose || closingRef.current) {
+    if (preventClose) {
       return;
     }
-    closingRef.current = true;
     onClose();
   };
 

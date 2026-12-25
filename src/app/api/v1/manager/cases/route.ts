@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CaseStatus } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { CASE_STATUS_LABELS, NOTIFICATION_TRIGGERS } from '@/lib/constants';
@@ -10,7 +11,7 @@ import {
   formatPatientForViewer,
   formatTravelLogisticsForViewer,
 } from '@/lib/services/phi.service';
-import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
+import { evaluateCaseStatusTransition } from '@/lib/services/clinical-pathway.service';
 import { z } from 'zod';
 
 const createCaseManagerSchema = z.object({
@@ -102,8 +103,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const parsed = createCaseManagerSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = createCaseManagerSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
     }
@@ -153,8 +155,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const parsed = updateCaseSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = updateCaseSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
     }
@@ -219,120 +222,11 @@ export async function PUT(request: NextRequest) {
         );
       }
 
-      const [
-        verifiedPassportCount,
-        unpaidBillCount,
-        unpaidInvoicesCount,
-        ftfFallback,
-        transplantCompliance,
-        dischargeSummaryCount,
-        dischargeDocCount,
-        inpatientStepCount,
-      ] = await Promise.all([
-        prisma.document?.count
-          ? prisma.document.count({
-              where: {
-                patientId: caseRecord.patientId,
-                category: 'PASSPORT',
-                verificationStatus: 'VERIFIED',
-              },
-            })
-          : Promise.resolve(0),
-        prisma.medicalBill?.count
-          ? prisma.medicalBill.count({
-              where: {
-                caseId,
-                status: { notIn: ['PAID', 'CANCELLED'] },
-              },
-            })
-          : Promise.resolve(0),
-        prisma.invoice?.count
-          ? prisma.invoice.count({
-              where: {
-                caseId,
-                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
-              },
-            })
-          : Promise.resolve(0),
-        caseRecord.fitToFlyClearance === undefined && prisma.fitToFlyClearance?.findUnique
-          ? prisma.fitToFlyClearance.findUnique({
-              where: { caseId },
-              select: { isCleared: true },
-            })
-          : Promise.resolve(null),
-        prisma.transplantCompliance?.findUnique
-          ? prisma.transplantCompliance.findUnique({
-              where: { caseId },
-              select: { approvalStatus: true },
-            })
-          : Promise.resolve(null),
-        status === 'CLOSED' && prisma.dischargeSummary?.count
-          ? prisma.dischargeSummary.count({ where: { caseId } })
-          : Promise.resolve(0),
-        status === 'CLOSED' && prisma.document?.count
-          ? prisma.document.count({
-              where: {
-                patientId: caseRecord.patientId,
-                category: 'DISCHARGE_SUMMARY',
-              },
-            })
-          : Promise.resolve(0),
-        status === 'CLOSED' && prisma.clinicalStep?.count
-          ? prisma.clinicalStep.count({
-              where: {
-                caseId,
-                category: { in: ['TREATMENT', 'POST_OP', 'DISCHARGE'] },
-                status: 'COMPLETED',
-              },
-            })
-          : Promise.resolve(0),
-      ]);
-
-      const hasClearedFitToFly = Boolean(
-        caseRecord.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
-      );
-
-      const treatmentPlanObj =
-        caseRecord.treatmentPlan && typeof caseRecord.treatmentPlan === 'object'
-          ? (caseRecord.treatmentPlan as {
-              specialty?: string | null;
-              procedureName?: string | null;
-            })
-          : null;
-      const specialtyText = [
-        caseRecord.primaryDoctor?.specialisation?.name,
-        treatmentPlanObj?.specialty,
-        treatmentPlanObj?.procedureName,
-        caseRecord.notes,
-      ]
-        .filter((v): v is string => typeof v === 'string' && v.length > 0)
-        .join(' ');
-      const isTransplantCase =
-        Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
-      const hasApprovedThota =
-        transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
-      const hasDischargeSummary =
-        status === 'CLOSED'
-          ? dischargeSummaryCount > 0 || dischargeDocCount > 0
-          : undefined;
-      const hasInpatientHistory =
-        status === 'CLOSED'
-          ? dischargeSummaryCount > 0 || dischargeDocCount > 0 || inpatientStepCount > 0
-          : undefined;
-
-      const transitionCheck = validateCaseStatusTransition({
-        currentStatus: caseRecord.status,
+      const transitionCheck = await evaluateCaseStatusTransition({
+        caseRecord,
         nextStatus: status,
-        hasVerifiedPassport: verifiedPassportCount > 0,
-        hasClearedFitToFly,
-        unpaidBillCount,
-        unpaidInvoicesCount,
-        overrideReason: userRole === 'ADMIN' ? normalizedOverrideReason : null,
         isAdmin: userRole === 'ADMIN',
-        hasDischargeSummary,
-        hasInpatientHistory,
-        isTransplantCase,
-        hasApprovedThota,
+        overrideReason: userRole === 'ADMIN' ? normalizedOverrideReason : null,
       });
 
       if (!transitionCheck.ok) {

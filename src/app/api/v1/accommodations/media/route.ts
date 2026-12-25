@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         ? hotelIdRaw.trim()
         : 'new-hotel';
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser.userId,
       action: AUDIT_ACTIONS.UPDATE,
       entityType: 'HotelMedia',

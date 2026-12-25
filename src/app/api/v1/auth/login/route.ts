@@ -5,7 +5,7 @@
 
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyPassword } from '@/lib/auth/password';
+import { verifyPassword, hashPassword } from '@/lib/auth/password';
 import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt';
 import { loginSchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
@@ -17,6 +17,14 @@ import { LOCALE_COOKIE, normalizeLocale } from '@/i18n/config';
 const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 20;
 const loginAttempts = new Map<string, number[]>();
+let dummyPasswordHashPromise: Promise<string> | null = null;
+
+function getDummyPasswordHash(): Promise<string> {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPassword('MedRoute-Dummy-Timing-Guard-!2026');
+  }
+  return dummyPasswordHashPromise;
+}
 
 function checkLoginRateLimit(key: string): number | null {
   const now = Date.now();
@@ -74,6 +82,17 @@ export async function POST(request: NextRequest) {
     });
 
     if (!user) {
+      await verifyPassword(password, await getDummyPasswordHash());
+      return apiError(
+        ERROR_CODES.INVALID_CREDENTIALS,
+        'Invalid email or password',
+        401
+      );
+    }
+
+    // Verify password BEFORE checking isActive so disabled status is never leaked without valid credentials
+    const isValid = await verifyPassword(password, user.passwordHash);
+    if (!isValid) {
       return apiError(
         ERROR_CODES.INVALID_CREDENTIALS,
         'Invalid email or password',
@@ -87,16 +106,6 @@ export async function POST(request: NextRequest) {
         ERROR_CODES.ACCOUNT_DISABLED,
         'Account is disabled. Contact support.',
         403
-      );
-    }
-
-    // Verify password
-    const isValid = await verifyPassword(password, user.passwordHash);
-    if (!isValid) {
-      return apiError(
-        ERROR_CODES.INVALID_CREDENTIALS,
-        'Invalid email or password',
-        401
       );
     }
 

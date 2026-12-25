@@ -8,6 +8,7 @@ const mockHospitalFindUnique = jest.fn();
 const mockHospitalFindFirst = jest.fn();
 const mockCaseFindMany = jest.fn();
 const mockCaseFindUnique = jest.fn();
+const mockCaseCount = jest.fn();
 const mockHospitalQuoteFindMany = jest.fn();
 const mockHospitalQuoteCreate = jest.fn();
 const mockVisaFindMany = jest.fn();
@@ -29,6 +30,7 @@ jest.mock('@/lib/prisma', () => {
     case: {
       findMany: (...args: unknown[]) => mockCaseFindMany(...args),
       findUnique: (...args: unknown[]) => mockCaseFindUnique(...args),
+      count: (...args: unknown[]) => mockCaseCount(...args),
     },
     hospitalQuote: {
       findMany: (...args: unknown[]) => mockHospitalQuoteFindMany(...args),
@@ -288,6 +290,7 @@ describe('Hospital Partner Privacy, Cross-Portal Isolation & Governance Restrict
     };
 
     mockCaseFindMany.mockResolvedValue([rawCase]);
+    mockCaseCount.mockResolvedValueOnce(0);
     mockVisaFindMany.mockResolvedValueOnce([]);
     mockInvoiceFindMany.mockResolvedValueOnce([]);
 

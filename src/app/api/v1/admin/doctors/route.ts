@@ -7,6 +7,7 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
@@ -15,7 +16,7 @@ import { z } from 'zod';
 
 const doctorSchema = z.object({
   hospitalId: z.string().min(1),
-  fullName: z.string().min(1),
+  fullName: z.string().trim().min(1),
   specialisationId: z.string().min(1),
   qualification: z.string().optional(),
   languages: z.array(z.string()).optional(),
@@ -73,8 +74,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = doctorSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = doctorSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }
@@ -131,6 +133,7 @@ export async function POST(request: NextRequest) {
         return apiError(ERROR_CODES.USER_ALREADY_EXISTS, 'An account with this email already exists', 409);
       }
 
+      const effectiveIsActive = isActive ?? true;
       const passwordHash = await hashPassword(password);
       doctor = await prisma.$transaction(async (tx) => {
         const newUser = await tx.user.create({
@@ -139,21 +142,21 @@ export async function POST(request: NextRequest) {
             passwordHash,
             role: 'DOCTOR',
             fullName: fullName.trim(),
-            isActive: true,
+            isActive: effectiveIsActive,
           },
         });
 
         return tx.doctor.create({
           data: {
             hospitalId,
-            fullName,
+            fullName: fullName.trim(),
             specialisationId,
             qualification,
             languages: languages || [],
             consultationFee,
             availableDays: availableDays || [],
             userId: newUser.id,
-            ...(isActive !== undefined ? { isActive } : {}),
+            isActive: effectiveIsActive,
           },
         });
       });
@@ -162,10 +165,10 @@ export async function POST(request: NextRequest) {
       if (userId && userId.trim()) {
         const targetUser = await prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true, role: true },
+          select: { id: true, role: true, isActive: true },
         });
-        if (!targetUser || targetUser.role !== 'DOCTOR') {
-          return apiError(ERROR_CODES.BAD_REQUEST, 'Selected user must have DOCTOR role', 400);
+        if (!targetUser || targetUser.role !== 'DOCTOR' || !targetUser.isActive) {
+          return apiError(ERROR_CODES.BAD_REQUEST, 'Selected user must be an active account with DOCTOR role', 400);
         }
 
         const existingLink = await prisma.doctor.findFirst({
@@ -181,7 +184,7 @@ export async function POST(request: NextRequest) {
       doctor = await prisma.doctor.create({
         data: {
           hospitalId,
-          fullName,
+          fullName: fullName.trim(),
           specialisationId,
           qualification,
           languages: languages || [],
@@ -220,9 +223,12 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const { id, ...data } = body;
-    if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Doctor ID required', 400);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { id, ...data } = parsedBody.data;
+    if (typeof id !== 'string' || !id.trim()) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Doctor ID required', 400);
+    }
 
     const existing = await prisma.doctor.findUnique({
       where: { id },
@@ -286,7 +292,7 @@ export async function PUT(request: NextRequest) {
             passwordHash,
             role: 'DOCTOR',
             fullName: (doctorFields.fullName || existing.fullName).trim(),
-            isActive: true,
+            isActive: doctorFields.isActive ?? existing.isActive,
           },
         });
 
@@ -305,10 +311,10 @@ export async function PUT(request: NextRequest) {
         if (userId && userId.trim()) {
           const targetUser = await prisma.user.findUnique({
             where: { id: userId },
-            select: { id: true, role: true },
+            select: { id: true, role: true, isActive: true },
           });
-          if (!targetUser || targetUser.role !== 'DOCTOR') {
-            return apiError(ERROR_CODES.BAD_REQUEST, 'Selected user must have DOCTOR role', 400);
+          if (!targetUser || targetUser.role !== 'DOCTOR' || !targetUser.isActive) {
+            return apiError(ERROR_CODES.BAD_REQUEST, 'Selected user must be an active account with DOCTOR role', 400);
           }
 
           const existingLink = await prisma.doctor.findFirst({
@@ -324,9 +330,26 @@ export async function PUT(request: NextRequest) {
         }
       }
 
-      doctor = await prisma.doctor.update({
-        where: { id },
-        data: updateData,
+      const nextLinkedUserId =
+        updateData.userId !== undefined ? (updateData.userId as string | null) : existing.userId;
+      const shouldDeactivateUser = doctorFields.isActive === false && Boolean(nextLinkedUserId);
+
+      doctor = await prisma.$transaction(async (tx) => {
+        const updatedDoctor = await tx.doctor.update({
+          where: { id },
+          data: updateData,
+        });
+        if (shouldDeactivateUser && nextLinkedUserId) {
+          await tx.user.update({
+            where: { id: nextLinkedUserId },
+            data: { isActive: false },
+          });
+          await tx.refreshToken.updateMany({
+            where: { userId: nextLinkedUserId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+        return updatedDoctor;
       });
     }
 

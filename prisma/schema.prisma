@@ -457,6 +457,8 @@ model Appointment {
   @@index([caseId])
   @@index([patientId])
   @@index([doctorId])
+  @@index([doctorId, scheduledAt])
+  @@index([patientId, scheduledAt])
   @@index([scheduledAt])
   @@index([status])
   @@map("appointments")
@@ -503,6 +505,7 @@ model Notification {
   user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
+  @@index([userId, isRead, sentAt])
   @@index([isRead])
   @@index([sentAt])
   @@map("notifications")
@@ -532,8 +535,17 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([actorId])
   @@index([createdAt])
+  @@index([createdAt, id])
   @@index([hash])
   @@map("audit_logs")
+}
+
+model AuditChainHead {
+  id            String    @id @db.VarChar(32)
+  lastHash      String    @map("last_hash") @db.VarChar(64)
+  lastCreatedAt DateTime? @map("last_created_at")
+
+  @@map("audit_chain_head")
 }
 
 model RefreshToken {
@@ -548,6 +560,8 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -582,6 +596,10 @@ model Message {
   @@index([senderId])
   @@index([receiverId])
   @@index([isRead])
+  @@index([senderId, isRead])
+  @@index([receiverId, isRead])
+  @@index([senderId, createdAt])
+  @@index([receiverId, createdAt])
   @@map("messages")
 }
 
@@ -789,6 +807,7 @@ model Invoice {
   settlements     PartnerSettlement[]
 
   @@index([caseId])
+  @@index([caseId, status])
   @@index([hospitalId])
   @@index([hotelId])
   @@index([quoteId])
@@ -833,6 +852,7 @@ model Payment {
   invoice Invoice @relation(fields: [invoiceId], references: [id])
 
   @@index([invoiceId])
+  @@index([referenceNo])
   @@index([paidAt])
   @@map("payments")
 }

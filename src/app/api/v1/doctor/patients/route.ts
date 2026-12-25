@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       return sanitized;
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: AUDIT_ACTIONS.VIEW_PATIENT,
       entityType: 'Patient',

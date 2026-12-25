@@ -10,7 +10,7 @@ const VERIFY_MAX_REQUESTS = 30;
 const verifyAttempts = new Map<string, number[]>();
 
 const SENSITIVE_METADATA_KEY_RE =
-  /^(?:_canonicalPayload)$|passport|phone|email|ssn|dob|address|visaNumber|mobile|patientId/i;
+  /^(?:_canonicalPayload)$|passport|phone|email|ssn|dob|address|visaNumber|mobile|patientId|diagnosis|procedureName|medicalCondition|totalEstimatedCost|amountPaid/i;
 
 function checkVerifyRateLimit(ip: string): number | null {
   const now = Date.now();
@@ -415,23 +415,6 @@ export async function GET(
 
     const consent = await prisma.legalConsent.findUnique({
       where: { verificationCode: code.toUpperCase() },
-      include: {
-        patient: {
-          select: {
-            id: true,
-            nationality: true,
-            user: { select: { fullName: true } },
-          },
-        },
-        case: {
-          select: {
-            id: true,
-            status: true,
-            arrivalDate: true,
-            departureDate: true,
-          },
-        },
-      },
     });
 
     if (!consent) {

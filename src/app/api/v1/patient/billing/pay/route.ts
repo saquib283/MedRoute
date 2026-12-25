@@ -9,6 +9,7 @@ import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { createSlidingWindowStore } from '@/lib/api/rate-limit';
 import { createChainedAuditLog } from '@/lib/legal/audit-chain';
 import { generateVerificationCode } from '@/lib/legal/crypto-proof';
 import {
@@ -19,6 +20,10 @@ import {
   payPatientMedicalBill,
   roundCurrencyAmount,
 } from '@/lib/services/billing.service';
+
+const BILL_PAY_RATE_WINDOW_MS = 15 * 60 * 1000;
+const BILL_PAY_MAX_REQUESTS = 10;
+const billPayRateLimiter = createSlidingWindowStore();
 
 const REFERENCE_REQUIRED_METHODS = new Set<string>([
   'WIRE_TRANSFER',
@@ -62,6 +67,21 @@ export async function POST(request: NextRequest) {
 
     if (authUser!.role !== 'PATIENT') {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient access required', 403);
+    }
+
+    const retryAfterSec = billPayRateLimiter.check(
+      authUser!.userId,
+      BILL_PAY_MAX_REQUESTS,
+      BILL_PAY_RATE_WINDOW_MS
+    );
+    if (retryAfterSec !== null) {
+      const res = apiError(
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+        'Too many payment submissions. Please try again later.',
+        429
+      );
+      res.headers.set('Retry-After', String(retryAfterSec));
+      return res;
     }
 
     let rawBody: unknown;
@@ -198,47 +218,110 @@ export async function POST(request: NextRequest) {
     const claimReference = generateVerificationCode('CLM');
     const storedReference = sanitizedRef || claimReference;
 
-    const duplicateClaim = await prisma.paymentClaim.findFirst({
-      where: {
-        medicalBillId: bill.id,
-        referenceNo: storedReference,
-        status: 'PENDING_VERIFICATION',
-      },
-      select: { id: true },
+    const claimResult = await prisma.$transaction(async (tx) => {
+      let existingConflict: 'PAID' | 'PENDING' | null = null;
+      if (typeof tx.$queryRaw === 'function') {
+        const [lockedClaims, lockedPayments] = await Promise.all([
+          tx.$queryRaw<Array<{ id: string; status: string }>>`
+            SELECT id, status FROM payment_claims WHERE reference_no = ${storedReference} FOR UPDATE
+          `,
+          tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM payments WHERE reference_no = ${storedReference} FOR UPDATE
+          `,
+        ]);
+        if (Array.isArray(lockedClaims) && Array.isArray(lockedPayments)) {
+          if (
+            lockedPayments.length > 0 ||
+            lockedClaims.some((row) => row.status === 'APPROVED')
+          ) {
+            existingConflict = 'PAID';
+          } else if (lockedClaims.some((row) => row.status === 'PENDING_VERIFICATION')) {
+            existingConflict = 'PENDING';
+          }
+        } else {
+          const [existingClaim, existingPayment] = await Promise.all([
+            tx.paymentClaim.findFirst({
+              where: {
+                referenceNo: storedReference,
+                status: { in: ['PENDING_VERIFICATION', 'APPROVED'] },
+              },
+              select: { id: true, status: true },
+            }),
+            tx.payment.findFirst({
+              where: { referenceNo: storedReference },
+              select: { id: true },
+            }),
+          ]);
+          if (existingPayment || existingClaim?.status === 'APPROVED') {
+            existingConflict = 'PAID';
+          } else if (existingClaim) {
+            existingConflict = 'PENDING';
+          }
+        }
+      } else {
+        const [existingClaim, existingPayment] = await Promise.all([
+          tx.paymentClaim.findFirst({
+            where: {
+              referenceNo: storedReference,
+              status: { in: ['PENDING_VERIFICATION', 'APPROVED'] },
+            },
+            select: { id: true, status: true },
+          }),
+          tx.payment.findFirst({
+            where: { referenceNo: storedReference },
+            select: { id: true },
+          }),
+        ]);
+        if (existingPayment || existingClaim?.status === 'APPROVED') {
+          existingConflict = 'PAID';
+        } else if (existingClaim) {
+          existingConflict = 'PENDING';
+        }
+      }
+
+      if (existingConflict) {
+        return { ok: false as const, conflict: existingConflict };
+      }
+
+      const created = await tx.paymentClaim.create({
+        data: {
+          medicalBillId: bill.id,
+          patientId: patient.id,
+          caseId: bill.caseId,
+          amount: claimedAmount,
+          currency,
+          paymentMethod,
+          referenceNo: storedReference,
+          notes: notes || null,
+          status: 'PENDING_VERIFICATION',
+        },
+        select: {
+          id: true,
+          medicalBillId: true,
+          caseId: true,
+          amount: true,
+          currency: true,
+          paymentMethod: true,
+          referenceNo: true,
+          notes: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+      return { ok: true as const, paymentClaim: created };
     });
-    if (duplicateClaim) {
+
+    if (!claimResult.ok) {
       return apiError(
         ERROR_CODES.CONFLICT,
-        'A pending payment claim with this reference number already exists for this bill',
+        claimResult.conflict === 'PAID'
+          ? 'This payment reference number has already been verified and applied'
+          : 'A pending payment claim with this reference number already exists',
         409
       );
     }
 
-    const paymentClaim = await prisma.paymentClaim.create({
-      data: {
-        medicalBillId: bill.id,
-        patientId: patient.id,
-        caseId: bill.caseId,
-        amount: claimedAmount,
-        currency,
-        paymentMethod,
-        referenceNo: storedReference,
-        notes: notes || null,
-        status: 'PENDING_VERIFICATION',
-      },
-      select: {
-        id: true,
-        medicalBillId: true,
-        caseId: true,
-        amount: true,
-        currency: true,
-        paymentMethod: true,
-        referenceNo: true,
-        notes: true,
-        status: true,
-        createdAt: true,
-      },
-    });
+    const paymentClaim = claimResult.paymentClaim;
 
     await notifyPaymentReferenceClaim({
       patientUserId: authUser!.userId,
@@ -290,6 +373,13 @@ export async function POST(request: NextRequest) {
       202
     );
   } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'P2034') {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'A payment claim with this reference number is being processed. Please retry.',
+        409
+      );
+    }
     console.error('[Patient Billing Pay POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to process bill payment', 500);
   }

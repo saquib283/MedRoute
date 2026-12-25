@@ -6,6 +6,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
@@ -13,8 +14,8 @@ import { z } from 'zod';
 import { UserRole } from '@prisma/client';
 
 const broadcastSchema = z.object({
-  title: z.string().min(1),
-  body: z.string().min(1),
+  title: z.string().trim().min(1),
+  body: z.string().trim().min(1),
   channel: z.enum(['IN_APP', 'EMAIL', 'SMS']).default('IN_APP'),
   targetRole: z.enum(['ALL', 'PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']),
 });
@@ -65,8 +66,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = broadcastSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = broadcastSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }

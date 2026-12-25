@@ -6,6 +6,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
@@ -17,7 +18,7 @@ import {
   formatTravelLogisticsForViewer,
   maskVisaAssistancePassports,
 } from '@/lib/services/phi.service';
-import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
+import { evaluateCaseStatusTransition } from '@/lib/services/clinical-pathway.service';
 import { z } from 'zod';
 
 const VALID_STATUSES = CASE_STATUS_ORDER;
@@ -192,8 +193,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = createCaseAdminSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = createCaseAdminSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }
@@ -227,8 +229,9 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = updateCaseSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = updateCaseSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }
@@ -237,7 +240,14 @@ export async function PUT(request: NextRequest) {
 
     const existing = await prisma.case.findUnique({
       where: { id },
-      include: { fitToFlyClearance: { select: { isCleared: true } } },
+      include: {
+        fitToFlyClearance: { select: { isCleared: true } },
+        primaryDoctor: {
+          select: {
+            specialisation: { select: { name: true } },
+          },
+        },
+      },
     });
     if (!existing) {
       return apiError(ERROR_CODES.CASE_NOT_FOUND, 'Case not found', 404);
@@ -253,51 +263,10 @@ export async function PUT(request: NextRequest) {
     const normalizedOverrideReason = overrideReason?.trim() || null;
 
     if (restUpdateData.status !== undefined && restUpdateData.status !== existing.status) {
-      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount, ftfFallback] = await Promise.all([
-        prisma.document?.count
-          ? prisma.document.count({
-              where: {
-                patientId: existing.patientId,
-                category: 'PASSPORT',
-                verificationStatus: 'VERIFIED',
-              },
-            })
-          : Promise.resolve(0),
-        prisma.medicalBill?.count
-          ? prisma.medicalBill.count({
-              where: {
-                caseId: id,
-                status: { notIn: ['PAID', 'CANCELLED'] },
-              },
-            })
-          : Promise.resolve(0),
-        prisma.invoice?.count
-          ? prisma.invoice.count({
-              where: {
-                caseId: id,
-                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
-              },
-            })
-          : Promise.resolve(0),
-        existing.fitToFlyClearance === undefined && prisma.fitToFlyClearance?.findUnique
-          ? prisma.fitToFlyClearance.findUnique({
-              where: { caseId: id },
-              select: { isCleared: true },
-            })
-          : Promise.resolve(null),
-      ]);
-
-      const hasClearedFitToFly = Boolean(
-        existing.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
-      );
-
-      const transitionCheck = validateCaseStatusTransition({
-        currentStatus: existing.status,
+      const transitionCheck = await evaluateCaseStatusTransition({
+        caseRecord: existing,
         nextStatus: restUpdateData.status,
-        hasVerifiedPassport: verifiedPassportCount > 0,
-        hasClearedFitToFly,
-        unpaidBillCount,
-        unpaidInvoicesCount,
+        isAdmin: true,
         overrideReason: normalizedOverrideReason,
       });
 

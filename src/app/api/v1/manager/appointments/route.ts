@@ -3,6 +3,7 @@ import { AppointmentMode, AppointmentStatus, AppointmentType } from '@prisma/cli
 import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { createChainedAuditLog } from '@/lib/legal/audit-chain';
 import {
@@ -244,8 +245,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const parsed = createAppointmentSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = createAppointmentSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
     }
@@ -561,8 +563,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized role' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const parsed = updateAppointmentSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = updateAppointmentSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
     }

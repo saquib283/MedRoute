@@ -292,6 +292,7 @@ function buildDownloadResponse(
     'Content-Disposition',
     `inline; filename="${encodeURIComponent(fileName)}"`
   );
+  headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Cache-Control', 'private, no-cache, no-store, must-revalidate');
 
@@ -320,7 +321,10 @@ export async function streamDocumentById(
               managerId: true,
               hospitalId: true,
               primaryDoctor: { select: { userId: true, isActive: true } },
-              hospitalQuotes: { select: { hospitalId: true } },
+              hospitalQuotes: {
+                where: { status: { in: ['SUBMITTED', 'ACCEPTED_BY_PATIENT'] } },
+                select: { hospitalId: true, status: true },
+              },
               treatmentPlans: {
                 select: { items: { select: { hospitalId: true } } },
               },
@@ -349,15 +353,32 @@ export async function streamDocumentById(
   const caseHospitalIds = Array.from(
     new Set(
       [
-        ...document.patient.cases.flatMap((c) => [
-          c.hospitalId,
-          ...(c.hospitalQuotes ?? []).map((q) => q.hospitalId),
-          ...(c.treatmentPlans ?? []).flatMap((tp) =>
-            (tp.items ?? []).map((item) => item.hospitalId)
-          ),
-          ...(c.visaAssistances ?? []).map((v) => v.hospitalId),
-        ]),
-        ...document.patient.appointments.map((a) => a.hospitalId),
+        ...document.patient.cases.flatMap((c) => {
+          if (c.status === 'CLOSED') {
+            return [];
+          }
+          const hasAcceptedQuote = (c.hospitalQuotes ?? []).some(
+            (q) => q.status === 'ACCEPTED_BY_PATIENT'
+          );
+          const activeQuoteHospitalIds = (c.hospitalQuotes ?? [])
+            .filter((q) =>
+              hasAcceptedQuote
+                ? q.status === 'ACCEPTED_BY_PATIENT'
+                : q.status === 'SUBMITTED' || q.status === 'ACCEPTED_BY_PATIENT'
+            )
+            .map((q) => q.hospitalId);
+          return [
+            c.hospitalId,
+            ...activeQuoteHospitalIds,
+            ...(c.treatmentPlans ?? []).flatMap((tp) =>
+              (tp.items ?? []).map((item) => item.hospitalId)
+            ),
+            ...(c.visaAssistances ?? []).map((v) => v.hospitalId),
+          ];
+        }),
+        ...document.patient.appointments.map((a) =>
+          a.case?.status !== 'CLOSED' ? a.hospitalId : null
+        ),
       ].filter((id): id is string => Boolean(id))
     )
   );

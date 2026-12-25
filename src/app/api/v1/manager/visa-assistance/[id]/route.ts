@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { createChainedAuditLog } from '@/lib/legal/audit-chain';
 import { maskVisaAssistancePassports } from '@/lib/services/phi.service';
 import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
@@ -78,8 +79,9 @@ export async function PUT(
       return NextResponse.json({ error: 'Cannot update visa assistance for a closed case' }, { status: 400 });
     }
 
-    const body = await request.json();
-    const parsed = updateVisaSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = updateVisaSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
     }

@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
@@ -123,7 +124,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
     const {
       hotelId,
       checkInDate,
@@ -133,11 +135,19 @@ export async function POST(request: NextRequest) {
       specialRequests,
       caseId,
       patientId: bodyPatientId,
-    } = body;
+    } = parsedBody.data;
 
-    if (!hotelId || !checkInDate || !checkOutDate) {
+    if (
+      typeof hotelId !== 'string' || !hotelId.trim() ||
+      typeof checkInDate !== 'string' || !checkInDate.trim() ||
+      typeof checkOutDate !== 'string' || !checkOutDate.trim()
+    ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId, checkInDate, and checkOutDate are required', 400);
     }
+
+    const cleanRoomType = typeof roomType === 'string' && roomType.trim() ? roomType.trim() : undefined;
+    const cleanSpecialRequests = typeof specialRequests === 'string' ? specialRequests : '';
+    const cleanCaseId = typeof caseId === 'string' && caseId.trim() ? caseId.trim() : undefined;
 
     // Verify optional case ownership
     let caseRecord: {
@@ -146,9 +156,9 @@ export async function POST(request: NextRequest) {
       patientId: string;
       managerId: string | null;
     } | null = null;
-    if (caseId) {
+    if (cleanCaseId) {
       caseRecord = await prisma.case.findUnique({
-        where: { id: caseId },
+        where: { id: cleanCaseId },
         select: { id: true, status: true, patientId: true, managerId: true },
       });
       if (!caseRecord) {
@@ -302,7 +312,7 @@ export async function POST(request: NextRequest) {
             caseId: caseRecord?.id || null,
             checkInDate: start,
             checkOutDate: end,
-            roomType: roomType || 'Deluxe Medical Suite',
+            roomType: cleanRoomType || 'Deluxe Medical Suite',
             numGuests: parsedGuests,
             numNights,
             nightlyRateUsd,
@@ -310,7 +320,7 @@ export async function POST(request: NextRequest) {
             totalAmountUsd,
             commissionAmountUsd,
             status: 'CONFIRMED',
-            specialRequests: specialRequests || '',
+            specialRequests: cleanSpecialRequests,
           },
           include: {
             hotel: true,
@@ -394,12 +404,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return apiSuccess({
-      booking: sanitizeBookingForViewer(
-        booking as unknown as Record<string, unknown>,
-        authUser.role
-      ),
-    });
+    return apiSuccess(
+      {
+        booking: sanitizeBookingForViewer(
+          booking as unknown as Record<string, unknown>,
+          authUser.role
+        ),
+      },
+      undefined,
+      201
+    );
   } catch (err) {
     console.error('[Hotel Bookings POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to process hotel accommodation booking', 500);
@@ -419,12 +433,9 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    let body: Record<string, unknown>;
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
-    }
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
 
     const result = await updateHotelBooking({
       bookingId: body.bookingId,

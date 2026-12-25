@@ -42,6 +42,7 @@ export interface CaseDocumentsManagerPanelProps {
   patientName?: string;
   issueCategories?: IssueCategoryOption[];
   onDocumentIssued?: () => void;
+  onOpenFitToFly?: () => void;
 }
 
 interface CaseDocumentItem {
@@ -82,7 +83,6 @@ const REGULATORY_APPROVAL_CATEGORIES = new Set([
 const REGULATORY_ISSUE_CATEGORIES = new Set([
   'VISA_INVITATION_LETTER',
   'FRRO_REGISTRATION',
-  'FIT_TO_FLY_CERTIFICATE',
   'DISCHARGE_SUMMARY',
 ]);
 
@@ -98,6 +98,7 @@ export function CaseDocumentsManagerPanel({
   patientName,
   issueCategories,
   onDocumentIssued,
+  onOpenFitToFly,
 }: CaseDocumentsManagerPanelProps) {
   const t = useTranslations('clinical.documentsPanel');
   const tEnums = useTranslations('enums');
@@ -128,16 +129,26 @@ export function CaseDocumentsManagerPanel({
   const notesInputId = useId();
   const attachmentInputId = useId();
 
-  const resolvedIssueCategories = useMemo(
-    () =>
+  const hasFitToFlyOptionRemoved = useMemo(
+    () => Boolean(issueCategories?.some((opt) => opt.value === 'FIT_TO_FLY_CERTIFICATE')),
+    [issueCategories]
+  );
+
+  const resolvedIssueCategories = useMemo(() => {
+    const base =
       issueCategories && issueCategories.length > 0
-        ? issueCategories
+        ? issueCategories.filter((opt) => opt.value !== 'FIT_TO_FLY_CERTIFICATE')
         : DEFAULT_ISSUE_CATEGORY_VALUES.map((value) => ({
             value,
             label: localizeEnumLabel(value, tEnums, 'label'),
-          })),
-    [issueCategories, tEnums]
-  );
+          }));
+    return base.length > 0
+      ? base
+      : DEFAULT_ISSUE_CATEGORY_VALUES.map((value) => ({
+          value,
+          label: localizeEnumLabel(value, tEnums, 'label'),
+        }));
+  }, [issueCategories, tEnums]);
 
   const effectiveCategory = useMemo(() => {
     if (resolvedIssueCategories.some((opt) => opt.value === selectedCategory)) {
@@ -400,6 +411,28 @@ export function CaseDocumentsManagerPanel({
             options={resolvedIssueCategories}
             required
           />
+
+          <div
+            className={`p-2.5 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              hasFitToFlyOptionRemoved
+                ? 'bg-warning-50 border-warning-200 text-warning-900'
+                : 'bg-white border-surface-200 text-surface-600'
+            }`}
+          >
+            <span>{t('fitToFlyChecklistRedirect')}</span>
+            {onOpenFitToFly && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowIssueForm(false);
+                  onOpenFitToFly();
+                }}
+                className="inline-flex items-center min-h-9 px-2.5 rounded-md border border-surface-300 bg-white text-primary-700 hover:bg-surface-50 font-medium shrink-0"
+              >
+                {t('openFitToFlyBtn')}
+              </button>
+            )}
+          </div>
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">

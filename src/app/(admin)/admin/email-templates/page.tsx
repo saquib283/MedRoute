@@ -377,9 +377,12 @@ export default function EmailTemplatesPage() {
               </button>
             </div>
             {showPreview ? (
-              <div className="w-full min-h-[160px] max-h-[320px] overflow-auto p-4 border border-surface-400 rounded-md bg-white text-sm">
-                <div dangerouslySetInnerHTML={{ __html: sanitizeEmailHtml(form.body) }} />
-              </div>
+              <iframe
+                sandbox=""
+                srcDoc={sanitizeEmailHtml(form.body)}
+                title={t('previewBtn')}
+                className="w-full h-[260px] border border-surface-400 rounded-md bg-white"
+              />
             ) : (
               <textarea
                 id={bodyId}

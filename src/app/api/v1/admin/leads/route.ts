@@ -6,11 +6,13 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { onboardPatient } from '@/lib/services/onboarding.service';
 import { LEAD_STATUSES } from '@/lib/validation/leads-crm-schemas';
+import { paginationSchema } from '@/lib/validation/schemas';
 
 const VALID_LEAD_QUERY_STATUSES = new Set<string>([...LEAD_STATUSES, 'CLOSED']);
 
@@ -24,8 +26,14 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20')));
+    const paginationParsed = paginationSchema.safeParse({
+      page: searchParams.get('page') || undefined,
+      limit: searchParams.get('limit') || undefined,
+    });
+    if (!paginationParsed.success) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid pagination parameters', 400);
+    }
+    const { page, limit } = paginationParsed.data;
     const status = searchParams.get('status') || '';
     const source = searchParams.get('source') || '';
     const search = searchParams.get('search') || '';
@@ -75,10 +83,9 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON body', 400);
-    }
+    const parsedBody = await parseJsonBody(request, 'Invalid JSON body');
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const { leadId, status, adminNotes } = body as {
       leadId?: string;
       status?: string;
@@ -154,10 +161,23 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const { leadId, password, nationality, passportNo, dob, assignedManagerId } = body;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { leadId, password, nationality, passportNo, dob, assignedManagerId } = parsedBody.data as {
+      leadId?: unknown;
+      password?: unknown;
+      nationality?: unknown;
+      passportNo?: unknown;
+      dob?: unknown;
+      assignedManagerId?: unknown;
+    };
 
-    if (!leadId || !password || !passportNo || !dob) {
+    if (
+      typeof leadId !== 'string' || !leadId.trim() ||
+      typeof password !== 'string' || !password ||
+      typeof passportNo !== 'string' || !passportNo.trim() ||
+      typeof dob !== 'string' || !dob.trim()
+    ) {
       return apiError(
         ERROR_CODES.BAD_REQUEST,
         'leadId, password, passportNo, and dob are required',
@@ -196,11 +216,11 @@ export async function POST(request: NextRequest) {
           password,
           fullName: lead.fullName,
           phone: lead.phone || undefined,
-          nationality: nationality || lead.nationality,
+          nationality: (typeof nationality === 'string' && nationality.trim()) ? nationality.trim() : lead.nationality,
           passportNo,
           dob,
           medicalCondition: lead.medicalCondition,
-          assignedManagerId: assignedManagerId || undefined,
+          assignedManagerId: typeof assignedManagerId === 'string' && assignedManagerId.trim() ? assignedManagerId : undefined,
         },
         {
           actorId: authUser!.userId,

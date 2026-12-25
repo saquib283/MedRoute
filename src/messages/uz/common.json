@@ -131,5 +131,19 @@
     "staySignedIn": "Tizimda qolish",
     "signOutNow": "Hozir chiqish"
   },
+  "errorBoundary": {
+    "title": "Sahifani yuklab boʻlmadi",
+    "description": "Ushbu koʻrinishni ochishda kutilmagan xatolik yuz berdi. Tibbiy maʼlumotlar oshkor etilmadi. Qayta urinib koʻring yoki portalga qayting.",
+    "referenceLabel": "Murojaat kodi",
+    "retry": "Qayta urinish",
+    "goHome": "Kirish sahifasiga qaytish"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Sahifa topilmadi",
+    "description": "Siz soʻragan sahifa mavjud emas yoki boshqa manzilga koʻchirilgan boʻlishi mumkin.",
+    "backHome": "Kirish sahifasiga qaytish"
+  },
+  "opensInNewTab": "yangi oynada ochiladi",
   "accountFallback": "Hisob"
 }

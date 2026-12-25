@@ -240,7 +240,7 @@ export function Select({
           aria-activedescendant={!searchable ? activeOptionId : undefined}
           aria-labelledby={label ? labelId : undefined}
           aria-label={!label ? resolvedAriaLabel : undefined}
-          aria-invalid={error ? 'true' : 'false'}
+          aria-invalid={!searchable && error ? 'true' : undefined}
           aria-describedby={error || helperText ? descId : undefined}
           className={`
             w-full min-h-[44px] px-3 py-2 rounded-md border text-sm text-start flex items-center justify-between gap-2 transition-colors

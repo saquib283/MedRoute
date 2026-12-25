@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { z } from 'zod';
 
 const updatePlanSchema = z.object({
@@ -97,8 +98,9 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const body = await request.json();
-    const parsed = updatePlanSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = updatePlanSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
     }

@@ -433,10 +433,12 @@ export default function CreateEmailCampaignPage() {
                   </p>
                 </div>
 
-                <div className="p-3.5 bg-white border border-surface-200 rounded-md max-h-[300px] overflow-y-auto text-sm text-surface-800">
-                  <div
-                    className="break-words leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: sanitizedPreviewHtml }}
+                <div className="bg-white border border-surface-200 rounded-md overflow-hidden">
+                  <iframe
+                    sandbox=""
+                    srcDoc={sanitizedPreviewHtml}
+                    title={t('previewTitle')}
+                    className="w-full h-[280px] border-0 bg-white"
                   />
                 </div>
               </div>

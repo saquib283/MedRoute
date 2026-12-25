@@ -1225,11 +1225,12 @@ export function derivePatientNextActions(
     });
   }
 
-  // 2. Published Treatment Plan awaiting Patient Informed Consent (pre-arrival stages only)
+  // 2. Published Treatment Plan awaiting Patient Informed Consent (pre-arrival stages only, cost > 0)
   if (
     isPreArrivalPhase &&
     input.treatmentPlan &&
     (input.treatmentPlan.publishedAt || input.treatmentPlan.procedureName) &&
+    Number(input.treatmentPlan.estimatedCostUsd || 0) > 0 &&
     !input.treatmentPlan.consentAcceptedAt &&
     !input.treatmentPlan.rejectedAt
   ) {

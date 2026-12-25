@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -99,7 +101,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data as Record<string, unknown>;
     const {
       caseId,
       doctorId,
@@ -114,7 +118,21 @@ export async function POST(request: NextRequest) {
       exclusions = [],
       validDays = 30,
       hospitalId: bodyHospitalId,
-    } = body;
+    } = body as {
+      caseId?: string;
+      doctorId?: string;
+      title?: string;
+      description?: string;
+      estimatedStayDays?: number | string;
+      icuDays?: number | string;
+      roomCategory?: string;
+      estimatedCost?: number | string;
+      currency?: string;
+      inclusions?: string[];
+      exclusions?: string[];
+      validDays?: number | string;
+      hospitalId?: unknown;
+    };
 
     const { context, error } = await resolveScopedHospitalContext(request, {
       explicitHospitalId: typeof bodyHospitalId === 'string' ? bodyHospitalId : undefined,
@@ -177,7 +195,11 @@ export async function POST(request: NextRequest) {
 
     const isLinkedToHospital =
       existingCase.hospitalId === hospitalId ||
-      existingCase.hospitalQuotes.some((q) => q.hospitalId === hospitalId) ||
+      existingCase.hospitalQuotes.some(
+        (q) =>
+          q.hospitalId === hospitalId &&
+          (q.status === 'SUBMITTED' || q.status === 'ACCEPTED_BY_PATIENT')
+      ) ||
       existingCase.appointments.length > 0 ||
       existingCase.treatmentPlans.length > 0 ||
       existingCase.visaAssistances.length > 0;
@@ -245,7 +267,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser.userId,
       action: 'HOSPITAL_QUOTE_SUBMITTED',
       entityType: 'HospitalQuote',
@@ -257,6 +279,7 @@ export async function POST(request: NextRequest) {
         estimatedCost,
         currency,
       },
+      ipAddress: getClientIP(request),
       route: '/api/v1/hospital/cases',
     });
 

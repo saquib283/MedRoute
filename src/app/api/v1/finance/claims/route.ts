@@ -362,53 +362,96 @@ export async function PUT(request: NextRequest) {
         };
       }
 
-      const approveClaimUpdate = await tx.paymentClaim.updateMany({
-        where: { id, status: 'PENDING_VERIFICATION' },
-        data: {
-          status: 'APPROVED',
-          reviewedBy: authUser!.userId,
-          reviewedAt,
-          reviewNotes: reviewNotes || null,
-        },
-      });
-      if (approveClaimUpdate.count === 0) {
-        return {
-          ok: false as const,
-          code: ERROR_CODES.CONFLICT,
-          message: 'Payment claim was modified concurrently. Please refresh and retry.',
-          httpStatus: 409,
-        };
-      }
-
       if (claim.invoice) {
         const invoice = claim.invoice;
         if (['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'].includes(invoice.status)) {
-          throw new Error(`CLAIM_TX_ERROR:400:Cannot apply payment to ${invoice.status} invoice`);
+          return {
+            ok: false as const,
+            code: ERROR_CODES.BAD_REQUEST,
+            message: `Cannot apply payment to ${invoice.status} invoice`,
+            httpStatus: 400,
+          };
         }
 
         if ((claim.currency || '').toUpperCase() !== (invoice.currency || '').toUpperCase()) {
-          throw new Error(
-            `CLAIM_TX_ERROR:400:Claim currency (${claim.currency}) does not match invoice currency (${invoice.currency})`
-          );
+          return {
+            ok: false as const,
+            code: ERROR_CODES.BAD_REQUEST,
+            message: `Claim currency (${claim.currency}) does not match invoice currency (${invoice.currency})`,
+            httpStatus: 400,
+          };
         }
 
         const balanceDue = roundCurrencyAmount(Number(invoice.balanceDue));
         if (claimAmount > balanceDue + 0.01) {
+          return {
+            ok: false as const,
+            code: ERROR_CODES.BAD_REQUEST,
+            message: `Claim amount (${claimAmount.toFixed(2)}) exceeds remaining invoice balance (${balanceDue.toFixed(2)})`,
+            httpStatus: 400,
+          };
+        }
+
+        // Locking current reads prevent REPEATABLE READ snapshot races across concurrent approvals
+        let hasDuplicateRef = false;
+        if (typeof tx.$queryRaw === 'function') {
+          const [lockedClaims, lockedPayments] = await Promise.all([
+            tx.$queryRaw<Array<{ id: string; status: string }>>`
+              SELECT id, status FROM payment_claims WHERE reference_no = ${claim.referenceNo} FOR UPDATE
+            `,
+            tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM payments WHERE reference_no = ${claim.referenceNo} FOR UPDATE
+            `,
+          ]);
+          if (Array.isArray(lockedClaims) && Array.isArray(lockedPayments)) {
+            hasDuplicateRef =
+              lockedPayments.length > 0 ||
+              lockedClaims.some((row) => row.id !== claim.id && row.status === 'APPROVED');
+          } else {
+            const [dupPayment, dupApprovedClaim] = await Promise.all([
+              tx.payment.findFirst({
+                where: { referenceNo: claim.referenceNo },
+                select: { id: true },
+              }),
+              tx.paymentClaim.findFirst({
+                where: { id: { not: claim.id }, referenceNo: claim.referenceNo, status: 'APPROVED' },
+                select: { id: true },
+              }),
+            ]);
+            hasDuplicateRef = Boolean(dupPayment || dupApprovedClaim);
+          }
+        } else {
+          const [dupPayment, dupApprovedClaim] = await Promise.all([
+            tx.payment.findFirst({
+              where: { referenceNo: claim.referenceNo },
+              select: { id: true },
+            }),
+            tx.paymentClaim.findFirst({
+              where: { id: { not: claim.id }, referenceNo: claim.referenceNo, status: 'APPROVED' },
+              select: { id: true },
+            }),
+          ]);
+          hasDuplicateRef = Boolean(dupPayment || dupApprovedClaim);
+        }
+
+        if (hasDuplicateRef) {
           throw new Error(
-            `CLAIM_TX_ERROR:400:Claim amount (${claimAmount.toFixed(2)}) exceeds remaining invoice balance (${balanceDue.toFixed(2)})`
+            'CLAIM_TX_ERROR:409:A payment with this reference number has already been verified and applied'
           );
         }
 
-        const dupPayment = await tx.payment.findFirst({
-          where: {
-            invoiceId: invoice.id,
-            referenceNo: claim.referenceNo,
+        const approveClaimUpdate = await tx.paymentClaim.updateMany({
+          where: { id, status: 'PENDING_VERIFICATION' },
+          data: {
+            status: 'APPROVED',
+            reviewedBy: authUser!.userId,
+            reviewedAt,
+            reviewNotes: reviewNotes || null,
           },
-          select: { id: true },
         });
-        if (dupPayment) {
+        if (approveClaimUpdate.count === 0) {
           throw new Error(
-            'CLAIM_TX_ERROR:409:A payment with this reference number is already recorded on the invoice'
+            'CLAIM_TX_ERROR:409:Payment claim was modified concurrently. Please refresh and retry.'
           );
         }
 
@@ -483,21 +526,95 @@ export async function PUT(request: NextRequest) {
       // MedicalBill branch
       const bill = claim.medicalBill!;
       if (['PAID', 'CANCELLED'].includes(bill.status)) {
-        throw new Error(`CLAIM_TX_ERROR:400:Cannot apply payment to ${bill.status} medical bill`);
+        return {
+          ok: false as const,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Cannot apply payment to ${bill.status} medical bill`,
+          httpStatus: 400,
+        };
       }
 
       if ((claim.currency || '').toUpperCase() !== (bill.currency || '').toUpperCase()) {
-        throw new Error(
-          `CLAIM_TX_ERROR:400:Claim currency (${claim.currency}) does not match bill currency (${bill.currency})`
-        );
+        return {
+          ok: false as const,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Claim currency (${claim.currency}) does not match bill currency (${bill.currency})`,
+          httpStatus: 400,
+        };
       }
 
       const totalAmount = roundCurrencyAmount(Number(bill.totalAmount));
       const currentPaid = roundCurrencyAmount(Number(bill.paidAmount));
       const remainingBalance = Math.max(0, roundCurrencyAmount(totalAmount - currentPaid));
       if (claimAmount > remainingBalance + 0.01) {
+        return {
+          ok: false as const,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Claim amount (${claimAmount.toFixed(2)}) exceeds remaining bill balance (${remainingBalance.toFixed(2)})`,
+          httpStatus: 400,
+        };
+      }
+
+      // Locking current reads prevent REPEATABLE READ snapshot races across concurrent approvals
+      let hasDuplicateBillRef = false;
+      if (typeof tx.$queryRaw === 'function') {
+        const [lockedClaims, lockedPayments] = await Promise.all([
+          tx.$queryRaw<Array<{ id: string; status: string }>>`
+            SELECT id, status FROM payment_claims WHERE reference_no = ${claim.referenceNo} FOR UPDATE
+          `,
+          tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM payments WHERE reference_no = ${claim.referenceNo} FOR UPDATE
+          `,
+        ]);
+        if (Array.isArray(lockedClaims) && Array.isArray(lockedPayments)) {
+          hasDuplicateBillRef =
+            lockedPayments.length > 0 ||
+            lockedClaims.some((row) => row.id !== claim.id && row.status === 'APPROVED');
+        } else {
+          const [dupApprovedClaim, dupPayment] = await Promise.all([
+            tx.paymentClaim.findFirst({
+              where: { id: { not: claim.id }, referenceNo: claim.referenceNo, status: 'APPROVED' },
+              select: { id: true },
+            }),
+            tx.payment.findFirst({
+              where: { referenceNo: claim.referenceNo },
+              select: { id: true },
+            }),
+          ]);
+          hasDuplicateBillRef = Boolean(dupApprovedClaim || dupPayment);
+        }
+      } else {
+        const [dupApprovedClaim, dupPayment] = await Promise.all([
+          tx.paymentClaim.findFirst({
+            where: { id: { not: claim.id }, referenceNo: claim.referenceNo, status: 'APPROVED' },
+            select: { id: true },
+          }),
+          tx.payment.findFirst({
+            where: { referenceNo: claim.referenceNo },
+            select: { id: true },
+          }),
+        ]);
+        hasDuplicateBillRef = Boolean(dupApprovedClaim || dupPayment);
+      }
+
+      if (hasDuplicateBillRef) {
         throw new Error(
-          `CLAIM_TX_ERROR:400:Claim amount (${claimAmount.toFixed(2)}) exceeds remaining bill balance (${remainingBalance.toFixed(2)})`
+          'CLAIM_TX_ERROR:409:A payment with this reference number has already been verified and applied'
+        );
+      }
+
+      const approveClaimUpdate = await tx.paymentClaim.updateMany({
+        where: { id, status: 'PENDING_VERIFICATION' },
+        data: {
+          status: 'APPROVED',
+          reviewedBy: authUser!.userId,
+          reviewedAt,
+          reviewNotes: reviewNotes || null,
+        },
+      });
+      if (approveClaimUpdate.count === 0) {
+        throw new Error(
+          'CLAIM_TX_ERROR:409:Payment claim was modified concurrently. Please refresh and retry.'
         );
       }
 
@@ -616,6 +733,13 @@ export async function PUT(request: NextRequest) {
       bill: txResult.bill,
     });
   } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'P2034') {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'Payment claim conflicted with a concurrent update. Please refresh and retry.',
+        409
+      );
+    }
     if (err instanceof Error && err.message.startsWith('CLAIM_TX_ERROR:')) {
       const parts = err.message.split(':');
       const status = Number(parts[1]) || 400;

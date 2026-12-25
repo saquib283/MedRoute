@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
-import { encrypt, decrypt } from '@/lib/auth/crypto';
+import { parseJsonBody } from '@/lib/api/request';
+import { encrypt } from '@/lib/auth/crypto';
+import { safeDecryptString } from '@/lib/services/phi.service';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
-import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
+import { evaluateCaseStatusTransition } from '@/lib/services/clinical-pathway.service';
 import { z } from 'zod';
 
 const createDischargeSchema = z.object({
@@ -71,7 +73,7 @@ export async function GET(request: NextRequest) {
 
     const decryptedSummaries = summaries.map((s) => ({
       ...s,
-      diagnosis: s.diagnosis ? decrypt(s.diagnosis) : s.diagnosis,
+      diagnosis: s.diagnosis ? safeDecryptString(s.diagnosis) : s.diagnosis,
     }));
 
     return NextResponse.json({ success: true, data: { dischargeSummaries: decryptedSummaries } });
@@ -90,8 +92,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const parsed = createDischargeSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = createDischargeSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
     }
@@ -143,6 +146,11 @@ export async function POST(request: NextRequest) {
       where: { id: d.caseId },
       include: {
         fitToFlyClearance: { select: { isCleared: true } },
+        primaryDoctor: {
+          select: {
+            specialisation: { select: { name: true } },
+          },
+        },
         appointments: {
           where: { doctorId, status: { not: 'CANCELLED' } },
           select: { id: true },
@@ -191,41 +199,10 @@ export async function POST(request: NextRequest) {
     // Update case to POST_TREATMENT if currently in active inpatient treatment/recovery and stage-gate passes
     let transitionedToPostTreatment = false;
     if (['IN_TREATMENT', 'ICU_RECOVERY', 'WARD_RECOVERY'].includes(caseRecord.status)) {
-      const [verifiedPassportCount, unpaidBillCount, unpaidInvoicesCount] = await Promise.all([
-        prisma.document?.count
-          ? prisma.document.count({
-              where: {
-                patientId: caseRecord.patientId,
-                category: 'PASSPORT',
-                verificationStatus: 'VERIFIED',
-              },
-            })
-          : Promise.resolve(0),
-        prisma.medicalBill?.count
-          ? prisma.medicalBill.count({
-              where: {
-                caseId: d.caseId,
-                status: { notIn: ['PAID', 'CANCELLED'] },
-              },
-            })
-          : Promise.resolve(0),
-        prisma.invoice?.count
-          ? prisma.invoice.count({
-              where: {
-                caseId: d.caseId,
-                status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
-              },
-            })
-          : Promise.resolve(0),
-      ]);
-
-      const transitionCheck = validateCaseStatusTransition({
-        currentStatus: caseRecord.status,
+      const transitionCheck = await evaluateCaseStatusTransition({
+        caseRecord,
         nextStatus: 'POST_TREATMENT',
-        hasVerifiedPassport: verifiedPassportCount > 0,
-        hasClearedFitToFly: Boolean(caseRecord.fitToFlyClearance?.isCleared === true),
-        unpaidBillCount,
-        unpaidInvoicesCount,
+        isAdmin: userRole === 'ADMIN',
       });
 
       if (transitionCheck.ok) {

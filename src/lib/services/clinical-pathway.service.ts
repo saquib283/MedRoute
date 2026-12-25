@@ -180,6 +180,141 @@ export interface UpdateStepParams {
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
+export interface CaseStageGateTarget {
+  id: string;
+  patientId: string;
+  status: string;
+  notes?: string | null;
+  treatmentPlan?: unknown;
+  fitToFlyClearance?: { isCleared?: boolean | null } | null;
+  primaryDoctor?: { specialisation?: { name?: string | null } | null } | null;
+}
+
+/**
+ * Loads stage-gate prerequisites (verified passport, unpaid bills/invoices, Fit-to-Fly,
+ * THOTA approval, discharge summary, and inpatient history) and validates a case transition.
+ */
+export async function evaluateCaseStatusTransition(params: {
+  caseRecord: CaseStageGateTarget;
+  nextStatus: string;
+  isAdmin: boolean;
+  overrideReason?: string | null;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { caseRecord, nextStatus, isAdmin } = params;
+  const normalizedOverrideReason = isAdmin ? params.overrideReason?.trim() || null : null;
+  const isClosing = nextStatus === 'CLOSED';
+
+  const [
+    verifiedPassportCount,
+    unpaidBillCount,
+    unpaidInvoicesCount,
+    ftfFallback,
+    transplantCompliance,
+    dischargeSummaryCount,
+    dischargeDocCount,
+    inpatientStepCount,
+  ] = await Promise.all([
+    prisma.document?.count
+      ? prisma.document.count({
+          where: {
+            patientId: caseRecord.patientId,
+            category: 'PASSPORT',
+            verificationStatus: 'VERIFIED',
+          },
+        })
+      : Promise.resolve(0),
+    prisma.medicalBill?.count
+      ? prisma.medicalBill.count({
+          where: {
+            caseId: caseRecord.id,
+            status: { notIn: ['PAID', 'CANCELLED'] },
+          },
+        })
+      : Promise.resolve(0),
+    prisma.invoice?.count
+      ? prisma.invoice.count({
+          where: {
+            caseId: caseRecord.id,
+            status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
+          },
+        })
+      : Promise.resolve(0),
+    caseRecord.fitToFlyClearance === undefined && prisma.fitToFlyClearance?.findUnique
+      ? prisma.fitToFlyClearance.findUnique({
+          where: { caseId: caseRecord.id },
+          select: { isCleared: true },
+        })
+      : Promise.resolve(null),
+    prisma.transplantCompliance?.findUnique
+      ? prisma.transplantCompliance.findUnique({
+          where: { caseId: caseRecord.id },
+          select: { approvalStatus: true },
+        })
+      : Promise.resolve(null),
+    isClosing && prisma.dischargeSummary?.count
+      ? prisma.dischargeSummary.count({ where: { caseId: caseRecord.id } })
+      : Promise.resolve(0),
+    isClosing && prisma.document?.count
+      ? prisma.document.count({
+          where: {
+            patientId: caseRecord.patientId,
+            category: 'DISCHARGE_SUMMARY',
+          },
+        })
+      : Promise.resolve(0),
+    isClosing && prisma.clinicalStep?.count
+      ? prisma.clinicalStep.count({
+          where: {
+            caseId: caseRecord.id,
+            category: { in: ['TREATMENT', 'POST_OP', 'DISCHARGE'] },
+            status: 'COMPLETED',
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  const hasClearedFitToFly = Boolean(
+    caseRecord.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
+  );
+  const treatmentPlanObj =
+    caseRecord.treatmentPlan && typeof caseRecord.treatmentPlan === 'object'
+      ? (caseRecord.treatmentPlan as { specialty?: string | null; procedureName?: string | null })
+      : null;
+  const specialtyText = [
+    caseRecord.primaryDoctor?.specialisation?.name,
+    treatmentPlanObj?.specialty,
+    treatmentPlanObj?.procedureName,
+    caseRecord.notes,
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .join(' ');
+  const isTransplantCase =
+    Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
+  const hasApprovedThota =
+    transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
+  const hasDischargeSummary = isClosing
+    ? dischargeSummaryCount > 0 || dischargeDocCount > 0
+    : undefined;
+  const hasInpatientHistory = isClosing
+    ? dischargeSummaryCount > 0 || dischargeDocCount > 0 || inpatientStepCount > 0
+    : undefined;
+
+  return validateCaseStatusTransition({
+    currentStatus: caseRecord.status,
+    nextStatus,
+    hasVerifiedPassport: verifiedPassportCount > 0,
+    hasClearedFitToFly,
+    unpaidBillCount,
+    unpaidInvoicesCount,
+    overrideReason: normalizedOverrideReason,
+    isAdmin,
+    hasDischargeSummary,
+    hasInpatientHistory,
+    isTransplantCase,
+    hasApprovedThota,
+  });
+}
+
 /**
  * Authorize object-level clinical access to a Case across ADMIN, assigned MANAGER,
  * treating DOCTOR (via non-cancelled Appointment), and owning PATIENT.
@@ -390,116 +525,11 @@ export async function replaceCasePathway(
       };
     }
 
-    const [
-      verifiedPassportCount,
-      unpaidBillCount,
-      unpaidInvoicesCount,
-      ftfFallback,
-      transplantCompliance,
-      dischargeSummaryCount,
-      dischargeDocCount,
-      inpatientStepCount,
-    ] = await Promise.all([
-      prisma.document?.count
-        ? prisma.document.count({
-            where: {
-              patientId: auth.targetCase.patientId,
-              category: 'PASSPORT',
-              verificationStatus: 'VERIFIED',
-            },
-          })
-        : Promise.resolve(0),
-      prisma.medicalBill?.count
-        ? prisma.medicalBill.count({
-            where: {
-              caseId: params.caseId,
-              status: { notIn: ['PAID', 'CANCELLED'] },
-            },
-          })
-        : Promise.resolve(0),
-      prisma.invoice?.count
-        ? prisma.invoice.count({
-            where: {
-              caseId: params.caseId,
-              status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
-            },
-          })
-        : Promise.resolve(0),
-      auth.targetCase.fitToFlyClearance === undefined && prisma.fitToFlyClearance?.findUnique
-        ? prisma.fitToFlyClearance.findUnique({
-            where: { caseId: params.caseId },
-            select: { isCleared: true },
-          })
-        : Promise.resolve(null),
-      prisma.transplantCompliance?.findUnique
-        ? prisma.transplantCompliance.findUnique({
-            where: { caseId: params.caseId },
-            select: { approvalStatus: true },
-          })
-        : Promise.resolve(null),
-      validatedCaseStatus === 'CLOSED' && prisma.dischargeSummary?.count
-        ? prisma.dischargeSummary.count({ where: { caseId: params.caseId } })
-        : Promise.resolve(0),
-      validatedCaseStatus === 'CLOSED' && prisma.document?.count
-        ? prisma.document.count({
-            where: {
-              patientId: auth.targetCase.patientId,
-              category: 'DISCHARGE_SUMMARY',
-            },
-          })
-        : Promise.resolve(0),
-      validatedCaseStatus === 'CLOSED' && prisma.clinicalStep?.count
-        ? prisma.clinicalStep.count({
-            where: {
-              caseId: params.caseId,
-              category: { in: ['TREATMENT', 'POST_OP', 'DISCHARGE'] },
-              status: 'COMPLETED',
-            },
-          })
-        : Promise.resolve(0),
-    ]);
-
-    const hasClearedFitToFly = Boolean(
-      auth.targetCase.fitToFlyClearance?.isCleared === true || ftfFallback?.isCleared === true
-    );
-    const treatmentPlanObj =
-      auth.targetCase.treatmentPlan && typeof auth.targetCase.treatmentPlan === 'object'
-        ? (auth.targetCase.treatmentPlan as { specialty?: string | null; procedureName?: string | null })
-        : null;
-    const specialtyText = [
-      auth.targetCase.primaryDoctor?.specialisation?.name,
-      treatmentPlanObj?.specialty,
-      treatmentPlanObj?.procedureName,
-      auth.targetCase.notes,
-    ]
-      .filter((v): v is string => typeof v === 'string' && v.length > 0)
-      .join(' ');
-    const isTransplantCase =
-      Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
-    const hasApprovedThota =
-      transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
-    const hasDischargeSummary =
-      validatedCaseStatus === 'CLOSED'
-        ? dischargeSummaryCount > 0 || dischargeDocCount > 0
-        : undefined;
-    const hasInpatientHistory =
-      validatedCaseStatus === 'CLOSED'
-        ? dischargeSummaryCount > 0 || dischargeDocCount > 0 || inpatientStepCount > 0
-        : undefined;
-
-    const guard = validateCaseStatusTransition({
-      currentStatus: auth.targetCase.status,
+    const guard = await evaluateCaseStatusTransition({
+      caseRecord: auth.targetCase,
       nextStatus: validatedCaseStatus,
-      hasVerifiedPassport: verifiedPassportCount > 0,
-      hasClearedFitToFly,
-      unpaidBillCount,
-      unpaidInvoicesCount,
-      overrideReason: params.actor.role === 'ADMIN' ? validatedOverrideReason ?? null : null,
       isAdmin: params.actor.role === 'ADMIN',
-      hasDischargeSummary,
-      hasInpatientHistory,
-      isTransplantCase,
-      hasApprovedThota,
+      overrideReason: validatedOverrideReason ?? null,
     });
 
     if (!guard.ok) {

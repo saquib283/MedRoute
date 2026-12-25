@@ -17,6 +17,15 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const period = searchParams.get('period') || 'month'; // 'month' | 'year' | 'all'
+    if (period !== 'month' && period !== 'year' && period !== 'all') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'BAD_REQUEST', message: "Invalid period. Allowed values: 'month', 'year', 'all'." },
+        },
+        { status: 400 }
+      );
+    }
 
     const now = new Date();
     let dateFilter: Date | undefined;
@@ -36,18 +45,23 @@ export async function GET(request: NextRequest) {
       where: invoiceWhere,
       include: {
         hospital: { select: { id: true, name: true } },
-        case: {
-          select: {
-            hotelBookings: {
-              select: { hotel: { select: { id: true, name: true } } },
-            },
-          },
-        },
       },
     });
 
     const REPORTING_CURRENCY = 'INR';
-    const fxRates = await loadExchangeRates();
+    const fxRates = await loadExchangeRates(prisma, { useBaseRates: true });
+    const skippedCurrencies = new Set<string>();
+    let skippedInvoiceCount = 0;
+
+    const safeConvertToInr = (amount: number, srcCurrency: string): number | null => {
+      try {
+        return convertCurrencyAmount(amount, srcCurrency, REPORTING_CURRENCY, fxRates);
+      } catch (convErr) {
+        console.warn(`[Admin Revenue] Skipping unsupported currency "${srcCurrency}":`, convErr);
+        skippedCurrencies.add(srcCurrency);
+        return null;
+      }
+    };
 
     // Aggregate totals normalized to INR
     let totalRevenue = 0;
@@ -62,18 +76,29 @@ export async function GET(request: NextRequest) {
     const revenueByHospital: Record<string, { name: string; commission: number; billed: number }> = {};
 
     for (const inv of invoices) {
-      const srcCurrency = inv.currency || REPORTING_CURRENCY;
-      const totalAmtInr = convertCurrencyAmount(Number(inv.totalAmount), srcCurrency, REPORTING_CURRENCY, fxRates);
-      const paidAmtInr = convertCurrencyAmount(Number(inv.paidAmount), srcCurrency, REPORTING_CURRENCY, fxRates);
-      const balanceDueInr = convertCurrencyAmount(Number(inv.balanceDue), srcCurrency, REPORTING_CURRENCY, fxRates);
+      const srcCurrency = (inv.currency || REPORTING_CURRENCY).toUpperCase();
+      const totalAmtInr = safeConvertToInr(Number(inv.totalAmount), srcCurrency);
+      const paidAmtInr = safeConvertToInr(Number(inv.paidAmount), srcCurrency);
+      const balanceDueInr = safeConvertToInr(Number(inv.balanceDue), srcCurrency);
+      const hospComm = safeConvertToInr(Number(inv.commissionAmount) || 0, srcCurrency);
+      const htlComm = safeConvertToInr(Number(inv.hotelCommissionAmount) || 0, srcCurrency);
+      const facFee = safeConvertToInr(Number(inv.facilitationFeeAmount) || 0, srcCurrency);
+
+      if (
+        totalAmtInr === null ||
+        paidAmtInr === null ||
+        balanceDueInr === null ||
+        hospComm === null ||
+        htlComm === null ||
+        facFee === null
+      ) {
+        skippedInvoiceCount += 1;
+        continue;
+      }
 
       totalBilled += totalAmtInr;
       totalPaid += paidAmtInr;
       totalOutstanding += balanceDueInr;
-
-      const hospComm = convertCurrencyAmount(Number(inv.commissionAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
-      const htlComm = convertCurrencyAmount(Number(inv.hotelCommissionAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
-      const facFee = convertCurrencyAmount(Number(inv.facilitationFeeAmount) || 0, srcCurrency, REPORTING_CURRENCY, fxRates);
 
       if (inv.invoiceType === 'TREATMENT') {
         hospitalCommission += hospComm;
@@ -139,6 +164,12 @@ export async function GET(request: NextRequest) {
           .sort((a, b) => b.commission - a.commission),
         invoiceStatusDistribution: statusCounts.map(s => ({ status: s.status, count: s._count })),
         period,
+        ...(skippedInvoiceCount > 0
+          ? {
+              skippedInvoiceCount,
+              skippedCurrencies: Array.from(skippedCurrencies),
+            }
+          : {}),
       },
     });
   } catch (err) {

@@ -5,6 +5,7 @@
 
 import { NextRequest } from 'next/server';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseFormData } from '@/lib/api/request';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
@@ -27,7 +28,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Manager or Admin access required', 403);
     }
 
-    const formData = await request.formData();
+    const parsedForm = await parseFormData(request);
+    if (!parsedForm.ok) return parsedForm.response;
+    const formData = parsedForm.data;
     const rawFiles = formData.getAll('files');
     const singleFile = formData.get('file');
 

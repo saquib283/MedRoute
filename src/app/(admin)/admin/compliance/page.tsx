@@ -129,6 +129,7 @@ interface VerificationReport {
 
 export default function ComprehensiveComplianceHub() {
   const t = useTranslations('admin.compliance');
+  const tCommon = useTranslations('common');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
   const locale = useLocale();
@@ -818,8 +819,10 @@ export default function ComprehensiveComplianceHub() {
                     <TableRow key={c.id}>
                       <TableCell dataLabel={t('thVerificationCode')} className="px-5 py-3.5">
                         <div className="space-y-0.5 min-w-0">
-                          <Link href={`/verify/${c.verificationCode}`} target="_blank" className="font-mono font-semibold text-primary-700 hover:underline inline-flex items-center gap-1 min-h-11">
-                            {c.verificationCode} <ExternalLink className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                          <Link href={`/verify/${c.verificationCode}`} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-primary-700 hover:underline inline-flex items-center gap-1 min-h-11">
+                            {c.verificationCode}
+                            <ExternalLink className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                            <span className="sr-only"> ({tCommon('opensInNewTab')})</span>
                           </Link>
                           <span className="block font-mono text-xs text-surface-500 truncate max-w-[200px]" title={c.documentHash}>
                             {t('thShaDigest')}: {c.documentHash.slice(0, 14)}…
@@ -845,9 +848,11 @@ export default function ComprehensiveComplianceHub() {
                         <Link
                           href={`/verify/${c.verificationCode}`}
                           target="_blank"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
                         >
                           {t('viewProofBtn')}
+                          <span className="sr-only"> ({tCommon('opensInNewTab')})</span>
                         </Link>
                       </TableCell>
                     </TableRow>

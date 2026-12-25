@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: context.authUser.userId,
       action: AUDIT_ACTIONS.UPDATE,
       entityType: 'HotelMedia',
@@ -105,7 +105,7 @@ export async function DELETE(request: NextRequest) {
     const deleted = result.deleted.includes(filename);
 
     if (deleted) {
-      void createAuditLog({
+      await createAuditLog({
         actorId: context.authUser.userId,
         action: AUDIT_ACTIONS.DELETE,
         entityType: 'HotelMedia',

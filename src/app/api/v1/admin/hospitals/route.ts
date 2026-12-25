@@ -6,6 +6,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
@@ -60,8 +61,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = hospitalSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = hospitalSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }
@@ -102,9 +104,12 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const { id, ...data } = body;
-    if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Hospital ID required', 400);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { id, ...data } = parsedBody.data;
+    if (typeof id !== 'string' || !id.trim()) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Hospital ID required', 400);
+    }
 
     const existing = await prisma.hospital.findUnique({ where: { id }, select: { name: true, city: true, isActive: true } });
     if (!existing) {

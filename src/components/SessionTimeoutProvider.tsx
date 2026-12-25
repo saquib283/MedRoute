@@ -193,7 +193,13 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
       }
     };
 
-    events.forEach((event) => window.addEventListener(event, handleUserActivity));
+    events.forEach((event) =>
+      window.addEventListener(
+        event,
+        handleUserActivity,
+        event === 'scroll' || event === 'touchstart' ? { passive: true } : undefined
+      )
+    );
     const initTimer = setTimeout(() => {
       resetTimers(false);
     }, 0);
@@ -218,7 +224,7 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
       {showWarning && !isPublicRoute && (
         <div
           className="fixed bottom-5 end-5 z-[9999] max-w-[calc(100vw-2.5rem)] sm:max-w-sm bg-white border border-surface-300 shadow-md rounded-lg p-4 animate-slide-up"
-          role="dialog"
+          role="region"
           aria-labelledby="session-timeout-title"
           aria-describedby="session-timeout-message"
         >
@@ -227,9 +233,9 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
               <AlertTriangle className="w-5 h-5 text-warning-600" aria-hidden="true" />
             </div>
             <div>
-              <h3 id="session-timeout-title" className="text-sm font-semibold text-surface-900">
+              <p id="session-timeout-title" className="text-sm font-semibold text-surface-900">
                 {tSession('timeoutTitle')}
-              </h3>
+              </p>
               <p id="session-timeout-message" className="text-xs text-surface-600 mt-1 tabular-nums">
                 {tSession('timeoutMessage', { seconds: remainingSeconds })}
               </p>

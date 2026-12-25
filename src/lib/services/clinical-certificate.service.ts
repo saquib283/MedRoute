@@ -47,7 +47,6 @@ export const MANAGER_ISSUE_CATEGORIES = [
 ] as const;
 
 export const DOCTOR_ISSUE_CATEGORIES = [
-  'FIT_TO_FLY_CERTIFICATE',
   'DISCHARGE_SUMMARY',
   'MEDICAL_OPINION',
   'PRESCRIPTION',
@@ -59,18 +58,17 @@ export const ALL_ISSUE_CATEGORIES = [
   'PROFORMA_INVOICE',
   'MEDICAL_OPINION',
   'FRRO_REGISTRATION',
-  'FIT_TO_FLY_CERTIFICATE',
   'DISCHARGE_SUMMARY',
   'PRESCRIPTION',
   'MEDICAL_REPORT',
 ] as const;
 
 type IssuableCategory = (typeof ALL_ISSUE_CATEGORIES)[number];
+type CertificateCategory = IssuableCategory | 'FIT_TO_FLY_CERTIFICATE';
 
 const CATEGORY_STEP_ACTION_MAP: Partial<Record<IssuableCategory, string[]>> = {
   VISA_INVITATION_LETTER: ['ISSUE_VIL'],
   PROFORMA_INVOICE: ['ISSUE_PROFORMA'],
-  FIT_TO_FLY_CERTIFICATE: ['SIGN_FIT_TO_FLY'],
   DISCHARGE_SUMMARY: ['DISCHARGE_SUMMARY'],
 };
 
@@ -157,7 +155,7 @@ interface CertificateLocaleCopy {
   issuedDateLabel: string;
   footerText: string;
   pageLabel: string;
-  categoryTitles: Partial<Record<IssuableCategory, string>>;
+  categoryTitles: Partial<Record<CertificateCategory, string>>;
 }
 
 const CERTIFICATE_LOCALE_COPY: Record<AppLocale, CertificateLocaleCopy> = {
@@ -172,7 +170,7 @@ const CERTIFICATE_LOCALE_COPY: Record<AppLocale, CertificateLocaleCopy> = {
     issuedDateLabel: 'Issuance Date (UTC)',
     footerText: 'Verified by Afzal Healthcare Clinical Operations Portal',
     pageLabel: 'Page',
-    categoryTitles: DOCUMENT_CATEGORY_LABELS as Partial<Record<IssuableCategory, string>>,
+    categoryTitles: DOCUMENT_CATEGORY_LABELS as Partial<Record<CertificateCategory, string>>,
   },
   uz: {
     headerBanner: 'AFZAL HEALTHCARE — RASMIY TIBBIY SERTIFIKAT (CLINICAL CERTIFICATE)',
@@ -520,7 +518,7 @@ function buildInitialFollowUpMilestones(baseDate: Date): FollowUpMilestone[] {
 }
 
 function buildEnrichedCertificateBodyLines(params: {
-  category: IssuableCategory;
+  category: CertificateCategory;
   patientName: string;
   nationality: string | null | undefined;
   notes: string | null;
@@ -935,7 +933,7 @@ async function dispatchCertificateNotifications(
 
 async function saveCaseDocumentAsset(params: {
   caseId: string;
-  category: IssuableCategory;
+  category: CertificateCategory;
   targetCase: ClinicalCaseRecord;
   file?: File | null;
   notes: string | null;
@@ -1154,7 +1152,7 @@ export async function verifyPatientDocument(
     })),
   ]);
 
-  return { ok: true, data: { document: updated } };
+  return { ok: true, data: { document: stripInternalDocumentFields(updated) } };
 }
 
 /**
@@ -1186,7 +1184,12 @@ export async function listCaseDocuments(
     orderBy: { createdAt: 'desc' },
   });
 
-  return { ok: true, data: { documents } };
+  return {
+    ok: true,
+    data: {
+      documents: documents.map((d) => stripInternalDocumentFields(d)),
+    },
+  };
 }
 
 /**
@@ -1202,6 +1205,24 @@ export async function issueCaseDocument(
       code: ERROR_CODES.FORBIDDEN,
       message: 'Only clinical staff or admins can issue case documents',
       status: 403,
+    };
+  }
+
+  if (params.category === 'FIT_TO_FLY_CERTIFICATE') {
+    if (params.actor.role === 'MANAGER') {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'MANAGER role is not permitted to issue FIT_TO_FLY_CERTIFICATE',
+        status: 403,
+      };
+    }
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message:
+        'FIT_TO_FLY_CERTIFICATE cannot be issued directly; use PUT /api/v1/cases/[id]/fit-to-fly (upsertCaseFitToFly) to complete the IATA safety checklist and certify FitToFlyClearance.',
+      status: 400,
     };
   }
 
@@ -1369,7 +1390,15 @@ export async function issueCaseDocument(
     },
   ]);
 
-  return { ok: true, data: { document: updatedDoc } };
+  return { ok: true, data: { document: stripInternalDocumentFields(updatedDoc) } };
+}
+
+function stripInternalDocumentFields<T>(doc: T): T {
+  if (!doc || typeof doc !== 'object') return doc;
+  const copy = { ...(doc as Record<string, unknown>) };
+  delete copy.storageKey;
+  delete copy.verifiedBy;
+  return copy as T;
 }
 
 /**
@@ -1397,7 +1426,9 @@ export async function getCaseFitToFly(
     ok: true,
     data: {
       fitToFlyClearance,
-      certificateDocument: certificateDocument ?? null,
+      certificateDocument: certificateDocument
+        ? stripInternalDocumentFields(certificateDocument)
+        : null,
     },
   };
 }
@@ -1794,7 +1825,9 @@ export async function upsertCaseFitToFly(
     ok: true,
     data: {
       fitToFlyClearance,
-      certificateDocument,
+      certificateDocument: certificateDocument
+        ? stripInternalDocumentFields(certificateDocument)
+        : null,
       caseStatus,
     },
   };

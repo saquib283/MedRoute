@@ -491,8 +491,16 @@ export function PhoneInput({
   const descId = useId();
   const listboxId = useId();
 
-  const selectedCountry =
+  const defaultSelectedCountry =
     COUNTRY_CODES.find((c) => c.code === countryCode) || COUNTRY_CODES[0];
+  const [selectedCountryName, setSelectedCountryName] = useState(
+    defaultSelectedCountry.country
+  );
+
+  const selectedCountry =
+    COUNTRY_CODES.find(
+      (c) => c.code === countryCode && c.country === selectedCountryName
+    ) || defaultSelectedCountry;
 
   const filterCountries = (term: string) =>
     COUNTRY_CODES.filter(
@@ -553,14 +561,17 @@ export function PhoneInput({
     }
   }, [isOpen, activeIndex]);
 
-  const handleSelectCountry = (code: string, restoreFocus = false) => {
+  const handleSelectCountry = (code: string, country: string, restoreFocus = false) => {
+    setSelectedCountryName(country);
     onCountryCodeChange(code);
     closePopover(restoreFocus);
   };
 
   const openPopoverWithInitialActive = (preferLast = false) => {
     if (disabled) return;
-    const selectedIdx = filteredCountries.findIndex((c) => c.code === countryCode);
+    const selectedIdx = filteredCountries.findIndex(
+      (c) => c.code === selectedCountry.code && c.country === selectedCountry.country
+    );
     const initialIdx =
       selectedIdx >= 0
         ? selectedIdx
@@ -598,7 +609,8 @@ export function PhoneInput({
     if (e.key === 'Enter') {
       e.preventDefault();
       if (activeIndex >= 0 && activeIndex < filteredCountries.length) {
-        handleSelectCountry(filteredCountries[activeIndex].code, true);
+        const activeCountry = filteredCountries[activeIndex];
+        handleSelectCountry(activeCountry.code, activeCountry.country, true);
       }
       return;
     }
@@ -700,7 +712,9 @@ export function PhoneInput({
               <div id={listboxId} role="listbox" className="overflow-y-auto flex-1 divide-y divide-surface-100 pe-1">
                 {filteredCountries.length > 0 ? (
                   filteredCountries.map((item, idx) => {
-                    const isSelected = item.code === countryCode;
+                    const isSelected =
+                      item.code === selectedCountry.code &&
+                      item.country === selectedCountry.country;
                     const isActive = idx === activeIndex;
                     return (
                       <button
@@ -714,7 +728,7 @@ export function PhoneInput({
                         role="option"
                         aria-selected={isSelected}
                         onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={() => handleSelectCountry(item.code, true)}
+                        onClick={() => handleSelectCountry(item.code, item.country, true)}
                         className={`
                           w-full min-h-[44px] px-3 py-2 rounded-md text-sm text-start flex items-center justify-between gap-2 transition-colors
                           ${

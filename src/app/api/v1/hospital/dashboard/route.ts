@@ -116,6 +116,23 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const admittedInpatientsCount = await prisma.case.count({
+      where: {
+        AND: [
+          buildHospitalReferralWhere(hospitalId),
+          {
+            status: 'IN_TREATMENT',
+            hospitalQuotes: {
+              some: {
+                hospitalId,
+                status: 'ACCEPTED_BY_PATIENT',
+              },
+            },
+          },
+        ],
+      },
+    });
+
     const allReferredCases = rawReferredCases.map((c) =>
       sanitizeHospitalCaseForViewer(c as unknown as Record<string, unknown>)
     );
@@ -292,19 +309,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const admittedInpatients = rawReferredCases.filter(
-      (c) =>
-        c.status === 'IN_TREATMENT' &&
-        c.hospitalQuotes.some((q) => q.status === 'ACCEPTED_BY_PATIENT')
-    ).length;
-
     return apiSuccess({
       hospital,
       stats: {
         totalQuotes: quotes.length,
         acceptedQuotes: quotes.filter((q) => q.status === 'ACCEPTED_BY_PATIENT').length,
         pendingQuotes: quotes.filter((q) => q.status === 'SUBMITTED').length,
-        activeInpatients: admittedInpatients,
+        activeInpatients: admittedInpatientsCount,
         visaLettersIssued: visaLetters.length,
         grossHospitalBilled,
         commissionDueToMedroute: commissionDue,

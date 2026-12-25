@@ -6,8 +6,10 @@
 
 import { NextRequest } from 'next/server';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseFormData, parseJsonBody } from '@/lib/api/request';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { apiError, apiSuccess } from '@/lib/api/response';
+import { authorizeCaseClinicalAccess } from '@/lib/services/clinical-pathway.service';
 import {
   issueCaseDocument,
   listCaseDocuments,
@@ -46,7 +48,23 @@ export async function POST(
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
+    if (!['ADMIN', 'MANAGER', 'DOCTOR'].includes(authUser.role)) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Only clinical staff or admins can issue case documents',
+        403
+      );
+    }
+
     const { id: caseId } = await params;
+    const access = await authorizeCaseClinicalAccess(caseId, {
+      userId: authUser.userId,
+      role: authUser.role,
+    });
+    if (!access.ok) {
+      return apiError(access.code, access.message, access.status);
+    }
+
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
 
     let category: unknown;
@@ -54,7 +72,9 @@ export async function POST(
     let file: File | null = null;
 
     if (contentType.includes('multipart/form-data')) {
-      const formData = await request.formData();
+      const parsedForm = await parseFormData(request);
+      if (!parsedForm.ok) return parsedForm.response;
+      const formData = parsedForm.data;
       const rawFile = formData.get('file');
       file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
       const rawCategory = formData.get('category');
@@ -62,12 +82,10 @@ export async function POST(
       const rawNotes = formData.get('notes');
       notes = typeof rawNotes === 'string' ? rawNotes : undefined;
     } else {
-      const body = await request.json().catch(() => null);
-      if (!body || typeof body !== 'object') {
-        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid request body', 400);
-      }
-      category = body.category;
-      notes = body.notes;
+      const parsedBody = await parseJsonBody(request, 'Invalid request body');
+      if (!parsedBody.ok) return parsedBody.response;
+      category = parsedBody.data.category;
+      notes = parsedBody.data.notes;
     }
 
     const result = await issueCaseDocument({

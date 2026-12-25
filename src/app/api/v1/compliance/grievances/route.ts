@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -110,8 +111,16 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to file grievances', 403);
     }
 
-    const body = await request.json();
-    const { caseId, category, severity = 'MEDIUM', subject, description } = body;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
+    const { caseId, category, severity = 'MEDIUM', subject, description } = body as {
+      caseId?: string;
+      category?: unknown;
+      severity?: unknown;
+      subject?: unknown;
+      description?: unknown;
+    };
 
     const trimmedSubject = typeof subject === 'string' ? subject.trim() : '';
     const trimmedDescription = typeof description === 'string' ? description.trim() : '';
@@ -132,7 +141,7 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid grievance severity', 400);
     }
 
-    let patientId = body.patientId;
+    let patientId = typeof body.patientId === 'string' ? body.patientId : undefined;
     if (authUser!.role === 'PATIENT') {
       const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
       if (!patient) return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
@@ -252,10 +261,16 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Coordinator access required', 403);
     }
 
-    const body = await request.json();
-    const { id, status, resolutionNotes, actionType } = body;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { id, status, resolutionNotes, actionType } = parsedBody.data as {
+      id?: unknown;
+      status?: unknown;
+      resolutionNotes?: unknown;
+      actionType?: unknown;
+    };
 
-    if (!id) {
+    if (typeof id !== 'string' || !id.trim()) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Grievance record id is required', 400);
     }
 
@@ -351,9 +366,11 @@ export async function PUT(request: NextRequest) {
         updateData.acknowledgedAt = resolvedAt;
         updateData.acknowledgedBy = authUser!.email;
       }
-    } else if (status) {
+    } else if (status && !updateData.status) {
       updateData.status = status;
       if (trimmedResolutionNotes) updateData.resolutionNotes = trimmedResolutionNotes;
+    } else if (trimmedResolutionNotes) {
+      updateData.resolutionNotes = trimmedResolutionNotes;
     }
 
     const updated = await prisma.grievanceRecord.update({

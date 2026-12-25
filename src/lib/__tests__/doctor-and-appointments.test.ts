@@ -343,7 +343,7 @@ describe('Task 1: Doctor RBAC, Provisioning & Appointment Lifecycle', () => {
       userId: null,
       isActive: true,
     });
-    mockedPrisma.user.findUnique.mockResolvedValueOnce({ id: 'u-doc-taken', role: 'DOCTOR' });
+    mockedPrisma.user.findUnique.mockResolvedValueOnce({ id: 'u-doc-taken', role: 'DOCTOR', isActive: true });
     mockedPrisma.doctor.findFirst.mockResolvedValueOnce({ id: 'doc-other' });
 
     const conflictPutReq = new NextRequest('http://localhost/api/v1/admin/doctors', {

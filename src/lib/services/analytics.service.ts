@@ -428,6 +428,14 @@ export async function computePlatformAnalytics(
     };
   });
 
+  const aggAvgCommission =
+    typeof prisma?.hospital?.aggregate === 'function'
+      ? await prisma.hospital.aggregate({
+          _avg: { commissionRate: true },
+          where: { isActive: true },
+        })
+      : null;
+  const aggAvgValue = aggAvgCommission?._avg?.commissionRate;
   const hospitalsWithCommissionRate = hospitals.filter(
     (h) =>
       h.commissionRate !== null &&
@@ -435,13 +443,17 @@ export async function computePlatformAnalytics(
       Number.isFinite(Number(h.commissionRate))
   );
   const avgCommission =
-    hospitalsWithCommissionRate.length > 0
-      ? hospitalsWithCommissionRate.reduce((s, h) => s + Number(h.commissionRate), 0) /
-        hospitalsWithCommissionRate.length
-      : 0;
+    aggAvgCommission !== null
+      ? aggAvgValue !== null && aggAvgValue !== undefined && Number.isFinite(Number(aggAvgValue))
+        ? Number(aggAvgValue)
+        : 0
+      : hospitalsWithCommissionRate.length > 0
+        ? hospitalsWithCommissionRate.reduce((s, h) => s + Number(h.commissionRate), 0) /
+          hospitalsWithCommissionRate.length
+        : 0;
 
   const REPORTING_CURRENCY = 'USD';
-  const fxRates = await loadExchangeRates();
+  const fxRates = await loadExchangeRates(prisma, { useBaseRates: true });
 
   let totalInvoiced = 0;
   let totalCollected = 0;

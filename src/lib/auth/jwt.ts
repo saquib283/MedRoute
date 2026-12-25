@@ -69,6 +69,7 @@ export async function verifyAccessToken(
 ): Promise<AccessTokenPayload> {
   const { payload } = await jwtVerify(token, getAccessSecret(), {
     issuer: 'Afzal Healthcare',
+    algorithms: ['HS256'],
   });
   return payload as AccessTokenPayload;
 }
@@ -97,6 +98,7 @@ export async function verifyRefreshToken(
 ): Promise<RefreshTokenPayload> {
   const { payload } = await jwtVerify(token, getRefreshSecret(), {
     issuer: 'Afzal Healthcare',
+    algorithms: ['HS256'],
   });
   return payload as RefreshTokenPayload;
 }

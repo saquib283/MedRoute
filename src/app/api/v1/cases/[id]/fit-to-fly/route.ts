@@ -6,8 +6,10 @@
 
 import { NextRequest } from 'next/server';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseFormData, parseJsonBody } from '@/lib/api/request';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { apiError, apiSuccess } from '@/lib/api/response';
+import { authorizeCaseClinicalAccess } from '@/lib/services/clinical-pathway.service';
 import {
   getCaseFitToFly,
   upsertCaseFitToFly,
@@ -46,7 +48,23 @@ export async function PUT(
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
+    if (authUser.role !== 'DOCTOR' && authUser.role !== 'ADMIN') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Only the treating doctor or admin can certify Fit-to-Fly clearance',
+        403
+      );
+    }
+
     const { id: caseId } = await params;
+    const access = await authorizeCaseClinicalAccess(caseId, {
+      userId: authUser.userId,
+      role: authUser.role,
+    });
+    if (!access.ok) {
+      return apiError(access.code, access.message, access.status);
+    }
+
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
 
     let isCleared: unknown;
@@ -60,7 +78,9 @@ export async function PUT(
     let file: File | null = null;
 
     if (contentType.includes('multipart/form-data')) {
-      const formData = await request.formData();
+      const parsedForm = await parseFormData(request);
+      if (!parsedForm.ok) return parsedForm.response;
+      const formData = parsedForm.data;
       const rawCleared = formData.get('isCleared');
       if (rawCleared === 'true') isCleared = true;
       else if (rawCleared === 'false') isCleared = false;
@@ -104,10 +124,9 @@ export async function PUT(
       const rawFile = formData.get('file');
       file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
     } else {
-      const body = await request.json().catch(() => null);
-      if (!body || typeof body !== 'object') {
-        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid request body', 400);
-      }
+      const parsedBody = await parseJsonBody(request, 'Invalid request body');
+      if (!parsedBody.ok) return parsedBody.response;
+      const body = parsedBody.data;
       isCleared = body.isCleared;
       restrictions = body.restrictions;
       reEvalDate = body.reEvalDate;

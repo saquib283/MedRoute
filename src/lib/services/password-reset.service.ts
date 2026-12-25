@@ -8,20 +8,35 @@ import prisma from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { createSlidingWindowStore } from '@/lib/api/rate-limit';
 import { normalizeLocale, type AppLocale } from '@/i18n/config';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 3;
 const MAX_VERIFY_ATTEMPTS = 5;
+const WEBHOOK_TIMEOUT_MS = 8000;
+const MIN_REQUEST_RESPONSE_MS = 250;
 
-const rateLimitStore = new Map<string, number[]>();
+const rateLimitStore = createSlidingWindowStore({
+  pruneThreshold: 1000,
+  maxEntries: 5000,
+});
 
 /**
  * Clear the in-memory rate-limit store (for unit tests only).
  */
 export function resetRateLimitStoreForTests(): void {
-  rateLimitStore.clear();
+  rateLimitStore.reset();
+}
+
+async function waitForMinimumDuration(startedAtMs: number): Promise<void> {
+  if (process.env.NODE_ENV === 'test') return;
+  const elapsed = Date.now() - startedAtMs;
+  const remaining = MIN_REQUEST_RESPONSE_MS - elapsed;
+  if (remaining > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
 }
 
 function buildPasswordResetCopy(otp: string, locale: AppLocale) {
@@ -52,20 +67,41 @@ async function sendPasswordResetEmail(
   locale: AppLocale = 'en'
 ): Promise<void> {
   const { subject, message } = buildPasswordResetCopy(otp, locale);
-  const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL;
+  const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL?.trim();
   if (webhookUrl) {
-    await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        to: email,
-        otp,
-        locale,
-        subject,
-        message,
-        purpose: 'PASSWORD_RESET',
-      }),
+    const body = JSON.stringify({
+      to: email,
+      otp,
+      locale,
+      subject,
+      message,
+      purpose: 'PASSWORD_RESET',
     });
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const bearerToken = process.env.PASSWORD_RESET_WEBHOOK_TOKEN?.trim();
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    const hmacSecret = process.env.PASSWORD_RESET_WEBHOOK_SECRET?.trim();
+    if (hmacSecret) {
+      const signature = crypto
+        .createHmac('sha256', hmacSecret)
+        .update(body)
+        .digest('hex');
+      headers['X-Webhook-Signature'] = `sha256=${signature}`;
+    }
+
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers,
+      body,
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`Password reset webhook failed with HTTP ${res.status}`);
+    }
     return;
   }
 
@@ -78,6 +114,7 @@ async function sendPasswordResetEmail(
     console.error(
       '[CRITICAL][PasswordReset] PASSWORD_RESET_WEBHOOK_URL is not configured in production; OTP email was NOT dispatched!'
     );
+    throw new Error('PASSWORD_RESET_DELIVERY_UNCONFIGURED');
   }
 }
 
@@ -101,25 +138,37 @@ export function verifyResetOtpHash(userId: string, otp: string, expectedHash: st
 /**
  * Issue a 6-digit password reset OTP with uniform sliding-window rate limiting across all emails.
  */
-export async function requestPasswordResetOtp(email: string): Promise<{ rateLimited: boolean }> {
+export async function requestPasswordResetOtp(
+  email: string
+): Promise<{ rateLimited: boolean; deliveryUnavailable?: boolean }> {
+  const startedAtMs = Date.now();
   const normalizedEmail = email.toLowerCase().trim();
-  const now = Date.now();
-  const windowStart = now - RATE_WINDOW_MS;
 
-  const recentTimestamps = (rateLimitStore.get(normalizedEmail) ?? []).filter(
-    (timestamp) => timestamp > windowStart
+  // Fail closed in production BEFORE user lookup so missing webhook never leaks account existence
+  if (process.env.NODE_ENV === 'production' && !process.env.PASSWORD_RESET_WEBHOOK_URL?.trim()) {
+    console.error(
+      '[CRITICAL][PasswordReset] PASSWORD_RESET_WEBHOOK_URL is not configured in production; rejecting password reset request.'
+    );
+    return { rateLimited: false, deliveryUnavailable: true };
+  }
+
+  const windowStart = startedAtMs - RATE_WINDOW_MS;
+  const retryAfter = rateLimitStore.check(
+    normalizedEmail,
+    MAX_REQUESTS_PER_WINDOW,
+    RATE_WINDOW_MS,
+    startedAtMs
   );
 
-  if (recentTimestamps.length >= MAX_REQUESTS_PER_WINDOW) {
-    rateLimitStore.set(normalizedEmail, recentTimestamps);
+  if (retryAfter !== null) {
     return { rateLimited: true };
   }
 
-  recentTimestamps.push(now);
-  rateLimitStore.set(normalizedEmail, recentTimestamps);
-
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (!user || !user.isActive) {
+    // Perform dummy hash work and enforce uniform minimum duration to reduce timing enumeration
+    hashResetOtp('dummy-user-id', String(crypto.randomInt(100000, 1000000)));
+    await waitForMinimumDuration(startedAtMs);
     return { rateLimited: false };
   }
 
@@ -132,6 +181,8 @@ export async function requestPasswordResetOtp(email: string): Promise<{ rateLimi
 
   if (recentCount >= MAX_REQUESTS_PER_WINDOW) {
     // Return uniform non-rate-limited response so DB counts cannot leak account existence
+    hashResetOtp(user.id, String(crypto.randomInt(100000, 1000000)));
+    await waitForMinimumDuration(startedAtMs);
     return { rateLimited: false };
   }
 
@@ -147,7 +198,7 @@ export async function requestPasswordResetOtp(email: string): Promise<{ rateLimi
       data: {
         userId: user.id,
         otpHash,
-        expiresAt: new Date(now + OTP_TTL_MS),
+        expiresAt: new Date(startedAtMs + OTP_TTL_MS),
       },
     }),
   ]);
@@ -156,6 +207,7 @@ export async function requestPasswordResetOtp(email: string): Promise<{ rateLimi
     (user as { preferredLocale?: string | null }).preferredLocale
   );
   await sendPasswordResetEmail(user.email, otp, locale);
+  await waitForMinimumDuration(startedAtMs);
 
   return { rateLimited: false };
 }

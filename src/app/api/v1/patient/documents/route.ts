@@ -9,6 +9,7 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseFormData } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
@@ -38,6 +39,15 @@ function sanitizeUploadedFileName(rawName: string): string {
   return cleaned || 'document';
 }
 
+function stripInternalDocumentFields<T extends Record<string, unknown>>(
+  doc: T
+): Omit<T, 'storageKey' | 'verifiedBy'> {
+  const copy = { ...doc };
+  delete copy.storageKey;
+  delete copy.verifiedBy;
+  return copy as Omit<T, 'storageKey' | 'verifiedBy'>;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error } = requireAuth(request);
@@ -61,7 +71,11 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return apiSuccess({ documents });
+    return apiSuccess({
+      documents: documents.map((d) =>
+        stripInternalDocumentFields(d as unknown as Record<string, unknown>)
+      ),
+    });
   } catch (err) {
     console.error('[Patient Documents GET Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch documents', 500);
@@ -87,7 +101,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Parse form data
-    const formData = await request.formData();
+    const parsedForm = await parseFormData(request);
+    if (!parsedForm.ok) return parsedForm.response;
+    const formData = parsedForm.data;
     const rawFile = formData.get('file');
     const file = rawFile instanceof File ? rawFile : null;
     const rawCategory = formData.get('category');
@@ -181,7 +197,11 @@ export async function POST(request: NextRequest) {
       console.error('[Patient Documents POST Notification Error]', notifyErr);
     }
 
-    return apiSuccess({ document: updatedDocument });
+    return apiSuccess({
+      document: stripInternalDocumentFields(
+        updatedDocument as unknown as Record<string, unknown>
+      ),
+    });
   } catch (err) {
     console.error('[Patient Documents POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to upload document', 500);
@@ -233,15 +253,14 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Delete physical file on disk
-    await removeStoredFile(document.storageKey, document.fileUrl);
-
-    // Delete database record
+    // Delete database record first; only remove physical file after DB commit succeeds
     await prisma.document.delete({
       where: { id },
     });
 
-    void createAuditLog({
+    await removeStoredFile(document.storageKey, document.fileUrl);
+
+    await createAuditLog({
       actorId: authUser!.userId,
       action: AUDIT_ACTIONS.DELETE,
       entityType: 'Document',

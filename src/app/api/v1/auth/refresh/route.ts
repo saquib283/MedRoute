@@ -39,6 +39,10 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.TOKEN_INVALID, 'Invalid refresh token', 401);
     }
 
+    if (storedToken.userId !== payload.userId) {
+      return apiError(ERROR_CODES.TOKEN_INVALID, 'Invalid refresh token', 401);
+    }
+
     // Check if token has been revoked (reuse detection with short concurrent-tab grace window)
     if (storedToken.revokedAt) {
       if (Date.now() - storedToken.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS) {
@@ -74,6 +78,16 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.ACCOUNT_DISABLED, 'Account is disabled', 403);
     }
 
+    // Check System Maintenance Mode before revoking the old token so 503s never destroy valid sessions
+    const { checkMaintenanceActive } = await import('@/lib/services/system-settings.service');
+    if (await checkMaintenanceActive(storedToken.user.role)) {
+      return apiError(
+        ERROR_CODES.MAINTENANCE_MODE,
+        'System is currently undergoing scheduled maintenance. Please try again later.',
+        503
+      );
+    }
+
     // Atomically revoke old token to avoid false-positive reuse on concurrent refreshes
     const revokeResult = await prisma.refreshToken.updateMany({
       where: { id: storedToken.id, revokedAt: null },
@@ -84,16 +98,6 @@ export async function POST(request: NextRequest) {
         ERROR_CODES.REFRESH_TOKEN_EXPIRED,
         'Refresh token already rotated. Please retry with the latest session.',
         401
-      );
-    }
-
-    // Check System Maintenance Mode
-    const { checkMaintenanceActive } = await import('@/lib/services/system-settings.service');
-    if (await checkMaintenanceActive(storedToken.user.role)) {
-      return apiError(
-        ERROR_CODES.MAINTENANCE_MODE,
-        'System is currently undergoing scheduled maintenance. Please try again later.',
-        503
       );
     }
 

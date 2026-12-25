@@ -140,6 +140,48 @@ class TreatmentPlanAlreadyAcceptedError extends Error {
   }
 }
 
+class TreatmentPlanUnavailableError extends Error {
+  constructor(message = 'Treatment plan must be published with a positive cost estimate before acceptance') {
+    super(message);
+    this.name = 'TreatmentPlanUnavailableError';
+  }
+}
+
+class TreatmentPlanRevisionConflictError extends Error {
+  constructor() {
+    super('Treatment plan was revised; please review the latest version before accepting');
+    this.name = 'TreatmentPlanRevisionConflictError';
+  }
+}
+
+class ClosedCaseError extends Error {
+  constructor() {
+    super('Cannot accept treatment plan on a closed case');
+    this.name = 'ClosedCaseError';
+  }
+}
+
+class CaseNotFoundError extends Error {
+  constructor() {
+    super('Case not found');
+    this.name = 'CaseNotFoundError';
+  }
+}
+
+function isVerificationCodeUniqueError(err: unknown): boolean {
+  const e = err as { code?: unknown; meta?: { target?: unknown } } | null;
+  if (e?.code !== 'P2002') return false;
+  const rawTarget = e.meta?.target;
+  const target = Array.isArray(rawTarget)
+    ? rawTarget.join(',')
+    : String(rawTarget ?? '');
+  return (
+    !target ||
+    target.includes('verification_code') ||
+    target.includes('verificationCode')
+  );
+}
+
 async function runInTransaction<T>(fn: (tx: typeof prisma) => Promise<T>): Promise<T> {
   if (typeof prisma.$transaction === 'function') {
     let callbackInvoked = false;
@@ -1178,12 +1220,13 @@ export async function acceptCaseTreatmentPlan(params: {
   }
 
   const hasPublishedAt = Boolean(existingPlan.publishedAt);
-  const hasPositiveCost = Number(existingPlan.estimatedCostUsd ?? 0) > 0;
-  if (!hasPublishedAt && !hasPositiveCost) {
+  const existingCost = Number(existingPlan.estimatedCostUsd ?? 0);
+  const hasPositiveCost = Number.isFinite(existingCost) && existingCost > 0;
+  if (!hasPublishedAt || !hasPositiveCost) {
     return {
       ok: false,
       code: ERROR_CODES.BAD_REQUEST,
-      message: 'Treatment plan must be published with a cost estimate before acceptance',
+      message: 'Treatment plan must be published with a positive cost estimate before acceptance',
       status: 400,
     };
   }
@@ -1202,7 +1245,15 @@ export async function acceptCaseTreatmentPlan(params: {
   const signerFullName = parsed.data.signerFullName || null;
   const effectiveSignerName =
     signerFullName || access.targetCase.patient.user?.fullName || 'Patient';
-  const updatedPlan: TreatmentPlanPayload = {
+
+  const preConfirmStatuses = new Set<string>([
+    'INQUIRY_RECEIVED',
+    'UNDER_REVIEW',
+    'PRE_OP_CLEARANCE',
+  ]);
+
+  let verificationCode: string | null = null;
+  let updatedPlan: TreatmentPlanPayload = {
     ...existingPlan,
     consentAcceptedAt,
     consentAcceptedBy: params.actor.userId,
@@ -1211,168 +1262,269 @@ export async function acceptCaseTreatmentPlan(params: {
     rejectedBy: null,
     rejectionReason: null,
   };
-
-  const preConfirmStatuses = new Set<string>([
-    'INQUIRY_RECEIVED',
-    'UNDER_REVIEW',
-    'PRE_OP_CLEARANCE',
-  ]);
-  const nextStatus: CaseStatus = preConfirmStatuses.has(access.targetCase.status)
+  let nextStatus: CaseStatus = preConfirmStatuses.has(access.targetCase.status)
     ? 'PLAN_CONFIRMED'
     : access.targetCase.status;
 
-  let verificationCode: string | null = null;
-  try {
-    await runInTransaction(async (tx) => {
-      if (tx !== prisma && tx.case?.findUnique) {
-        if (typeof tx.$queryRaw === 'function') {
-          await tx.$queryRaw`SELECT id FROM cases WHERE id = ${params.caseId} FOR UPDATE`;
-        }
-        const latestCase = await tx.case.findUnique({
-          where: { id: params.caseId },
-          select: { treatmentPlan: true, status: true },
-        });
-        const latestPlan = parseStoredTreatmentPlan(latestCase?.treatmentPlan);
-        if (latestPlan?.consentAcceptedAt) {
-          throw new TreatmentPlanAlreadyAcceptedError();
-        }
-      }
+  let committed = false;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let attemptVerificationCode: string | null = null;
+    let attemptUpdatedPlan: TreatmentPlanPayload = updatedPlan;
+    let attemptNextStatus: CaseStatus = nextStatus;
+    try {
+      await runInTransaction(async (tx) => {
+        let effectivePlan: TreatmentPlanPayload = existingPlan;
+        let effectiveCaseStatus: CaseStatus = access.targetCase.status;
 
-      await tx.case.update({
-        where: { id: params.caseId },
-        data: {
-          treatmentPlan: updatedPlan as unknown as Prisma.InputJsonValue,
-          status: nextStatus,
-          ...(hasPositiveCost ? { totalEstimatedCost: Number(existingPlan.estimatedCostUsd) } : {}),
-        },
+        if (tx !== prisma && tx.case?.findUnique) {
+          if (typeof tx.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM cases WHERE id = ${params.caseId} FOR UPDATE`;
+          }
+          const latestCase = await tx.case.findUnique({
+            where: { id: params.caseId },
+            select: { treatmentPlan: true, status: true },
+          });
+          if (!latestCase) {
+            throw new CaseNotFoundError();
+          }
+          if (latestCase.status === 'CLOSED') {
+            throw new ClosedCaseError();
+          }
+          const latestPlan = parseStoredTreatmentPlan(latestCase.treatmentPlan);
+          if (!latestPlan || !latestPlan.procedureName) {
+            throw new TreatmentPlanUnavailableError(
+              'No published treatment plan is available for acceptance on this case'
+            );
+          }
+          const latestCost = Number(latestPlan.estimatedCostUsd ?? 0);
+          if (!latestPlan.publishedAt || !Number.isFinite(latestCost) || latestCost <= 0) {
+            throw new TreatmentPlanUnavailableError();
+          }
+          if (
+            latestPlan.publishedAt !== existingPlan.publishedAt ||
+            latestCost !== existingCost ||
+            (latestPlan.currency || 'USD') !== (existingPlan.currency || 'USD') ||
+            latestPlan.procedureName !== existingPlan.procedureName
+          ) {
+            throw new TreatmentPlanRevisionConflictError();
+          }
+          if (latestPlan.consentAcceptedAt) {
+            throw new TreatmentPlanAlreadyAcceptedError();
+          }
+          effectivePlan = latestPlan;
+          effectiveCaseStatus = latestCase.status;
+        }
+
+        const effectiveCost = Number(effectivePlan.estimatedCostUsd ?? 0);
+        const effectiveCurrency = effectivePlan.currency || 'USD';
+        attemptUpdatedPlan = {
+          ...effectivePlan,
+          consentAcceptedAt,
+          consentAcceptedBy: params.actor.userId,
+          signerFullName,
+          rejectedAt: null,
+          rejectedBy: null,
+          rejectionReason: null,
+        };
+        attemptNextStatus = preConfirmStatuses.has(effectiveCaseStatus)
+          ? 'PLAN_CONFIRMED'
+          : effectiveCaseStatus;
+
+        await tx.case.update({
+          where: { id: params.caseId },
+          data: {
+            treatmentPlan: attemptUpdatedPlan as unknown as Prisma.InputJsonValue,
+            status: attemptNextStatus,
+            totalEstimatedCost: effectiveCost,
+          },
+        });
+
+        if (tx.legalConsent?.create) {
+          attemptVerificationCode = generateVerificationCode('MR-PROOF');
+          const statement = generateTreatmentPlanConsentStatement({
+            signerFullName: effectiveSignerName,
+            planTitle: attemptUpdatedPlan.procedureName,
+            totalEstimatedCost: effectiveCost,
+            currency: effectiveCurrency,
+            hospitalName: access.targetCase.hospital?.name,
+          });
+          const documentHash = computeSha256({
+            caseId: params.caseId,
+            diagnosis: attemptUpdatedPlan.diagnosis,
+            procedureName: attemptUpdatedPlan.procedureName,
+            estimatedCostUsd: effectiveCost,
+            currency: effectiveCurrency,
+            hospitalLosDays: attemptUpdatedPlan.hospitalLosDays,
+            recoveryStayDays: attemptUpdatedPlan.recoveryStayDays,
+            signerFullName: effectiveSignerName,
+            signedAt: consentAcceptedAt,
+          });
+
+          await tx.legalConsent.create({
+            data: {
+              verificationCode: attemptVerificationCode,
+              consentType: 'TREATMENT_PLAN_ACCEPTANCE',
+              caseId: params.caseId,
+              patientId: access.targetCase.patientId,
+              entityType: 'CaseTreatmentPlan',
+              entityId: params.caseId,
+              documentHash,
+              signerFullName: effectiveSignerName,
+              signerEmail: access.targetCase.patient.user?.email || '',
+              signerRole: 'PATIENT',
+              statement,
+              metadata: {
+                diagnosis: attemptUpdatedPlan.diagnosis,
+                procedureName: attemptUpdatedPlan.procedureName,
+                estimatedCostUsd: effectiveCost,
+                currency: effectiveCurrency,
+                hospitalLosDays: attemptUpdatedPlan.hospitalLosDays,
+                recoveryStayDays: attemptUpdatedPlan.recoveryStayDays,
+                publishedAt: effectivePlan.publishedAt ?? null,
+              },
+              ipAddress: params.actor.ipAddress || null,
+              signedAt: now,
+            },
+          });
+        }
+
+        if (
+          tx.treatmentPlan?.findFirst &&
+          tx.treatmentPlan?.update &&
+          tx.treatmentPlan?.create
+        ) {
+          const latestRelPlan = await tx.treatmentPlan.findFirst({
+            where: { caseId: params.caseId },
+            orderBy: { updatedAt: 'desc' },
+          });
+          if (latestRelPlan && latestRelPlan.status !== 'ACCEPTED') {
+            await tx.treatmentPlan.update({
+              where: { id: latestRelPlan.id },
+              data: {
+                status: 'ACCEPTED',
+                respondedAt: now,
+                patientNotes: parsed.data.patientNotes?.trim() || null,
+                totalEstimatedCost: effectiveCost,
+              },
+            });
+          } else if (!latestRelPlan) {
+            const totalDays =
+              attemptUpdatedPlan.hospitalLosDays + attemptUpdatedPlan.recoveryStayDays;
+            await tx.treatmentPlan.create({
+              data: {
+                caseId: params.caseId,
+                createdBy: effectivePlan.publishedBy || params.actor.userId,
+                title: attemptUpdatedPlan.procedureName,
+                description:
+                  attemptUpdatedPlan.doctorOpinionNotes || attemptUpdatedPlan.diagnosis,
+                status: 'ACCEPTED',
+                totalEstimatedCost: effectiveCost,
+                estimatedDuration: `${totalDays} days`,
+                estimatedHospitalStay: `${attemptUpdatedPlan.hospitalLosDays} days`,
+                estimatedRecovery: `${attemptUpdatedPlan.recoveryStayDays} days`,
+                patientNotes: parsed.data.patientNotes?.trim() || null,
+                sentAt: effectivePlan.publishedAt
+                  ? new Date(effectivePlan.publishedAt)
+                  : now,
+                respondedAt: now,
+              },
+            });
+          }
+        }
+
+        if (tx.clinicalStep?.updateMany) {
+          await tx.clinicalStep.updateMany({
+            where: {
+              caseId: params.caseId,
+              actionType: 'ISSUE_PROFORMA',
+              status: { not: 'COMPLETED' },
+            },
+            data: {
+              status: 'COMPLETED',
+              completedAt: now,
+            },
+          });
+          await tx.clinicalStep.updateMany({
+            where: {
+              caseId: params.caseId,
+              actionType: 'ISSUE_VIL',
+              status: 'PENDING',
+            },
+            data: {
+              status: 'IN_PROGRESS',
+            },
+          });
+        }
       });
 
-      if (tx.legalConsent?.create) {
-        verificationCode = generateVerificationCode('MR-PROOF');
-        const currency = updatedPlan.currency || 'USD';
-        const estimatedCost = Number(updatedPlan.estimatedCostUsd ?? 0);
-        const statement = generateTreatmentPlanConsentStatement({
-          signerFullName: effectiveSignerName,
-          planTitle: updatedPlan.procedureName,
-          totalEstimatedCost: estimatedCost,
-          currency,
-          hospitalName: access.targetCase.hospital?.name,
-        });
-        const documentHash = computeSha256({
-          caseId: params.caseId,
-          diagnosis: updatedPlan.diagnosis,
-          procedureName: updatedPlan.procedureName,
-          estimatedCostUsd: estimatedCost,
-          currency,
-          hospitalLosDays: updatedPlan.hospitalLosDays,
-          recoveryStayDays: updatedPlan.recoveryStayDays,
-          signerFullName: effectiveSignerName,
-          signedAt: consentAcceptedAt,
-        });
-
-        await tx.legalConsent.create({
-          data: {
-            verificationCode,
-            consentType: 'TREATMENT_PLAN_ACCEPTANCE',
-            caseId: params.caseId,
-            patientId: access.targetCase.patientId,
-            entityType: 'CaseTreatmentPlan',
-            entityId: params.caseId,
-            documentHash,
-            signerFullName: effectiveSignerName,
-            signerEmail: access.targetCase.patient.user?.email || '',
-            signerRole: 'PATIENT',
-            statement,
-            metadata: {
-              diagnosis: updatedPlan.diagnosis,
-              procedureName: updatedPlan.procedureName,
-              estimatedCostUsd: estimatedCost,
-              currency,
-              hospitalLosDays: updatedPlan.hospitalLosDays,
-              recoveryStayDays: updatedPlan.recoveryStayDays,
-              publishedAt: existingPlan.publishedAt ?? null,
-            },
-            ipAddress: params.actor.ipAddress || null,
-            signedAt: now,
-          },
-        });
+      verificationCode = attemptVerificationCode;
+      updatedPlan = attemptUpdatedPlan;
+      nextStatus = attemptNextStatus;
+      committed = true;
+      break;
+    } catch (err) {
+      if (err instanceof CaseNotFoundError) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CASE_NOT_FOUND,
+          message: err.message,
+          status: 404,
+        };
       }
-
-      if (
-        tx.treatmentPlan?.findFirst &&
-        tx.treatmentPlan?.update &&
-        tx.treatmentPlan?.create
-      ) {
-        const latestRelPlan = await tx.treatmentPlan.findFirst({
-          where: { caseId: params.caseId },
-          orderBy: { updatedAt: 'desc' },
-        });
-        const estimatedCost = Number(updatedPlan.estimatedCostUsd ?? 0);
-        if (latestRelPlan && latestRelPlan.status !== 'ACCEPTED') {
-          await tx.treatmentPlan.update({
-            where: { id: latestRelPlan.id },
-            data: {
-              status: 'ACCEPTED',
-              respondedAt: now,
-              patientNotes: parsed.data.patientNotes?.trim() || null,
-              ...(hasPositiveCost ? { totalEstimatedCost: estimatedCost } : {}),
-            },
-          });
-        } else if (!latestRelPlan) {
-          const totalDays = updatedPlan.hospitalLosDays + updatedPlan.recoveryStayDays;
-          await tx.treatmentPlan.create({
-            data: {
-              caseId: params.caseId,
-              createdBy: existingPlan.publishedBy || params.actor.userId,
-              title: updatedPlan.procedureName,
-              description: updatedPlan.doctorOpinionNotes || updatedPlan.diagnosis,
-              status: 'ACCEPTED',
-              totalEstimatedCost: estimatedCost,
-              estimatedDuration: `${totalDays} days`,
-              estimatedHospitalStay: `${updatedPlan.hospitalLosDays} days`,
-              estimatedRecovery: `${updatedPlan.recoveryStayDays} days`,
-              patientNotes: parsed.data.patientNotes?.trim() || null,
-              sentAt: existingPlan.publishedAt ? new Date(existingPlan.publishedAt) : now,
-              respondedAt: now,
-            },
-          });
-        }
+      if (err instanceof ClosedCaseError) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CASE_ALREADY_CLOSED,
+          message: err.message,
+          status: 400,
+        };
       }
-
-      if (tx.clinicalStep?.updateMany) {
-        await tx.clinicalStep.updateMany({
-          where: {
-            caseId: params.caseId,
-            actionType: 'ISSUE_PROFORMA',
-            status: { not: 'COMPLETED' },
-          },
-          data: {
-            status: 'COMPLETED',
-            completedAt: now,
-          },
-        });
-        await tx.clinicalStep.updateMany({
-          where: {
-            caseId: params.caseId,
-            actionType: 'ISSUE_VIL',
-            status: 'PENDING',
-          },
-          data: {
-            status: 'IN_PROGRESS',
-          },
-        });
+      if (err instanceof TreatmentPlanUnavailableError) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: err.message,
+          status: 400,
+        };
       }
-    });
-  } catch (err) {
-    if (err instanceof TreatmentPlanAlreadyAcceptedError) {
-      return {
-        ok: false,
-        code: ERROR_CODES.CONFLICT,
-        message: 'Treatment plan has already been accepted',
-        status: 409,
-      };
+      if (err instanceof TreatmentPlanRevisionConflictError) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CONFLICT,
+          message: err.message,
+          status: 409,
+        };
+      }
+      if (err instanceof TreatmentPlanAlreadyAcceptedError) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CONFLICT,
+          message: 'Treatment plan has already been accepted',
+          status: 409,
+        };
+      }
+      if (isVerificationCodeUniqueError(err) && attempt < 4) {
+        continue;
+      }
+      if (isVerificationCodeUniqueError(err)) {
+        return {
+          ok: false,
+          code: ERROR_CODES.CONFLICT,
+          message: 'Unable to allocate a unique consent verification code; please retry',
+          status: 409,
+        };
+      }
+      throw err;
     }
-    throw err;
+  }
+
+  if (!committed) {
+    return {
+      ok: false,
+      code: ERROR_CODES.CONFLICT,
+      message: 'Unable to finalize treatment plan acceptance; please retry',
+      status: 409,
+    };
   }
 
   const fallbackSteps = access.targetCase.clinicalSteps.map((step) => {

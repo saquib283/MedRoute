@@ -3,12 +3,24 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { maskPlainDocumentNumber } from '@/lib/hotel/hotel-scope';
 import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
 import {
   formatTravelLogisticsForViewer,
   maskVisaAssistancePassports,
   safeDecryptString,
 } from '@/lib/services/phi.service';
+
+function sanitizePatientTravelLogistics(raw: unknown) {
+  const formatted = formatTravelLogisticsForViewer(raw, { maskPassport: true });
+  if (!formatted) return formatted;
+  return {
+    ...formatted,
+    ...(typeof formatted.visaNumber === 'string' && formatted.visaNumber
+      ? { visaNumber: maskPlainDocumentNumber(formatted.visaNumber) }
+      : {}),
+  };
+}
 
 /** Patient reads their complete journey data in one call */
 export async function GET(request: NextRequest) {
@@ -20,15 +32,36 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
     }
 
-    const patient = await prisma.patient.findUnique({ where: { userId: authUser!.userId } });
+    const patient = await prisma.patient.findUnique({
+      where: { userId: authUser!.userId },
+      select: { id: true },
+    });
     if (!patient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
     }
 
-    // Get all cases for patient with journey data (excluding DRAFT plans/invoices and internal margins/raw encrypted ePHI)
+    // Explicit patient-safe projections: exclude DRAFT plans/invoices, internal IDs, costs, margins, and markers
     const cases = await prisma.case.findMany({
       where: { patientId: patient.id },
-      include: {
+      select: {
+        id: true,
+        patientId: true,
+        hospitalId: true,
+        primaryDoctorId: true,
+        status: true,
+        notes: true,
+        isUrgent: true,
+        arrivalDate: true,
+        departureDate: true,
+        totalEstimatedCost: true,
+        estimatedCostCurrency: true,
+        totalBilledAmount: true,
+        totalPaidAmount: true,
+        treatmentPlan: true,
+        travelLogistics: true,
+        postReturnFollowUps: true,
+        createdAt: true,
+        lastUpdatedAt: true,
         manager: { select: { fullName: true, email: true, phone: true } },
         hospital: { select: { id: true, name: true, city: true } },
         primaryDoctor: {
@@ -39,14 +72,74 @@ export async function GET(request: NextRequest) {
           },
         },
         clinicalSteps: {
+          select: {
+            id: true,
+            caseId: true,
+            stageName: true,
+            stageOrder: true,
+            stepOrder: true,
+            title: true,
+            category: true,
+            status: true,
+            decisionBranch: true,
+            doctorNotes: true,
+            actionType: true,
+            requiredRole: true,
+            actionUrl: true,
+            completedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
           orderBy: [{ stageOrder: 'asc' }, { stepOrder: 'asc' }],
         },
-        fitToFlyClearance: true,
+        fitToFlyClearance: {
+          select: {
+            id: true,
+            caseId: true,
+            isCleared: true,
+            clearanceDate: true,
+            restrictions: true,
+            reEvalDate: true,
+            checklist: true,
+            ssrCode: true,
+            requiresMedif: true,
+            flightNumber: true,
+            departureDate: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
         treatmentPlans: {
           where: { status: { not: 'DRAFT' } },
-          include: {
+          select: {
+            id: true,
+            caseId: true,
+            title: true,
+            description: true,
+            status: true,
+            totalEstimatedCost: true,
+            estimatedDuration: true,
+            estimatedHospitalStay: true,
+            estimatedRecovery: true,
+            patientNotes: true,
+            sentAt: true,
+            respondedAt: true,
+            createdAt: true,
+            updatedAt: true,
             items: {
-              include: {
+              select: {
+                id: true,
+                treatmentPlanId: true,
+                hospitalId: true,
+                doctorId: true,
+                itemType: true,
+                description: true,
+                quantity: true,
+                unitCost: true,
+                totalCost: true,
+                notes: true,
+                sortOrder: true,
+                createdAt: true,
                 hospital: { select: { name: true, city: true } },
                 doctor: { select: { fullName: true } },
               },
@@ -57,11 +150,54 @@ export async function GET(request: NextRequest) {
           take: 1,
         },
         visaAssistances: {
+          select: {
+            id: true,
+            caseId: true,
+            hospitalId: true,
+            status: true,
+            patientFullName: true,
+            passportNumber: true,
+            nationality: true,
+            treatmentDescription: true,
+            estimatedArrival: true,
+            estimatedDeparture: true,
+            invitationLetterUrl: true,
+            frroRequired: true,
+            frroRegistered: true,
+            attendantCount: true,
+            attendantDetails: true,
+            notes: true,
+            requestedAt: true,
+            generatedAt: true,
+            sentAt: true,
+            createdAt: true,
+            updatedAt: true,
+            hospital: { select: { name: true } },
+          },
           orderBy: { createdAt: 'desc' },
           take: 1,
-          include: { hospital: { select: { name: true } } },
         },
-        transferBookings: { orderBy: { scheduledAt: 'asc' } },
+        transferBookings: {
+          select: {
+            id: true,
+            caseId: true,
+            transferType: true,
+            status: true,
+            scheduledAt: true,
+            pickupLocation: true,
+            dropLocation: true,
+            vehicleType: true,
+            driverName: true,
+            driverPhone: true,
+            passengerCount: true,
+            specialRequests: true,
+            notes: true,
+            completedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+          orderBy: { scheduledAt: 'asc' },
+        },
         hotelBookings: {
           select: {
             id: true,
@@ -83,24 +219,114 @@ export async function GET(request: NextRequest) {
           orderBy: { checkInDate: 'asc' },
         },
         appointments: {
-          include: {
+          select: {
+            id: true,
+            caseId: true,
+            patientId: true,
+            hospitalId: true,
+            doctorId: true,
+            appointmentType: true,
+            mode: true,
+            meetingUrl: true,
+            meetingProvider: true,
+            interpreterLanguage: true,
+            scheduledAt: true,
+            status: true,
+            cancellationReason: true,
+            clinicalNotes: true,
+            createdAt: true,
+            updatedAt: true,
             hospital: { select: { name: true, city: true } },
             doctor: { select: { fullName: true, specialisation: { select: { name: true } } } },
           },
           orderBy: { scheduledAt: 'asc' },
         },
         dischargeSummaries: {
-          include: { doctor: { select: { fullName: true } } },
+          select: {
+            id: true,
+            caseId: true,
+            doctorId: true,
+            admissionDate: true,
+            dischargeDate: true,
+            diagnosis: true,
+            procedurePerformed: true,
+            findings: true,
+            conditionAtDischarge: true,
+            dischargeMedications: true,
+            dietaryInstructions: true,
+            activityRestrictions: true,
+            woundCareInstructions: true,
+            warningSignsToWatch: true,
+            nextReviewDate: true,
+            followUpInstructions: true,
+            fitToTravel: true,
+            fitToTravelDate: true,
+            createdAt: true,
+            updatedAt: true,
+            doctor: { select: { fullName: true } },
+          },
           orderBy: { dischargeDate: 'desc' },
           take: 1,
         },
         followUps: {
-          include: { doctor: { select: { fullName: true } } },
+          select: {
+            id: true,
+            caseId: true,
+            doctorId: true,
+            followUpType: true,
+            status: true,
+            scheduledAt: true,
+            completedAt: true,
+            notes: true,
+            vitalSigns: true,
+            patientFeedback: true,
+            meetingLink: true,
+            createdAt: true,
+            updatedAt: true,
+            doctor: { select: { fullName: true } },
+          },
           orderBy: { scheduledAt: 'asc' },
         },
         invoices: {
           where: { status: { not: 'DRAFT' } },
-          include: { payments: true },
+          select: {
+            id: true,
+            caseId: true,
+            hospitalId: true,
+            hotelId: true,
+            quoteId: true,
+            invoiceNumber: true,
+            invoiceType: true,
+            status: true,
+            subtotal: true,
+            taxRate: true,
+            taxAmount: true,
+            milestoneName: true,
+            installmentNumber: true,
+            totalInstallments: true,
+            totalAmount: true,
+            paidAmount: true,
+            balanceDue: true,
+            currency: true,
+            notes: true,
+            dueDate: true,
+            issuedAt: true,
+            createdAt: true,
+            updatedAt: true,
+            payments: {
+              select: {
+                id: true,
+                invoiceId: true,
+                amount: true,
+                paymentMethod: true,
+                referenceNo: true,
+                isSimulated: true,
+                paidAt: true,
+                notes: true,
+                createdAt: true,
+              },
+            },
+          },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -109,8 +335,9 @@ export async function GET(request: NextRequest) {
 
     const sanitizedCases = cases.map((c) => ({
       ...c,
+      notes: c.notes ? safeDecryptString(c.notes) : c.notes,
       travelLogistics: c.travelLogistics
-        ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
+        ? sanitizePatientTravelLogistics(c.travelLogistics)
         : c.travelLogistics,
       visaAssistances: c.visaAssistances.map((v) =>
         maskVisaAssistancePassports(v as unknown as Record<string, unknown>)

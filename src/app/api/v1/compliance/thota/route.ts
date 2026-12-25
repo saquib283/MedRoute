@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
@@ -9,7 +10,6 @@ import { encrypt } from '@/lib/auth/crypto';
 import { maskPassportNumber } from '@/lib/services/phi.service';
 import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 
-const VALID_THOTA_STATUSES = new Set<string>(Object.values(TransplantApprovalStatus));
 const ADMIN_FINAL_THOTA_STATUSES = new Set<string>(['APPROVED_NOC_ISSUED', 'REJECTED']);
 const VERIFICATION_STAMP_STATUSES = new Set<string>([
   'EMBASSY_VERIFIED',
@@ -17,27 +17,116 @@ const VERIFICATION_STAMP_STATUSES = new Set<string>([
   'REJECTED',
 ]);
 const ALLOWED_THOTA_TRANSITIONS: Record<string, ReadonlySet<string>> = {
-  DOCS_PENDING: new Set([
-    'DOCS_PENDING',
-    'EMBASSY_VERIFIED',
-    'COMMITTEE_SCHEDULED',
-    'APPROVED_NOC_ISSUED',
-    'REJECTED',
-  ]),
-  EMBASSY_VERIFIED: new Set([
-    'EMBASSY_VERIFIED',
-    'COMMITTEE_SCHEDULED',
-    'APPROVED_NOC_ISSUED',
-    'REJECTED',
-  ]),
-  COMMITTEE_SCHEDULED: new Set([
-    'COMMITTEE_SCHEDULED',
-    'APPROVED_NOC_ISSUED',
-    'REJECTED',
-  ]),
+  DOCS_PENDING: new Set(['DOCS_PENDING', 'EMBASSY_VERIFIED', 'REJECTED']),
+  EMBASSY_VERIFIED: new Set(['EMBASSY_VERIFIED', 'COMMITTEE_SCHEDULED', 'REJECTED']),
+  COMMITTEE_SCHEDULED: new Set(['COMMITTEE_SCHEDULED', 'APPROVED_NOC_ISSUED', 'REJECTED']),
   APPROVED_NOC_ISSUED: new Set(['APPROVED_NOC_ISSUED']),
   REJECTED: new Set(['REJECTED']),
 };
+
+const optionalSafeUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, 'THOTA document URL is too long')
+  .nullable()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null))
+  .refine((val) => !val || isSafeHttpUrl(val), {
+    message: 'THOTA document URLs must use http:// or https://',
+  });
+
+const optionalAdultAgeSchema = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined || val === null) return null;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed) return null;
+      if (!/^\d+$/.test(trimmed)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'donorAge must be a valid adult integer age (18 or older)',
+        });
+        return z.NEVER;
+      }
+      const parsed = Number.parseInt(trimmed, 10);
+      if (parsed < 18 || parsed > 120) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'donorAge must be a valid adult integer age (18 or older)',
+        });
+        return z.NEVER;
+      }
+      return parsed;
+    }
+    if (!Number.isInteger(val) || val < 18 || val > 120) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'donorAge must be a valid adult integer age (18 or older)',
+      });
+      return z.NEVER;
+    }
+    return val;
+  });
+
+const createThotaSchema = z.object({
+  caseId: z.string().trim().min(1, 'Missing mandatory THOTA statutory donor fields').max(128),
+  organType: z.string().trim().min(1, 'Missing mandatory THOTA statutory donor fields').max(80),
+  donorFullName: z.string().trim().min(1, 'Missing mandatory THOTA statutory donor fields').max(160),
+  donorNationality: z.string().trim().min(1, 'Missing mandatory THOTA statutory donor fields').max(100),
+  donorPassport: z.string().trim().min(3, 'donorPassport must be a valid string').max(64),
+  donorRelation: z.string().trim().min(1, 'Missing mandatory THOTA statutory donor fields').max(80),
+  donorAge: optionalAdultAgeSchema,
+  form21EmbassyNocUrl: optionalSafeUrlSchema,
+  form11JointApplicationUrl: optionalSafeUrlSchema,
+  dnaTissueTypingReportUrl: optionalSafeUrlSchema,
+  notarizedAffidavitUrl: optionalSafeUrlSchema,
+});
+
+const optionalDateStringSchema = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    if (val === null || val === '') return null;
+    const parsed = new Date(val);
+    if (Number.isNaN(parsed.getTime())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Invalid committeeMeetingDate',
+      });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+const updateThotaSchema = z.object({
+  id: z.string().trim().min(1, 'Record id and approvalStatus are required').max(128),
+  approvalStatus: z.nativeEnum(TransplantApprovalStatus, {
+    message: 'Invalid THOTA approval status',
+  }),
+  committeeMeetingDate: optionalDateStringSchema,
+  committeeNocNumber: z.string().trim().max(120).nullable().optional(),
+  committeeDecisionNotes: z.string().trim().max(4000).nullable().optional(),
+});
+
+class ThotaDomainError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+    this.name = 'ThotaDomainError';
+  }
+}
+
+function isPrismaUniqueConflict(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'P2002';
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -96,7 +185,20 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Coordinator access required to file THOTA records', 403);
     }
 
-    const body = await request.json();
+    const rawBody = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== 'object') {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+
+    const parsed = createThotaSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        parsed.error.issues[0]?.message || 'Invalid THOTA compliance payload',
+        400
+      );
+    }
+
     const {
       caseId,
       organType,
@@ -104,136 +206,115 @@ export async function POST(request: NextRequest) {
       donorNationality,
       donorPassport,
       donorRelation,
-      donorAge,
-      form21EmbassyNocUrl,
-      form11JointApplicationUrl,
-      dnaTissueTypingReportUrl,
-      notarizedAffidavitUrl,
-    } = body;
+      donorAge: parsedDonorAge,
+      form21EmbassyNocUrl: normalizedForm21,
+      form11JointApplicationUrl: normalizedForm11,
+      dnaTissueTypingReportUrl: normalizedDna,
+      notarizedAffidavitUrl: normalizedAffidavit,
+    } = parsed.data;
 
-    if (!caseId || !organType || !donorFullName || !donorNationality || !donorPassport || !donorRelation) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Missing mandatory THOTA statutory donor fields', 400);
-    }
-
-    let parsedDonorAge: number | null = null;
-    if (donorAge !== undefined && donorAge !== null && String(donorAge).trim() !== '') {
-      const ageNum = Number(donorAge);
-      if (!Number.isInteger(ageNum) || ageNum < 18 || ageNum > 120) {
-        return apiError(
-          ERROR_CODES.BAD_REQUEST,
-          'donorAge must be a valid adult integer age (18 or older)',
-          400
-        );
-      }
-      parsedDonorAge = ageNum;
-    }
-
-    const urlFields = [
-      form21EmbassyNocUrl,
-      form11JointApplicationUrl,
-      dnaTissueTypingReportUrl,
-      notarizedAffidavitUrl,
-    ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
-    if (urlFields.some((u) => !isSafeHttpUrl(u))) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'THOTA document URLs must use http:// or https://', 400);
-    }
-
-    const patientCase = await prisma.case.findUnique({
-      where: { id: caseId },
-      select: {
-        id: true,
-        status: true,
-        patientId: true,
-        managerId: true,
-        patient: { select: { assignedManagerId: true } },
-      },
-    });
-
-    if (!patientCase) {
-      return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
-    }
-
-    if (
-      authUser!.role === 'MANAGER' &&
-      patientCase.managerId !== authUser!.userId &&
-      patientCase.patient?.assignedManagerId !== authUser!.userId
-    ) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only record THOTA compliance for assigned cases', 403);
-    }
-
-    if (authUser!.role === 'MANAGER' && patientCase.status === 'CLOSED') {
-      return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, 'Cannot file THOTA records on a closed case', 400);
-    }
-
-    const normalizedForm21 =
-      typeof form21EmbassyNocUrl === 'string' && form21EmbassyNocUrl.trim()
-        ? form21EmbassyNocUrl.trim()
-        : null;
-    const normalizedForm11 =
-      typeof form11JointApplicationUrl === 'string' && form11JointApplicationUrl.trim()
-        ? form11JointApplicationUrl.trim()
-        : null;
-    const normalizedDna =
-      typeof dnaTissueTypingReportUrl === 'string' && dnaTissueTypingReportUrl.trim()
-        ? dnaTissueTypingReportUrl.trim()
-        : null;
-    const normalizedAffidavit =
-      typeof notarizedAffidavitUrl === 'string' && notarizedAffidavitUrl.trim()
-        ? notarizedAffidavitUrl.trim()
-        : null;
-
-    const existingRecord = await prisma.transplantCompliance.findUnique({
-      where: { caseId },
-      select: { id: true, approvalStatus: true, donorAge: true },
-    });
-    if (
-      existingRecord &&
-      authUser!.role === 'MANAGER' &&
-      ADMIN_FINAL_THOTA_STATUSES.has(existingRecord.approvalStatus)
-    ) {
-      return apiError(
-        ERROR_CODES.FORBIDDEN,
-        'Finalized THOTA compliance decisions cannot be overwritten by coordinators',
-        403
-      );
-    }
-
-    const encryptedDonorPassport = encrypt(String(donorPassport).trim());
-
-    // On create, only ADMIN may initialize directly as EMBASSY_VERIFIED when Form 21 is present.
-    // On update, preserve existing approvalStatus and donorAge (never downgrade or wipe).
+    const encryptedDonorPassport = encrypt(donorPassport);
     const initialApprovalStatus: TransplantApprovalStatus =
       authUser!.role === 'ADMIN' && normalizedForm21 ? 'EMBASSY_VERIFIED' : 'DOCS_PENDING';
 
-    const record = await prisma.transplantCompliance.upsert({
-      where: { caseId },
-      update: {
-        organType,
-        donorFullName,
-        donorNationality,
-        donorPassport: encryptedDonorPassport,
-        donorRelation,
-        ...(parsedDonorAge !== null ? { donorAge: parsedDonorAge } : {}),
-        ...(normalizedForm21 ? { form21EmbassyNocUrl: normalizedForm21 } : {}),
-        ...(normalizedForm11 ? { form11JointApplicationUrl: normalizedForm11 } : {}),
-        ...(normalizedDna ? { dnaTissueTypingReportUrl: normalizedDna } : {}),
-        ...(normalizedAffidavit ? { notarizedAffidavitUrl: normalizedAffidavit } : {}),
-      },
-      create: {
-        caseId,
-        patientId: patientCase.patientId,
-        organType,
-        donorFullName,
-        donorNationality,
-        donorPassport: encryptedDonorPassport,
-        donorRelation,
-        donorAge: parsedDonorAge,
-        form21EmbassyNocUrl: normalizedForm21,
-        form11JointApplicationUrl: normalizedForm11,
-        dnaTissueTypingReportUrl: normalizedDna,
-        notarizedAffidavitUrl: normalizedAffidavit,
-        approvalStatus: initialApprovalStatus,
-      },
+    const record = await prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`;
+      }
+
+      const patientCase = await tx.case.findUnique({
+        where: { id: caseId },
+        select: {
+          id: true,
+          status: true,
+          patientId: true,
+          managerId: true,
+          patient: { select: { assignedManagerId: true } },
+        },
+      });
+
+      if (!patientCase) {
+        throw new ThotaDomainError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
+      }
+
+      if (
+        authUser!.role === 'MANAGER' &&
+        patientCase.managerId !== authUser!.userId &&
+        patientCase.patient?.assignedManagerId !== authUser!.userId
+      ) {
+        throw new ThotaDomainError(
+          ERROR_CODES.FORBIDDEN,
+          'You can only record THOTA compliance for assigned cases',
+          403
+        );
+      }
+
+      if (patientCase.status === 'CLOSED') {
+        throw new ThotaDomainError(
+          ERROR_CODES.CASE_ALREADY_CLOSED,
+          'Cannot file THOTA records on a closed case',
+          400
+        );
+      }
+
+      const existingRecord = await tx.transplantCompliance.findUnique({
+        where: { caseId },
+        select: { id: true, approvalStatus: true },
+      });
+
+      if (existingRecord && ADMIN_FINAL_THOTA_STATUSES.has(existingRecord.approvalStatus)) {
+        if (authUser!.role === 'MANAGER') {
+          throw new ThotaDomainError(
+            ERROR_CODES.FORBIDDEN,
+            'Finalized THOTA compliance decisions cannot be overwritten by coordinators',
+            403
+          );
+        }
+        throw new ThotaDomainError(
+          ERROR_CODES.CONFLICT,
+          'Finalized THOTA compliance decisions cannot be overwritten',
+          409
+        );
+      }
+
+      if (existingRecord) {
+        return tx.transplantCompliance.update({
+          where: { id: existingRecord.id },
+          data: {
+            organType,
+            donorFullName,
+            donorNationality,
+            donorPassport: encryptedDonorPassport,
+            donorRelation,
+            ...(parsedDonorAge !== null ? { donorAge: parsedDonorAge } : {}),
+            ...(normalizedForm21 ? { form21EmbassyNocUrl: normalizedForm21 } : {}),
+            ...(normalizedForm11 ? { form11JointApplicationUrl: normalizedForm11 } : {}),
+            ...(normalizedDna ? { dnaTissueTypingReportUrl: normalizedDna } : {}),
+            ...(normalizedAffidavit ? { notarizedAffidavitUrl: normalizedAffidavit } : {}),
+          },
+        });
+      }
+
+      return tx.transplantCompliance.create({
+        data: {
+          caseId,
+          patientId: patientCase.patientId,
+          organType,
+          donorFullName,
+          donorNationality,
+          donorPassport: encryptedDonorPassport,
+          donorRelation,
+          donorAge: parsedDonorAge,
+          form21EmbassyNocUrl: normalizedForm21,
+          form11JointApplicationUrl: normalizedForm11,
+          dnaTissueTypingReportUrl: normalizedDna,
+          notarizedAffidavitUrl: normalizedAffidavit,
+          approvalStatus: initialApprovalStatus,
+          ...(initialApprovalStatus === 'EMBASSY_VERIFIED'
+            ? { verifiedAt: new Date(), verifiedBy: authUser!.email }
+            : {}),
+        },
+      });
     });
 
     await createAuditLog({
@@ -259,6 +340,16 @@ export async function POST(request: NextRequest) {
       201
     );
   } catch (err) {
+    if (err instanceof ThotaDomainError) {
+      return apiError(err.code, err.message, err.status);
+    }
+    if (isPrismaUniqueConflict(err)) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        'A THOTA compliance record already exists for this case; please retry',
+        409
+      );
+    }
     console.error('Failed to record THOTA compliance:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to save THOTA compliance record', 500);
   }
@@ -273,145 +364,178 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Coordinator access required', 403);
     }
 
-    const body = await request.json();
+    const rawBody = await request.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== 'object') {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+
+    const parsed = updateThotaSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        parsed.error.issues[0]?.message || 'Invalid THOTA status update payload',
+        400
+      );
+    }
+
     const {
       id,
       approvalStatus,
-      committeeMeetingDate,
+      committeeMeetingDate: parsedMeetingDate,
       committeeNocNumber,
       committeeDecisionNotes,
-    } = body;
-
-    if (!id || !approvalStatus) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Record id and approvalStatus are required', 400);
-    }
-
-    if (!VALID_THOTA_STATUSES.has(String(approvalStatus))) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid THOTA approval status', 400);
-    }
+    } = parsed.data;
+    const nextStatus = String(approvalStatus);
+    const normalizedNocNumber = committeeNocNumber || '';
+    const normalizedDecisionNotes = committeeDecisionNotes || '';
 
     if (
       authUser!.role === 'MANAGER' &&
-      (ADMIN_FINAL_THOTA_STATUSES.has(String(approvalStatus)) || Boolean(committeeNocNumber))
+      (ADMIN_FINAL_THOTA_STATUSES.has(nextStatus) ||
+        Boolean(normalizedNocNumber) ||
+        Boolean(normalizedDecisionNotes))
     ) {
       return apiError(
         ERROR_CODES.FORBIDDEN,
-        'Only Administrators can issue final THOTA committee approval, NOC numbers, or rejections',
+        'Only Administrators can issue final THOTA committee approval, NOC numbers, decision notes, or rejections',
         403
       );
     }
 
-    const parsedMeetingDate = committeeMeetingDate ? new Date(committeeMeetingDate) : undefined;
-    if (parsedMeetingDate && Number.isNaN(parsedMeetingDate.getTime())) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid committeeMeetingDate', 400);
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM transplant_compliances WHERE id = ${id} FOR UPDATE`;
+      }
 
-    const existing = await prisma.transplantCompliance.findUnique({
-      where: { id },
-      include: {
-        case: {
-          select: {
-            status: true,
-            managerId: true,
-            patient: { select: { assignedManagerId: true } },
+      const existing = await tx.transplantCompliance.findUnique({
+        where: { id },
+        include: {
+          case: {
+            select: {
+              status: true,
+              managerId: true,
+              patient: { select: { assignedManagerId: true } },
+            },
           },
         },
-      },
-    });
-    if (!existing) {
-      return apiError(ERROR_CODES.NOT_FOUND, 'THOTA record not found', 404);
-    }
-    if (
-      authUser!.role === 'MANAGER' &&
-      existing.case.managerId !== authUser!.userId &&
-      existing.case.patient?.assignedManagerId !== authUser!.userId
-    ) {
-      return apiError(ERROR_CODES.FORBIDDEN, 'You can only update THOTA records for assigned cases', 403);
-    }
+      });
+      if (!existing) {
+        throw new ThotaDomainError(ERROR_CODES.NOT_FOUND, 'THOTA record not found', 404);
+      }
+      if (
+        authUser!.role === 'MANAGER' &&
+        existing.case.managerId !== authUser!.userId &&
+        existing.case.patient?.assignedManagerId !== authUser!.userId
+      ) {
+        throw new ThotaDomainError(
+          ERROR_CODES.FORBIDDEN,
+          'You can only update THOTA records for assigned cases',
+          403
+        );
+      }
 
-    if (
-      authUser!.role === 'MANAGER' &&
-      ADMIN_FINAL_THOTA_STATUSES.has(existing.approvalStatus)
-    ) {
-      return apiError(
-        ERROR_CODES.FORBIDDEN,
-        'Finalized THOTA compliance decisions can only be modified by Administrators',
-        403
-      );
-    }
+      if (ADMIN_FINAL_THOTA_STATUSES.has(existing.approvalStatus)) {
+        if (authUser!.role === 'MANAGER') {
+          throw new ThotaDomainError(
+            ERROR_CODES.FORBIDDEN,
+            'Finalized THOTA compliance decisions can only be modified by Administrators',
+            403
+          );
+        }
+        if (nextStatus !== existing.approvalStatus) {
+          throw new ThotaDomainError(
+            ERROR_CODES.BAD_REQUEST,
+            `Cannot transition THOTA compliance from ${existing.approvalStatus} to ${nextStatus}`,
+            400
+          );
+        }
+        throw new ThotaDomainError(
+          ERROR_CODES.CONFLICT,
+          'Finalized THOTA compliance decisions cannot be overwritten',
+          409
+        );
+      }
 
-    if (existing.case.status === 'CLOSED') {
-      return apiError(
-        ERROR_CODES.CASE_ALREADY_CLOSED,
-        'Cannot modify THOTA compliance records on a closed case',
-        400
-      );
-    }
-
-    const nextStatus = String(approvalStatus);
-    const allowedNext = ALLOWED_THOTA_TRANSITIONS[existing.approvalStatus];
-    if (allowedNext && !allowedNext.has(nextStatus)) {
-      return apiError(
-        ERROR_CODES.BAD_REQUEST,
-        `Cannot transition THOTA compliance from ${existing.approvalStatus} to ${nextStatus}`,
-        400
-      );
-    }
-
-    const normalizedNocNumber =
-      typeof committeeNocNumber === 'string' && committeeNocNumber.trim()
-        ? committeeNocNumber.trim()
-        : '';
-
-    if (nextStatus === 'APPROVED_NOC_ISSUED') {
-      const effectiveNocNumber = normalizedNocNumber || existing.committeeNocNumber?.trim() || '';
-      if (!effectiveNocNumber) {
-        return apiError(
-          ERROR_CODES.BAD_REQUEST,
-          'committeeNocNumber is required before advancing THOTA status to APPROVED_NOC_ISSUED',
+      if (existing.case.status === 'CLOSED') {
+        throw new ThotaDomainError(
+          ERROR_CODES.CASE_ALREADY_CLOSED,
+          'Cannot modify THOTA compliance records on a closed case',
           400
         );
       }
 
-      const missingDocs: string[] = [];
-      if (!existing.form21EmbassyNocUrl?.trim()) missingDocs.push('form21EmbassyNocUrl');
-      if (!existing.form11JointApplicationUrl?.trim()) missingDocs.push('form11JointApplicationUrl');
-      if (!existing.dnaTissueTypingReportUrl?.trim()) missingDocs.push('dnaTissueTypingReportUrl');
-      if (!existing.notarizedAffidavitUrl?.trim()) missingDocs.push('notarizedAffidavitUrl');
-
-      if (missingDocs.length > 0) {
-        return apiError(
+      const allowedNext = ALLOWED_THOTA_TRANSITIONS[existing.approvalStatus];
+      if (!allowedNext || !allowedNext.has(nextStatus)) {
+        throw new ThotaDomainError(
           ERROR_CODES.BAD_REQUEST,
-          `Cannot issue APPROVED_NOC_ISSUED without required THOTA documents: ${missingDocs.join(', ')}`,
+          `Cannot transition THOTA compliance from ${existing.approvalStatus} to ${nextStatus}`,
           400
         );
       }
-    }
 
-    const shouldStampVerification =
-      VERIFICATION_STAMP_STATUSES.has(nextStatus) &&
-      (existing.approvalStatus !== nextStatus || !existing.verifiedAt);
+      if (nextStatus === 'APPROVED_NOC_ISSUED') {
+        const effectiveNocNumber = normalizedNocNumber || existing.committeeNocNumber?.trim() || '';
+        if (!effectiveNocNumber) {
+          throw new ThotaDomainError(
+            ERROR_CODES.BAD_REQUEST,
+            'committeeNocNumber is required before advancing THOTA status to APPROVED_NOC_ISSUED',
+            400
+          );
+        }
 
-    const updated = await prisma.transplantCompliance.update({
-      where: { id },
-      data: {
+        const missingDocs: string[] = [];
+        if (!existing.form21EmbassyNocUrl?.trim()) missingDocs.push('form21EmbassyNocUrl');
+        if (!existing.form11JointApplicationUrl?.trim()) missingDocs.push('form11JointApplicationUrl');
+        if (!existing.dnaTissueTypingReportUrl?.trim()) missingDocs.push('dnaTissueTypingReportUrl');
+        if (!existing.notarizedAffidavitUrl?.trim()) missingDocs.push('notarizedAffidavitUrl');
+
+        if (missingDocs.length > 0) {
+          throw new ThotaDomainError(
+            ERROR_CODES.BAD_REQUEST,
+            `Cannot issue APPROVED_NOC_ISSUED without required THOTA documents: ${missingDocs.join(', ')}`,
+            400
+          );
+        }
+      }
+
+      const shouldStampVerification =
+        VERIFICATION_STAMP_STATUSES.has(nextStatus) &&
+        (existing.approvalStatus !== nextStatus || !existing.verifiedAt);
+
+      const updateData = {
         approvalStatus: nextStatus as TransplantApprovalStatus,
-        committeeMeetingDate: parsedMeetingDate,
+        ...(parsedMeetingDate !== undefined ? { committeeMeetingDate: parsedMeetingDate } : {}),
         ...(authUser!.role === 'ADMIN'
           ? {
-              committeeNocNumber: normalizedNocNumber || undefined,
-              committeeDecisionNotes: committeeDecisionNotes || undefined,
+              ...(normalizedNocNumber ? { committeeNocNumber: normalizedNocNumber } : {}),
+              ...(normalizedDecisionNotes ? { committeeDecisionNotes: normalizedDecisionNotes } : {}),
             }
-          : {
-              committeeDecisionNotes: committeeDecisionNotes || undefined,
-            }),
+          : {}),
         ...(shouldStampVerification
           ? {
               verifiedAt: new Date(),
               verifiedBy: authUser!.email,
             }
           : {}),
-      },
+      };
+
+      const claim = await tx.transplantCompliance.updateMany({
+        where: { id, approvalStatus: existing.approvalStatus },
+        data: updateData,
+      });
+      if (claim.count !== 1) {
+        throw new ThotaDomainError(
+          ERROR_CODES.CONFLICT,
+          'THOTA compliance record was modified concurrently; please retry',
+          409
+        );
+      }
+
+      const reloaded = await tx.transplantCompliance.findUnique({ where: { id } });
+      if (!reloaded) {
+        throw new ThotaDomainError(ERROR_CODES.NOT_FOUND, 'THOTA record not found', 404);
+      }
+      return reloaded;
     });
 
     await createAuditLog({
@@ -432,6 +556,9 @@ export async function PUT(request: NextRequest) {
       transplantRecord: { ...updated, donorPassport: maskPassportNumber(updated.donorPassport) },
     });
   } catch (err) {
+    if (err instanceof ThotaDomainError) {
+      return apiError(err.code, err.message, err.status);
+    }
     console.error('Failed to update THOTA approval:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to update THOTA compliance status', 500);
   }

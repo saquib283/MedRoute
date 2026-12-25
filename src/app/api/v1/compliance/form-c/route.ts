@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -135,7 +136,8 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator or Admin access required (partner hotels use /api/v1/hotel/form-c)', 403);
     }
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
     const {
       caseId,
       bookingId,
@@ -151,7 +153,22 @@ export async function POST(request: NextRequest) {
       formCApplicationNumber,
       acknowledgementDocUrl,
       notes,
-    } = body;
+    } = parsedBody.data as {
+      caseId?: string;
+      bookingId?: string | null;
+      hotelId?: unknown;
+      hotelName?: string;
+      guestFullName?: string;
+      nationality?: string;
+      passportNumber?: string;
+      visaNumber?: string;
+      visaType?: string;
+      arrivalDate?: string;
+      departureDate?: string | null;
+      formCApplicationNumber?: unknown;
+      acknowledgementDocUrl?: unknown;
+      notes?: string | null;
+    };
 
     let effectiveHotelId: string | null =
       typeof bodyHotelId === 'string' && bodyHotelId.trim() ? bodyHotelId.trim() : null;
@@ -164,7 +181,15 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'acknowledgementDocUrl must use http:// or https://', 400);
     }
 
-    if (!caseId || !hotelName || !guestFullName || !nationality || !passportNumber || !visaNumber || !arrivalDate) {
+    if (
+      typeof caseId !== 'string' || !caseId.trim() ||
+      typeof hotelName !== 'string' || !hotelName.trim() ||
+      typeof guestFullName !== 'string' || !guestFullName.trim() ||
+      typeof nationality !== 'string' || !nationality.trim() ||
+      typeof passportNumber !== 'string' || !passportNumber.trim() ||
+      typeof visaNumber !== 'string' || !visaNumber.trim() ||
+      typeof arrivalDate !== 'string' || !arrivalDate.trim()
+    ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Missing required Form C guest fields', 400);
     }
 
@@ -281,18 +306,19 @@ export async function POST(request: NextRequest) {
     const deadline = new Date(arrival.getTime() + 24 * 60 * 60 * 1000);
     const initialStatus: FormCStatus = trimmedAppNo ? 'SUBMITTED_TO_BOI' : 'PENDING_SUBMISSION';
 
+    const cleanNotes = typeof notes === 'string' ? notes : null;
     const record = await prisma.formCRegistration.create({
       data: {
         caseId,
         patientId: patientCase.patientId,
         hotelId: effectiveHotelId,
-        bookingId: bookingId || null,
+        bookingId: typeof bookingId === 'string' && bookingId.trim() ? bookingId : null,
         hotelName,
         guestFullName,
         nationality,
         passportNumber: encrypt(trimmedPassport),
         visaNumber,
-        visaType,
+        visaType: typeof visaType === 'string' && visaType.trim() ? visaType : 'MEDICAL',
         arrivalDate: arrival,
         departureDate: departure,
         deadline,
@@ -301,7 +327,7 @@ export async function POST(request: NextRequest) {
         acknowledgementDocUrl: trimmedDocUrl || null,
         submittedAt: trimmedAppNo ? new Date() : null,
         submittedBy: trimmedAppNo ? authUser!.email : null,
-        notes: notes || null,
+        notes: cleanNotes,
       },
     });
 
@@ -347,10 +373,11 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Coordinator or Admin access required (partner hotels use /api/v1/hotel/form-c)', 403);
     }
 
-    const body = await request.json();
-    const { id, status, formCApplicationNumber, acknowledgementDocUrl, notes } = body;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { id, status, formCApplicationNumber, acknowledgementDocUrl, notes } = parsedBody.data as Record<string, unknown>;
 
-    if (!id) {
+    if (typeof id !== 'string' || !id.trim()) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Form C record id is required', 400);
     }
 

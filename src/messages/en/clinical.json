@@ -107,6 +107,8 @@
     "documentsCountMany": "{count} documents linked to this case",
     "issueOfficialBtn": "Issue Official Document",
     "categoryLabel": "Certificate / Document Category",
+    "fitToFlyChecklistRedirect": "Fit-to-Fly certificates must be issued through the IATA Fit-to-Fly checklist in the Discharge & Follow-up tab.",
+    "openFitToFlyBtn": "Go to Fit-to-Fly Checklist",
     "dischargeDetailsLabel": "Discharge Summary Clinical Details",
     "notesOptionalLabel": "Notes (Optional)",
     "insertTemplateBtn": "Insert structured discharge template",

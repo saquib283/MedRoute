@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -10,6 +11,7 @@ import { maskPassportNumber } from '@/lib/services/phi.service';
 import { generateClinicalCertificatePdf } from '@/lib/services/clinical-certificate.service';
 import { removeStoredFile, saveGeneratedBuffer } from '@/lib/services/document-storage.service';
 import {
+  ACTIVE_HOSPITAL_QUOTE_STATUSES,
   resolveScopedHospitalContext,
   sanitizeVisaAssistanceForHospital,
 } from '@/lib/hospital/hospital-scope';
@@ -73,7 +75,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
     const {
       caseId,
       patientPassportNo,
@@ -85,7 +88,18 @@ export async function POST(request: NextRequest) {
       estimatedArrival: bodyEstimatedArrival,
       estimatedDurationDays = 21,
       hospitalId: bodyHospitalId,
-    } = body;
+    } = parsedBody.data as {
+      caseId?: string;
+      patientPassportNo?: string;
+      attendantName?: string;
+      attendantPassportNo?: string;
+      embassyLocation?: string;
+      doctorName?: string;
+      procedureName?: string;
+      estimatedArrival?: string;
+      estimatedDurationDays?: number | string;
+      hospitalId?: unknown;
+    };
 
     const { context, error } = await resolveScopedHospitalContext(request, {
       explicitHospitalId: typeof bodyHospitalId === 'string' ? bodyHospitalId : undefined,
@@ -125,8 +139,13 @@ export async function POST(request: NextRequest) {
           },
         },
         hospitalQuotes: {
-          where: { hospitalId, status: { not: 'REJECTED' } },
-          select: { id: true },
+          where: {
+            OR: [
+              { hospitalId, status: { in: [...ACTIVE_HOSPITAL_QUOTE_STATUSES] } },
+              { status: 'ACCEPTED_BY_PATIENT' },
+            ],
+          },
+          select: { id: true, hospitalId: true, status: true },
         },
         appointments: {
           where: { hospitalId, status: { not: 'CANCELLED' } },
@@ -149,9 +168,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const hasAcceptedQuoteForOtherHospital = caseRecord.hospitalQuotes.some(
+      (q) => q.status === 'ACCEPTED_BY_PATIENT' && q.hospitalId !== hospitalId
+    );
+    const hasActiveOwnQuote = caseRecord.hospitalQuotes.some(
+      (q) =>
+        q.hospitalId === hospitalId &&
+        (q.status === 'ACCEPTED_BY_PATIENT' ||
+          (q.status === 'SUBMITTED' && !hasAcceptedQuoteForOtherHospital))
+    );
     const isLinkedToHospital =
       caseRecord.hospitalId === hospitalId ||
-      caseRecord.hospitalQuotes.length > 0 ||
+      hasActiveOwnQuote ||
       caseRecord.appointments.length > 0 ||
       caseRecord.treatmentPlans.length > 0;
     if (authUser.role !== 'ADMIN' && !isLinkedToHospital) {
@@ -388,7 +416,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser.userId,
       action: 'HOSPITAL_VIL_ISSUED',
       entityType: 'VisaAssistance',
@@ -401,6 +429,7 @@ export async function POST(request: NextRequest) {
         doctorName,
         durationDays,
       },
+      ipAddress: getClientIP(request),
       route: '/api/v1/hospital/visa',
     });
 

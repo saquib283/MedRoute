@@ -5,13 +5,32 @@
 
 import { NextRequest } from 'next/server';
 import { resetPasswordSchema } from '@/lib/validation/schemas';
-import { apiSuccess, apiError, badRequest } from '@/lib/api/response';
+import { apiSuccess, apiError, badRequest, tooManyRequests } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { getClientIP } from '@/lib/api/auth-helper';
+import { createSlidingWindowStore } from '@/lib/api/rate-limit';
 import { completePasswordReset } from '@/lib/services/password-reset.service';
+
+const RESET_IP_WINDOW_MS = 15 * 60 * 1000;
+const RESET_IP_MAX_REQUESTS = 15;
+const resetIpLimiter = createSlidingWindowStore();
 
 export async function POST(request: NextRequest) {
   try {
+    const clientIp = getClientIP(request);
+    if (clientIp !== 'unknown') {
+      const retryAfterSec = resetIpLimiter.check(
+        clientIp,
+        RESET_IP_MAX_REQUESTS,
+        RESET_IP_WINDOW_MS
+      );
+      if (retryAfterSec !== null) {
+        const res = tooManyRequests('Too many password reset attempts. Please try again later.');
+        res.headers.set('Retry-After', String(retryAfterSec));
+        return res;
+      }
+    }
+
     let body: unknown;
     try {
       body = await request.json();
@@ -30,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     const outcome = await completePasswordReset({
       ...result.data,
-      ipAddress: getClientIP(request),
+      ipAddress: clientIp,
     });
 
     if (!outcome.ok) {

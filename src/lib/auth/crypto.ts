@@ -59,6 +59,46 @@ export function encrypt(text: unknown): string {
 }
 
 /**
+ * Strictly decrypt an AES-256-GCM encrypted string without legacy plaintext passthrough.
+ * Throws DecryptionTamperError if the input is not valid iv:authTag:ciphertext or fails GCM verification.
+ */
+export function decryptStrict(ciphertext: unknown): string {
+  if (typeof ciphertext !== 'string' || !ciphertext) {
+    throw new DecryptionTamperError('Encrypted secret is missing or not in valid AES-256-GCM format');
+  }
+
+  const parts = ciphertext.split(':');
+  if (parts.length !== 3) {
+    throw new DecryptionTamperError('Encrypted secret is not in valid AES-256-GCM format');
+  }
+
+  const [ivHex, authTagHex, encryptedHex] = parts;
+  if (
+    ivHex.length !== IV_LENGTH * 2 ||
+    authTagHex.length !== AUTH_TAG_LENGTH * 2 ||
+    !HEX_RE.test(ivHex) ||
+    !HEX_RE.test(authTagHex) ||
+    (encryptedHex.length > 0 && !HEX_RE.test(encryptedHex))
+  ) {
+    throw new DecryptionTamperError('Encrypted secret is not in valid AES-256-GCM format');
+  }
+
+  const key = getEncryptionKey();
+
+  try {
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(authTagHex, 'hex'));
+
+    const decryptedUpdate = decipher.update(Buffer.from(encryptedHex, 'hex'));
+    const decryptedFinal = decipher.final();
+
+    return Buffer.concat([decryptedUpdate, decryptedFinal]).toString('utf8');
+  } catch {
+    throw new DecryptionTamperError();
+  }
+}
+
+/**
  * Decrypt an AES-256-GCM encrypted string.
  * Supports legacy unencrypted values by returning the original string if the input is not formatted as iv:authTag:ciphertext.
  * Throws DecryptionTamperError when a properly formatted ciphertext fails GCM authentication.

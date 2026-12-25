@@ -2716,6 +2716,7 @@ export function CaseCommandWorkspace({
             canVerify
             patientName={c.patient.user.fullName}
             onDocumentIssued={() => void fetchLifecycle({ silent: true, hydrateScope: 'NONE' })}
+            onOpenFitToFly={() => handleSelectTab('discharge_followup')}
           />
         </div>
       )}

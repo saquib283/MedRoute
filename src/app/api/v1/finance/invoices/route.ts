@@ -309,7 +309,7 @@ export async function GET(request: NextRequest) {
     });
 
     const REPORTING_CURRENCY = 'INR';
-    const fxRates = await loadExchangeRates();
+    const fxRates = await loadExchangeRates(prisma, { useBaseRates: true });
     const draftCount = invoices.filter((inv) => inv.status === 'DRAFT').length;
     const activeInvoices = invoices.filter(
       (inv) => inv.status !== 'DRAFT' && inv.status !== 'CANCELLED' && inv.status !== 'REFUNDED'

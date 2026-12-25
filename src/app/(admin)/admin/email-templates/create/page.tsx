@@ -330,14 +330,16 @@ export default function CreateEmailTemplatePage() {
               </p>
             </div>
 
-            <div className="p-4 rounded-md border border-surface-200 bg-white min-h-[220px] max-h-[380px] overflow-y-auto text-sm text-surface-800">
+            <div className="rounded-md border border-surface-200 bg-white overflow-hidden min-h-[220px]">
               {form.body.trim() ? (
-                <div
-                  className="break-words leading-relaxed"
-                  dangerouslySetInnerHTML={{ __html: sanitizedPreviewHtml }}
+                <iframe
+                  sandbox=""
+                  srcDoc={sanitizedPreviewHtml}
+                  title={t('previewTitle')}
+                  className="w-full h-[300px] border-0 bg-white"
                 />
               ) : (
-                <p className="text-xs text-surface-500 leading-relaxed">
+                <p className="p-4 text-xs text-surface-500 leading-relaxed">
                   {t('bodyEmptyPlaceholder')}
                 </p>
               )}

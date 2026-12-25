@@ -123,15 +123,39 @@ export async function resolveScopedHospitalContext(
   };
 }
 
+export const ACTIVE_HOSPITAL_QUOTE_STATUSES = [
+  'SUBMITTED',
+  'ACCEPTED_BY_PATIENT',
+] as const;
+
 /**
- * Shared Prisma filter selecting cases legitimately linked to a partner hospital
- * (explicit hospitalId, active/submitted quotes, non-cancelled appointments, treatment plan items, or VILs).
+ * Shared Prisma filter selecting cases legitimately linked to a partner hospital.
+ * Excludes REJECTED/EXPIRED quotes and hides CLOSED cases from non-treating partners
+ * (e.g., hospitals that only submitted an unaccepted quote).
  */
 export function buildHospitalReferralWhere(hospitalId: string): Prisma.CaseWhereInput {
   return {
     OR: [
       { hospitalId },
-      { hospitalQuotes: { some: { hospitalId } } },
+      {
+        hospitalQuotes: {
+          some: { hospitalId, status: 'ACCEPTED_BY_PATIENT' },
+        },
+      },
+      {
+        status: { not: 'CLOSED' },
+        hospitalQuotes: {
+          some: { hospitalId, status: 'SUBMITTED' },
+        },
+        NOT: {
+          hospitalQuotes: {
+            some: {
+              status: 'ACCEPTED_BY_PATIENT',
+              hospitalId: { not: hospitalId },
+            },
+          },
+        },
+      },
       { appointments: { some: { hospitalId, status: { not: 'CANCELLED' } } } },
       { treatmentPlans: { some: { items: { some: { hospitalId } } } } },
       { visaAssistances: { some: { hospitalId } } },

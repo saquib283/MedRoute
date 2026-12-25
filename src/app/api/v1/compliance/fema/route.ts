@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -74,7 +75,8 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Finance access required', 403);
     }
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
     const {
       invoiceId,
       fircNumber,
@@ -88,7 +90,20 @@ export async function POST(request: NextRequest) {
       isLutExportCovered,
       fircCertificateUrl,
       realizedAt,
-    } = body;
+    } = parsedBody.data as {
+      invoiceId?: string;
+      fircNumber?: unknown;
+      swiftReference?: unknown;
+      remittingBank?: string;
+      remittingCountry?: string;
+      foreignCurrency?: string;
+      foreignAmount?: unknown;
+      inrRealizedAmount?: unknown;
+      exchangeRateApplied?: unknown;
+      isLutExportCovered?: unknown;
+      fircCertificateUrl?: unknown;
+      realizedAt?: string | number | null;
+    };
 
     const trimmedSwift = typeof swiftReference === 'string' ? swiftReference.trim() : '';
     const trimmedFircNo =
@@ -97,11 +112,11 @@ export async function POST(request: NextRequest) {
         : null;
 
     if (
-      !invoiceId ||
+      typeof invoiceId !== 'string' || !invoiceId.trim() ||
       !trimmedSwift ||
-      !remittingBank ||
-      !remittingCountry ||
-      !foreignCurrency ||
+      typeof remittingBank !== 'string' || !remittingBank.trim() ||
+      typeof remittingCountry !== 'string' || !remittingCountry.trim() ||
+      typeof foreignCurrency !== 'string' || !foreignCurrency.trim() ||
       foreignAmount === undefined ||
       foreignAmount === null ||
       inrRealizedAmount === undefined ||
@@ -249,8 +264,15 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin or Finance access required', 403);
     }
 
-    const body = await request.json();
-    const { id, fircNumber, fircCertificateUrl, isLutExportCovered, realizedAt } = body;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const { id, fircNumber, fircCertificateUrl, isLutExportCovered, realizedAt } = parsedBody.data as {
+      id?: unknown;
+      fircNumber?: unknown;
+      fircCertificateUrl?: unknown;
+      isLutExportCovered?: unknown;
+      realizedAt?: string | number | null;
+    };
 
     if (!id || typeof id !== 'string') {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Remittance id is required', 400);

@@ -16,6 +16,41 @@ const PRE_CONFIRM_CASE_STATUSES = new Set<string>([
   'PRE_OP_CLEARANCE',
 ]);
 
+class ClosedCaseError extends Error {
+  constructor() {
+    super('Cannot respond to a treatment plan on a closed case');
+    this.name = 'ClosedCaseError';
+  }
+}
+
+class UnpricedPlanError extends Error {
+  constructor() {
+    super('Treatment plan must have a positive cost estimate before acceptance');
+    this.name = 'UnpricedPlanError';
+  }
+}
+
+class PlanConflictError extends Error {
+  constructor(message = 'Plan has already been responded to') {
+    super(message);
+    this.name = 'PlanConflictError';
+  }
+}
+
+function isVerificationCodeUniqueError(err: unknown): boolean {
+  const e = err as { code?: unknown; meta?: { target?: unknown } } | null;
+  if (e?.code !== 'P2002') return false;
+  const rawTarget = e.meta?.target;
+  const target = Array.isArray(rawTarget)
+    ? rawTarget.join(',')
+    : String(rawTarget ?? '');
+  return (
+    !target ||
+    target.includes('verification_code') ||
+    target.includes('verificationCode')
+  );
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error: authError } = requireAuth(request);
@@ -81,18 +116,33 @@ export async function PUT(request: NextRequest) {
     }
 
     const { planId, action, patientNotes, signerFullName } = body as {
-      planId?: string;
-      action?: string;
-      patientNotes?: string;
-      signerFullName?: string;
+      planId?: unknown;
+      action?: unknown;
+      patientNotes?: unknown;
+      signerFullName?: unknown;
     };
 
-    if (!planId || !action || !['ACCEPTED', 'REJECTED'].includes(action)) {
+    if (
+      typeof planId !== 'string' ||
+      !planId.trim() ||
+      typeof action !== 'string' ||
+      !['ACCEPTED', 'REJECTED'].includes(action)
+    ) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'planId and action (ACCEPTED|REJECTED) required', 400);
     }
 
+    const cleanPlanId = planId.trim();
+    const cleanPatientNotes =
+      typeof patientNotes === 'string' && patientNotes.trim()
+        ? patientNotes.trim().slice(0, 2000)
+        : null;
+    const cleanSignerFullName =
+      typeof signerFullName === 'string' && signerFullName.trim()
+        ? signerFullName.trim().slice(0, 160)
+        : null;
+
     const plan = await prisma.treatmentPlan.findUnique({
-      where: { id: planId },
+      where: { id: cleanPlanId },
       include: {
         case: {
           select: {
@@ -131,12 +181,18 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Plan is not awaiting your response', 400);
     }
 
-    const signedAt = new Date();
-    const planCurrency =
-      (plan as { currency?: string | null }).currency ||
-      plan.case.invoices?.[0]?.currency ||
-      'INR';
+    if (
+      action === 'ACCEPTED' &&
+      (!Number.isFinite(Number(plan.totalEstimatedCost)) || Number(plan.totalEstimatedCost ?? 0) <= 0)
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Treatment plan must have a positive cost estimate before acceptance',
+        400
+      );
+    }
 
+    const signedAt = new Date();
     const ipAddress =
       request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
       request.headers.get('x-real-ip') ||
@@ -144,105 +200,195 @@ export async function PUT(request: NextRequest) {
     const userAgent = request.headers.get('user-agent') || 'Unknown';
     const geoCountry = request.headers.get('cf-ipcountry') || null;
 
-    const txResult = await prisma.$transaction(async (tx) => {
-      const claim = await tx.treatmentPlan.updateMany({
-        where: { id: planId, status: 'SENT_TO_PATIENT' },
-        data: {
-          status: action as 'ACCEPTED' | 'REJECTED',
-          patientNotes: patientNotes || null,
-          respondedAt: signedAt,
-        },
-      });
-      if (claim.count !== 1) {
-        return { ok: false as const };
-      }
+    let txResult: {
+      updated: Awaited<ReturnType<typeof prisma.treatmentPlan.findUnique>>;
+      verificationCode: string | null;
+      verificationUrl: string | null;
+      documentHash: string | null;
+      signerName: string | null;
+      planCurrency: string;
+    } | null = null;
 
-      const updated = await tx.treatmentPlan.findUnique({ where: { id: planId } });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        txResult = await prisma.$transaction(async (tx) => {
+          if (typeof tx.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM cases WHERE id = ${plan.case.id} FOR UPDATE`;
+          }
 
-      let verificationCode: string | null = null;
-      let verificationUrl: string | null = null;
-      let documentHash: string | null = null;
-      let signerName: string | null = null;
-
-      if (action === 'ACCEPTED') {
-        const shouldAdvanceToConfirmed = PRE_CONFIRM_CASE_STATUSES.has(plan.case.status);
-        await tx.case.update({
-          where: { id: plan.case.id },
-          data: {
-            ...(shouldAdvanceToConfirmed ? { status: 'PLAN_CONFIRMED' } : {}),
-            totalEstimatedCost: plan.totalEstimatedCost,
-          },
-        });
-
-        signerName = signerFullName?.trim() || patient.user.fullName;
-        const statement = generateTreatmentPlanConsentStatement({
-          signerFullName: signerName,
-          planTitle: plan.title,
-          totalEstimatedCost: Number(plan.totalEstimatedCost),
-          currency: planCurrency,
-        });
-
-        documentHash = computeSha256({
-          planId: plan.id,
-          planTitle: plan.title,
-          totalCost: Number(plan.totalEstimatedCost),
-          currency: planCurrency,
-          items: plan.items.map((it) => ({
-            desc: it.description,
-            type: it.itemType,
-            cost: Number(it.totalCost),
-          })),
-          signerName,
-          acceptedAt: signedAt.toISOString(),
-        });
-
-        verificationCode = generateVerificationCode('MR-PROOF');
-        verificationUrl = `/verify/${verificationCode}`;
-
-        await tx.legalConsent.create({
-          data: {
-            verificationCode,
-            consentType: 'TREATMENT_PLAN_ACCEPTANCE',
-            caseId: plan.case.id,
-            patientId: patient.id,
-            entityType: 'TreatmentPlan',
-            entityId: plan.id,
-            documentHash,
-            signerFullName: signerName,
-            signerEmail: patient.user.email,
-            signerRole: 'PATIENT',
-            statement,
-            metadata: {
-              planId: plan.id,
-              planTitle: plan.title,
-              totalEstimatedCost: Number(plan.totalEstimatedCost),
-              currency: planCurrency,
-              itemCount: plan.items.length,
+          const currentCase = await tx.case.findUnique({
+            where: { id: plan.case.id },
+            select: {
+              status: true,
+              invoices: {
+                where: { status: { not: 'DRAFT' } },
+                select: { currency: true },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+              },
             },
-            ipAddress,
-            userAgent,
-            geoCountry,
-            signedAt,
-          },
+          });
+          if (!currentCase || currentCase.status === 'CLOSED') {
+            throw new ClosedCaseError();
+          }
+
+          const currentPlan = await tx.treatmentPlan.findUnique({
+            where: { id: cleanPlanId },
+            include: { items: true },
+          });
+          if (!currentPlan || currentPlan.status !== 'SENT_TO_PATIENT') {
+            throw new PlanConflictError();
+          }
+
+          const currentCost = Number(currentPlan.totalEstimatedCost ?? 0);
+          if (
+            (plan.updatedAt &&
+              currentPlan.updatedAt &&
+              currentPlan.updatedAt.getTime() !== plan.updatedAt.getTime()) ||
+            currentCost !== Number(plan.totalEstimatedCost ?? 0) ||
+            currentPlan.title !== plan.title
+          ) {
+            throw new PlanConflictError(
+              'Treatment plan was revised; please review the latest version before responding'
+            );
+          }
+          if (action === 'ACCEPTED' && (!Number.isFinite(currentCost) || currentCost <= 0)) {
+            throw new UnpricedPlanError();
+          }
+
+          const claim = await tx.treatmentPlan.updateMany({
+            where: {
+              id: cleanPlanId,
+              status: 'SENT_TO_PATIENT',
+              case: { status: { not: 'CLOSED' } },
+            },
+            data: {
+              status: action as 'ACCEPTED' | 'REJECTED',
+              patientNotes: cleanPatientNotes,
+              respondedAt: signedAt,
+            },
+          });
+          if (claim.count !== 1) {
+            throw new PlanConflictError();
+          }
+
+          const updated = await tx.treatmentPlan.findUnique({ where: { id: cleanPlanId } });
+          const planCurrency =
+            (currentPlan as { currency?: string | null }).currency ||
+            currentCase.invoices?.[0]?.currency ||
+            'INR';
+
+          let verificationCode: string | null = null;
+          let verificationUrl: string | null = null;
+          let documentHash: string | null = null;
+          let signerName: string | null = null;
+
+          if (action === 'ACCEPTED') {
+            const shouldAdvanceToConfirmed = PRE_CONFIRM_CASE_STATUSES.has(currentCase.status);
+            const caseUpdate = await tx.case.updateMany({
+              where: { id: plan.case.id, status: { not: 'CLOSED' } },
+              data: {
+                ...(shouldAdvanceToConfirmed ? { status: 'PLAN_CONFIRMED' } : {}),
+                totalEstimatedCost: currentCost,
+              },
+            });
+            if (caseUpdate.count !== 1) {
+              throw new ClosedCaseError();
+            }
+
+            signerName = cleanSignerFullName || patient.user.fullName;
+            const statement = generateTreatmentPlanConsentStatement({
+              signerFullName: signerName,
+              planTitle: currentPlan.title,
+              totalEstimatedCost: currentCost,
+              currency: planCurrency,
+            });
+
+            documentHash = computeSha256({
+              planId: currentPlan.id,
+              planTitle: currentPlan.title,
+              totalCost: currentCost,
+              currency: planCurrency,
+              items: currentPlan.items.map((it) => ({
+                desc: it.description,
+                type: it.itemType,
+                cost: Number(it.totalCost),
+              })),
+              signerName,
+              acceptedAt: signedAt.toISOString(),
+            });
+
+            verificationCode = generateVerificationCode('MR-PROOF');
+            verificationUrl = `/verify/${verificationCode}`;
+
+            await tx.legalConsent.create({
+              data: {
+                verificationCode,
+                consentType: 'TREATMENT_PLAN_ACCEPTANCE',
+                caseId: plan.case.id,
+                patientId: patient.id,
+                entityType: 'TreatmentPlan',
+                entityId: currentPlan.id,
+                documentHash,
+                signerFullName: signerName,
+                signerEmail: patient.user.email,
+                signerRole: 'PATIENT',
+                statement,
+                metadata: {
+                  planId: currentPlan.id,
+                  planTitle: currentPlan.title,
+                  totalEstimatedCost: currentCost,
+                  currency: planCurrency,
+                  itemCount: currentPlan.items.length,
+                },
+                ipAddress,
+                userAgent,
+                geoCountry,
+                signedAt,
+              },
+            });
+          }
+
+          return {
+            updated,
+            verificationCode,
+            verificationUrl,
+            documentHash,
+            signerName,
+            planCurrency,
+          };
         });
+        break;
+      } catch (err) {
+        if (err instanceof ClosedCaseError) {
+          return apiError(ERROR_CODES.CASE_ALREADY_CLOSED, err.message, 400);
+        }
+        if (err instanceof UnpricedPlanError) {
+          return apiError(ERROR_CODES.BAD_REQUEST, err.message, 400);
+        }
+        if (err instanceof PlanConflictError) {
+          return apiError(ERROR_CODES.CONFLICT, err.message, 409);
+        }
+        if (isVerificationCodeUniqueError(err) && attempt < 4) {
+          continue;
+        }
+        if (isVerificationCodeUniqueError(err)) {
+          return apiError(
+            ERROR_CODES.CONFLICT,
+            'Unable to allocate a unique consent verification code; please retry',
+            409
+          );
+        }
+        throw err;
       }
+    }
 
-      return {
-        ok: true as const,
-        updated,
-        verificationCode,
-        verificationUrl,
-        documentHash,
-        signerName,
-      };
-    });
-
-    if (!txResult.ok) {
-      return apiError(ERROR_CODES.CONFLICT, 'Plan has already been responded to', 409);
+    if (!txResult) {
+      return apiError(ERROR_CODES.CONFLICT, 'Unable to finalize treatment plan response', 409);
     }
 
     if (action === 'ACCEPTED' && txResult.verificationCode) {
-      void createAuditLog({
+      await createAuditLog({
         actorId: authUser!.userId,
         action: 'TREATMENT_PLAN_ACCEPTED',
         entityType: 'TreatmentPlan',
@@ -251,7 +397,23 @@ export async function PUT(request: NextRequest) {
           verificationCode: txResult.verificationCode,
           documentHash: txResult.documentHash,
           signerFullName: txResult.signerName,
-          currency: planCurrency,
+          currency: txResult.planCurrency,
+        },
+        ipAddress,
+        userAgent,
+        route: '/api/v1/patient/treatment-plans',
+        status: 'SUCCESS',
+      });
+    } else if (action === 'REJECTED') {
+      await createAuditLog({
+        actorId: authUser!.userId,
+        action: 'TREATMENT_PLAN_REJECTED',
+        entityType: 'TreatmentPlan',
+        entityId: plan.id,
+        newValue: {
+          caseId: plan.case.id,
+          patientNotes: cleanPatientNotes,
+          respondedAt: signedAt.toISOString(),
         },
         ipAddress,
         userAgent,

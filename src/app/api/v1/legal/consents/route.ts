@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { generateVerificationCode, computeSha256 } from '@/lib/legal/crypto-proof';
@@ -77,7 +78,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Insufficient permissions to record legal consent', 403);
     }
 
-    const rawBody = await request.json();
+    const parsedJson = await parseJsonBody(request);
+    if (!parsedJson.ok) return parsedJson.response;
+    const rawBody = parsedJson.data;
     const parsedBody = createLegalConsentSchema.safeParse(rawBody);
     if (!parsedBody.success) {
       return apiError(

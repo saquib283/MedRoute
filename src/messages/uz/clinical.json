@@ -107,6 +107,8 @@
     "documentsCountMany": "Ushbu ishga {count} ta hujjat biriktirilgan",
     "issueOfficialBtn": "Rasmiy hujjat chiqarish",
     "categoryLabel": "Sertifikat / Hujjat toifasi",
+    "fitToFlyChecklistRedirect": "Parvozga yaroqlilik (Fit-to-Fly) sertifikati faqat Chiqish va kuzatuv boʻlimidagi IATA tekshiruv roʻyxati orqali rasmiylashtiriladi.",
+    "openFitToFlyBtn": "Fit-to-Fly roʻyxatiga oʻtish",
     "dischargeDetailsLabel": "Chiqish xulosasining klinik tafsilotlari",
     "notesOptionalLabel": "Izohlar (ixtiyoriy)",
     "insertTemplateBtn": "Chiqish xulosasi shablonini kiritish",

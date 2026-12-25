@@ -543,7 +543,8 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
         expect((pubRes.data.treatmentPlan as Record<string, unknown>)?.currency).toBeUndefined();
       }
 
-      // 3. ACCEPT_TREATMENT_PLAN: MANAGER blocked (403), then PATIENT succeeds via PUT /api/v1/cases/[id]/lifecycle -> PLAN_CONFIRMED
+      // 3. ACCEPT_TREATMENT_PLAN: MANAGER blocked (403), unpriced $0 doctor opinion blocked (400),
+      //    then MANAGER publishes priced commercial quote and PATIENT accepts -> PLAN_CONFIRMED
       const mgrAcceptBlocked = await acceptCaseTreatmentPlan({
         caseId: 'case-101',
         payload: {
@@ -554,6 +555,48 @@ describe('Case Lifecycle Engine & Stage Guardrails', () => {
       });
       expect(mgrAcceptBlocked.ok).toBe(false);
       if (!mgrAcceptBlocked.ok) expect(mgrAcceptBlocked.status).toBe(403);
+
+      mockedPrisma.case.findUnique.mockResolvedValueOnce({
+        ...underReviewCase,
+        treatmentPlan: publishedPlan,
+      });
+      const unpricedAcceptBlocked = await acceptCaseTreatmentPlan({
+        caseId: 'case-101',
+        payload: {
+          action: 'ACCEPT_TREATMENT_PLAN',
+          informedConsentAccepted: true,
+          signerFullName: 'Ranya Al-Mansoor',
+        },
+        actor: { userId: 'pat-u-101', role: 'PATIENT' },
+      });
+      expect(unpricedAcceptBlocked.ok).toBe(false);
+      if (!unpricedAcceptBlocked.ok) expect(unpricedAcceptBlocked.status).toBe(400);
+
+      // Coordinator publishes commercial quote pricing before patient consent
+      mockedPrisma.case.findUnique.mockResolvedValueOnce({
+        ...underReviewCase,
+        treatmentPlan: publishedPlan,
+      });
+      mockedPrisma.case.update.mockImplementationOnce(async ({ data }: { data: { treatmentPlan: Record<string, unknown> } }) => {
+        publishedPlan = data.treatmentPlan;
+        return { ...underReviewCase, treatmentPlan: data.treatmentPlan };
+      });
+      const pricedPubRes = await publishCaseTreatmentPlan({
+        caseId: 'case-101',
+        payload: {
+          action: 'PUBLISH_TREATMENT_PLAN',
+          diagnosis: 'Triple Vessel Coronary Artery Disease',
+          procedureName: 'Drug-Eluting Stent Angioplasty (PCI)',
+          hospitalLosDays: 3,
+          recoveryStayDays: 5,
+          estimatedCostUsd: 5400,
+          currency: 'USD',
+          inclusions: ['Cath lab', '2 DES stents', 'Airport transfers'],
+        },
+        actor: { userId: 'mgr-1', role: 'MANAGER' },
+      });
+      expect(pricedPubRes.ok).toBe(true);
+      expect(publishedPlan).toMatchObject({ estimatedCostUsd: 5400 });
 
       mockedPrisma.case.findUnique.mockResolvedValueOnce({
         ...underReviewCase,

@@ -130,10 +130,12 @@ describe('password-reset.service', () => {
     warnSpy.mockRestore();
   });
 
-  it('posts OTP payload to PASSWORD_RESET_WEBHOOK_URL when configured', async () => {
+  it('posts OTP payload to PASSWORD_RESET_WEBHOOK_URL with timeout signal and optional Bearer/HMAC headers', async () => {
     process.env.PASSWORD_RESET_WEBHOOK_URL = 'https://mailer.example.test/otp';
+    process.env.PASSWORD_RESET_WEBHOOK_TOKEN = 'secret-bearer';
+    process.env.PASSWORD_RESET_WEBHOOK_SECRET = 'hmac-signing-key';
     const originalFetch = global.fetch;
-    const mockFetch = jest.fn().mockResolvedValue({ ok: true });
+    const mockFetch = jest.fn().mockResolvedValue({ ok: true, status: 200 });
     global.fetch = mockFetch as unknown as typeof fetch;
 
     try {
@@ -146,11 +148,52 @@ describe('password-reset.service', () => {
       expect(res.rateLimited).toBe(false);
       expect(mockFetch).toHaveBeenCalledWith('https://mailer.example.test/otp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer secret-bearer',
+          'X-Webhook-Signature': expect.stringMatching(/^sha256=[0-9a-f]{64}$/),
+        },
         body: expect.stringMatching(/"to":"pat@example.com".*"purpose":"PASSWORD_RESET"/),
+        signal: expect.any(AbortSignal),
       });
     } finally {
+      delete process.env.PASSWORD_RESET_WEBHOOK_TOKEN;
+      delete process.env.PASSWORD_RESET_WEBHOOK_SECRET;
       global.fetch = originalFetch;
+    }
+  });
+
+  it('throws when PASSWORD_RESET_WEBHOOK_URL returns non-ok HTTP status', async () => {
+    process.env.PASSWORD_RESET_WEBHOOK_URL = 'https://mailer.example.test/otp';
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 502 }) as unknown as typeof fetch;
+
+    try {
+      mockUserFindUnique.mockResolvedValue({ id: 'u-1', email: 'pat@example.com', isActive: true });
+      mockResetTokenCount.mockResolvedValue(0);
+      mockResetTokenUpdateMany.mockResolvedValue({ count: 0 });
+      mockResetTokenCreate.mockResolvedValue({ id: 'tok-hook-fail' });
+
+      await expect(requestPasswordResetOtp('pat@example.com')).rejects.toThrow(/HTTP 502/);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('fails closed before user lookup in production when PASSWORD_RESET_WEBHOOK_URL is unset', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    Object.assign(process.env, { NODE_ENV: 'production' });
+    delete process.env.PASSWORD_RESET_WEBHOOK_URL;
+
+    try {
+      const res = await requestPasswordResetOtp('anyone@example.com');
+      expect(res).toEqual({ rateLimited: false, deliveryUnavailable: true });
+      expect(mockUserFindUnique).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      Object.assign(process.env, { NODE_ENV: prevEnv });
+      errorSpy.mockRestore();
     }
   });
 

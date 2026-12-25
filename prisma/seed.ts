@@ -88,14 +88,11 @@ async function upsertUserAccount(input: {
   return prisma.user.upsert({
     where: { email: input.email },
     update: {
-      passwordHash: input.passwordHash,
-      role: input.role,
       fullName: input.fullName,
       phone: input.phone,
       hospitalId: input.hospitalId ?? null,
       hotelId: input.hotelId ?? null,
       ...(input.preferredLocale ? { preferredLocale: input.preferredLocale } : {}),
-      isActive: true,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     },
     create: {
@@ -299,6 +296,49 @@ async function writeRealPdfDocument(input: {
 }
 
 async function main() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (isProduction && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
+    throw new Error(
+      'Refusing to run seed script in production. Set ALLOW_PRODUCTION_SEED=true and supply SEED_*_PASSWORD environment variables to opt in.'
+    );
+  }
+
+  const DEV_DEFAULT_PASSWORDS = new Set([
+    'admin@123',
+    'manager@123',
+    'doctor@123',
+    'hospital@123',
+    'hotel@123',
+    'patient@123',
+  ]);
+
+  function resolveSeedPassword(envName: string, devFallback: string): string {
+    const raw = process.env[envName];
+    if (isProduction) {
+      if (!raw || raw.trim().length < 12) {
+        throw new Error(
+          `Production seed requires ${envName} to be set (minimum 12 characters).`
+        );
+      }
+      if (DEV_DEFAULT_PASSWORDS.has(raw.trim().toLowerCase())) {
+        throw new Error(
+          `Production seed rejects known default development password for ${envName}.`
+        );
+      }
+      return raw;
+    }
+    return raw && raw.length > 0 ? raw : devFallback;
+  }
+
+  const seedPasswords = {
+    admin: resolveSeedPassword('SEED_ADMIN_PASSWORD', 'Admin@123'),
+    manager: resolveSeedPassword('SEED_MANAGER_PASSWORD', 'Manager@123'),
+    doctor: resolveSeedPassword('SEED_DOCTOR_PASSWORD', 'Doctor@123'),
+    hospital: resolveSeedPassword('SEED_HOSPITAL_PASSWORD', 'Hospital@123'),
+    hotel: resolveSeedPassword('SEED_HOTEL_PASSWORD', 'Hotel@123'),
+    patient: resolveSeedPassword('SEED_PATIENT_PASSWORD', 'Patient@123'),
+  };
+
   console.log('Seeding Afzal Healthcare (MediRoute India) database...\n');
   const now = new Date();
   const uploadDir = path.join(process.cwd(), 'storage', 'uploads');
@@ -594,12 +634,12 @@ async function main() {
 
   // ─── 5. Staff, Doctor & Hospital IPS Portal Users ────────────────
   console.log('5. Seeding staff, doctors, and hospital coordinators...');
-  const adminPasswordHash = await bcrypt.hash('Admin@123', BCRYPT_ROUNDS);
-  const managerPasswordHash = await bcrypt.hash('Manager@123', BCRYPT_ROUNDS);
-  const doctorPasswordHash = await bcrypt.hash('Doctor@123', BCRYPT_ROUNDS);
-  const hospitalPasswordHash = await bcrypt.hash('Hospital@123', BCRYPT_ROUNDS);
-  const hotelPasswordHash = await bcrypt.hash('Hotel@123', BCRYPT_ROUNDS);
-  const patientPasswordHash = await bcrypt.hash('Patient@123', BCRYPT_ROUNDS);
+  const adminPasswordHash = await bcrypt.hash(seedPasswords.admin, BCRYPT_ROUNDS);
+  const managerPasswordHash = await bcrypt.hash(seedPasswords.manager, BCRYPT_ROUNDS);
+  const doctorPasswordHash = await bcrypt.hash(seedPasswords.doctor, BCRYPT_ROUNDS);
+  const hospitalPasswordHash = await bcrypt.hash(seedPasswords.hospital, BCRYPT_ROUNDS);
+  const hotelPasswordHash = await bcrypt.hash(seedPasswords.hotel, BCRYPT_ROUNDS);
+  const patientPasswordHash = await bcrypt.hash(seedPasswords.patient, BCRYPT_ROUNDS);
 
   const admin = await upsertUserAccount({
     email: 'admin@afzalhealthcare.in',
@@ -5472,25 +5512,41 @@ async function main() {
       });
       prevHash = hash;
     }
+    await prisma.auditChainHead.upsert({
+      where: { id: 'MAIN' },
+      update: {
+        lastHash: prevHash,
+        lastCreatedAt: new Date(cursorMs),
+      },
+      create: {
+        id: 'MAIN',
+        lastHash: prevHash,
+        lastCreatedAt: new Date(cursorMs),
+      },
+    });
     console.log(`   -> ${curatedEvents.length} cryptographically chained audit entries appended`);
   } else {
     console.log('   -> Audit chain marker already present; skipping duplicate append');
   }
 
   console.log('\nDatabase seeded successfully!\n');
-  console.log('Demo quick-login accounts (all passwords refreshed):');
-  console.log('  Patient (Ranya):       patient@afzalhealthcare.in / Patient@123');
-  console.log('  Manager (Priya):       manager@afzalhealthcare.in / Manager@123');
-  console.log('  Doctor (Dr. Seth):     doctor@afzalhealthcare.in / Doctor@123');
-  console.log('  Hospital (Fortis IPS): fortis.ips@mediroute.in / Hospital@123');
-  console.log('  Hotel (Taj Concierge): taj.concierge@afzalhealthcare.in / Hotel@123');
-  console.log('  Admin (Rahul):         admin@afzalhealthcare.in / Admin@123');
-  console.log('\nAdditional seeded portal accounts:');
-  console.log('  Manager 2 (Ananya):    ananya.coordinator@afzalhealthcare.in / Manager@123');
-  console.log('  Doctor 2 (Dr. Rohit):  dr.rohit.nephro@afzalhealthcare.in / Doctor@123');
-  console.log('  Hospital 2 (Medanta):  medanta.ips@mediroute.in / Hospital@123');
-  console.log('  Hotel 2 (Radisson):    radisson.concierge@afzalhealthcare.in / Hotel@123');
-  console.log('  Patients 2..8:         omar / amara / tariq / grace / nusrat / youssef / dawit @afzalhealthcare.in (Patient@123)');
+  if (isProduction) {
+    console.log('Production seed completed (existing user passwords and active flags were preserved).');
+  } else {
+    console.log('Seeded portal accounts (existing user passwords and active flags were preserved):');
+    console.log('  Patient (Ranya):       patient@afzalhealthcare.in');
+    console.log('  Manager (Priya):       manager@afzalhealthcare.in');
+    console.log('  Doctor (Dr. Seth):     doctor@afzalhealthcare.in');
+    console.log('  Hospital (Fortis IPS): fortis.ips@mediroute.in');
+    console.log('  Hotel (Taj Concierge): taj.concierge@afzalhealthcare.in');
+    console.log('  Admin (Rahul):         admin@afzalhealthcare.in');
+    console.log('\nAdditional seeded portal accounts:');
+    console.log('  Manager 2 (Ananya):    ananya.coordinator@afzalhealthcare.in');
+    console.log('  Doctor 2 (Dr. Rohit):  dr.rohit.nephro@afzalhealthcare.in');
+    console.log('  Hospital 2 (Medanta):  medanta.ips@mediroute.in');
+    console.log('  Hotel 2 (Radisson):    radisson.concierge@afzalhealthcare.in');
+    console.log('  Patients 2..8:         omar / amara / tariq / grace / nusrat / youssef / dawit @afzalhealthcare.in');
+  }
   console.log('\nPublic legal verification URL:');
   console.log('  http://localhost:3000/verify/MR-PROOF-2026-N8K3X');
 }

@@ -10,6 +10,8 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseFormData, parseJsonBody } from '@/lib/api/request';
+import { SYSTEM_LIMITS } from '@/lib/constants';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
@@ -227,7 +229,16 @@ export async function POST(request: NextRequest) {
     let uploadFile: File | null = null;
 
     if (contentType.includes('multipart/form-data')) {
-      const formData = await request.formData();
+      const contentLength = Number(request.headers.get('content-length') || '0');
+      if (
+        Number.isFinite(contentLength) &&
+        contentLength > SYSTEM_LIMITS.MAX_FILE_SIZE_BYTES + 1024 * 1024
+      ) {
+        return apiError(ERROR_CODES.FILE_TOO_LARGE, 'Upload exceeds maximum allowed size', 413);
+      }
+      const parsedForm = await parseFormData(request);
+      if (!parsedForm.ok) return parsedForm.response;
+      const formData = parsedForm.data;
       let itemsParsed: unknown = [];
       const itemsJson = formData.get('items');
       if (typeof itemsJson === 'string' && itemsJson.trim()) {
@@ -255,16 +266,9 @@ export async function POST(request: NextRequest) {
       const rawFile = formData.get('file');
       uploadFile = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
     } else {
-      let body: unknown;
-      try {
-        body = await request.json();
-      } catch {
-        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
-      }
-      if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return apiError(ERROR_CODES.BAD_REQUEST, 'Request body must be a JSON object', 400);
-      }
-      rawInput = body as Record<string, unknown>;
+      const parsedBody = await parseJsonBody(request);
+      if (!parsedBody.ok) return parsedBody.response;
+      rawInput = parsedBody.data;
     }
 
     const parsed = createBillSchema.safeParse(rawInput);
@@ -529,17 +533,9 @@ export async function PATCH(request: NextRequest) {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
-    }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return apiError(ERROR_CODES.BAD_REQUEST, 'Request body must be a JSON object', 400);
-    }
-
-    const payload = body as Record<string, unknown>;
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const payload = parsedBody.data;
     const ipAddress = getClientIP(request);
     const userAgent = request.headers.get('user-agent') || 'Unknown';
 

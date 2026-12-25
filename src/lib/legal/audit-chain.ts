@@ -53,6 +53,8 @@ export function computeAuditEntryHash(params: {
 }
 
 const MAX_CHAIN_RETRIES = 3;
+const AUDIT_VERIFY_BATCH_SIZE = 1000;
+const AUDIT_CHAIN_HEAD_ID = 'MAIN';
 let auditChainQueue: Promise<void> = Promise.resolve();
 
 function isRetryableTxError(err: unknown): boolean {
@@ -60,23 +62,70 @@ function isRetryableTxError(err: unknown): boolean {
   return code === 'P2034';
 }
 
+type AuditChainTx = Pick<typeof prisma, 'auditLog'> & {
+  $queryRaw?: typeof prisma.$queryRaw;
+  $executeRaw?: typeof prisma.$executeRaw;
+};
+
+interface AuditChainHeadRow {
+  last_hash: string;
+  last_created_at: Date | string | null;
+}
+
 export async function appendChainedAuditEntry(
-  tx: Pick<typeof prisma, 'auditLog'>,
+  tx: AuditChainTx,
   params: ChainedAuditLogParams
 ): Promise<void> {
-  // 1. Fetch latest log to retrieve previous hash (fallback safely if mocked in unit tests)
-  const latestLog =
-    typeof tx.auditLog?.findFirst === 'function'
-      ? await tx.auditLog.findFirst({
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          select: { id: true, hash: true, createdAt: true },
-        })
-      : null;
+  // 1. Serialize chained writes at the DB level using a single-row InnoDB FOR UPDATE lock
+  //    on audit_chain_head so concurrent transactions across workers cannot fork the chain.
+  let lockedHead: AuditChainHeadRow | null = null;
+  if (typeof tx.$queryRaw === 'function') {
+    const existingRows = await tx.$queryRaw<AuditChainHeadRow[]>`
+      SELECT last_hash, last_created_at
+      FROM audit_chain_head
+      WHERE id = ${AUDIT_CHAIN_HEAD_ID}
+      FOR UPDATE
+    `;
+    if (Array.isArray(existingRows) && existingRows.length > 0) {
+      lockedHead = existingRows[0];
+    } else if (typeof tx.$executeRaw === 'function') {
+      await tx.$executeRaw`
+        INSERT INTO audit_chain_head (id, last_hash, last_created_at)
+        VALUES (${AUDIT_CHAIN_HEAD_ID}, ${GENESIS_HASH}, NULL)
+        ON DUPLICATE KEY UPDATE id = id
+      `;
+      const insertedRows = await tx.$queryRaw<AuditChainHeadRow[]>`
+        SELECT last_hash, last_created_at
+        FROM audit_chain_head
+        WHERE id = ${AUDIT_CHAIN_HEAD_ID}
+        FOR UPDATE
+      `;
+      if (Array.isArray(insertedRows) && insertedRows.length > 0) {
+        lockedHead = insertedRows[0];
+      }
+    }
+  }
+
+  // Fallback to auditLog.findFirst when head row is uninitialized or in mocked unit tests
+  let previousHash = GENESIS_HASH;
+  let latestMs = 0;
+
+  if (lockedHead && lockedHead.last_created_at !== null && lockedHead.last_hash) {
+    previousHash = lockedHead.last_hash;
+    latestMs = new Date(lockedHead.last_created_at).getTime();
+  } else if (typeof tx.auditLog?.findFirst === 'function') {
+    const latestLog = await tx.auditLog.findFirst({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, hash: true, createdAt: true },
+    });
+    if (latestLog) {
+      previousHash = latestLog.hash || GENESIS_HASH;
+      latestMs = latestLog.createdAt ? new Date(latestLog.createdAt).getTime() : 0;
+    }
+  }
 
   const entryId = crypto.randomUUID();
-  const previousHash = latestLog?.hash || GENESIS_HASH;
   const nowMs = Date.now();
-  const latestMs = latestLog?.createdAt ? new Date(latestLog.createdAt).getTime() : 0;
   const now = new Date(Math.max(nowMs, latestMs + 1));
 
   // 2. Compute SHA-256 digest using deterministic entry ID so verifyAuditChainIntegrity matches
@@ -118,6 +167,15 @@ export async function appendChainedAuditEntry(
       createdAt: now,
     },
   });
+
+  // 4. Advance the locked chain head within the same transaction (auto-rolled back on failure)
+  if (lockedHead && typeof tx.$executeRaw === 'function') {
+    await tx.$executeRaw`
+      UPDATE audit_chain_head
+      SET last_hash = ${hash}, last_created_at = ${now}
+      WHERE id = ${AUDIT_CHAIN_HEAD_ID}
+    `;
+  }
 }
 
 /**
@@ -190,31 +248,89 @@ export async function verifyAuditChainIntegrity(): Promise<{
   tamperedLogs: { id: string; action: string; expectedHash: string; actualHash: string; createdAt: string }[];
   verifiedAt: string;
 }> {
-  const logs = await prisma.auditLog.findMany({
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-  });
-
-  if (logs.length === 0) {
-    return {
-      isValid: true,
-      totalChecked: 0,
-      unbrokenCount: 0,
-      tamperedCount: 0,
-      tamperedLogs: [],
-      verifiedAt: new Date().toISOString(),
-    };
-  }
-
   const tampered: { id: string; action: string; expectedHash: string; actualHash: string; createdAt: string }[] = [];
   let expectedPrevHash = GENESIS_HASH;
+  let totalChecked = 0;
   let unbroken = 0;
+  let cursorCreatedAt: Date | null = null;
+  let cursorId: string | null = null;
 
-  for (let i = 0; i < logs.length; i++) {
-    const log = logs[i];
+  interface AuditLogChainRow {
+    id: string;
+    actorId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    createdAt: Date;
+    oldValue: unknown;
+    newValue: unknown;
+    previousHash: string | null;
+    hash: string | null;
+  }
 
-    // Treat rows with missing/null hash as tampered
-    if (!log.hash) {
-      const expectedHash = computeAuditEntryHash({
+  while (true) {
+    const batch: AuditLogChainRow[] = await prisma.auditLog.findMany({
+      where:
+        cursorCreatedAt !== null && cursorId !== null
+          ? {
+              OR: [
+                { createdAt: { gt: cursorCreatedAt } },
+                { createdAt: cursorCreatedAt, id: { gt: cursorId } },
+              ],
+            }
+          : undefined,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: AUDIT_VERIFY_BATCH_SIZE,
+      select: {
+        id: true,
+        actorId: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        createdAt: true,
+        oldValue: true,
+        newValue: true,
+        previousHash: true,
+        hash: true,
+      },
+    });
+
+    if (batch.length === 0) {
+      break;
+    }
+
+    for (let i = 0; i < batch.length; i++) {
+      const log = batch[i];
+      totalChecked++;
+
+      // Treat rows with missing/null hash as tampered
+      if (!log.hash) {
+        const expectedHash = computeAuditEntryHash({
+          id: log.id,
+          actorId: log.actorId,
+          action: log.action,
+          entityType: log.entityType,
+          entityId: log.entityId,
+          timestamp: log.createdAt,
+          oldValue: log.oldValue,
+          newValue: log.newValue,
+          previousHash: log.previousHash,
+        });
+        tampered.push({
+          id: log.id,
+          action: log.action,
+          expectedHash,
+          actualHash: 'NULL',
+          createdAt: log.createdAt.toISOString(),
+        });
+        continue;
+      }
+
+      // Verify link to preceding chained hash (must never accept stripped null previousHash)
+      const prevMatches = log.previousHash === expectedPrevHash;
+
+      // Recalculate hash
+      const computedHash = computeAuditEntryHash({
         id: log.id,
         actorId: log.actorId,
         action: log.action,
@@ -225,52 +341,36 @@ export async function verifyAuditChainIntegrity(): Promise<{
         newValue: log.newValue,
         previousHash: log.previousHash,
       });
-      tampered.push({
-        id: log.id,
-        action: log.action,
-        expectedHash,
-        actualHash: 'NULL',
-        createdAt: log.createdAt.toISOString(),
-      });
-      continue;
+
+      const isMatch = computedHash === log.hash && prevMatches;
+
+      if (!isMatch) {
+        tampered.push({
+          id: log.id,
+          action: log.action,
+          expectedHash: computedHash,
+          actualHash: log.hash || 'NULL',
+          createdAt: log.createdAt.toISOString(),
+        });
+      } else {
+        unbroken++;
+      }
+
+      expectedPrevHash = log.hash;
     }
 
-    // Verify link to preceding chained hash (must never accept stripped null previousHash)
-    const prevMatches = log.previousHash === expectedPrevHash;
+    const tail = batch[batch.length - 1];
+    cursorCreatedAt = new Date(tail.createdAt);
+    cursorId = tail.id;
 
-    // Recalculate hash
-    const computedHash = computeAuditEntryHash({
-      id: log.id,
-      actorId: log.actorId,
-      action: log.action,
-      entityType: log.entityType,
-      entityId: log.entityId,
-      timestamp: log.createdAt,
-      oldValue: log.oldValue,
-      newValue: log.newValue,
-      previousHash: log.previousHash,
-    });
-
-    const isMatch = computedHash === log.hash && prevMatches;
-
-    if (!isMatch) {
-      tampered.push({
-        id: log.id,
-        action: log.action,
-        expectedHash: computedHash,
-        actualHash: log.hash || 'NULL',
-        createdAt: log.createdAt.toISOString(),
-      });
-    } else {
-      unbroken++;
+    if (batch.length < AUDIT_VERIFY_BATCH_SIZE) {
+      break;
     }
-
-    expectedPrevHash = log.hash;
   }
 
   return {
     isValid: tampered.length === 0,
-    totalChecked: logs.length,
+    totalChecked,
     unbrokenCount: unbroken,
     tamperedCount: tampered.length,
     tamperedLogs: tampered,

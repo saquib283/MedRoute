@@ -7,8 +7,19 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+
+const DEFAULT_HISTORY_LIMIT = 100;
+const MAX_HISTORY_LIMIT = 200;
+
+function parseBoundedInt(raw: string | null, fallback: number, min: number, max: number): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,6 +28,19 @@ export async function GET(request: NextRequest) {
 
     if (authUser!.role !== 'PATIENT') {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
+
+    const { searchParams } = new URL(request.url);
+    const limit = parseBoundedInt(searchParams.get('limit'), DEFAULT_HISTORY_LIMIT, 1, MAX_HISTORY_LIMIT);
+    const beforeRaw = searchParams.get('before');
+    const beforeIdRaw = searchParams.get('beforeId');
+    const beforeId = beforeIdRaw && beforeIdRaw.trim() ? beforeIdRaw.trim() : null;
+    let beforeDate: Date | null = null;
+    if (beforeRaw) {
+      beforeDate = new Date(beforeRaw);
+      if (Number.isNaN(beforeDate.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid before cursor timestamp', 400);
+      }
     }
 
     // Locate patient and retrieve manager user ID
@@ -49,16 +73,38 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
-    // Retrieve complete conversation history across coordinator reassignments
-    const messages = await prisma.message.findMany({
+    // Retrieve bounded conversation history across coordinator reassignments
+    const rawMessages = await prisma.message.findMany({
       where: {
-        OR: [
-          { senderId: authUser!.userId },
-          { receiverId: authUser!.userId },
+        AND: [
+          {
+            OR: [
+              { senderId: authUser!.userId },
+              { receiverId: authUser!.userId },
+            ],
+          },
+          ...(beforeDate
+            ? [
+                beforeId
+                  ? {
+                      OR: [
+                        { createdAt: { lt: beforeDate } },
+                        { createdAt: beforeDate, id: { lt: beforeId } },
+                      ],
+                    }
+                  : { createdAt: { lt: beforeDate } },
+              ]
+            : []),
         ],
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
     });
+
+    const hasMore = rawMessages.length > limit;
+    const messages = rawMessages.slice(0, limit).reverse();
+    const nextCursor = hasMore && messages.length > 0 ? messages[0].createdAt.toISOString() : null;
+    const nextCursorId = hasMore && messages.length > 0 ? messages[0].id : null;
 
     // Mark received messages as read
     await prisma.message.updateMany({
@@ -69,7 +115,16 @@ export async function GET(request: NextRequest) {
       data: { isRead: true },
     });
 
-    return apiSuccess({ messages, manager: managerUser });
+    return apiSuccess({
+      messages,
+      manager: managerUser,
+      pagination: {
+        limit,
+        hasMore,
+        nextCursor,
+        nextCursorId,
+      },
+    });
   } catch (err) {
     console.error('[Patient Messages GET Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch messages', 500);
@@ -85,8 +140,10 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
     }
 
-    const body = await request.json();
-    const messageBody = typeof body?.message === 'string' ? body.message.trim() : '';
+    const parsedBody = await parseJsonBody(request, 'Invalid JSON body');
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
+    const messageBody = typeof body.message === 'string' ? body.message.trim() : '';
 
     if (!messageBody) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Message content cannot be empty', 400);
@@ -123,6 +180,18 @@ export async function POST(request: NextRequest) {
       return apiError(
         ERROR_CODES.BAD_REQUEST,
         'No coordinator assigned to your account. You cannot send messages yet.',
+        400
+      );
+    }
+
+    const receiverUser = await prisma.user.findUnique({
+      where: { id: receiverId },
+      select: { id: true, isActive: true },
+    });
+    if (!receiverUser || !receiverUser.isActive) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Your assigned coordinator account is currently unavailable. Please contact support.',
         400
       );
     }

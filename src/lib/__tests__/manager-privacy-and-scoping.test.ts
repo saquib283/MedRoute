@@ -12,9 +12,14 @@ const mockPartnerSettlementFindMany = jest.fn();
 const mockPartnerSettlementFindUnique = jest.fn();
 const mockPartnerSettlementUpdate = jest.fn();
 const mockInvoiceFindMany = jest.fn();
+const mockInvoiceFindFirst = jest.fn();
 const mockInvoiceCreate = jest.fn();
 const mockInvoiceCount = jest.fn();
 const mockSystemConfigFindMany = jest.fn();
+const mockSystemConfigFindUnique = jest.fn();
+const mockCommissionRuleFindFirst = jest.fn();
+const mockPartnerSettlementUpsert = jest.fn();
+const mockPartnerSettlementCreate = jest.fn();
 const mockCaseFindUnique = jest.fn();
 const mockCaseFindMany = jest.fn();
 const mockCaseUpdate = jest.fn();
@@ -47,9 +52,28 @@ jest.mock('@/lib/prisma', () => {
       update: (...args: unknown[]) => mockPatientUpdate(...args),
     },
     case: {
+      findUnique: (...args: unknown[]) => mockCaseFindUnique(...args),
       create: jest.fn(),
       update: (...args: unknown[]) => mockCaseUpdate(...args),
       updateMany: (...args: unknown[]) => mockCaseUpdateMany(...args),
+    },
+    invoice: {
+      findFirst: (...args: unknown[]) => mockInvoiceFindFirst(...args),
+      findMany: (...args: unknown[]) => mockInvoiceFindMany(...args),
+      create: (...args: unknown[]) => mockInvoiceCreate(...args),
+    },
+    systemConfig: {
+      findUnique: (...args: unknown[]) => mockSystemConfigFindUnique(...args),
+    },
+    commissionRule: {
+      findFirst: (...args: unknown[]) => mockCommissionRuleFindFirst(...args),
+    },
+    hospital: {
+      findUnique: (...args: unknown[]) => mockHospitalFindUnique(...args),
+    },
+    partnerSettlement: {
+      upsert: (...args: unknown[]) => mockPartnerSettlementUpsert(...args),
+      create: (...args: unknown[]) => mockPartnerSettlementCreate(...args),
     },
     clinicalStep: {
       deleteMany: (...args: unknown[]) => mockClinicalStepDeleteMany(...args),
@@ -71,6 +95,7 @@ jest.mock('@/lib/prisma', () => {
     },
     commissionRule: {
       findMany: (...args: unknown[]) => mockCommissionRuleFindMany(...args),
+      findFirst: (...args: unknown[]) => mockCommissionRuleFindFirst(...args),
     },
     hospital: {
       findMany: (...args: unknown[]) => mockHospitalFindMany(...args),
@@ -86,11 +111,13 @@ jest.mock('@/lib/prisma', () => {
     },
     invoice: {
       findMany: (...args: unknown[]) => mockInvoiceFindMany(...args),
+      findFirst: (...args: unknown[]) => mockInvoiceFindFirst(...args),
       create: (...args: unknown[]) => mockInvoiceCreate(...args),
       count: (...args: unknown[]) => mockInvoiceCount(...args),
     },
     systemConfig: {
       findMany: (...args: unknown[]) => mockSystemConfigFindMany(...args),
+      findUnique: (...args: unknown[]) => mockSystemConfigFindUnique(...args),
     },
     case: {
       findUnique: (...args: unknown[]) => mockCaseFindUnique(...args),
@@ -188,6 +215,15 @@ describe('Manager (Care Coordinator) Role Privacy, Commercial Redaction & Clinic
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.ENCRYPTION_KEY = '0000000000000000000000000000000000000000000000000000000000000000';
+    mockSystemConfigFindUnique.mockResolvedValue(null);
+    mockInvoiceFindFirst.mockResolvedValue(null);
+    mockCommissionRuleFindFirst.mockResolvedValue(null);
+    mockPartnerSettlementUpsert.mockImplementation(
+      async ({ create }: { create: Record<string, unknown> }) => ({ id: 'set-1', ...create })
+    );
+    mockPartnerSettlementCreate.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({ id: 'set-1', ...data })
+    );
   });
 
   it('blocks MANAGER from partner hotel mutations, commission-rules, and partner settlements while stripping commissions from bookings & directory', async () => {
@@ -310,9 +346,11 @@ describe('Manager (Care Coordinator) Role Privacy, Commercial Redaction & Clinic
     expect(mgrJson.data.invoices[0].commissionRate).toBeUndefined();
     expect(mgrJson.data.invoices[0].commissionAmount).toBeUndefined();
 
-    mockCaseFindUnique.mockResolvedValueOnce({ id: 'case-1', managerId: 'mgr-1', status: 'UNDER_REVIEW' });
+    mockCaseFindUnique
+      .mockResolvedValueOnce({ id: 'case-1', managerId: 'mgr-1', status: 'UNDER_REVIEW' })
+      .mockResolvedValueOnce({ status: 'UNDER_REVIEW' });
     mockSystemConfigFindMany.mockResolvedValueOnce([]);
-    mockHospitalFindUnique.mockResolvedValueOnce({ id: 'hosp-1', commissionRate: 18 });
+    mockHospitalFindUnique.mockResolvedValue({ id: 'hosp-1', name: 'Apollo', commissionRate: 18 });
     mockInvoiceCount.mockResolvedValueOnce(1);
     mockInvoiceCreate.mockResolvedValueOnce({
       id: 'inv-2',

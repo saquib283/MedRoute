@@ -157,7 +157,7 @@ export async function GET(request: NextRequest) {
     let totalSettledInr = 0;
     let totalSettledUsd = 0;
     if (processedEntries.length > 0) {
-      const fxRates = await loadExchangeRates();
+      const fxRates = await loadExchangeRates(prisma, { useBaseRates: true });
       totalSettledInr = roundCurrencyAmount(
         processedEntries.reduce(
           (sum, entry) => sum + convertCurrencyAmount(entry.netPayable, entry.currency, 'INR', fxRates),

@@ -6,12 +6,14 @@
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, getClientIP } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { formatPatientForViewer } from '@/lib/services/phi.service';
 import { onboardPatient } from '@/lib/services/onboarding.service';
 import { assignPatientCoordinator } from '@/lib/services/case-assignment.service';
+import { paginationSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 
 const onboardPatientAdminSchema = z.object({
@@ -50,8 +52,14 @@ export async function GET(request: NextRequest) {
     const urgency = searchParams.get('urgency') || '';
     const managerId = searchParams.get('managerId') || '';
     const hasActiveCase = searchParams.get('hasActiveCase');
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const paginationParsed = paginationSchema.safeParse({
+      page: searchParams.get('page') || undefined,
+      limit: searchParams.get('limit') || undefined,
+    });
+    if (!paginationParsed.success) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid pagination parameters', 400);
+    }
+    const { page, limit } = paginationParsed.data;
 
     const where: Record<string, unknown> = {};
 
@@ -91,7 +99,7 @@ export async function GET(request: NextRequest) {
       formatPatientForViewer(p, { maskPassport: true })
     );
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: AUDIT_ACTIONS.VIEW_PATIENT,
       entityType: 'Patient',
@@ -115,8 +123,9 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = onboardPatientAdminSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = onboardPatientAdminSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }
@@ -153,8 +162,9 @@ export async function PUT(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const result = updatePatientSchema.safeParse(body);
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const result = updatePatientSchema.safeParse(parsedBody.data);
     if (!result.success) {
       return apiError(ERROR_CODES.BAD_REQUEST, result.error.issues[0].message, 400);
     }

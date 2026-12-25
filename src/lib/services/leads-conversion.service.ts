@@ -683,7 +683,7 @@ export async function computeLeadsCrmAnalytics(
           },
         })
       : Promise.resolve([]),
-    loadExchangeRates(),
+    loadExchangeRates(prisma, { useBaseRates: true }),
   ]);
 
   const stageMap = new Map<string, number>();

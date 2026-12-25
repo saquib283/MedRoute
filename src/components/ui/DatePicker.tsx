@@ -104,10 +104,10 @@ export function DatePicker({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [isOpen]);
 
@@ -180,6 +180,7 @@ export function DatePicker({
     }
     if (!hasTimePicker) {
       setIsOpen(false);
+      triggerRef.current?.focus();
     }
   };
 
@@ -229,7 +230,6 @@ export function DatePicker({
           disabled={disabled}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
-          aria-invalid={error ? 'true' : undefined}
           aria-labelledby={label ? labelId : undefined}
           aria-label={!label ? ariaLabel : undefined}
           aria-describedby={error || helperText ? descId : undefined}
@@ -265,6 +265,7 @@ export function DatePicker({
             onClick={(e) => {
               e.stopPropagation();
               onChange('');
+              triggerRef.current?.focus();
             }}
             className="absolute end-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 after:content-[''] after:absolute after:-inset-1 text-surface-500 hover:text-surface-700 rounded-md"
           >
@@ -321,6 +322,8 @@ export function DatePicker({
                   <button
                     key={yr}
                     type="button"
+                    aria-pressed={yr === viewYear}
+                    aria-current={yr === new Date().getFullYear() ? 'true' : undefined}
                     onClick={() => {
                       setViewYear(yr);
                       setPickerView('months');
@@ -343,6 +346,12 @@ export function DatePicker({
                   <button
                     key={mName}
                     type="button"
+                    aria-pressed={idx === viewMonth}
+                    aria-current={
+                      idx === new Date().getMonth() && viewYear === new Date().getFullYear()
+                        ? 'true'
+                        : undefined
+                    }
                     onClick={() => {
                       setViewMonth(idx);
                       setPickerView('days');

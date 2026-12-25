@@ -5,7 +5,7 @@
 
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyTOTP, decrypt, DecryptionTamperError } from '@/lib/auth';
+import { verifyTOTP, decryptStrict, DecryptionTamperError } from '@/lib/auth';
 import { signAccessToken, signRefreshToken } from '@/lib/auth/jwt';
 import { totpVerifySchema } from '@/lib/validation/schemas';
 import { apiSuccess, apiError, validationError } from '@/lib/api/response';
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
 
     let decryptedSecret: string;
     try {
-      decryptedSecret = decrypt(tempSession.user.totpSecret);
+      decryptedSecret = decryptStrict(tempSession.user.totpSecret);
     } catch (err) {
       if (err instanceof DecryptionTamperError) {
         console.error('[2FA Validate Error] Tampered TOTP secret detected for user', tempSession.userId);

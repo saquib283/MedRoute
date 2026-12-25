@@ -82,20 +82,36 @@ export APP_LOG_DIR="${LOG_DIR}"
 export APP_PORT
 export PM2_APP_NAME
 
-# Validate critical production secrets before touching the live site
+# Validate critical production secrets and runtime flags before touching the live site
+if [[ "${NODE_ENV:-}" != "production" ]]; then
+  echo "ERROR: NODE_ENV must be set to 'production' in ${ENV_FILE}." >&2
+  exit 1
+fi
+if [[ "${DISABLE_DEV_2FA:-}" =~ ^[Tt][Rr][Uu][Ee]$ ]]; then
+  echo "ERROR: DISABLE_DEV_2FA must not be true in ${ENV_FILE}." >&2
+  exit 1
+fi
+if [[ "${ALLOW_DIRECT_PATIENT_PAY_SIMULATION:-}" =~ ^[Tt][Rr][Uu][Ee]$ ]]; then
+  echo "ERROR: ALLOW_DIRECT_PATIENT_PAY_SIMULATION must not be true in ${ENV_FILE}." >&2
+  exit 1
+fi
 if [[ -z "${DATABASE_URL:-}" && ( -z "${DB_HOST:-}" || -z "${DB_USERNAME:-}" || -z "${DB_PASSWORD+x}" ) ]]; then
   echo "ERROR: Set DATABASE_URL (or DB_HOST + DB_USERNAME + DB_PASSWORD) in ${ENV_FILE}." >&2
   exit 1
 fi
-if [[ -z "${JWT_ACCESS_SECRET:-}" || "${JWT_ACCESS_SECRET}" == dev-* || "${JWT_ACCESS_SECRET}" == CHANGE_ME* ]]; then
-  echo "ERROR: Set a real random JWT_ACCESS_SECRET in ${ENV_FILE}." >&2
+if [[ -z "${JWT_ACCESS_SECRET:-}" || "${#JWT_ACCESS_SECRET}" -lt 32 || "${JWT_ACCESS_SECRET}" == dev-* || "${JWT_ACCESS_SECRET}" == CHANGE_ME* ]]; then
+  echo "ERROR: Set a real random JWT_ACCESS_SECRET (at least 32 characters) in ${ENV_FILE}." >&2
   exit 1
 fi
-if [[ -z "${JWT_REFRESH_SECRET:-}" || "${JWT_REFRESH_SECRET}" == dev-* || "${JWT_REFRESH_SECRET}" == CHANGE_ME* ]]; then
-  echo "ERROR: Set a real random JWT_REFRESH_SECRET in ${ENV_FILE}." >&2
+if [[ -z "${JWT_REFRESH_SECRET:-}" || "${#JWT_REFRESH_SECRET}" -lt 32 || "${JWT_REFRESH_SECRET}" == dev-* || "${JWT_REFRESH_SECRET}" == CHANGE_ME* ]]; then
+  echo "ERROR: Set a real random JWT_REFRESH_SECRET (at least 32 characters) in ${ENV_FILE}." >&2
   exit 1
 fi
-if [[ -z "${ENCRYPTION_KEY:-}" || "${ENCRYPTION_KEY}" == "0000000000000000000000000000000000000000000000000000000000000000" || "${ENCRYPTION_KEY}" == CHANGE_ME* ]]; then
+if [[ "${JWT_ACCESS_SECRET}" == "${JWT_REFRESH_SECRET}" ]]; then
+  echo "ERROR: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct values in ${ENV_FILE}." >&2
+  exit 1
+fi
+if [[ -z "${ENCRYPTION_KEY:-}" || ! "${ENCRYPTION_KEY}" =~ ^[0-9a-fA-F]{64}$ || "${ENCRYPTION_KEY}" == "0000000000000000000000000000000000000000000000000000000000000000" ]]; then
   echo "ERROR: Set a real 64-hex ENCRYPTION_KEY in ${ENV_FILE}." >&2
   exit 1
 fi
@@ -159,8 +175,7 @@ for attempt in $(seq 1 15); do
 done
 
 if [[ "${HEALTHY}" != "true" ]]; then
-  echo "ERROR: Health check failed at ${HEALTH_URL}" >&2
-  pm2 logs "${PM2_APP_NAME}" --nostream --lines 40 || true
+  echo "ERROR: Health check failed at ${HEALTH_URL}. Check PM2 logs on the VPS under ${LOG_DIR} (raw logs omitted from CI output)." >&2
 
   if [[ -n "${PREVIOUS_RELEASE}" && -d "${PREVIOUS_RELEASE}" && "${PREVIOUS_RELEASE}" != "${RELEASE_DIR}" ]]; then
     echo "==> Rolling back ${CURRENT_LINK} -> ${PREVIOUS_RELEASE}" >&2

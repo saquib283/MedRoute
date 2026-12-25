@@ -3,16 +3,128 @@ import prisma from '@/lib/prisma';
 import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
+import { createSlidingWindowStore } from '@/lib/api/rate-limit';
 import { computeSha256 } from '@/lib/legal/crypto-proof';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { decryptMedicalProfile } from '@/lib/api/phi-encryption';
-import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
+import { maskPlainDocumentNumber } from '@/lib/hotel/hotel-scope';
+import { sanitizeInvoiceForViewer, scrubInternalMarkers } from '@/lib/services/billing.service';
 import {
   formatTravelLogisticsForViewer,
   maskPassportNumber,
   maskVisaAssistancePassports,
   safeDecryptString,
 } from '@/lib/services/phi.service';
+
+const DSAR_RATE_WINDOW_MS = 15 * 60 * 1000;
+const DSAR_MAX_REQUESTS = 5;
+const dsarRateLimiter = createSlidingWindowStore();
+
+function sanitizePatientTravelLogistics(raw: unknown) {
+  const formatted = formatTravelLogisticsForViewer(raw, { maskPassport: true });
+  if (!formatted) return formatted;
+  return {
+    ...formatted,
+    ...(typeof formatted.visaNumber === 'string' && formatted.visaNumber
+      ? { visaNumber: maskPlainDocumentNumber(formatted.visaNumber) }
+      : {}),
+  };
+}
+
+const HOTEL_BOOKING_SELECT = {
+  id: true,
+  bookingNo: true,
+  caseId: true,
+  hotelId: true,
+  checkInDate: true,
+  checkOutDate: true,
+  roomType: true,
+  numGuests: true,
+  numNights: true,
+  totalAmountUsd: true,
+  status: true,
+  specialRequests: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const FORM_C_SELECT = {
+  id: true,
+  caseId: true,
+  patientId: true,
+  hotelId: true,
+  bookingId: true,
+  hotelName: true,
+  guestFullName: true,
+  nationality: true,
+  passportNumber: true,
+  visaNumber: true,
+  visaType: true,
+  arrivalDate: true,
+  departureDate: true,
+  deadline: true,
+  status: true,
+  formCApplicationNumber: true,
+  acknowledgementDocUrl: true,
+  submittedAt: true,
+  notes: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const TRANSPLANT_SELECT = {
+  id: true,
+  caseId: true,
+  patientId: true,
+  organType: true,
+  donorFullName: true,
+  donorNationality: true,
+  donorPassport: true,
+  donorRelation: true,
+  donorAge: true,
+  form21EmbassyNocUrl: true,
+  form11JointApplicationUrl: true,
+  dnaTissueTypingReportUrl: true,
+  notarizedAffidavitUrl: true,
+  approvalStatus: true,
+  committeeMeetingDate: true,
+  committeeNocNumber: true,
+  committeeDecisionNotes: true,
+  verifiedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const MEDICAL_BILL_SELECT = {
+  id: true,
+  caseId: true,
+  patientId: true,
+  hospitalId: true,
+  billNumber: true,
+  title: true,
+  category: true,
+  totalAmount: true,
+  paidAmount: true,
+  currency: true,
+  status: true,
+  dueDate: true,
+  fileUrl: true,
+  fileName: true,
+  notes: true,
+  createdAt: true,
+  updatedAt: true,
+  items: {
+    select: {
+      id: true,
+      billId: true,
+      description: true,
+      quantity: true,
+      unitPrice: true,
+      amount: true,
+      category: true,
+    },
+  },
+} as const;
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,72 +135,319 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
     }
 
+    const retryAfterSec = dsarRateLimiter.check(
+      authUser!.userId,
+      DSAR_MAX_REQUESTS,
+      DSAR_RATE_WINDOW_MS
+    );
+    if (retryAfterSec !== null) {
+      const res = apiError(
+        ERROR_CODES.RATE_LIMIT_EXCEEDED,
+        'Too many privacy export requests. Please try again later.',
+        429
+      );
+      res.headers.set('Retry-After', String(retryAfterSec));
+      return res;
+    }
+
     const patient = await prisma.patient.findUnique({
       where: { userId: authUser!.userId },
-      include: {
+      select: {
+        id: true,
+        nationality: true,
+        passportNo: true,
+        passportExpiry: true,
+        dob: true,
+        bloodGroup: true,
+        primaryLanguage: true,
+        emergencyContact: true,
         user: { select: { id: true, fullName: true, email: true, phone: true, createdAt: true } },
-        medicalProfile: true,
+        medicalProfile: {
+          select: {
+            id: true,
+            patientId: true,
+            allergies: true,
+            medications: true,
+            surgeries: true,
+            chronicConditions: true,
+            specialisationsRequired: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
         cases: {
-          include: {
-            clinicalSteps: { orderBy: [{ stageOrder: 'asc' }, { stepOrder: 'asc' }] },
-            fitToFlyClearance: true,
-            transplantCompliance: true,
-            treatmentPlans: { include: { items: true } },
-            invoices: { include: { lineItems: true, payments: true } },
-            appointments: true,
-            visaAssistances: true,
-            transferBookings: true,
-            dischargeSummaries: true,
-            followUps: true,
-            medicalBills: { include: { items: true } },
-            hotelBookings: {
+          select: {
+            id: true,
+            patientId: true,
+            hospitalId: true,
+            primaryDoctorId: true,
+            status: true,
+            notes: true,
+            isUrgent: true,
+            arrivalDate: true,
+            departureDate: true,
+            totalEstimatedCost: true,
+            estimatedCostCurrency: true,
+            totalBilledAmount: true,
+            totalPaidAmount: true,
+            treatmentPlan: true,
+            travelLogistics: true,
+            postReturnFollowUps: true,
+            createdAt: true,
+            lastUpdatedAt: true,
+            clinicalSteps: {
               select: {
                 id: true,
-                bookingNo: true,
                 caseId: true,
-                hotelId: true,
-                checkInDate: true,
-                checkOutDate: true,
-                roomType: true,
-                numGuests: true,
-                numNights: true,
-                totalAmountUsd: true,
+                stageName: true,
+                stageOrder: true,
+                stepOrder: true,
+                title: true,
+                category: true,
                 status: true,
-                specialRequests: true,
+                decisionBranch: true,
+                doctorNotes: true,
+                actionType: true,
+                requiredRole: true,
+                actionUrl: true,
+                completedAt: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+              orderBy: [{ stageOrder: 'asc' }, { stepOrder: 'asc' }],
+            },
+            fitToFlyClearance: {
+              select: {
+                id: true,
+                caseId: true,
+                isCleared: true,
+                clearanceDate: true,
+                restrictions: true,
+                reEvalDate: true,
+                checklist: true,
+                ssrCode: true,
+                requiresMedif: true,
+                flightNumber: true,
+                departureDate: true,
                 createdAt: true,
                 updatedAt: true,
               },
             },
-            formCRegistrations: true,
+            transplantCompliance: { select: TRANSPLANT_SELECT },
+            treatmentPlans: {
+              where: { status: { not: 'DRAFT' } },
+              select: {
+                id: true,
+                caseId: true,
+                title: true,
+                description: true,
+                status: true,
+                totalEstimatedCost: true,
+                estimatedDuration: true,
+                estimatedHospitalStay: true,
+                estimatedRecovery: true,
+                patientNotes: true,
+                sentAt: true,
+                respondedAt: true,
+                createdAt: true,
+                updatedAt: true,
+                items: {
+                  select: {
+                    id: true,
+                    treatmentPlanId: true,
+                    hospitalId: true,
+                    doctorId: true,
+                    itemType: true,
+                    description: true,
+                    quantity: true,
+                    unitCost: true,
+                    totalCost: true,
+                    notes: true,
+                    sortOrder: true,
+                    createdAt: true,
+                  },
+                },
+              },
+            },
+            invoices: {
+              where: { status: { not: 'DRAFT' } },
+              select: {
+                id: true,
+                caseId: true,
+                hospitalId: true,
+                hotelId: true,
+                quoteId: true,
+                invoiceNumber: true,
+                invoiceType: true,
+                status: true,
+                subtotal: true,
+                taxRate: true,
+                taxAmount: true,
+                milestoneName: true,
+                installmentNumber: true,
+                totalInstallments: true,
+                totalAmount: true,
+                paidAmount: true,
+                balanceDue: true,
+                currency: true,
+                notes: true,
+                dueDate: true,
+                issuedAt: true,
+                createdAt: true,
+                updatedAt: true,
+                lineItems: {
+                  select: {
+                    id: true,
+                    invoiceId: true,
+                    description: true,
+                    quantity: true,
+                    unitPrice: true,
+                    totalPrice: true,
+                    category: true,
+                    sortOrder: true,
+                    createdAt: true,
+                  },
+                },
+                payments: {
+                  select: {
+                    id: true,
+                    invoiceId: true,
+                    amount: true,
+                    paymentMethod: true,
+                    referenceNo: true,
+                    isSimulated: true,
+                    paidAt: true,
+                    notes: true,
+                    createdAt: true,
+                  },
+                },
+              },
+            },
+            appointments: {
+              select: {
+                id: true,
+                caseId: true,
+                patientId: true,
+                hospitalId: true,
+                doctorId: true,
+                appointmentType: true,
+                mode: true,
+                meetingUrl: true,
+                meetingProvider: true,
+                interpreterLanguage: true,
+                scheduledAt: true,
+                status: true,
+                cancellationReason: true,
+                clinicalNotes: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            visaAssistances: {
+              select: {
+                id: true,
+                caseId: true,
+                hospitalId: true,
+                status: true,
+                patientFullName: true,
+                passportNumber: true,
+                nationality: true,
+                treatmentDescription: true,
+                estimatedArrival: true,
+                estimatedDeparture: true,
+                invitationLetterUrl: true,
+                frroRequired: true,
+                frroRegistered: true,
+                attendantCount: true,
+                attendantDetails: true,
+                notes: true,
+                requestedAt: true,
+                generatedAt: true,
+                sentAt: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            transferBookings: {
+              select: {
+                id: true,
+                caseId: true,
+                transferType: true,
+                status: true,
+                scheduledAt: true,
+                pickupLocation: true,
+                dropLocation: true,
+                vehicleType: true,
+                driverName: true,
+                driverPhone: true,
+                passengerCount: true,
+                specialRequests: true,
+                notes: true,
+                completedAt: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            dischargeSummaries: {
+              select: {
+                id: true,
+                caseId: true,
+                doctorId: true,
+                admissionDate: true,
+                dischargeDate: true,
+                diagnosis: true,
+                procedurePerformed: true,
+                findings: true,
+                conditionAtDischarge: true,
+                dischargeMedications: true,
+                dietaryInstructions: true,
+                activityRestrictions: true,
+                woundCareInstructions: true,
+                warningSignsToWatch: true,
+                nextReviewDate: true,
+                followUpInstructions: true,
+                fitToTravel: true,
+                fitToTravelDate: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            followUps: {
+              select: {
+                id: true,
+                caseId: true,
+                doctorId: true,
+                followUpType: true,
+                status: true,
+                scheduledAt: true,
+                completedAt: true,
+                notes: true,
+                vitalSigns: true,
+                patientFeedback: true,
+                meetingLink: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            medicalBills: { select: MEDICAL_BILL_SELECT },
+            hotelBookings: { select: HOTEL_BOOKING_SELECT },
+            formCRegistrations: { select: FORM_C_SELECT },
           },
         },
         medicalBills: {
-          include: { items: true },
+          select: MEDICAL_BILL_SELECT,
           orderBy: { createdAt: 'desc' },
         },
         hotelBookings: {
-          select: {
-            id: true,
-            bookingNo: true,
-            caseId: true,
-            hotelId: true,
-            checkInDate: true,
-            checkOutDate: true,
-            roomType: true,
-            numGuests: true,
-            numNights: true,
-            totalAmountUsd: true,
-            status: true,
-            specialRequests: true,
-            createdAt: true,
-            updatedAt: true,
-          },
+          select: HOTEL_BOOKING_SELECT,
           orderBy: { checkInDate: 'desc' },
         },
         formCRegistrations: {
+          select: FORM_C_SELECT,
           orderBy: { createdAt: 'desc' },
         },
         transplantCompliances: {
+          select: TRANSPLANT_SELECT,
           orderBy: { createdAt: 'desc' },
         },
         documents: {
@@ -102,8 +461,48 @@ export async function GET(request: NextRequest) {
             createdAt: true,
           },
         },
-        legalConsents: true,
-        grievanceRecords: true,
+        legalConsents: {
+          select: {
+            id: true,
+            verificationCode: true,
+            consentType: true,
+            caseId: true,
+            patientId: true,
+            entityType: true,
+            entityId: true,
+            documentHash: true,
+            signerFullName: true,
+            signerEmail: true,
+            signerRole: true,
+            statement: true,
+            metadata: true,
+            ipAddress: true,
+            userAgent: true,
+            geoCountry: true,
+            signedAt: true,
+            createdAt: true,
+          },
+        },
+        grievanceRecords: {
+          select: {
+            id: true,
+            ticketNumber: true,
+            patientId: true,
+            caseId: true,
+            category: true,
+            severity: true,
+            subject: true,
+            description: true,
+            status: true,
+            acknowledgedAt: true,
+            resolutionNotes: true,
+            resolvedAt: true,
+            slaAcknowledgeDeadline: true,
+            slaResolutionDeadline: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -217,10 +616,20 @@ export async function GET(request: NextRequest) {
       donorPassport: tc.donorPassport ? maskPassportNumber(tc.donorPassport) : tc.donorPassport,
     });
 
-    const maskedFormCs = patient.formCRegistrations.map((fc) => ({
+    const maskFormCRecord = <
+      T extends { passportNumber?: string | null; visaNumber?: string | null },
+    >(
+      fc: T
+    ): T => ({
       ...fc,
       passportNumber: fc.passportNumber ? maskPassportNumber(fc.passportNumber) : fc.passportNumber,
-    }));
+      visaNumber: fc.visaNumber ? maskPlainDocumentNumber(fc.visaNumber) : fc.visaNumber,
+    });
+
+    const sanitizeBillRecord = <T extends { notes?: string | null }>(bill: T): T => ({
+      ...bill,
+      notes: typeof bill.notes === 'string' ? scrubInternalMarkers(bill.notes) : bill.notes,
+    });
 
     const exportPacket = {
       exportMetadata: {
@@ -252,7 +661,7 @@ export async function GET(request: NextRequest) {
         ...c,
         notes: c.notes ? safeDecryptString(c.notes) : c.notes,
         travelLogistics: c.travelLogistics
-          ? formatTravelLogisticsForViewer(c.travelLogistics, { maskPassport: true })
+          ? sanitizePatientTravelLogistics(c.travelLogistics)
           : c.travelLogistics,
         transplantCompliance: c.transplantCompliance
           ? maskTransplantCompliance(c.transplantCompliance)
@@ -260,21 +669,19 @@ export async function GET(request: NextRequest) {
         invoices: c.invoices.map((inv) =>
           sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
         ),
+        medicalBills: c.medicalBills.map((bill) => sanitizeBillRecord(bill)),
         visaAssistances: c.visaAssistances.map((v) =>
           maskVisaAssistancePassports(v as unknown as Record<string, unknown>)
         ),
-        formCRegistrations: c.formCRegistrations.map((fc) => ({
-          ...fc,
-          passportNumber: fc.passportNumber ? maskPassportNumber(fc.passportNumber) : fc.passportNumber,
-        })),
+        formCRegistrations: c.formCRegistrations.map((fc) => maskFormCRecord(fc)),
         dischargeSummaries: c.dischargeSummaries.map((ds) => ({
           ...ds,
           diagnosis: ds.diagnosis ? safeDecryptString(ds.diagnosis) : ds.diagnosis,
         })),
       })),
-      medicalBills: patient.medicalBills,
+      medicalBills: patient.medicalBills.map((bill) => sanitizeBillRecord(bill)),
       hotelBookings: patient.hotelBookings,
-      formCRegistrations: maskedFormCs,
+      formCRegistrations: patient.formCRegistrations.map((fc) => maskFormCRecord(fc)),
       transplantCompliances: patient.transplantCompliances.map((tc) => maskTransplantCompliance(tc)),
       messages,
       notifications,
@@ -297,7 +704,7 @@ export async function GET(request: NextRequest) {
     };
 
     // Audit the export action (Accounting of Disclosures)
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'PATIENT_DSAR_EXPORT_GENERATED',
       entityType: 'Patient',
@@ -309,6 +716,7 @@ export async function GET(request: NextRequest) {
       },
       ipAddress: getClientIP(request),
       userAgent: request.headers.get('user-agent') || undefined,
+      requestMethod: 'GET',
       route: '/api/v1/patient/privacy/export',
     });
 
@@ -318,6 +726,7 @@ export async function GET(request: NextRequest) {
         'Content-Type': 'application/json',
         'Content-Disposition': `attachment; filename="MediRoute-DSAR-Export-${patient.id}.json"`,
         'Cache-Control': 'private, no-cache, no-store',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (err) {

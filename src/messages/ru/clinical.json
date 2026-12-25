@@ -107,6 +107,8 @@
     "documentsCountMany": "К этому случаю прикреплено документов: {count}",
     "issueOfficialBtn": "Выпустить официальный документ",
     "categoryLabel": "Категория сертификата / документа",
+    "fitToFlyChecklistRedirect": "Сертификат готовности к перелёту (Fit-to-Fly) оформляется только через чек-лист IATA на вкладке выписки и наблюдения.",
+    "openFitToFlyBtn": "Открыть чек-лист Fit-to-Fly",
     "dischargeDetailsLabel": "Клинические данные выписного эпикриза",
     "notesOptionalLabel": "Примечания (необязат.)",
     "insertTemplateBtn": "Вставить шаблон выписки",

@@ -6,7 +6,8 @@
 
 import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
+import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
@@ -48,11 +49,12 @@ export async function GET(request: NextRequest) {
     };
 
     // HIPAA Audit Logging (§ 164.312(b))
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'VIEW_PATIENT_PROFILE',
       entityType: 'Patient',
       entityId: patient.id,
+      ipAddress: getClientIP(request),
     });
 
     return apiSuccess({ patient: decryptedPatient });
@@ -67,7 +69,9 @@ export async function PUT(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
-    const body = await request.json();
+    const parsedBody = await parseJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const {
       bloodGroup,
       primaryLanguage,
@@ -194,11 +198,12 @@ export async function PUT(request: NextRequest) {
     });
 
     // Audit Logging
-    void createAuditLog({
+    await createAuditLog({
       actorId: authUser!.userId,
       action: 'UPDATE_PATIENT_PROFILE',
       entityType: 'Patient',
       entityId: patient.id,
+      ipAddress: getClientIP(request),
     });
 
     // Fetch the final combined object to return

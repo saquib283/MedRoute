@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       formatPatientForViewer(p, { maskPassport: true })
     );
 
-    void createAuditLog({
+    await createAuditLog({
       actorId: userId,
       action: AUDIT_ACTIONS.VIEW_PATIENT,
       entityType: 'Patient',

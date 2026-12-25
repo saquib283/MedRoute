@@ -5,7 +5,7 @@
  * Global toast with Zustand store. Supports success, error, warning, info, and secure API error abstraction.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useTranslations } from 'next-intl';
 import {
@@ -213,16 +213,25 @@ function ToastCard({ t }: { t: ToastItemData }) {
   const config = VARIANT_CONFIG[t.variant];
   const Icon = config.IconComponent;
   const fallbackTitle = tCommon(`toastTitles.${t.variant}`);
+  const [isPaused, setIsPaused] = useState(false);
+  const remainingRef = useRef(t.duration);
+  const startedAtRef = useRef(0);
 
   useEffect(() => {
+    if (isPaused) return;
+    startedAtRef.current = Date.now();
     const timer = setTimeout(() => {
       removeToast(t.id);
-    }, t.duration);
+    }, Math.max(0, remainingRef.current));
 
     return () => {
       clearTimeout(timer);
+      if (startedAtRef.current > 0) {
+        const elapsed = Date.now() - startedAtRef.current;
+        remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+      }
     };
-  }, [t.id, t.duration, removeToast]);
+  }, [t.id, isPaused, removeToast]);
 
   const ariaRole = t.variant === 'error' || t.variant === 'warning' ? 'alert' : 'status';
 
@@ -236,17 +245,25 @@ function ToastCard({ t }: { t: ToastItemData }) {
         ${config.bg} ${config.border}
       `}
       role={ariaRole}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setIsPaused(false);
+        }
+      }}
     >
       {/* Accent Icon Badge */}
-      <div className={`p-1.5 rounded-md shrink-0 mt-0.5 ${config.iconBg}`}>
+      <div className={`p-1.5 rounded-md shrink-0 mt-0.5 ${config.iconBg}`} aria-hidden="true">
         <Icon className="w-4 h-4" />
       </div>
 
       {/* Message Content */}
       <div className="flex-1 pe-2 min-w-0">
-        <h4 className={`text-sm font-semibold ${config.titleColor}`}>
+        <p className={`text-sm font-semibold ${config.titleColor}`}>
           {t.title || fallbackTitle}
-        </h4>
+        </p>
         <p className={`text-sm font-medium leading-relaxed mt-0.5 break-words ${config.text}`}>
           {t.message}
         </p>
@@ -268,6 +285,7 @@ function ToastCard({ t }: { t: ToastItemData }) {
           className={`h-full ${config.progressColor} motion-reduce:animate-none`}
           style={{
             animation: `shrink-progress ${t.duration}ms linear forwards`,
+            animationPlayState: isPaused ? 'paused' : 'running',
           }}
         />
       </div>
@@ -282,14 +300,25 @@ export function ToastContainer() {
 
   if (toasts.length === 0) return null;
 
+  const politeToasts = toasts.filter((t) => t.variant !== 'error' && t.variant !== 'warning');
+  const assertiveToasts = toasts.filter((t) => t.variant === 'error' || t.variant === 'warning');
+
   return (
-    <div
-      aria-live="polite"
-      className="fixed top-5 end-5 z-[99999] flex flex-col gap-3 pointer-events-auto max-w-[calc(100vw-2.5rem)]"
-    >
-      {toasts.map((t) => (
-        <ToastCard key={t.id} t={t} />
-      ))}
+    <div className="fixed top-5 end-5 z-[99999] flex flex-col gap-3 pointer-events-auto max-w-[calc(100vw-2.5rem)]">
+      {assertiveToasts.length > 0 && (
+        <div aria-live="assertive" aria-atomic="false" className="flex flex-col gap-3">
+          {assertiveToasts.map((t) => (
+            <ToastCard key={t.id} t={t} />
+          ))}
+        </div>
+      )}
+      {politeToasts.length > 0 && (
+        <div aria-live="polite" aria-atomic="false" className="flex flex-col gap-3">
+          {politeToasts.map((t) => (
+            <ToastCard key={t.id} t={t} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

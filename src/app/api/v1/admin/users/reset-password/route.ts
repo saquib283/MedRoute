@@ -29,10 +29,27 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.FORBIDDEN, 'Admin access required', 403);
     }
 
-    const body = await request.json();
-    const userId = body.userId;
-    if (!userId) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid JSON request body', 400);
+    }
+    const rawUserId = (body as { userId?: unknown }).userId;
+    if (typeof rawUserId !== 'string' || !rawUserId.trim()) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'userId is required', 400);
+    }
+    const userId = rawUserId.trim();
+
+    if (userId === authUser!.userId) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Cannot reset your own admin password via this endpoint',
+        403
+      );
     }
 
     const targetUser = await prisma.user.findUnique({ where: { id: userId } });
@@ -40,19 +57,27 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404);
     }
 
+    if (targetUser.role === 'ADMIN') {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Cannot reset another administrator account password via this endpoint',
+        403
+      );
+    }
+
     const tempPassword = generateTempPassword();
     const passwordHash = await bcrypt.hash(tempPassword, 12);
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash },
-    });
-
-    // Revoke all refresh tokens
-    await prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
 
     await createAuditLog({
       actorId: authUser!.userId,

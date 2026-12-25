@@ -131,5 +131,19 @@
     "staySignedIn": "Stay Signed In",
     "signOutNow": "Sign Out Now"
   },
+  "errorBoundary": {
+    "title": "Unable to load this page",
+    "description": "An unexpected error occurred while displaying this view. No clinical data has been exposed. Please try again or return to your portal.",
+    "referenceLabel": "Reference ID",
+    "retry": "Try again",
+    "goHome": "Go to sign in"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Page not found",
+    "description": "The page you requested does not exist or may have been moved.",
+    "backHome": "Return to sign in"
+  },
+  "opensInNewTab": "opens in a new tab",
   "accountFallback": "Account"
 }

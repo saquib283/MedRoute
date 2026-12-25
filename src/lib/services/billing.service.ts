@@ -28,10 +28,12 @@ function stripControlChars(value: string): string {
   return out.trim();
 }
 
-function scrubInternalMarkers(notes: string): string | null {
+export function scrubInternalMarkers(notes: string): string | null {
   const cleaned = notes
     .replace(/\s*\[idempotency:[^\]]*\]/gi, '')
     .replace(/\s*\[internal[^\]]*\]/gi, '')
+    .replace(/\s*\[SIMULATED[^\]]*\]/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
   return cleaned.length > 0 ? cleaned : null;
 }
@@ -421,14 +423,23 @@ export function sanitizeInvoiceForViewer<T extends Record<string, unknown>>(
         const {
           recordedBy: _recordedBy,
           idempotencyKey: _payIdempotencyKey,
+          notes: paymentNotes,
           ...paymentRest
         } = payment as Record<string, unknown> & {
           recordedBy?: unknown;
           idempotencyKey?: unknown;
+          notes?: unknown;
         };
         void _recordedBy;
         void _payIdempotencyKey;
-        return paymentRest;
+        return {
+          ...paymentRest,
+          ...(typeof paymentNotes === 'string'
+            ? { notes: scrubInternalMarkers(paymentNotes) }
+            : paymentNotes !== undefined
+              ? { notes: paymentNotes }
+              : {}),
+        };
       });
     }
 

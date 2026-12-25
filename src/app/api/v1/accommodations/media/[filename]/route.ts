@@ -101,7 +101,7 @@ export async function DELETE(
     const deleted = result.deleted.includes(filename);
 
     if (deleted) {
-      void createAuditLog({
+      await createAuditLog({
         actorId: authUser.userId,
         action: AUDIT_ACTIONS.DELETE,
         entityType: 'HotelMedia',
