@@ -29,10 +29,89 @@ interface AuditLog {
   actor: { fullName: string; role: string; email: string };
 }
 
-const ACTION_OPTIONS = ['CREATE', 'UPDATE', 'DELETE', 'DEACTIVATE', 'ACTIVATE', 'RESET_PASSWORD', 'STATUS_CHANGE', 'REASSIGN', 'RESOLVE_ESCALATION'];
-const KNOWN_ACTIONS = new Set(ACTION_OPTIONS);
-const ENTITY_OPTIONS = ['User', 'Patient', 'Case', 'Appointment', 'Hospital', 'Doctor', 'Specialisation'];
-const KNOWN_ENTITIES = new Set(ENTITY_OPTIONS);
+const KNOWN_ACTIONS = new Set([
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'DEACTIVATE',
+  'ACTIVATE',
+  'RESET_PASSWORD',
+  'STATUS_CHANGE',
+  'REASSIGN',
+  'RESOLVE_ESCALATION',
+]);
+const ACTION_OPTIONS = [
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'DEACTIVATE',
+  'ACTIVATE',
+  'RESET_PASSWORD',
+  'STATUS_CHANGE',
+  'REASSIGN',
+  'RESOLVE_ESCALATION',
+  'EXPORT',
+  'BROADCAST_NOTIFICATION',
+  'SETTINGS_UPDATE',
+  'CAMPAIGN_SEND',
+  'TEMPLATE_CREATE',
+  'TEMPLATE_UPDATE',
+  'TEMPLATE_DELETE',
+  'VIEW_PATIENT',
+  'VIEW_PATIENT_PROFILE',
+  'VIEW_CLINICAL_NOTES',
+  'DOWNLOAD_DOCUMENT',
+  'EXPORT_PATIENTS',
+  'EXPORT_CASES',
+  'EXPORT_APPOINTMENTS',
+  'EXPORT_LEADS',
+  'CONFIGURE_PATHWAY',
+  'UPDATE_PATHWAY_STEP',
+  'VERIFY_DOCUMENT',
+  'ISSUE_DOCUMENT',
+  'SIGN_FIT_TO_FLY',
+  'SETTLE_BILL',
+  'UPDATE_BILL',
+  'UPDATE_BOOKING',
+  'CREATE_LEAD',
+  'UPDATE_LEAD',
+  'CONVERT_LEAD',
+];
+const KNOWN_ENTITIES = new Set([
+  'User',
+  'Patient',
+  'Case',
+  'Appointment',
+  'Hospital',
+  'Doctor',
+  'Specialisation',
+]);
+const ENTITY_OPTIONS = [
+  'User',
+  'Patient',
+  'Case',
+  'Appointment',
+  'Hospital',
+  'Doctor',
+  'Specialisation',
+  'Hotel',
+  'HotelBooking',
+  'Lead',
+  'ReferralPartner',
+  'Invoice',
+  'MedicalBill',
+  'Payment',
+  'PaymentClaim',
+  'Document',
+  'EmailTemplate',
+  'EmailCampaign',
+  'Notification',
+  'SystemConfig',
+  'ExchangeRate',
+  'CommissionOverride',
+  'CommissionRule',
+  'AuditLog',
+];
 
 function AuditLogDiff({ oldVal, newVal }: { oldVal: unknown; newVal: unknown }) {
   const t = useTranslations('admin.auditLogs');
@@ -169,6 +248,9 @@ export default function AdminAuditLogsPage() {
     const params = new URLSearchParams();
     if (entityFilter) params.set('entityType', entityFilter);
     if (actionFilter) params.set('action', actionFilter);
+    if (actorSearch) params.set('actorSearch', actorSearch);
+    if (dateFrom) params.set('dateFrom', dateFrom);
+    if (dateTo) params.set('dateTo', dateTo);
     window.open(`/api/v1/admin/audit-logs/export?${params}`, '_blank');
     toast.success(t('exportStartedToast'));
   };
@@ -186,7 +268,7 @@ export default function AdminAuditLogsPage() {
   const getActionLabel = (a: string) =>
     KNOWN_ACTIONS.has(a) ? t(`actions.${a}`) : localizeEnumLabel(a, tEnums, 'label');
   const getEntityLabel = (e: string) =>
-    KNOWN_ENTITIES.has(e) ? t(`entities.${e}`) : e;
+    KNOWN_ENTITIES.has(e) ? t(`entities.${e}`) : e.replace(/([a-z])([A-Z])/g, '$1 $2');
 
   return (
     <div className="space-y-6 animate-fade-in">

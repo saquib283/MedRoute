@@ -189,6 +189,7 @@ export default function AdminCasesPage() {
     return validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: targetStatus,
+      isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
@@ -201,10 +202,11 @@ export default function AdminCasesPage() {
     const rawResult = validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: targetStatus,
+      isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
-      overrideReason: overrideReason.trim() || escalationNote.trim() || null,
+      overrideReason: overrideReason.trim() || null,
     });
     if (rawResult.ok) return rawResult;
     const translatedKey = GUARDRAIL_MSG_TO_KEY[rawResult.message];
@@ -212,7 +214,7 @@ export default function AdminCasesPage() {
       ok: false as const,
       message: translatedKey ? tWorkspace(translatedKey) : rawResult.message,
     };
-  }, [selectedCase, targetStatus, gateContext, overrideReason, escalationNote, tWorkspace]);
+  }, [selectedCase, targetStatus, gateContext, overrideReason, tWorkspace]);
 
   const executeCaseUpdate = async (payload: {
     caseId: string;
@@ -262,10 +264,11 @@ export default function AdminCasesPage() {
     const guard = validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: desiredStatus,
+      isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
-      overrideReason: overrideReason.trim() || escalationNote.trim() || null,
+      overrideReason: overrideReason.trim() || null,
     });
 
     if (!guard.ok) {
@@ -339,15 +342,33 @@ export default function AdminCasesPage() {
         </div>
         <Button
           variant="secondary"
-          onClick={() => {
-            const params = new URLSearchParams();
-            if (search) params.set('search', search);
-            if (statusFilter) params.set('status', statusFilter);
-            if (managerFilter) params.set('managerId', managerFilter);
-            if (urgentOnly) params.set('urgent', 'true');
-            const qs = params.toString();
-            window.open(`/api/v1/admin/export/cases${qs ? `?${qs}` : ''}`, '_blank');
-            toast.success(t('exportStarted'));
+          onClick={async () => {
+            try {
+              const params = new URLSearchParams();
+              if (search) params.set('search', search);
+              if (statusFilter) params.set('status', statusFilter);
+              if (managerFilter) params.set('managerId', managerFilter);
+              if (urgentOnly) params.set('urgent', 'true');
+              const qs = params.toString();
+              const res = await fetch(`/api/v1/admin/export/cases${qs ? `?${qs}` : ''}`);
+              if (!res.ok) {
+                const errJson = await res.json().catch(() => null);
+                toast.error(translateApiError(errJson, tErrors, t('caseUpdateFailed')));
+                return;
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `cases-export-${new Date().toISOString().split('T')[0]}.csv`;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              URL.revokeObjectURL(url);
+              toast.success(t('exportStarted'));
+            } catch {
+              toast.error(t('caseUpdateFailed'));
+            }
           }}
         >
           ↓ {t('exportCsvBtn')}

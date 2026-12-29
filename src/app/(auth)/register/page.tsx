@@ -62,13 +62,21 @@ export default function RegisterPage() {
     const ref = params.get('ref')?.trim() || '';
     const name = params.get('name')?.trim() || '';
     const email = params.get('email')?.trim() || '';
-    if (ref || name || email) {
+    const phone = params.get('phone')?.trim() || '';
+    const nationality = params.get('nationality')?.trim() || '';
+    const condition = params.get('condition')?.trim() || '';
+    const lang = params.get('lang')?.trim() || '';
+    if (ref || name || email || phone || nationality || condition || lang) {
       queueMicrotask(() => {
         if (ref) setInquiryRef(ref);
         setFormData((prev) => ({
           ...prev,
           fullName: prev.fullName || name,
           email: prev.email || email,
+          phone: prev.phone || phone,
+          nationality: prev.nationality || nationality,
+          medicalCondition: prev.medicalCondition || condition,
+          primaryLanguage: lang || prev.primaryLanguage,
         }));
       });
     }

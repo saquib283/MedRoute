@@ -116,13 +116,18 @@ export default function ManagerTransfersPage() {
   const [driverPhone, setDriverPhone] = useState('');
   const [passengerCount, setPassengerCount] = useState('1');
   const [estimatedCost, setEstimatedCost] = useState('');
+  const [specialRequests, setSpecialRequests] = useState('');
   const [notes, setNotes] = useState('');
 
   // Edit form state
   const [editStatus, setEditStatus] = useState<TransferStatus>('SCHEDULED');
+  const [editVehicleType, setEditVehicleType] = useState('');
+  const [editPassengerCount, setEditPassengerCount] = useState('1');
   const [editDriverName, setEditDriverName] = useState('');
   const [editDriverPhone, setEditDriverPhone] = useState('');
+  const [editEstimatedCost, setEditEstimatedCost] = useState('');
   const [editActualCost, setEditActualCost] = useState('');
+  const [editSpecialRequests, setEditSpecialRequests] = useState('');
   const [editNotes, setEditNotes] = useState('');
 
   const loadData = useCallback(async () => {
@@ -177,6 +182,11 @@ export default function ManagerTransfersPage() {
     setSubmitting(true);
     try {
       const parsedCost = estimatedCost.trim() ? Number(estimatedCost) : undefined;
+      if (parsedCost !== undefined && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+        toast.error('Estimated cost must be a valid non-negative number.');
+        setSubmitting(false);
+        return;
+      }
       const parsedPassengers = Math.max(1, parseInt(passengerCount, 10) || 1);
       const res = await fetch('/api/v1/manager/transfers', {
         method: 'POST',
@@ -190,8 +200,9 @@ export default function ManagerTransfersPage() {
           vehicleType: vehicleType.trim() || undefined,
           driverName: driverName.trim() || undefined,
           driverPhone: driverPhone.trim() || undefined,
-          estimatedCost: parsedCost !== undefined && Number.isFinite(parsedCost) ? parsedCost : undefined,
+          estimatedCost: parsedCost,
           passengerCount: parsedPassengers,
+          specialRequests: specialRequests.trim() || undefined,
           notes: notes.trim() || undefined,
         }),
       });
@@ -209,6 +220,7 @@ export default function ManagerTransfersPage() {
       setDriverPhone('');
       setPassengerCount('1');
       setEstimatedCost('');
+      setSpecialRequests('');
       setNotes('');
       setScheduledAt('');
       await loadData();
@@ -222,13 +234,21 @@ export default function ManagerTransfersPage() {
   const openEditModal = (transfer: TransferRecord) => {
     setEditingTransfer(transfer);
     setEditStatus(transfer.status);
+    setEditVehicleType(transfer.vehicleType || '');
+    setEditPassengerCount(String(transfer.passengerCount || 1));
     setEditDriverName(transfer.driverName || '');
     setEditDriverPhone(transfer.driverPhone || '');
+    setEditEstimatedCost(
+      transfer.estimatedCost !== null && transfer.estimatedCost !== undefined
+        ? String(transfer.estimatedCost)
+        : ''
+    );
     setEditActualCost(
       transfer.actualCost !== null && transfer.actualCost !== undefined
         ? String(transfer.actualCost)
         : ''
     );
+    setEditSpecialRequests(transfer.specialRequests || '');
     setEditNotes(transfer.notes || '');
   };
 
@@ -237,17 +257,32 @@ export default function ManagerTransfersPage() {
     if (!editingTransfer) return;
     setSubmitting(true);
     try {
-      const parsedActual = editActualCost.trim() ? Number(editActualCost) : undefined;
+      const parsedEstimated = editEstimatedCost.trim() ? Number(editEstimatedCost) : null;
+      if (parsedEstimated !== null && (!Number.isFinite(parsedEstimated) || parsedEstimated < 0)) {
+        toast.error('Estimated cost must be a valid non-negative number.');
+        setSubmitting(false);
+        return;
+      }
+      const parsedActual = editActualCost.trim() ? Number(editActualCost) : null;
+      if (parsedActual !== null && (!Number.isFinite(parsedActual) || parsedActual < 0)) {
+        toast.error('Actual cost must be a valid non-negative number.');
+        setSubmitting(false);
+        return;
+      }
+      const parsedPassengers = Math.max(1, parseInt(editPassengerCount, 10) || 1);
       const res = await fetch(`/api/v1/manager/transfers?id=${encodeURIComponent(editingTransfer.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: editStatus,
-          driverName: editDriverName.trim() || undefined,
-          driverPhone: editDriverPhone.trim() || undefined,
-          actualCost:
-            parsedActual !== undefined && Number.isFinite(parsedActual) ? parsedActual : undefined,
-          notes: editNotes.trim() || undefined,
+          vehicleType: editVehicleType.trim() || null,
+          passengerCount: parsedPassengers,
+          driverName: editDriverName.trim() || null,
+          driverPhone: editDriverPhone.trim() || null,
+          estimatedCost: parsedEstimated,
+          actualCost: parsedActual,
+          specialRequests: editSpecialRequests.trim() || null,
+          notes: editNotes.trim() || null,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -359,9 +394,12 @@ export default function ManagerTransfersPage() {
                     </div>
                   </TableCell>
                   <TableCell dataLabel={t('colType')}>
-                    <div className="min-w-0">
-                      <span className="text-xs font-medium text-surface-800">
+                    <div className="space-y-0.5 min-w-0">
+                      <span className="text-xs font-medium text-surface-800 block">
                         {localizeEnumLabel(tr.transferType, tEnums, 'label')}
+                      </span>
+                      <span className="text-xs text-surface-500 block tabular-nums">
+                        {[tr.vehicleType, `${tr.passengerCount} pax`].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                   </TableCell>
@@ -369,12 +407,36 @@ export default function ManagerTransfersPage() {
                     <div className="space-y-0.5 min-w-0 text-xs">
                       <p className="text-surface-900 font-medium truncate">{tr.pickupLocation}</p>
                       <p className="text-surface-500 truncate">{tr.dropLocation}</p>
+                      {tr.specialRequests && (
+                        <p className="text-primary-700 truncate max-w-[220px]" title={tr.specialRequests}>
+                          {tr.specialRequests}
+                        </p>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell numeric dataLabel={t('colScheduled')}>
-                    <span className="text-xs text-surface-700 whitespace-nowrap">
-                      {formatLocalizedDate(tr.scheduledAt, locale, 'dateTime')}
-                    </span>
+                    <div className="space-y-0.5">
+                      <span className="text-xs text-surface-700 whitespace-nowrap block">
+                        {formatLocalizedDate(tr.scheduledAt, locale, 'dateTime')}
+                      </span>
+                      {(tr.estimatedCost !== null && tr.estimatedCost !== undefined) ||
+                      (tr.actualCost !== null && tr.actualCost !== undefined) ? (
+                        <span className="text-xs text-surface-500 tabular-nums whitespace-nowrap block">
+                          {tr.estimatedCost !== null && tr.estimatedCost !== undefined
+                            ? `Est: ${tr.estimatedCost}`
+                            : ''}
+                          {tr.estimatedCost !== null &&
+                          tr.estimatedCost !== undefined &&
+                          tr.actualCost !== null &&
+                          tr.actualCost !== undefined
+                            ? ' · '
+                            : ''}
+                          {tr.actualCost !== null && tr.actualCost !== undefined
+                            ? `Act: ${tr.actualCost}`
+                            : ''}
+                        </span>
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell dataLabel={t('colDriver')}>
                     <div className="space-y-0.5 min-w-0 text-xs">
@@ -494,6 +556,12 @@ export default function ManagerTransfersPage() {
               onChange={(e) => setDriverPhone(e.target.value)}
             />
           </div>
+          <Input
+            label="Special Requests"
+            value={specialRequests}
+            onChange={(e) => setSpecialRequests(e.target.value)}
+            placeholder="e.g. Wheelchair ramp, flight number, oxygen"
+          />
           <div className="space-y-1.5">
             <label htmlFor={notesId} className="block text-xs font-semibold text-surface-600">
               {t('notesLabel')}
@@ -552,6 +620,20 @@ export default function ManagerTransfersPage() {
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
+              label={t('vehicleLabel')}
+              value={editVehicleType}
+              onChange={(e) => setEditVehicleType(e.target.value)}
+            />
+            <Input
+              label={t('passengersLabel')}
+              type="number"
+              min="1"
+              value={editPassengerCount}
+              onChange={(e) => setEditPassengerCount(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Input
               label={t('driverNameLabel')}
               value={editDriverName}
               onChange={(e) => setEditDriverName(e.target.value)}
@@ -563,13 +645,29 @@ export default function ManagerTransfersPage() {
               onChange={(e) => setEditDriverPhone(e.target.value)}
             />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Input
+              label={t('estimatedCostLabel')}
+              type="number"
+              min="0"
+              step="0.01"
+              value={editEstimatedCost}
+              onChange={(e) => setEditEstimatedCost(e.target.value)}
+            />
+            <Input
+              label={t('actualCostLabel')}
+              type="number"
+              min="0"
+              step="0.01"
+              value={editActualCost}
+              onChange={(e) => setEditActualCost(e.target.value)}
+            />
+          </div>
           <Input
-            label={t('actualCostLabel')}
-            type="number"
-            min="0"
-            step="0.01"
-            value={editActualCost}
-            onChange={(e) => setEditActualCost(e.target.value)}
+            label="Special Requests"
+            value={editSpecialRequests}
+            onChange={(e) => setEditSpecialRequests(e.target.value)}
+            placeholder="e.g. Wheelchair ramp, flight number, oxygen"
           />
           <div className="space-y-1.5">
             <label

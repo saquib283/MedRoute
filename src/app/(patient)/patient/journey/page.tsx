@@ -166,14 +166,24 @@ export default function PatientJourneyPage() {
   );
 
   const resolvePlanCurrency = (plan: JourneyCase | null | undefined) =>
-    plan?.currency || activeCase.invoices?.[0]?.currency || 'INR';
+    plan?.currency ||
+    activeCase.estimatedCostCurrency ||
+    (typeof activeCase.treatmentPlan === 'object' && activeCase.treatmentPlan?.currency) ||
+    activeCase.invoices?.[0]?.currency ||
+    'USD';
 
   const primaryPlan = activeCase.treatmentPlans?.[0];
-  const primaryPlanCost = primaryPlan?.totalEstimatedCost;
-  const formattedEstimate = primaryPlanCost
+  const primaryPlanCost = Number(primaryPlan?.totalEstimatedCost ?? 0);
+  const caseEstimatedCost = Number(activeCase.totalEstimatedCost ?? 0);
+  const caseEstimatedCurrency =
+    activeCase.estimatedCostCurrency ||
+    (typeof activeCase.treatmentPlan === 'object' && activeCase.treatmentPlan?.currency) ||
+    activeCase.invoices?.[0]?.currency ||
+    'USD';
+  const formattedEstimate = primaryPlanCost > 0
     ? format(primaryPlanCost, undefined, { sourceCurrency: resolvePlanCurrency(primaryPlan) })
-    : activeCase.totalEstimatedCost
-    ? format(activeCase.totalEstimatedCost, undefined, { sourceCurrency: 'USD' })
+    : caseEstimatedCost > 0
+    ? format(caseEstimatedCost, undefined, { sourceCurrency: caseEstimatedCurrency })
     : '—';
 
   const headerSubtitleParts = [
@@ -291,7 +301,7 @@ export default function PatientJourneyPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <StatusBadge status={plan.status} size="md" />
-                        {plan.totalEstimatedCost && (
+                        {Number(plan.totalEstimatedCost ?? 0) > 0 && (
                           <PriceTag amountInINR={plan.totalEstimatedCost} sourceCurrency={planCurrency} size="xl" showOriginalINR className="text-primary-700 font-bold" />
                         )}
                       </div>
@@ -339,8 +349,8 @@ export default function PatientJourneyPage() {
                       </Table>
                     </div>
 
-                    {/* Action buttons for plans awaiting response */}
-                    {plan.status === 'SENT_TO_PATIENT' && (
+                    {/* Action buttons for priced plans awaiting response */}
+                    {plan.status === 'SENT_TO_PATIENT' && Number(plan.totalEstimatedCost ?? 0) > 0 && (
                       <div className="border-t border-surface-100 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-sm text-surface-600">
                           <AlertCircle className="w-4 h-4 shrink-0 text-warning-600" />
@@ -768,6 +778,14 @@ export default function PatientJourneyPage() {
                           <p className="text-base text-surface-800 leading-relaxed max-w-prose">{ds.procedurePerformed}</p>
                         </div>
                       )}
+                      {ds.findings && (
+                        <div>
+                          <p className="text-xs font-semibold text-surface-500 mb-1">
+                            {t.has('dischargeTab.findings') ? t('dischargeTab.findings') : 'Clinical Findings'}
+                          </p>
+                          <p className="text-base text-surface-800 leading-relaxed max-w-prose whitespace-pre-wrap">{ds.findings}</p>
+                        </div>
+                      )}
                     </div>
 
                     {ds.dischargeMedications && Array.isArray(ds.dischargeMedications) && ds.dischargeMedications.length > 0 && (
@@ -803,7 +821,59 @@ export default function PatientJourneyPage() {
                           <p className="text-base text-warning-900 leading-relaxed max-w-prose">{ds.activityRestrictions}</p>
                         </div>
                       )}
+                      {ds.woundCareInstructions && (
+                        <div className="p-3.5 bg-surface-50 rounded-md border border-surface-200">
+                          <p className="text-xs font-semibold text-surface-600 mb-1">
+                            {t.has('dischargeTab.woundCareInstructions')
+                              ? t('dischargeTab.woundCareInstructions')
+                              : 'Wound Care Instructions'}
+                          </p>
+                          <p className="text-base text-surface-800 leading-relaxed max-w-prose whitespace-pre-wrap">{ds.woundCareInstructions}</p>
+                        </div>
+                      )}
+                      {((Array.isArray(ds.warningSignsToWatch) && ds.warningSignsToWatch.length > 0) ||
+                        (typeof ds.warningSignsToWatch === 'string' && ds.warningSignsToWatch.trim().length > 0)) && (
+                        <div className="p-3.5 bg-danger-50 rounded-md border border-danger-200">
+                          <p className="text-xs font-semibold text-danger-700 mb-1">
+                            {t.has('dischargeTab.warningSignsToWatch')
+                              ? t('dischargeTab.warningSignsToWatch')
+                              : 'Warning Signs to Watch'}
+                          </p>
+                          {Array.isArray(ds.warningSignsToWatch) ? (
+                            <ul className="list-disc list-inside space-y-1 text-base text-danger-900 leading-relaxed">
+                              {ds.warningSignsToWatch.map((sign: unknown, idx: number) => (
+                                <li key={idx}>{String(sign)}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-base text-danger-900 leading-relaxed max-w-prose whitespace-pre-wrap">{ds.warningSignsToWatch}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {(ds.followUpInstructions || ds.nextReviewDate) && (
+                      <div className="border-t border-surface-100 pt-4 space-y-2">
+                        {ds.nextReviewDate && (
+                          <div className="text-sm">
+                            <span className="text-surface-500 text-xs font-semibold block mb-0.5">
+                              {t.has('dischargeTab.nextReviewDate') ? t('dischargeTab.nextReviewDate') : 'Next Review Date'}
+                            </span>
+                            <p className="font-semibold text-surface-900 tabular-nums">{formatDate(ds.nextReviewDate)}</p>
+                          </div>
+                        )}
+                        {ds.followUpInstructions && (
+                          <div>
+                            <p className="text-xs font-semibold text-surface-500 mb-1">
+                              {t.has('dischargeTab.followUpInstructions')
+                                ? t('dischargeTab.followUpInstructions')
+                                : 'Follow-Up Instructions'}
+                            </p>
+                            <p className="text-base text-surface-800 leading-relaxed max-w-prose whitespace-pre-wrap">{ds.followUpInstructions}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {ds.fitToTravel && (
                       <div className="flex items-center gap-2 p-3 bg-success-50 border border-success-200 rounded-md">

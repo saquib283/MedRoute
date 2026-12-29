@@ -41,9 +41,21 @@ export default function AdminNotificationsPage() {
       { value: 'PATIENT', label: t('roles.PATIENT') },
       { value: 'MANAGER', label: t('roles.MANAGER') },
       { value: 'DOCTOR', label: t('roles.DOCTOR') },
+      {
+        value: 'HOSPITAL',
+        label: t.has('roles.HOSPITAL')
+          ? t('roles.HOSPITAL')
+          : localizeEnumLabel('HOSPITAL', tEnums, 'role'),
+      },
+      {
+        value: 'HOTEL',
+        label: t.has('roles.HOTEL')
+          ? t('roles.HOTEL')
+          : localizeEnumLabel('HOTEL', tEnums, 'role'),
+      },
       { value: 'ADMIN', label: t('roles.ADMIN') },
     ],
-    [t]
+    [t, tEnums]
   );
 
   const channelOptions = useMemo(
@@ -119,7 +131,15 @@ export default function AdminNotificationsPage() {
         toast.error(translateApiError(data, tErrors, t('sendFailed')));
         return;
       }
-      toast.success(t('sendSuccess', { count: data.data.sentCount }));
+      if (data.data.deliveryMode === 'QUEUED_NO_PROVIDER') {
+        toast.info(
+          t.has('queuedSuccess')
+            ? t('queuedSuccess', { count: data.data.sentCount })
+            : `Queued ${data.data.sentCount} ${selectedChannelLabel} record(s) — no external delivery provider is configured.`
+        );
+      } else {
+        toast.success(t('sendSuccess', { count: data.data.sentCount }));
+      }
       setTitle('');
       setMessage('');
       fetchLogs(1);
@@ -258,9 +278,17 @@ export default function AdminNotificationsPage() {
                       {formatLocalizedDate(log.sentAt, locale, 'dateTime')}
                     </p>
                   </div>
-                  <Badge variant={log.isRead ? 'success' : 'default'} size="sm" className="shrink-0">
-                    {log.isRead ? t('readBadge') : t('deliveredBadge')}
-                  </Badge>
+                  {log.channel !== 'IN_APP' ? (
+                    <Badge variant="warning" size="sm" className="shrink-0">
+                      {t.has('queuedNoProviderBadge')
+                        ? t('queuedNoProviderBadge')
+                        : 'Queued (No Provider)'}
+                    </Badge>
+                  ) : (
+                    <Badge variant={log.isRead ? 'success' : 'default'} size="sm" className="shrink-0">
+                      {log.isRead ? t('readBadge') : t('deliveredBadge')}
+                    </Badge>
+                  )}
                 </div>
               ))}
             </div>

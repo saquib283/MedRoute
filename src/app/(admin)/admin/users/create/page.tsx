@@ -201,7 +201,11 @@ export default function AdminCreateUserPage() {
         hotelRes.value?.success &&
         Array.isArray(hotelRes.value.data?.hotels)
       ) {
-        setHotels(hotelRes.value.data.hotels as FacilityOption[]);
+        setHotels(
+          (hotelRes.value.data.hotels as FacilityOption[]).filter(
+            (ht) => ht.isActive !== false
+          )
+        );
       }
 
       setLoadingFacilities(false);

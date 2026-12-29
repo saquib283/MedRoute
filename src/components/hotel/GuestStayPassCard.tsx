@@ -295,15 +295,47 @@ export function GuestStayPassCard({
                 <FileCheck2 className="w-4 h-4" aria-hidden="true" />
                 <span>{t('openBoiPortalBtn')}</span>
               </Link>
-            ) : booking && (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') ? (
-              <Link
-                href={`/hotel/form-c/create?bookingId=${booking.id}`}
-                className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-sm font-medium transition-colors flex-1"
-              >
-                <FileCheck2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
-                <span>{t('registerFormCBtn')}</span>
-              </Link>
-            ) : null}
+            ) : booking && (booking.status === 'CONFIRMED' || booking.status === 'CHECKED_IN') ? (() => {
+              const stayWithLink = booking as HotelStayRecord & {
+                hasLinkedCase?: boolean;
+                caseId?: string | null;
+              };
+              const isLinkedToCase =
+                stayWithLink.hasLinkedCase === true || Boolean(stayWithLink.caseId);
+              const hasOpenFormC = (booking.formCRegistrations || []).some(
+                (reg) => reg.status === 'PENDING_SUBMISSION' || reg.status === 'OVERDUE'
+              );
+              if (hasOpenFormC) {
+                return (
+                  <Link
+                    href="/hotel/form-c"
+                    className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md border border-primary-200 bg-primary-50/70 hover:bg-primary-100 text-primary-800 text-sm font-medium transition-colors flex-1"
+                  >
+                    <FileCheck2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                    <span>View Form &apos;C&apos;</span>
+                  </Link>
+                );
+              }
+              if (!isLinkedToCase) {
+                return (
+                  <span
+                    title="Link this reservation to a medical travel case before registering Form 'C'."
+                    className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md border border-surface-200 bg-surface-50 text-surface-500 text-xs font-medium flex-1 cursor-not-allowed"
+                  >
+                    No linked case
+                  </span>
+                );
+              }
+              return (
+                <Link
+                  href={`/hotel/form-c/create?bookingId=${booking.id}`}
+                  className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-800 text-sm font-medium transition-colors flex-1"
+                >
+                  <FileCheck2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                  <span>{t('registerFormCBtn')}</span>
+                </Link>
+              );
+            })() : null}
           </div>
         </div>
       </div>

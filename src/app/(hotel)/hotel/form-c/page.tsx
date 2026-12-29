@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileCheck2,
   Plus,
   ShieldCheck,
@@ -89,12 +90,16 @@ export default function HotelFormCPage() {
   const [boiAckUrl, setBoiAckUrl] = useState('');
   const [boiNextStatus, setBoiNextStatus] = useState('SUBMITTED_TO_BOI');
   const [boiNotes, setBoiNotes] = useState('');
+  const [editPassportNumber, setEditPassportNumber] = useState('');
+  const [editVisaNumber, setEditVisaNumber] = useState('');
   const [updatingBoi, setUpdatingBoi] = useState(false);
   const [confirmUpdateOpen, setConfirmUpdateOpen] = useState(false);
 
   const boiInputId = useId();
   const boiAckUrlId = useId();
   const boiNotesId = useId();
+  const editPassportId = useId();
+  const editVisaId = useId();
 
   const fetchFormC = useCallback(async () => {
     setLoading(true);
@@ -122,6 +127,10 @@ export default function HotelFormCPage() {
   }, [t, tErrors]);
 
   useEffect(() => {
+    const paramStatus = new URLSearchParams(window.location.search).get('status')?.trim();
+    if (paramStatus && (FILTER_KEYS as readonly string[]).includes(paramStatus)) {
+      queueMicrotask(() => setStatusFilter(paramStatus));
+    }
     let active = true;
     fetch('/api/v1/hotel/form-c')
       .then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => ({})) }))
@@ -163,13 +172,27 @@ export default function HotelFormCPage() {
         : 'ACKNOWLEDGED'
     );
     setBoiNotes(record.notes || '');
+    setEditPassportNumber('');
+    setEditVisaNumber('');
   };
 
   const handleConfirmUpdateBoi = (e: React.FormEvent) => {
     e.preventDefault();
     if (!submittingRecord) return;
-    if (!boiAppNo.trim()) {
+    const isSubmittingStage =
+      boiNextStatus === 'SUBMITTED_TO_BOI' || boiNextStatus === 'ACKNOWLEDGED';
+    if (isSubmittingStage && !boiAppNo.trim()) {
       toast.error(t('boiRefRequiredError'));
+      return;
+    }
+    const trimmedPassport = editPassportNumber.trim();
+    if (trimmedPassport && (trimmedPassport.length < 3 || /^\*+/.test(trimmedPassport))) {
+      toast.error('Enter a valid unmasked passport number (at least 3 characters).');
+      return;
+    }
+    const trimmedVisa = editVisaNumber.trim();
+    if (trimmedVisa && (trimmedVisa.length < 3 || /^\*+/.test(trimmedVisa))) {
+      toast.error('Enter a valid unmasked visa number (at least 3 characters).');
       return;
     }
     const trimmedAckUrl = boiAckUrl.trim();
@@ -194,14 +217,18 @@ export default function HotelFormCPage() {
     setUpdatingBoi(true);
     try {
       const trimmedAckUrl = boiAckUrl.trim();
+      const trimmedPassport = editPassportNumber.trim();
+      const trimmedVisa = editVisaNumber.trim();
       const res = await fetch('/api/v1/hotel/form-c', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: submittingRecord.id,
           status: boiNextStatus,
-          formCApplicationNumber: boiAppNo.trim(),
+          ...(boiAppNo.trim() ? { formCApplicationNumber: boiAppNo.trim() } : {}),
           ...(trimmedAckUrl ? { acknowledgementDocUrl: trimmedAckUrl } : {}),
+          ...(trimmedPassport ? { passportNumber: trimmedPassport } : {}),
+          ...(trimmedVisa ? { visaNumber: trimmedVisa } : {}),
           notes: boiNotes.trim() || undefined,
         }),
       });
@@ -253,17 +280,39 @@ export default function HotelFormCPage() {
           label: t('detailGuestCase'),
           value: `${submittingRecord.guestFullName} (${submittingRecord.nationality})`,
         },
-        {
-          label: t('boiRefDetailLabel'),
-          value: boiAppNo.trim(),
-        },
+        ...(boiAppNo.trim()
+          ? [
+              {
+                label: t('boiRefDetailLabel'),
+                value: boiAppNo.trim(),
+              },
+            ]
+          : []),
         {
           label: t('filingStageLabel'),
           value:
             boiNextStatus === 'ACKNOWLEDGED'
               ? t('stageAcknowledged')
-              : t('stageSubmitted'),
+              : boiNextStatus === 'SUBMITTED_TO_BOI'
+                ? t('stageSubmitted')
+                : localizeEnumLabel(boiNextStatus, tEnums, 'status'),
         },
+        ...(editPassportNumber.trim()
+          ? [
+              {
+                label: t('passportNoLabel').replace(/\s*\*$/, ''),
+                value: 'Updated (will be encrypted)',
+              },
+            ]
+          : []),
+        ...(editVisaNumber.trim()
+          ? [
+              {
+                label: 'Visa Number',
+                value: 'Updated',
+              },
+            ]
+          : []),
         ...(boiAckUrl.trim()
           ? [
               {
@@ -504,7 +553,7 @@ export default function HotelFormCPage() {
                       </div>
                     </TableCell>
                     <TableCell dataLabel={t('colBoiApp')} className="py-4">
-                      <div>
+                      <div className="space-y-1">
                         <p className="font-mono text-xs font-medium text-surface-900">
                           {rec.formCApplicationNumber || (
                             <span className="text-surface-500 font-sans">
@@ -512,6 +561,17 @@ export default function HotelFormCPage() {
                             </span>
                           )}
                         </p>
+                        {rec.acknowledgementDocUrl && isSafeHttpUrl(rec.acknowledgementDocUrl) && (
+                          <a
+                            href={rec.acknowledgementDocUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline min-h-[28px]"
+                          >
+                            <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Acknowledgement Doc</span>
+                          </a>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell dataLabel={t('colStatus')} className="py-4">
@@ -561,14 +621,63 @@ export default function HotelFormCPage() {
         title={t('updateModalTitle')}
         maxWidth="sm"
       >
-        {submittingRecord && (
+        {submittingRecord && (() => {
+          const isOpenFiling =
+            submittingRecord.status === 'PENDING_SUBMISSION' ||
+            submittingRecord.status === 'OVERDUE';
+          const isSubmittingStage =
+            boiNextStatus === 'SUBMITTED_TO_BOI' || boiNextStatus === 'ACKNOWLEDGED';
+          const stageOptions = isOpenFiling
+            ? [
+                {
+                  value: submittingRecord.status,
+                  label: localizeEnumLabel(submittingRecord.status, tEnums, 'status'),
+                },
+                { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
+                { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
+              ]
+            : [
+                { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
+                { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
+              ];
+
+          return (
           <form onSubmit={handleConfirmUpdateBoi} className="space-y-4">
             <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 text-xs space-y-1">
               <p className="font-semibold text-surface-900">{submittingRecord.guestFullName}</p>
               <p className="text-surface-600 font-mono">
-                {submittingRecord.nationality} · {t('detailPassport')} {submittingRecord.passportNumber}
+                {submittingRecord.nationality} · {t('detailPassport')} {submittingRecord.passportNumber} · Visa {submittingRecord.visaNumber}
               </p>
             </div>
+
+            {isOpenFiling && (
+              <div className="space-y-3 p-3.5 rounded-md border border-surface-200 bg-white">
+                <p className="text-xs font-medium text-surface-700">
+                  Update guest identity numbers if needed (leave blank to keep existing values).
+                </p>
+                {submittingRecord.visaNumber === 'PENDING' && (
+                  <p className="text-xs font-medium text-warning-700">
+                    Visa number is currently PENDING — enter the verified visa number before filing.
+                  </p>
+                )}
+                <Input
+                  id={editPassportId}
+                  label="Update Passport Number (optional)"
+                  placeholder={submittingRecord.passportNumber}
+                  value={editPassportNumber}
+                  onChange={(e) => setEditPassportNumber(e.target.value)}
+                  className="font-mono"
+                />
+                <Input
+                  id={editVisaId}
+                  label="Update Visa Number (optional)"
+                  placeholder={submittingRecord.visaNumber}
+                  value={editVisaNumber}
+                  onChange={(e) => setEditVisaNumber(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+            )}
 
             <Input
               id={boiInputId}
@@ -577,17 +686,14 @@ export default function HotelFormCPage() {
               value={boiAppNo}
               onChange={(e) => setBoiAppNo(e.target.value)}
               className="font-mono"
-              required
+              required={isSubmittingStage}
             />
 
             <Select
               label={t('filingStageLabel')}
               value={boiNextStatus}
               onChange={setBoiNextStatus}
-              options={[
-                { value: 'SUBMITTED_TO_BOI', label: t('stageSubmitted') },
-                { value: 'ACKNOWLEDGED', label: t('stageAcknowledged') },
-              ]}
+              options={stageOptions}
             />
 
             {(boiNextStatus === 'ACKNOWLEDGED' || boiAckUrl) && (
@@ -633,7 +739,8 @@ export default function HotelFormCPage() {
               </Button>
             </div>
           </form>
-        )}
+          );
+        })()}
       </Modal>
 
       <ConfirmDialog

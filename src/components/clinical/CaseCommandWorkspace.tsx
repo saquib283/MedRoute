@@ -339,7 +339,7 @@ export function CaseCommandWorkspace({
   const tErrors = useTranslations('errors');
   const locale = useLocale();
   const intlTag = LOCALE_META[normalizeLocale(locale)].intlTag;
-  const { convert, format } = useCurrency();
+  const { convert, formatExact, currentCurrency } = useCurrency();
 
   const [snapshot, setSnapshot] = useState<LifecycleSnapshotData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -588,6 +588,7 @@ export function CaseCommandWorkspace({
     return validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
+      isAdmin: role === 'ADMIN',
       hasVerifiedPassport,
       hasClearedFitToFly,
       unpaidBillCount,
@@ -596,6 +597,7 @@ export function CaseCommandWorkspace({
     });
   }, [
     currentCaseStatus,
+    role,
     targetStatus,
     hasVerifiedPassport,
     hasClearedFitToFly,
@@ -614,6 +616,7 @@ export function CaseCommandWorkspace({
     const rawResult = validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
+      isAdmin: role === 'ADMIN',
       hasVerifiedPassport,
       hasClearedFitToFly,
       unpaidBillCount,
@@ -659,23 +662,23 @@ export function CaseCommandWorkspace({
 
   const billMetrics = useMemo(() => {
     const bills = (snapshot?.medicalBills || []).filter((b) => b.status !== 'CANCELLED');
-    const totalAmountInr = bills.reduce(
-      (sum, b) => sum + convert(Number(b.totalAmount) || 0, 'INR', b.currency || 'USD'),
+    const totalAmountDisplay = bills.reduce(
+      (sum, b) => sum + convert(Number(b.totalAmount) || 0, currentCurrency, b.currency || 'USD'),
       0
     );
-    const paidAmountInr = bills.reduce(
-      (sum, b) => sum + convert(Number(b.paidAmount) || 0, 'INR', b.currency || 'USD'),
+    const paidAmountDisplay = bills.reduce(
+      (sum, b) => sum + convert(Number(b.paidAmount) || 0, currentCurrency, b.currency || 'USD'),
       0
     );
-    const remainingInr = Math.max(0, totalAmountInr - paidAmountInr);
+    const remainingDisplay = Math.max(0, totalAmountDisplay - paidAmountDisplay);
     return {
       count: snapshot?.medicalBills?.length || 0,
       activeCount: bills.length,
-      totalAmountInr,
-      paidAmountInr,
-      remainingInr,
+      totalAmountDisplay,
+      paidAmountDisplay,
+      remainingDisplay,
     };
-  }, [snapshot?.medicalBills, convert]);
+  }, [snapshot?.medicalBills, convert, currentCurrency]);
 
   const isDirty = useMemo(() => {
     if (!snapshot) return false;
@@ -994,7 +997,11 @@ export function CaseCommandWorkspace({
         body: JSON.stringify({
           action: 'RECORD_FORM_C',
           formCSubmittedAt: formCSubmittedAtInput
-            ? new Date(formCSubmittedAtInput).toISOString()
+            ? new Date(
+                /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(formCSubmittedAtInput)
+                  ? `${formCSubmittedAtInput}:00+05:30`
+                  : formCSubmittedAtInput
+              ).toISOString()
             : new Date().toISOString(),
           frroNumber: frroNumberInput.trim() || null,
           visaExpiryDate: formCVisaExpiryInput.trim() || null,
@@ -2527,7 +2534,7 @@ export function CaseCommandWorkspace({
                   {t('plan.totalBilledLabel')}
                 </dt>
                 <dd className="text-xl font-bold tracking-[-0.02em] text-surface-900">
-                  {format(billMetrics.totalAmountInr)}
+                  {formatExact(billMetrics.totalAmountDisplay, currentCurrency)}
                 </dd>
               </div>
               <div className="py-3.5 flex items-baseline justify-between gap-3">
@@ -2535,7 +2542,7 @@ export function CaseCommandWorkspace({
                   {t('plan.outstandingLabel')}
                 </dt>
                 <dd className="text-xl font-bold tracking-[-0.02em] text-danger-700">
-                  {format(billMetrics.remainingInr)}
+                  {formatExact(billMetrics.remainingDisplay, currentCurrency)}
                 </dd>
               </div>
             </dl>
@@ -2899,7 +2906,7 @@ export function CaseCommandWorkspace({
                   {t('discharge.totalInvoiced')}
                 </span>
                 <span className="text-2xl font-bold tracking-[-0.02em] text-surface-900 mt-1 block">
-                  {format(billMetrics.totalAmountInr)}
+                  {formatExact(billMetrics.totalAmountDisplay, currentCurrency)}
                 </span>
               </div>
               <div className="bg-surface-50/70 px-4 py-4">
@@ -2907,7 +2914,7 @@ export function CaseCommandWorkspace({
                   {t('discharge.paidToDate')}
                 </span>
                 <span className="text-2xl font-bold tracking-[-0.02em] text-success-700 mt-1 block">
-                  {format(billMetrics.paidAmountInr)}
+                  {formatExact(billMetrics.paidAmountDisplay, currentCurrency)}
                 </span>
               </div>
               <div className="bg-surface-50/70 px-4 py-4">
@@ -2915,7 +2922,7 @@ export function CaseCommandWorkspace({
                   {t('discharge.remainingBalance')}
                 </span>
                 <span className="text-2xl font-bold tracking-[-0.02em] text-danger-700 mt-1 block">
-                  {format(billMetrics.remainingInr)}
+                  {formatExact(billMetrics.remainingDisplay, currentCurrency)}
                 </span>
               </div>
             </div>

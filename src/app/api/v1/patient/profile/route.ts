@@ -13,7 +13,7 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { encryptMedicalProfile, decryptMedicalProfile } from '@/lib/api/phi-encryption';
 import { safeDecryptString } from '@/lib/services/phi.service';
-import { patientProfileSchema } from '@/lib/validation/schemas';
+import { medicalProfileSchema, patientProfileSchema } from '@/lib/validation/schemas';
 import { Prisma } from '@prisma/client';
 
 
@@ -21,6 +21,10 @@ export async function GET(request: NextRequest) {
   try {
     const { user: authUser, error } = requireAuth(request);
     if (error) return error;
+
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
 
     // Retrieve Patient profile mapped to the authenticated User id
     const patient = await prisma.patient.findFirst({
@@ -69,6 +73,10 @@ export async function PUT(request: NextRequest) {
     const { user: authUser, error: authError } = requireAuth(request);
     if (authError) return authError;
 
+    if (authUser!.role !== 'PATIENT') {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Patient portal access required', 403);
+    }
+
     const parsedBody = await parseJsonBody(request);
     if (!parsedBody.ok) return parsedBody.response;
     const body = parsedBody.data;
@@ -93,24 +101,35 @@ export async function PUT(request: NextRequest) {
       validatedPassportExpiry = peParsed.data ? new Date(peParsed.data) : null;
     }
 
-    const normalizedBloodGroup = bloodGroup === '' ? undefined : bloodGroup;
-    if (normalizedBloodGroup !== undefined) {
+    const normalizedBloodGroup =
+      bloodGroup === null || bloodGroup === '' ? null : bloodGroup;
+    if (normalizedBloodGroup !== undefined && normalizedBloodGroup !== null) {
       const bgParsed = patientProfileSchema.shape.bloodGroup.safeParse(normalizedBloodGroup);
       if (!bgParsed.success) {
         return apiError(ERROR_CODES.VALIDATION_ERROR, 'Invalid blood group', 400);
       }
     }
 
-    const normalizedPrimaryLanguage =
-      typeof primaryLanguage === 'string' && primaryLanguage.trim() === ''
-        ? undefined
-        : primaryLanguage;
+    let normalizedPrimaryLanguage: string | null | undefined = undefined;
+    if (primaryLanguage !== undefined) {
+      if (primaryLanguage === null) {
+        normalizedPrimaryLanguage = null;
+      } else if (typeof primaryLanguage === 'string') {
+        const trimmedLang = primaryLanguage.trim();
+        normalizedPrimaryLanguage = trimmedLang.length > 0 ? trimmedLang : null;
+      } else {
+        return apiError(ERROR_CODES.VALIDATION_ERROR, 'Invalid primary language', 400);
+      }
+    }
 
     let validatedEmergencyContact:
       | { name: string; countryCode?: string; phone: string; relation: string }
-      | undefined;
+      | null
+      | undefined = undefined;
 
-    if (emergencyContact !== undefined && emergencyContact !== null) {
+    if (emergencyContact === null) {
+      validatedEmergencyContact = null;
+    } else if (emergencyContact !== undefined) {
       const rawEc =
         typeof emergencyContact === 'object' ? (emergencyContact as Record<string, unknown>) : null;
       const isAllBlank =
@@ -119,7 +138,9 @@ export async function PUT(request: NextRequest) {
         !String(rawEc.phone ?? '').trim() &&
         !String(rawEc.relation ?? '').trim();
 
-      if (!isAllBlank) {
+      if (isAllBlank) {
+        validatedEmergencyContact = null;
+      } else {
         const ecParsed = patientProfileSchema.shape.emergencyContact.safeParse(emergencyContact);
         if (!ecParsed.success || !ecParsed.data) {
           return apiError(
@@ -138,6 +159,22 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    const medParsed = medicalProfileSchema.safeParse({
+      allergies,
+      medications,
+      surgeries,
+      chronicConditions,
+      specialisationsRequired,
+    });
+    if (!medParsed.success) {
+      return apiError(
+        ERROR_CODES.VALIDATION_ERROR,
+        'Invalid medical profile details',
+        400,
+        medParsed.error.flatten().fieldErrors
+      );
+    }
+
     // Find the patient ID corresponding to the user ID
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },
@@ -148,11 +185,11 @@ export async function PUT(request: NextRequest) {
     }
 
     const encryptedProfileData = encryptMedicalProfile({
-      allergies,
-      medications,
-      surgeries,
-      chronicConditions,
-      specialisationsRequired,
+      allergies: medParsed.data.allergies,
+      medications: medParsed.data.medications,
+      surgeries: medParsed.data.surgeries,
+      chronicConditions: medParsed.data.chronicConditions,
+      specialisationsRequired: medParsed.data.specialisationsRequired,
     });
 
     // Run transaction update for both Patient and PatientMedicalProfile tables
@@ -161,16 +198,21 @@ export async function PUT(request: NextRequest) {
       const pat = await tx.patient.update({
         where: { id: patient.id },
         data: {
-          bloodGroup: normalizedBloodGroup !== undefined ? normalizedBloodGroup : undefined,
-          primaryLanguage:
-            normalizedPrimaryLanguage !== undefined ? normalizedPrimaryLanguage : undefined,
+          ...(normalizedBloodGroup !== undefined ? { bloodGroup: normalizedBloodGroup } : {}),
+          ...(normalizedPrimaryLanguage !== undefined
+            ? { primaryLanguage: normalizedPrimaryLanguage }
+            : {}),
           ...(validatedPassportExpiry !== undefined
             ? { passportExpiry: validatedPassportExpiry }
             : {}),
-          emergencyContact:
-            validatedEmergencyContact !== undefined
-              ? (validatedEmergencyContact as Prisma.InputJsonValue)
-              : undefined,
+          ...(validatedEmergencyContact !== undefined
+            ? {
+                emergencyContact:
+                  validatedEmergencyContact === null
+                    ? Prisma.DbNull
+                    : (validatedEmergencyContact as Prisma.InputJsonValue),
+              }
+            : {}),
         },
       });
 
@@ -183,14 +225,14 @@ export async function PUT(request: NextRequest) {
           medications: encryptedProfileData.medications as Prisma.InputJsonValue || [],
           surgeries: encryptedProfileData.surgeries as Prisma.InputJsonValue || [],
           chronicConditions: encryptedProfileData.chronicConditions as Prisma.InputJsonValue || [],
-          specialisationsRequired: (specialisationsRequired as Prisma.InputJsonValue) || [],
+          specialisationsRequired: (medParsed.data.specialisationsRequired as Prisma.InputJsonValue) || [],
         },
         update: {
           allergies: encryptedProfileData.allergies !== undefined ? (encryptedProfileData.allergies as Prisma.InputJsonValue) : undefined,
           medications: encryptedProfileData.medications !== undefined ? (encryptedProfileData.medications as Prisma.InputJsonValue) : undefined,
           surgeries: encryptedProfileData.surgeries !== undefined ? (encryptedProfileData.surgeries as Prisma.InputJsonValue) : undefined,
           chronicConditions: encryptedProfileData.chronicConditions !== undefined ? (encryptedProfileData.chronicConditions as Prisma.InputJsonValue) : undefined,
-          specialisationsRequired: specialisationsRequired !== undefined ? (specialisationsRequired as Prisma.InputJsonValue) : undefined,
+          specialisationsRequired: medParsed.data.specialisationsRequired !== undefined ? (medParsed.data.specialisationsRequired as Prisma.InputJsonValue) : undefined,
         },
       });
 
@@ -206,10 +248,19 @@ export async function PUT(request: NextRequest) {
       ipAddress: getClientIP(request),
     });
 
-    // Fetch the final combined object to return
+    // Fetch the final combined object to return (including user fields matching GET)
     const finalProfile = await prisma.patient.findUnique({
       where: { id: updatedPatient.id },
-      include: { medicalProfile: true },
+      include: {
+        medicalProfile: true,
+        user: {
+          select: {
+            fullName: true,
+            email: true,
+            phone: true,
+          },
+        },
+      },
     });
 
     const decryptedProfile = {

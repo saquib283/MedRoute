@@ -202,13 +202,15 @@ export function isClinicalDocumentCategory(category: string | null | undefined):
 
 /**
  * Document categories accessible to linked HOSPITAL IPS desks:
- * clinical care documents plus passport, travel visa, and insurance for intake/VIL workflows.
+ * clinical care documents plus passport, travel visa, visa invitation letter (VIL),
+ * and insurance for intake/VIL workflows.
  * Strictly excludes commercial invoices, proforma estimates, FRRO, and external visa letters.
  */
 export const HOSPITAL_ALLOWED_DOCUMENT_CATEGORIES = [
   ...DOCTOR_CLINICAL_DOCUMENT_CATEGORIES,
   'PASSPORT',
   'VISA',
+  'VISA_INVITATION_LETTER',
   'INSURANCE',
 ] as const;
 

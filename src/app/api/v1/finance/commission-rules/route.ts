@@ -244,7 +244,7 @@ export async function GET(request: NextRequest) {
       orderBy: [{ category: 'asc' }, { partnerId: 'asc' }],
     });
 
-    const [hospitals, hotels, referralPartners] = await Promise.all([
+    const [hospitals, hotels, referralPartners, taxConfig] = await Promise.all([
       prisma.hospital.findMany({
         select: { id: true, name: true, city: true, commissionRate: true },
       }),
@@ -256,10 +256,24 @@ export async function GET(request: NextRequest) {
         where: { isActive: true },
         select: { id: true, name: true, code: true, country: true, commissionPercent: true },
       }),
+      typeof prisma?.systemConfig?.findUnique === 'function'
+        ? prisma.systemConfig.findUnique({
+            where: { key: 'taxRate' },
+            select: { value: true },
+          })
+        : Promise.resolve(null),
     ]);
+
+    const parsedTaxRate =
+      taxConfig?.value !== undefined ? Number.parseFloat(taxConfig.value) : NaN;
+    const taxRate =
+      Number.isFinite(parsedTaxRate) && parsedTaxRate >= 0 && parsedTaxRate <= 100
+        ? parsedTaxRate
+        : 18;
 
     return apiSuccess({
       rules,
+      taxRate,
       partners: {
         hospitals,
         hotels,

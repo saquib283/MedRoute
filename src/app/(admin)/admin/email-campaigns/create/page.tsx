@@ -51,9 +51,24 @@ const AUDIENCE_KEYS = [
   'PATIENT',
   'MANAGER',
   'DOCTOR',
+  'HOSPITAL',
+  'HOTEL',
   'ADMIN',
   'LEADS_ACTIVE',
 ] as const;
+
+const AUDIENCE_FALLBACKS: Record<string, string> = {
+  HOSPITAL: 'All Hospitals',
+  HOTEL: 'All Hotels',
+};
+
+function parseIstDateTimeInputToIso(istDateTime: string): string | null {
+  const trimmed = istDateTime.trim();
+  const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}:00+05:30`)
+    : new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
 
 type DeliveryMode = 'IMMEDIATE' | 'SCHEDULED';
 
@@ -131,7 +146,14 @@ export default function CreateEmailCampaignPage() {
   useUnsavedChangesGuard(isDirty, tCommon('unsavedWarning'));
 
   const getAudienceLabel = (role: string) =>
-    tCampaigns.has(`audiences.${role}`) ? tCampaigns(`audiences.${role}`) : role;
+    tCampaigns.has(`audiences.${role}`)
+      ? tCampaigns(`audiences.${role}`)
+      : AUDIENCE_FALLBACKS[role] || role;
+
+  const scheduledAtIso = useMemo(
+    () => (deliveryMode === 'SCHEDULED' && scheduledAt ? parseIstDateTimeInputToIso(scheduledAt) : null),
+    [deliveryMode, scheduledAt]
+  );
 
   const executeSend = async () => {
     setSending(true);
@@ -140,7 +162,7 @@ export default function CreateEmailCampaignPage() {
         name: name.trim(),
         templateId,
         targetRole,
-        scheduledAt: deliveryMode === 'SCHEDULED' ? scheduledAt || null : null,
+        scheduledAt: deliveryMode === 'SCHEDULED' ? scheduledAtIso : null,
       };
       const res = await fetch('/api/v1/admin/email-campaigns', {
         method: 'POST',
@@ -178,7 +200,7 @@ export default function CreateEmailCampaignPage() {
       toast.error(tCampaigns('selectTemplateError'));
       return;
     }
-    if (deliveryMode === 'SCHEDULED' && !scheduledAt) {
+    if (deliveryMode === 'SCHEDULED' && !scheduledAtIso) {
       toast.error(tCampaigns('scheduledPlaceholder'));
       return;
     }
@@ -367,9 +389,9 @@ export default function CreateEmailCampaignPage() {
                 </p>
                 <p className="text-xs text-warning-700 mt-0.5 leading-relaxed tabular-nums">
                   {deliveryMode === 'SCHEDULED'
-                    ? scheduledAt
+                    ? scheduledAtIso
                       ? tCampaigns('warnScheduledBody', {
-                          date: formatLocalizedDate(scheduledAt, locale, 'dateTime'),
+                          date: formatLocalizedDate(scheduledAtIso, locale, 'dateTime'),
                         })
                       : t('scheduleLaterDesc')
                     : targetRole === 'LEADS_ACTIVE'
@@ -495,8 +517,8 @@ export default function CreateEmailCampaignPage() {
         message={
           deliveryMode === 'SCHEDULED'
             ? tCampaigns('warnScheduledBody', {
-                date: scheduledAt
-                  ? formatLocalizedDate(scheduledAt, locale, 'dateTime')
+                date: scheduledAtIso
+                  ? formatLocalizedDate(scheduledAtIso, locale, 'dateTime')
                   : '',
               })
             : tCampaigns('confirmSendMsg', {
@@ -513,11 +535,11 @@ export default function CreateEmailCampaignPage() {
             value: selectedTemplate?.name || tCampaigns('selectedTemplateFallback'),
           },
           { label: tCampaigns('detailAudience'), value: getAudienceLabel(targetRole) },
-          ...(deliveryMode === 'SCHEDULED' && scheduledAt
+          ...(deliveryMode === 'SCHEDULED' && scheduledAtIso
             ? [
                 {
                   label: tCampaigns('labelScheduledAt'),
-                  value: formatLocalizedDate(scheduledAt, locale, 'dateTime'),
+                  value: formatLocalizedDate(scheduledAtIso, locale, 'dateTime'),
                 },
               ]
             : []),

@@ -195,6 +195,16 @@ export default function LoginPage() {
         return;
       }
 
+      try {
+        if (rememberEmail && email.trim()) {
+          window.localStorage.setItem('afzal_remembered_email', email.trim());
+        } else {
+          window.localStorage.removeItem('afzal_remembered_email');
+        }
+      } catch {
+        // Ignore storage write errors
+      }
+
       const role = data.data.user.role;
       switch (role) {
         case 'PATIENT':
@@ -432,6 +442,33 @@ export default function LoginPage() {
                 className="w-6 h-6 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
               />
               <p className="text-sm text-surface-600 font-medium">{t('generatingSecret')}</p>
+            </div>
+          ) : !totpSecret && error ? (
+            <div className="space-y-4">
+              <div
+                role="alert"
+                className="bg-danger-50 border border-danger-200 text-danger-800 p-3 rounded-md text-sm flex items-start gap-2 animate-slide-down"
+              >
+                <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+
+              <Button type="button" fullWidth size="lg" onClick={() => void fetch2FASecret()}>
+                Retry
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('credentials');
+                  setError('');
+                  setTotpCode('');
+                }}
+                className="min-h-11 px-3 text-[13px] font-medium text-surface-600 hover:text-surface-900 transition-colors mx-auto flex items-center justify-center gap-1.5 rounded-md"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                <span>{t('backToSignIn')}</span>
+              </button>
             </div>
           ) : (
             <form onSubmit={handle2FAVerify} className="space-y-4">

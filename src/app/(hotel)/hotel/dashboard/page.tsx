@@ -169,7 +169,17 @@ export default function HotelDashboardPage() {
         return;
       }
       if (nextStatus === 'CHECKED_IN') {
-        toast.success(t('checkInToast'));
+        if (json.data?.needsManualFormC) {
+          toast.warning(
+            "Guest checked in, but Form 'C' could not be auto-created (missing passport or linked case). Please register FRRO Form 'C' manually within 24 hours."
+          );
+        } else if (json.data?.formCSeeded) {
+          toast.success(
+            "Guest checked in. Draft FRRO Form 'C' created — verify visa number and submit within 24 hours."
+          );
+        } else {
+          toast.success(t('checkInToast'));
+        }
       } else {
         toast.success(
           t('statusToast', { status: localizeEnumLabel(nextStatus, tEnums, 'status') })
@@ -258,7 +268,7 @@ export default function HotelDashboardPage() {
     if (entry.kind === 'FORM_C') {
       return (
         <Link
-          href="/hotel/form-c"
+          href={entry.isOverdue ? '/hotel/form-c?status=OVERDUE' : '/hotel/form-c?status=PENDING_SUBMISSION'}
           className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-800 whitespace-nowrap transition-colors"
         >
           <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
@@ -369,7 +379,7 @@ export default function HotelDashboardPage() {
       {/* Compact Shift Strip (3 operational counts separated by hairlines) */}
       <div className="bg-surface-200 border border-surface-200 rounded-lg grid grid-cols-1 sm:grid-cols-3 gap-px overflow-hidden">
         <Link
-          href="/hotel/form-c"
+          href={stats.overdueFormCCount > 0 ? '/hotel/form-c?status=OVERDUE' : '/hotel/form-c?status=PENDING_SUBMISSION'}
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">
@@ -400,7 +410,7 @@ export default function HotelDashboardPage() {
         </Link>
 
         <Link
-          href="/hotel/bookings"
+          href={stats.pendingCount > 0 ? '/hotel/bookings?status=PENDING' : '/hotel/bookings?status=CONFIRMED'}
           className="bg-white px-5 py-3.5 min-h-[44px] flex items-center justify-between gap-3 hover:bg-surface-50 transition-colors"
         >
           <div className="min-w-0">
@@ -455,7 +465,15 @@ export default function HotelDashboardPage() {
                   </p>
                 </div>
                 <Link
-                  href="/hotel/bookings"
+                  href={
+                    queueFilter === 'FORM_C'
+                      ? '/hotel/form-c?status=PENDING_SUBMISSION'
+                      : queueFilter === 'ARRIVAL'
+                        ? '/hotel/bookings?status=CONFIRMED'
+                        : queueFilter === 'IN_HOUSE'
+                          ? '/hotel/bookings?status=CHECKED_IN'
+                          : '/hotel/bookings'
+                  }
                   className="text-xs font-medium text-primary-700 hover:underline inline-flex items-center min-h-[44px] px-1"
                 >
                   {t('viewAll')}
@@ -469,21 +487,29 @@ export default function HotelDashboardPage() {
                   setQueueFilter(id as 'ALL' | 'FORM_C' | 'ARRIVAL' | 'IN_HOUSE')
                 }
                 tabs={[
-                  { id: 'ALL', label: t('filterAll'), badge: fullQueue.length },
+                  {
+                    id: 'ALL',
+                    label: t('filterAll'),
+                    badge:
+                      stats.pendingFormCCount +
+                      stats.pendingCount +
+                      stats.confirmedCount +
+                      stats.checkedInCount,
+                  },
                   {
                     id: 'FORM_C',
                     label: t('filterFormC'),
-                    badge: fullQueue.filter((item) => item.kind === 'FORM_C').length,
+                    badge: stats.pendingFormCCount,
                   },
                   {
                     id: 'ARRIVAL',
                     label: t('filterArrivals'),
-                    badge: fullQueue.filter((item) => item.kind === 'ARRIVAL').length,
+                    badge: stats.pendingCount + stats.confirmedCount,
                   },
                   {
                     id: 'IN_HOUSE',
                     label: t('filterInHouse'),
-                    badge: fullQueue.filter((item) => item.kind === 'IN_HOUSE').length,
+                    badge: stats.checkedInCount,
                   },
                 ]}
               />

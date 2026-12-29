@@ -329,6 +329,7 @@ export async function dispatchCampaignToRecipients(
     notificationsCreated,
     failedCount,
     deliveryMode: 'NOTIFICATION_QUEUE_STUB' as const,
+    smtpDelivered: false as const,
   };
 }
 
@@ -415,6 +416,17 @@ export async function processQueuedCampaigns(
     });
     if (claimed.count === 0) continue;
 
+    if (!camp.template || camp.template.isActive === false) {
+      await prisma.emailCampaign.update({
+        where: { id: camp.id },
+        data: { status: 'FAILED', failedCount: { increment: 1 } },
+      });
+      console.warn(
+        `[Scheduled Email Campaign] Skipping campaign "${camp.name}" (ID: ${camp.id}): referenced template is missing or inactive (smtpDelivered: false).`
+      );
+      continue;
+    }
+
     try {
       const dispatched = await dispatchCampaignToRecipients(
         camp.id,
@@ -425,7 +437,7 @@ export async function processQueuedCampaigns(
       processedCampaigns += 1;
       notificationsCreated += dispatched.notificationsCreated;
       console.warn(
-        `[Scheduled Email Campaign] Campaign "${camp.name}" processed (${dispatched.notificationsCreated} queued, ${dispatched.failedCount} failed). External SMTP delivery is stubbed.`
+        `[Scheduled Email Campaign] Campaign "${camp.name}" processed (${dispatched.notificationsCreated} queued, ${dispatched.failedCount} failed, smtpDelivered: false). External SMTP delivery is stubbed.`
       );
     } catch (err) {
       try {

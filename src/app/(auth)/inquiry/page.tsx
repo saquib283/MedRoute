@@ -350,7 +350,23 @@ export default function PublicInquiryPage() {
             </p>
           </div>
           <Link
-            href={`/register?ref=${encodeURIComponent(receipt.referenceNo)}&name=${encodeURIComponent(formData.fullName.trim())}&email=${encodeURIComponent(formData.email.trim())}`}
+            href={(() => {
+              const qp = new URLSearchParams({
+                ref: receipt.referenceNo,
+                name: formData.fullName.trim(),
+                email: formData.email.trim(),
+              });
+              const fullPhone = `${formData.countryCode}${formData.phoneNumber}`.replace(/\s+/g, '');
+              if (formData.phoneNumber.trim()) qp.set('phone', fullPhone);
+              if (formData.nationality.trim()) qp.set('nationality', formData.nationality.trim());
+              if (formData.medicalCondition.trim()) {
+                qp.set('condition', formData.medicalCondition.trim());
+              }
+              if (formData.preferredLanguage.trim()) {
+                qp.set('lang', formData.preferredLanguage.trim());
+              }
+              return `/register?${qp.toString()}`;
+            })()}
             className="w-full min-h-[48px] px-6 py-2.5 text-base font-semibold rounded-md inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white border border-primary-700/20 shadow-2xs transition-colors active:scale-[0.97]"
           >
             <span>{t('createPortalAccount')}</span>

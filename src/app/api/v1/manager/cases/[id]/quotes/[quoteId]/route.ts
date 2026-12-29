@@ -139,6 +139,12 @@ async function handleQuoteDecision(
 
     const txResult = await prisma.$transaction(async (tx) => {
       let supersededQuoteIds: string[] = [];
+      let losingQuotes: Array<{
+        id: string;
+        hospitalId: string;
+        title: string;
+        reason: 'REJECTED_BY_COMPETITION' | 'SUPERSEDED';
+      }> = [];
 
       if (nextStatus === 'ACCEPTED_BY_PATIENT') {
         const existingAccepted = await tx.hospitalQuote.findMany({
@@ -147,13 +153,19 @@ async function handleQuoteDecision(
             id: { not: quote.id },
             status: 'ACCEPTED_BY_PATIENT',
           },
-          select: { id: true },
+          select: { id: true, hospitalId: true, title: true },
         });
         if (existingAccepted.length > 0 && !supersedeExisting) {
           return { alreadyAccepted: true as const };
         }
         if (existingAccepted.length > 0 && supersedeExisting) {
           supersededQuoteIds = existingAccepted.map((q) => q.id);
+          losingQuotes = existingAccepted.map((q) => ({
+            id: q.id,
+            hospitalId: q.hospitalId,
+            title: q.title,
+            reason: 'SUPERSEDED',
+          }));
           await tx.hospitalQuote.updateMany({
             where: {
               id: { in: supersededQuoteIds },
@@ -191,6 +203,24 @@ async function handleQuoteDecision(
       let updatedEstimatedCostCurrency: string | null = null;
 
       if (nextStatus === 'ACCEPTED_BY_PATIENT') {
+        const competingSubmitted = await tx.hospitalQuote.findMany({
+          where: {
+            caseId,
+            id: { not: quote.id },
+            status: 'SUBMITTED',
+          },
+          select: { id: true, hospitalId: true, title: true },
+        });
+        if (competingSubmitted.length > 0) {
+          losingQuotes.push(
+            ...competingSubmitted.map((q) => ({
+              id: q.id,
+              hospitalId: q.hospitalId,
+              title: q.title,
+              reason: 'REJECTED_BY_COMPETITION' as const,
+            }))
+          );
+        }
         const competing = await tx.hospitalQuote.updateMany({
           where: {
             caseId,
@@ -290,6 +320,7 @@ async function handleQuoteDecision(
         quote: updatedQuote,
         rejectedCompetingCount,
         supersededQuoteIds,
+        losingQuotes,
         linkedCaseHospital,
       };
     });
@@ -368,6 +399,49 @@ async function handleQuoteDecision(
                     : 'HOSPITAL_QUOTE_EXPIRED',
             })),
           });
+        }
+
+        // Notify active staff of competing hospitals whose quotes were rejected or superseded
+        if (
+          nextStatus === 'ACCEPTED_BY_PATIENT' &&
+          txResult.losingQuotes.length > 0 &&
+          typeof prisma.user?.findMany === 'function'
+        ) {
+          const losingHospitalIds = Array.from(
+            new Set(
+              txResult.losingQuotes
+                .map((q) => q.hospitalId)
+                .filter((hid) => hid && hid !== quote.hospitalId)
+            )
+          );
+          if (losingHospitalIds.length > 0) {
+            const losingStaff = await prisma.user.findMany({
+              where: {
+                hospitalId: { in: losingHospitalIds },
+                role: 'HOSPITAL',
+                isActive: true,
+              },
+              select: { id: true, hospitalId: true },
+            });
+            const losingNotifications = losingStaff
+              .filter((u) => u.id && u.id !== authUser.userId)
+              .map((u) => {
+                const matched = txResult.losingQuotes.find((q) => q.hospitalId === u.hospitalId);
+                return {
+                  userId: u.id,
+                  channel: 'IN_APP' as const,
+                  title:
+                    matched?.reason === 'SUPERSEDED'
+                      ? 'Hospital Quote Superseded'
+                      : 'Hospital Quote Not Selected',
+                  body: `Another hospital quote was selected for case ${caseId}. Quote "${matched?.title || 'Hospital Quote'}" is now closed.`,
+                  triggerEvent: 'HOSPITAL_QUOTE_REJECTED',
+                };
+              });
+            if (losingNotifications.length > 0) {
+              await prisma.notification.createMany({ data: losingNotifications });
+            }
+          }
         }
       } catch (notifyErr) {
         console.warn('[Hospital Quote Decision Notification Error]', notifyErr);

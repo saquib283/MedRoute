@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — GET /api/v1/admin/export/appointments
  * CSV export of appointments.
  */
@@ -20,10 +20,22 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const status = searchParams.get('status') || '';
+    const status = searchParams.get('status')?.trim() || '';
+    const type = searchParams.get('type')?.trim() || '';
+    const hospitalId = searchParams.get('hospitalId')?.trim() || '';
+    const search = searchParams.get('search')?.trim() || '';
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
+    if (type) where.appointmentType = type;
+    if (hospitalId) where.hospitalId = hospitalId;
+    if (search) {
+      where.OR = [
+        { patient: { user: { fullName: { contains: search } } } },
+        { doctor: { fullName: { contains: search } } },
+        { hospital: { name: { contains: search } } },
+      ];
+    }
 
     const appointments = await prisma.appointment.findMany({
       where,

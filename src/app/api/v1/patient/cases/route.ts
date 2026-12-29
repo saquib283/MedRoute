@@ -8,7 +8,10 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { formatTravelLogisticsForViewer } from '@/lib/services/phi.service';
+import {
+  formatTravelLogisticsForViewer,
+  safeDecryptString,
+} from '@/lib/services/phi.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,10 +31,28 @@ export async function GET(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'Patient profile not found', 404);
     }
 
-    // Retrieve active and historical cases for the patient
+    // Retrieve active and historical cases for the patient using explicit safe projection
     const cases = await prisma.case.findMany({
       where: { patientId: patient.id },
-      include: {
+      select: {
+        id: true,
+        patientId: true,
+        hospitalId: true,
+        primaryDoctorId: true,
+        status: true,
+        notes: true,
+        isUrgent: true,
+        arrivalDate: true,
+        departureDate: true,
+        totalEstimatedCost: true,
+        estimatedCostCurrency: true,
+        totalBilledAmount: true,
+        totalPaidAmount: true,
+        treatmentPlan: true,
+        travelLogistics: true,
+        postReturnFollowUps: true,
+        createdAt: true,
+        lastUpdatedAt: true,
         manager: {
           select: {
             id: true,
@@ -64,19 +85,54 @@ export async function GET(request: NextRequest) {
           },
         },
         clinicalSteps: {
+          select: {
+            id: true,
+            caseId: true,
+            stageName: true,
+            stageOrder: true,
+            stepOrder: true,
+            title: true,
+            category: true,
+            status: true,
+            decisionBranch: true,
+            doctorNotes: true,
+            actionType: true,
+            requiredRole: true,
+            actionUrl: true,
+            completedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
           orderBy: [
             { stageOrder: 'asc' },
             { stepOrder: 'asc' },
             { createdAt: 'asc' },
           ],
         },
-        fitToFlyClearance: true,
+        fitToFlyClearance: {
+          select: {
+            id: true,
+            caseId: true,
+            isCleared: true,
+            clearanceDate: true,
+            restrictions: true,
+            reEvalDate: true,
+            checklist: true,
+            ssrCode: true,
+            requiresMedif: true,
+            flightNumber: true,
+            departureDate: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
 
     const formattedCases = cases.map((c) => ({
       ...c,
+      notes: c.notes ? safeDecryptString(c.notes) : c.notes,
       ...(c.travelLogistics !== undefined
         ? {
             travelLogistics: formatTravelLogisticsForViewer(c.travelLogistics, {

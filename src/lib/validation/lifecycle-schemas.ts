@@ -1130,6 +1130,7 @@ export interface PatientNextActionContext {
   treatmentPlan?: TreatmentPlanPayload | null;
   travelLogistics?: TravelLogisticsPayload | null;
   unpaidBillCount: number;
+  unpaidInvoicesCount?: number;
   postReturnFollowUps?: FollowUpMilestone[] | null;
   passportExpiry?: string | Date | null;
 }
@@ -1345,12 +1346,13 @@ export function derivePatientNextActions(
     }
   }
 
-  // 5. Unpaid Hospital Invoices
-  if (input.unpaidBillCount > 0) {
+  // 5. Unpaid Hospital Invoices (both MedicalBill and formal Invoice ledgers)
+  const totalUnpaidCount = input.unpaidBillCount + (input.unpaidInvoicesCount ?? 0);
+  if (totalUnpaidCount > 0) {
     actions.push({
       key: 'SETTLE_HOSPITAL_BILLS',
-      title: `Review & Settle ${input.unpaidBillCount} Pending Hospital Invoice${
-        input.unpaidBillCount === 1 ? '' : 's'
+      title: `Review & Settle ${totalUnpaidCount} Pending Hospital Invoice${
+        totalUnpaidCount === 1 ? '' : 's'
       }`,
       description:
         'Hospital billing clearance is required prior to final discharge and return flight sign-off.',
@@ -1358,7 +1360,7 @@ export function derivePatientNextActions(
       titleKey: 'dynamic.settleBillsTitle',
       descriptionKey: 'dynamic.settleBillsDesc',
       ctaLabelKey: 'dynamic.settleBillsCta',
-      params: { count: input.unpaidBillCount },
+      params: { count: totalUnpaidCount },
       href: '/patient/billing',
       priority: 'HIGH',
     });

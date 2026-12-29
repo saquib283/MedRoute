@@ -778,6 +778,7 @@ describe('Phase 1 Security & Clinical Gate Regressions (S4, S5, S6, S7, S8)', ()
       .mockResolvedValueOnce({ ...planRecord, status: 'REJECTED', totalEstimatedCost: 5000 });
     mockCaseFindUnique.mockResolvedValueOnce({ status: 'UNDER_REVIEW', invoices: [{ currency: 'USD' }] });
     mockTreatmentPlanUpdateMany.mockResolvedValueOnce({ count: 1 });
+    mockCaseUpdateMany.mockResolvedValueOnce({ count: 1 });
 
     const rejRes = await putPatientTreatmentPlans(
       new NextRequest('http://localhost/api/v1/patient/treatment-plans', {

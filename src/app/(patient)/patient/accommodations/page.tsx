@@ -70,6 +70,7 @@ interface Booking {
     name: string;
     city: string;
     address: string;
+    contactPhone?: string | null;
   };
 }
 
@@ -140,13 +141,24 @@ export default function PatientAccommodationsPage() {
       }
 
       const [hotelsData, bookingsData, casesData] = await Promise.all([
-        hotelsRes.json(),
-        bookingsRes.json(),
-        casesRes.ok ? casesRes.json() : Promise.resolve({ success: false }),
+        hotelsRes.ok
+          ? hotelsRes.json().catch(() => ({ success: false }))
+          : Promise.resolve({ success: false }),
+        bookingsRes.ok
+          ? bookingsRes.json().catch(() => ({ success: false }))
+          : Promise.resolve({ success: false }),
+        casesRes.ok
+          ? casesRes.json().catch(() => ({ success: false }))
+          : Promise.resolve({ success: false }),
       ]);
 
       if (hotelsData.success) setHotels(hotelsData.data.hotels || []);
       if (bookingsData.success) setMyBookings(bookingsData.data.bookings || []);
+      if (!hotelsRes.ok || !bookingsRes.ok) {
+        const msg = t('loadError');
+        setLoadError(msg);
+        toast.error(msg);
+      }
       if (casesData?.success && Array.isArray(casesData.data?.cases)) {
         const activeCase = casesData.data.cases.find(
           (c: { id?: string; status?: string }) => c.id && c.status !== 'CLOSED'
@@ -179,6 +191,14 @@ export default function PatientAccommodationsPage() {
     });
     return map;
   }, [hotels]);
+
+  const activeBookingsCount = useMemo(
+    () =>
+      myBookings.filter(
+        (b) => b.status !== 'CANCELLED' && b.status !== 'COMPLETED'
+      ).length,
+    [myBookings]
+  );
 
   const handleOpenBookingModal = (hotel: Hotel) => {
     setSelectedHotel(hotel);
@@ -293,11 +313,11 @@ export default function PatientAccommodationsPage() {
           </p>
         </div>
 
-        {myBookings.length > 0 && (
+        {activeBookingsCount > 0 && (
           <div className="inline-flex items-center gap-2 bg-white px-3.5 py-2 rounded-md border border-surface-200 self-start sm:self-auto shadow-2xs">
             <ShieldCheck className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
             <span className="text-xs font-medium text-surface-800 tabular-nums">
-              {t('activeVouchers', { count: myBookings.length })}
+              {t('activeVouchers', { count: activeBookingsCount })}
             </span>
           </div>
         )}
@@ -335,7 +355,9 @@ export default function PatientAccommodationsPage() {
               const canCancel = b.status === 'PENDING' || b.status === 'CONFIRMED';
               const isCancelled = b.status === 'CANCELLED';
               const targetHotelId = b.hotel?.id || b.hotelId;
-              const frontDeskPhone = targetHotelId ? hotelContactById.get(targetHotelId) : undefined;
+              const frontDeskPhone =
+                b.hotel?.contactPhone ||
+                (targetHotelId ? hotelContactById.get(targetHotelId) : undefined);
               const statusVariant =
                 b.status === 'CANCELLED'
                   ? 'danger'
@@ -426,7 +448,7 @@ export default function PatientAccommodationsPage() {
       )}
 
       {/* Partner Hotels Grid */}
-      {!loadError && (
+      {(!loadError || hotels.length > 0) && (
         <section aria-labelledby="partner-hotels-heading" className="space-y-3.5">
           <h2 id="partner-hotels-heading" className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
             {t('nearbyHotels', { count: hotels.length })}

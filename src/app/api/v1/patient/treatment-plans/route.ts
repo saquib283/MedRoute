@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
@@ -207,6 +208,9 @@ export async function PUT(request: NextRequest) {
       documentHash: string | null;
       signerName: string | null;
       planCurrency: string;
+      coordinatorUserId: string | null;
+      doctorUserId: string | null;
+      planTitle: string;
     } | null = null;
 
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -220,6 +224,9 @@ export async function PUT(request: NextRequest) {
             where: { id: plan.case.id },
             select: {
               status: true,
+              managerId: true,
+              treatmentPlan: true,
+              primaryDoctor: { select: { userId: true } },
               invoices: {
                 where: { status: { not: 'DRAFT' } },
                 select: { currency: true },
@@ -273,10 +280,36 @@ export async function PUT(request: NextRequest) {
           }
 
           const updated = await tx.treatmentPlan.findUnique({ where: { id: cleanPlanId } });
-          const planCurrency =
+          const planCurrency = (
             (currentPlan as { currency?: string | null }).currency ||
             currentCase.invoices?.[0]?.currency ||
-            'INR';
+            'USD'
+          )
+            .trim()
+            .toUpperCase()
+            .slice(0, 10);
+
+          const existingCasePlan =
+            currentCase.treatmentPlan &&
+            typeof currentCase.treatmentPlan === 'object' &&
+            !Array.isArray(currentCase.treatmentPlan)
+              ? (currentCase.treatmentPlan as Record<string, unknown>)
+              : null;
+
+          const baseSyncedPlan: Record<string, unknown> = existingCasePlan
+            ? { ...existingCasePlan }
+            : {
+                diagnosis: currentPlan.description || currentPlan.title,
+                procedureName: currentPlan.title,
+                hospitalLosDays: 0,
+                recoveryStayDays: 0,
+                estimatedCostUsd: currentCost,
+                publishedAt: currentPlan.sentAt?.toISOString() ?? signedAt.toISOString(),
+              };
+
+          const coordinatorUserId =
+            currentCase.managerId || patient.assignedManagerId || null;
+          const doctorUserId = currentCase.primaryDoctor?.userId || null;
 
           let verificationCode: string | null = null;
           let verificationUrl: string | null = null;
@@ -284,19 +317,58 @@ export async function PUT(request: NextRequest) {
           let signerName: string | null = null;
 
           if (action === 'ACCEPTED') {
+            signerName = cleanSignerFullName || patient.user.fullName;
+            const syncedAcceptedPlan: Record<string, unknown> = {
+              ...baseSyncedPlan,
+              currency: planCurrency,
+              estimatedCostUsd: currentCost,
+              consentAcceptedAt: signedAt.toISOString(),
+              consentAcceptedBy: authUser!.userId,
+              signerFullName: signerName,
+              consentNotes: cleanPatientNotes,
+              rejectedAt: null,
+              rejectedBy: null,
+              rejectionReason: null,
+            };
+
             const shouldAdvanceToConfirmed = PRE_CONFIRM_CASE_STATUSES.has(currentCase.status);
             const caseUpdate = await tx.case.updateMany({
               where: { id: plan.case.id, status: { not: 'CLOSED' } },
               data: {
                 ...(shouldAdvanceToConfirmed ? { status: 'PLAN_CONFIRMED' } : {}),
                 totalEstimatedCost: currentCost,
+                estimatedCostCurrency: planCurrency,
+                treatmentPlan: syncedAcceptedPlan as Prisma.InputJsonValue,
               },
             });
             if (caseUpdate.count !== 1) {
               throw new ClosedCaseError();
             }
 
-            signerName = cleanSignerFullName || patient.user.fullName;
+            if (tx.clinicalStep?.updateMany) {
+              await tx.clinicalStep.updateMany({
+                where: {
+                  caseId: plan.case.id,
+                  actionType: 'ISSUE_PROFORMA',
+                  status: { not: 'COMPLETED' },
+                },
+                data: {
+                  status: 'COMPLETED',
+                  completedAt: signedAt,
+                },
+              });
+              await tx.clinicalStep.updateMany({
+                where: {
+                  caseId: plan.case.id,
+                  actionType: 'ISSUE_VIL',
+                  status: 'PENDING',
+                },
+                data: {
+                  status: 'IN_PROGRESS',
+                },
+              });
+            }
+
             const statement = generateTreatmentPlanConsentStatement({
               signerFullName: signerName,
               planTitle: currentPlan.title,
@@ -347,6 +419,44 @@ export async function PUT(request: NextRequest) {
                 signedAt,
               },
             });
+          } else {
+            const syncedRejectedPlan: Record<string, unknown> = {
+              ...baseSyncedPlan,
+              currency: planCurrency,
+              consentAcceptedAt: null,
+              consentAcceptedBy: null,
+              signerFullName: null,
+              consentNotes: null,
+              rejectedAt: signedAt.toISOString(),
+              rejectedBy: authUser!.userId,
+              rejectionReason: cleanPatientNotes || 'Revision requested by patient',
+            };
+
+            const shouldRevertToReview = currentCase.status === 'PLAN_CONFIRMED';
+            const caseUpdate = await tx.case.updateMany({
+              where: { id: plan.case.id, status: { not: 'CLOSED' } },
+              data: {
+                ...(shouldRevertToReview ? { status: 'UNDER_REVIEW' } : {}),
+                estimatedCostCurrency: planCurrency,
+                treatmentPlan: syncedRejectedPlan as Prisma.InputJsonValue,
+              },
+            });
+            if (caseUpdate.count !== 1) {
+              throw new ClosedCaseError();
+            }
+
+            if (tx.clinicalStep?.updateMany) {
+              await tx.clinicalStep.updateMany({
+                where: {
+                  caseId: plan.case.id,
+                  actionType: 'ISSUE_PROFORMA',
+                },
+                data: {
+                  status: 'ACTION_REQUIRED',
+                  completedAt: null,
+                },
+              });
+            }
           }
 
           return {
@@ -356,6 +466,9 @@ export async function PUT(request: NextRequest) {
             documentHash,
             signerName,
             planCurrency,
+            coordinatorUserId,
+            doctorUserId,
+            planTitle: currentPlan.title,
           };
         });
         break;
@@ -420,6 +533,39 @@ export async function PUT(request: NextRequest) {
         route: '/api/v1/patient/treatment-plans',
         status: 'SUCCESS',
       });
+    }
+
+    const recipients = Array.from(
+      new Set(
+        [txResult.coordinatorUserId, txResult.doctorUserId].filter(
+          (id): id is string => Boolean(id)
+        )
+      )
+    );
+    if (recipients.length > 0 && prisma.notification?.createMany) {
+      const patientName = patient.user.fullName || 'Patient';
+      const notifications = recipients.map((userId) =>
+        action === 'ACCEPTED'
+          ? {
+              userId,
+              channel: 'IN_APP' as const,
+              title: 'Patient Accepted Treatment Plan',
+              body: `${patientName} accepted the treatment plan (${txResult.planTitle}). Please proceed with Visa Invitation Letter (VIL) sponsorship.`,
+              triggerEvent: 'CASE_STATUS_CHANGE',
+            }
+          : {
+              userId,
+              channel: 'IN_APP' as const,
+              title: 'Treatment Plan Revision Requested',
+              body: `${patientName} requested changes to the treatment plan (${txResult.planTitle})${cleanPatientNotes ? `: ${cleanPatientNotes}` : '.'}`,
+              triggerEvent: 'CASE_STATUS_CHANGE',
+            }
+      );
+      try {
+        await prisma.notification.createMany({ data: notifications });
+      } catch (notifyErr) {
+        console.error('[PatientTreatmentPlans] Notification dispatch failed:', notifyErr);
+      }
     }
 
     return apiSuccess({

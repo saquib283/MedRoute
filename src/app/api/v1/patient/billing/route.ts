@@ -18,6 +18,7 @@ import { SUPPORTED_CURRENCIES } from '@/lib/currency/currencies';
 import {
   GATEWAY_VERIFIED_PAYMENT_METHODS,
   convertCurrencyAmount,
+  getVerifiedBankDetails,
   isDirectPatientPaymentSimulationEnabled,
   loadExchangeRates,
   notifyPaymentReferenceClaim,
@@ -123,26 +124,19 @@ function sanitizePatientBill(bill: Record<string, unknown>): Record<string, unkn
 }
 
 function getConfiguredBankDetails() {
-  const bankName = process.env.BILLING_BANK_NAME?.trim();
-  const accountName = process.env.BILLING_BANK_ACCOUNT_NAME?.trim();
-  const accountNumber = process.env.BILLING_BANK_ACCOUNT_NUMBER?.trim();
-  const swiftCode = process.env.BILLING_BANK_SWIFT_CODE?.trim();
-  const ifscCode = process.env.BILLING_BANK_IFSC_CODE?.trim();
-  const branch = process.env.BILLING_BANK_BRANCH?.trim() || null;
-  const currency = process.env.BILLING_BANK_CURRENCY?.trim().toUpperCase() || 'INR';
-
-  if (!bankName || !accountName || !accountNumber || (!swiftCode && !ifscCode)) {
+  const details = getVerifiedBankDetails();
+  if (!details || (!details.swiftCode && !details.ifscOrRoutingCode)) {
     return null;
   }
 
   return {
-    bankName,
-    accountName,
-    accountNumber,
-    swiftCode: swiftCode || null,
-    ifscCode: ifscCode || null,
-    branch,
-    currency,
+    bankName: details.bankName,
+    accountName: details.beneficiaryName,
+    accountNumber: details.accountNumber,
+    swiftCode: details.swiftCode,
+    ifscCode: details.ifscOrRoutingCode,
+    branch: details.branchAddress,
+    currency: details.currency,
   };
 }
 

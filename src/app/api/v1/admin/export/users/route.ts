@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — GET /api/v1/admin/export/users
  * CSV export of users. Admin only.
  */
@@ -20,10 +20,21 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const role = searchParams.get('role') || '';
+    const role = searchParams.get('role')?.trim() || '';
+    const isActive = searchParams.get('isActive')?.trim() || '';
+    const search = searchParams.get('search')?.trim() || '';
 
     const where: Record<string, unknown> = {};
     if (role) where.role = role;
+    if (isActive === 'true') where.isActive = true;
+    else if (isActive === 'false') where.isActive = false;
+    if (search) {
+      where.OR = [
+        { fullName: { contains: search } },
+        { email: { contains: search } },
+        { phone: { contains: search } },
+      ];
+    }
 
     const users = await prisma.user.findMany({
       where,

@@ -51,7 +51,7 @@ export default function CurrencySettingsPage() {
   const intlLocale = LOCALE_META[normalizeLocale(locale)].intlTag;
   const t = useTranslations('admin.currency');
   const tErrors = useTranslations('errors');
-  const { supportedCurrencies } = useCurrency();
+  const { supportedCurrencies, refreshRates } = useCurrency();
   const [ratesDetail, setRatesDetail] = useState<RateDetail[]>([]);
   const [globalMarkup, setGlobalMarkup] = useState<number>(0);
   const [globalMarkupDraft, setGlobalMarkupDraft] = useState<string>('0');
@@ -150,7 +150,7 @@ export default function CurrencySettingsPage() {
         } else {
           toast.success(data.message || t('syncSuccess'));
         }
-        await fetchRates();
+        await Promise.all([fetchRates(), refreshRates()]);
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('syncFailed')));
       }
@@ -191,7 +191,7 @@ export default function CurrencySettingsPage() {
       if (res.ok && data?.success) {
         toast.success(`Global markup buffer updated to ${nextMarkup}%.`);
         setEditingGlobalMarkup(false);
-        await fetchRates();
+        await Promise.all([fetchRates(), refreshRates()]);
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('updateFailed')));
       }
@@ -222,7 +222,7 @@ export default function CurrencySettingsPage() {
             ? t('lockedToast', { code: currency.toCurrency })
             : t('unlockedToast', { code: currency.toCurrency })
         );
-        await fetchRates();
+        await Promise.all([fetchRates(), refreshRates()]);
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('lockUpdateFailed')));
       }
@@ -285,7 +285,7 @@ export default function CurrencySettingsPage() {
       if (res.ok && data?.success) {
         toast.success(t('updatedSuccess', { code: currencyCode }));
         setEditingCurrency(null);
-        await fetchRates();
+        await Promise.all([fetchRates(), refreshRates()]);
       } else {
         toast.error(translateApiError(data?.error, tErrors, t('updateFailed')));
       }

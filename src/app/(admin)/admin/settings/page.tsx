@@ -26,6 +26,34 @@ interface SystemSettings {
   alertBannerText: string;
 }
 
+function formatIsoAsIstDateTimeInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) return trimmed;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
+function parseIstDateTimeInputToIso(istDateTime: string): string | null {
+  const trimmed = istDateTime.trim();
+  if (!trimmed) return '';
+  const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}:00+05:30`)
+    : new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export default function AdminSettingsPage() {
   const t = useTranslations('admin.settings');
   const tStates = useTranslations('common.states');
@@ -85,18 +113,38 @@ export default function AdminSettingsPage() {
 
   const executeSaveSettings = async () => {
     if (!settings) return;
+    const maintenanceStartIso = parseIstDateTimeInputToIso(settings.maintenanceStart);
+    const maintenanceEndIso = parseIstDateTimeInputToIso(settings.maintenanceEnd);
+    if (maintenanceStartIso === null || maintenanceEndIso === null) {
+      toast.error(t('saveFailed'));
+      setConfirmSaveSettingsOpen(false);
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/v1/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify({
+          ...settings,
+          maintenanceStart: maintenanceStartIso,
+          maintenanceEnd: maintenanceEndIso,
+        }),
       });
       const data = await res.json();
       if (!data.success) {
         toast.error(translateApiError(data, tErrors, t('saveFailed')));
         return;
       }
+      setSettings((prev) =>
+        prev
+          ? {
+              ...prev,
+              maintenanceStart: maintenanceStartIso,
+              maintenanceEnd: maintenanceEndIso,
+            }
+          : prev
+      );
       toast.success(t('saveSuccess'));
     } catch {
       toast.error(t('saveError'));
@@ -184,9 +232,18 @@ export default function AdminSettingsPage() {
                 <input
                   id={maxPatientsId}
                   type="number"
+                  min={1}
+                  max={500}
+                  step={1}
                   required
                   value={settings.maxPatientsPerManager}
-                  onChange={(e) => setSettings({ ...settings, maxPatientsPerManager: parseInt(e.target.value, 10) })}
+                  onChange={(e) => {
+                    const parsed = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      maxPatientsPerManager: Number.isFinite(parsed) ? parsed : 0,
+                    });
+                  }}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('maxPatientsHint')}</p>
@@ -197,10 +254,18 @@ export default function AdminSettingsPage() {
                 <input
                   id={defaultCommId}
                   type="number"
+                  min={0}
+                  max={100}
                   step="0.01"
                   required
                   value={settings.defaultCommissionRate}
-                  onChange={(e) => setSettings({ ...settings, defaultCommissionRate: parseFloat(e.target.value) })}
+                  onChange={(e) => {
+                    const parsed = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                    setSettings({
+                      ...settings,
+                      defaultCommissionRate: Number.isFinite(parsed) ? parsed : 0,
+                    });
+                  }}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('defaultCommHint')}</p>
@@ -216,9 +281,18 @@ export default function AdminSettingsPage() {
                 <input
                   id={sessionTimeoutId}
                   type="number"
+                  min={5}
+                  max={1440}
+                  step={1}
                   required
                   value={settings.sessionTimeoutMinutes}
-                  onChange={(e) => setSettings({ ...settings, sessionTimeoutMinutes: parseInt(e.target.value, 10) })}
+                  onChange={(e) => {
+                    const parsed = e.target.value === '' ? 0 : parseInt(e.target.value, 10);
+                    setSettings({
+                      ...settings,
+                      sessionTimeoutMinutes: Number.isFinite(parsed) ? parsed : 0,
+                    });
+                  }}
                   className="w-full min-h-11 px-3 py-2 border border-surface-400 rounded-md text-sm tabular-nums text-surface-900 focus:outline-none focus:border-primary-600"
                 />
                 <p className="text-xs text-surface-500">{t('sessionTimeoutHint')}</p>
@@ -276,7 +350,7 @@ export default function AdminSettingsPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <DatePicker
                   label={t('startTimeLabel')}
-                  value={settings.maintenanceStart ? settings.maintenanceStart.substring(0, 16) : ''}
+                  value={settings.maintenanceStart ? formatIsoAsIstDateTimeInput(settings.maintenanceStart) : ''}
                   onChange={(val) => setSettings({ ...settings, maintenanceStart: val })}
                   showTimePicker={true}
                   placeholder={t('startTimePlaceholder')}
@@ -285,7 +359,7 @@ export default function AdminSettingsPage() {
 
                 <DatePicker
                   label={t('endTimeLabel')}
-                  value={settings.maintenanceEnd ? settings.maintenanceEnd.substring(0, 16) : ''}
+                  value={settings.maintenanceEnd ? formatIsoAsIstDateTimeInput(settings.maintenanceEnd) : ''}
                   onChange={(val) => setSettings({ ...settings, maintenanceEnd: val })}
                   showTimePicker={true}
                   placeholder={t('endTimePlaceholder')}

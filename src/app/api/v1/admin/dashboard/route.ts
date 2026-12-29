@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — GET /api/v1/admin/dashboard
  * Platform-wide KPI aggregation with date-range, trends, and distribution data.
  */
@@ -61,8 +61,18 @@ export async function GET(request: NextRequest) {
       prisma.user.count({ where: { role: 'MANAGER', isActive: true } }),
       prisma.doctor.count({ where: { isActive: true } }),
       prisma.case.count({ where: { status: { notIn: ['CLOSED'] } } }),
-      prisma.appointment.count({ where: { scheduledAt: { gte: periodStart } } }),
-      prisma.appointment.count({ where: { scheduledAt: { gte: prevStart, lt: periodStart } } }),
+      prisma.appointment.count({
+        where: {
+          scheduledAt: { gte: periodStart, lte: now },
+          status: { not: 'CANCELLED' },
+        },
+      }),
+      prisma.appointment.count({
+        where: {
+          scheduledAt: { gte: prevStart, lt: periodStart },
+          status: { not: 'CANCELLED' },
+        },
+      }),
       prisma.case.count({
         where: {
           AND: [{ escalationNote: { not: null } }, { escalationNote: { not: '' } }],
@@ -78,13 +88,13 @@ export async function GET(request: NextRequest) {
       }),
       canQueryLeads
         ? prisma.lead.count({
-            where: { status: { notIn: ['CONVERTED', 'LOST'] } },
+            where: { status: { notIn: ['CONVERTED', 'LOST', 'CLOSED'] } },
           })
         : Promise.resolve(0),
       canQueryLeads
         ? prisma.lead.count({
             where: {
-              status: { notIn: ['CONVERTED', 'LOST'] },
+              status: { notIn: ['CONVERTED', 'LOST', 'CLOSED'] },
               firstRespondedAt: null,
               firstResponseDueAt: { lt: now },
             },

@@ -25,6 +25,7 @@ import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { APPOINTMENT_MODES } from '@/lib/constants';
 import {
+  ALLOWED_APPOINTMENT_TRANSITIONS,
   formatConsultationScheduleDualTz,
   formatDoctorDisplayName,
   isGoogleMeetUrl,
@@ -60,6 +61,14 @@ interface Hospital {
   id: string;
   name: string;
   city: string;
+}
+
+function parseIstDateTimeInputToIso(istDateTime: string): string | null {
+  const trimmed = istDateTime.trim();
+  const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}:00+05:30`)
+    : new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 interface Appointment {
@@ -230,10 +239,20 @@ export default function AppointmentsManager() {
   const handleReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reschedulingAppt) return;
+    const allowedForAppt = ALLOWED_APPOINTMENT_TRANSITIONS[reschedulingAppt.status] ?? [];
+    const canReschedule = allowedForAppt.includes(AppointmentStatus.RESCHEDULED);
+    const hasNewDate = Boolean(rescheduleDateStr) && canReschedule;
+    const scheduledAtIso = hasNewDate ? parseIstDateTimeInputToIso(rescheduleDateStr) : null;
+    if (hasNewDate && !scheduledAtIso) {
+      const msg = tAdminAppts('dateTimeRequired');
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
     setFormError('');
     setSubmitting(true);
 
-    const hasNewDate = Boolean(rescheduleDateStr);
     const trimmedUrl = editMeetingUrl.trim();
     const shouldSendMeetingUrl =
       editMode === APPOINTMENT_MODES.IN_PERSON
@@ -252,9 +271,9 @@ export default function AppointmentsManager() {
           mode: editMode,
           ...(shouldSendMeetingUrl ? { meetingUrl: normalizedMeetingUrl } : {}),
           interpreterLanguage: normalizedInterpreter,
-          ...(hasNewDate
+          ...(hasNewDate && scheduledAtIso
             ? {
-                scheduledAt: rescheduleDateStr,
+                scheduledAt: scheduledAtIso,
                 status: AppointmentStatus.RESCHEDULED,
               }
             : {}),
@@ -292,9 +311,9 @@ export default function AppointmentsManager() {
                     updated?.interpreterLanguage !== undefined
                       ? updated.interpreterLanguage
                       : normalizedInterpreter,
-                  ...(hasNewDate
+                  ...(hasNewDate && scheduledAtIso
                     ? {
-                        scheduledAt: updated?.scheduledAt ?? rescheduleDateStr,
+                        scheduledAt: updated?.scheduledAt ?? scheduledAtIso,
                         status: updated?.status ?? AppointmentStatus.RESCHEDULED,
                       }
                     : {}),
@@ -611,12 +630,11 @@ export default function AppointmentsManager() {
                   t('istSuffix')
                 );
                 const isTeleconsult = appt.mode === APPOINTMENT_MODES.TELECONSULTATION;
-                const isTerminal =
-                  appt.status === AppointmentStatus.CANCELLED ||
-                  appt.status === AppointmentStatus.COMPLETED;
-                const needsConfirm =
-                  appt.status === AppointmentStatus.SCHEDULED ||
-                  appt.status === AppointmentStatus.RESCHEDULED;
+                const allowedTransitions = ALLOWED_APPOINTMENT_TRANSITIONS[appt.status] ?? [];
+                const canConfirm = allowedTransitions.includes(AppointmentStatus.CONFIRMED);
+                const canComplete = allowedTransitions.includes(AppointmentStatus.COMPLETED);
+                const canCancel = allowedTransitions.includes(AppointmentStatus.CANCELLED);
+                const isTerminal = allowedTransitions.length === 0;
 
                 return (
                   <TableRow key={appt.id}>
@@ -717,7 +735,7 @@ export default function AppointmentsManager() {
                         {!isTerminal && (
                           <>
                             {/* 1 Primary Contextual Action */}
-                            {needsConfirm ? (
+                            {canConfirm ? (
                               <Button
                                 size="sm"
                                 disabled={submitting}
@@ -730,7 +748,7 @@ export default function AppointmentsManager() {
                               >
                                 {t('confirmBtn')}
                               </Button>
-                            ) : (
+                            ) : canComplete ? (
                               <Button
                                 size="sm"
                                 disabled={submitting}
@@ -743,10 +761,10 @@ export default function AppointmentsManager() {
                               >
                                 {t('completeBtn')}
                               </Button>
-                            )}
+                            ) : null}
 
                             {/* Compact Secondary Actions */}
-                            {needsConfirm && (
+                            {canConfirm && canComplete && (
                               <button
                                 type="button"
                                 disabled={submitting}
@@ -783,16 +801,18 @@ export default function AppointmentsManager() {
                               <span>{tCommonActions('edit')}</span>
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              aria-label={t('cancelBtn')}
-                              title={t('cancelBtn')}
-                              onClick={() => setCancellingAppt(appt)}
-                              className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
-                            >
-                              <X className="w-4 h-4" aria-hidden="true" />
-                            </button>
+                            {canCancel && (
+                              <button
+                                type="button"
+                                disabled={submitting}
+                                aria-label={t('cancelBtn')}
+                                title={t('cancelBtn')}
+                                onClick={() => setCancellingAppt(appt)}
+                                className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
+                              >
+                                <X className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </>
                         )}
                       </div>
@@ -892,14 +912,19 @@ export default function AppointmentsManager() {
             onChange={(e) => setEditInterpreterLanguage(e.target.value)}
           />
 
-          <DatePicker
-            label={t('rescheduleModal.newDateLabel')}
-            timezoneLabel={t('rescheduleModal.tzLabel')}
-            value={rescheduleDateStr}
-            onChange={setRescheduleDateStr}
-            showTimePicker={true}
-            placeholder={t('rescheduleModal.pickNewPlaceholder')}
-          />
+          {reschedulingAppt &&
+            (ALLOWED_APPOINTMENT_TRANSITIONS[reschedulingAppt.status] ?? []).includes(
+              AppointmentStatus.RESCHEDULED
+            ) && (
+              <DatePicker
+                label={t('rescheduleModal.newDateLabel')}
+                timezoneLabel={t('rescheduleModal.tzLabel')}
+                value={rescheduleDateStr}
+                onChange={setRescheduleDateStr}
+                showTimePicker={true}
+                placeholder={t('rescheduleModal.pickNewPlaceholder')}
+              />
+            )}
 
           <div className="flex gap-2 pt-3 border-t border-surface-200">
             <Button className="flex-1" type="submit" size="sm" isLoading={submitting} disabled={submitting}>

@@ -163,7 +163,7 @@ export default async function proxy(request: NextRequest) {
         ? pathname.replace('/api/v1', '')
         : pathname;
 
-      if (!canAccessRoute(role, routeToCheck)) {
+      if (!canAccessRoute(role, routeToCheck, request.method)) {
         if (pathname.startsWith('/api/')) {
           return NextResponse.json(
             {

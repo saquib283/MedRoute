@@ -333,6 +333,8 @@ export async function PUT(request: NextRequest) {
       const nextLinkedUserId =
         updateData.userId !== undefined ? (updateData.userId as string | null) : existing.userId;
       const shouldDeactivateUser = doctorFields.isActive === false && Boolean(nextLinkedUserId);
+      const shouldReactivateUser =
+        doctorFields.isActive === true && existing.isActive === false && Boolean(nextLinkedUserId);
 
       doctor = await prisma.$transaction(async (tx) => {
         const updatedDoctor = await tx.doctor.update({
@@ -347,6 +349,11 @@ export async function PUT(request: NextRequest) {
           await tx.refreshToken.updateMany({
             where: { userId: nextLinkedUserId, revokedAt: null },
             data: { revokedAt: new Date() },
+          });
+        } else if (shouldReactivateUser && nextLinkedUserId) {
+          await tx.user.update({
+            where: { id: nextLinkedUserId },
+            data: { isActive: true },
           });
         }
         return updatedDoctor;

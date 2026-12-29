@@ -1,30 +1,55 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireAuth } from '@/lib/api/auth-helper';
+import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { parseJsonBody } from '@/lib/api/request';
+import { apiError, apiSuccess } from '@/lib/api/response';
+import { ERROR_CODES } from '@/lib/api/errors';
+import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { z } from 'zod';
 
+const nullableTrimmedString = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((val) => {
+    if (val === undefined) return undefined;
+    if (val === null || val.length === 0) return null;
+    return val;
+  });
+
+const ALLOWED_TRANSFER_TRANSITIONS: Record<string, ReadonlySet<string>> = {
+  SCHEDULED: new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+  IN_PROGRESS: new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+  COMPLETED: new Set(['COMPLETED', 'IN_PROGRESS', 'SCHEDULED']),
+  CANCELLED: new Set(['CANCELLED']),
+};
+
 const createTransferSchema = z.object({
-  caseId: z.string(),
+  caseId: z.string().trim().min(1),
   transferType: z.enum(['AIRPORT_PICKUP', 'AIRPORT_DROP', 'HOSPITAL_TRANSFER', 'HOTEL_TRANSFER']),
-  scheduledAt: z.string(),
-  pickupLocation: z.string().min(1),
-  dropLocation: z.string().min(1),
-  vehicleType: z.string().optional(),
-  driverName: z.string().optional(),
-  driverPhone: z.string().optional(),
-  estimatedCost: z.number().optional(),
+  scheduledAt: z.string().trim().min(1),
+  pickupLocation: z.string().trim().min(1),
+  dropLocation: z.string().trim().min(1),
+  vehicleType: nullableTrimmedString,
+  driverName: nullableTrimmedString,
+  driverPhone: nullableTrimmedString,
+  estimatedCost: z.number().finite().nonnegative().nullable().optional(),
   passengerCount: z.number().int().positive().default(1),
-  specialRequests: z.string().optional(),
-  notes: z.string().optional(),
+  specialRequests: nullableTrimmedString,
+  notes: nullableTrimmedString,
 });
 
 const updateTransferSchema = z.object({
   status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
-  driverName: z.string().optional(),
-  driverPhone: z.string().optional(),
-  actualCost: z.number().optional(),
-  notes: z.string().optional(),
+  vehicleType: nullableTrimmedString,
+  driverName: nullableTrimmedString,
+  driverPhone: nullableTrimmedString,
+  estimatedCost: z.number().finite().nonnegative().nullable().optional(),
+  actualCost: z.number().finite().nonnegative().nullable().optional(),
+  passengerCount: z.number().int().positive().optional(),
+  specialRequests: nullableTrimmedString,
+  notes: nullableTrimmedString,
 });
 
 export async function GET(request: NextRequest) {
@@ -33,7 +58,7 @@ export async function GET(request: NextRequest) {
     if (error) return error;
     const { userId, role: userRole } = authUser!;
     if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized', 403);
     }
 
     const { searchParams } = new URL(request.url);
@@ -41,7 +66,14 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
     if (caseId) where.caseId = caseId;
-    if (userRole === 'MANAGER') where.case = { managerId: userId };
+    if (userRole === 'MANAGER') {
+      where.case = {
+        OR: [
+          { managerId: userId },
+          { patient: { assignedManagerId: userId } },
+        ],
+      };
+    }
 
     const transfers = await prisma.transferBooking.findMany({
       where,
@@ -60,10 +92,10 @@ export async function GET(request: NextRequest) {
       orderBy: { scheduledAt: 'asc' },
     });
 
-    return NextResponse.json({ success: true, data: { transfers } });
+    return apiSuccess({ transfers });
   } catch (err) {
     console.error('Failed to load transfers:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Internal Server Error', 500);
   }
 }
 
@@ -73,52 +105,117 @@ export async function POST(request: NextRequest) {
     if (error) return error;
     const { userId, role: userRole } = authUser!;
     if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized', 403);
     }
 
     const parsedBody = await parseJsonBody(request);
     if (!parsedBody.ok) return parsedBody.response;
     const parsed = createTransferSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
+      return apiError(
+        ERROR_CODES.VALIDATION_ERROR,
+        'Validation error',
+        400,
+        parsed.error.issues
+      );
     }
 
     const scheduledDate = new Date(parsed.data.scheduledAt);
     if (Number.isNaN(scheduledDate.getTime())) {
-      return NextResponse.json({ error: 'Invalid scheduledAt date' }, { status: 400 });
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid scheduledAt date', 400);
     }
 
     const { caseId } = parsed.data;
-    const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
-    if (!caseRecord) return NextResponse.json({ error: 'Case not found' }, { status: 404 });
-    if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
-      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: caseId },
+      select: {
+        id: true,
+        status: true,
+        managerId: true,
+        patient: {
+          select: {
+            userId: true,
+            assignedManagerId: true,
+          },
+        },
+      },
+    });
+    if (!caseRecord) return apiError(ERROR_CODES.NOT_FOUND, 'Case not found', 404);
+    if (
+      userRole === 'MANAGER' &&
+      caseRecord.managerId !== userId &&
+      caseRecord.patient?.assignedManagerId !== userId
+    ) {
+      return apiError(ERROR_CODES.FORBIDDEN, 'Not authorized', 403);
     }
-    if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {
-      return NextResponse.json({ error: 'Cannot book transfer for a closed case' }, { status: 400 });
+    if (caseRecord.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot book transfer for a closed case',
+        400
+      );
     }
 
     const transfer = await prisma.transferBooking.create({
       data: {
         caseId: parsed.data.caseId,
-        transferType: parsed.data.transferType as 'AIRPORT_PICKUP' | 'AIRPORT_DROP' | 'HOSPITAL_TRANSFER' | 'HOTEL_TRANSFER',
+        transferType: parsed.data.transferType,
         scheduledAt: scheduledDate,
         pickupLocation: parsed.data.pickupLocation,
         dropLocation: parsed.data.dropLocation,
-        vehicleType: parsed.data.vehicleType,
-        driverName: parsed.data.driverName,
-        driverPhone: parsed.data.driverPhone,
-        estimatedCost: parsed.data.estimatedCost,
+        vehicleType: parsed.data.vehicleType ?? null,
+        driverName: parsed.data.driverName ?? null,
+        driverPhone: parsed.data.driverPhone ?? null,
+        estimatedCost: parsed.data.estimatedCost ?? null,
         passengerCount: parsed.data.passengerCount,
-        specialRequests: parsed.data.specialRequests,
-        notes: parsed.data.notes,
+        specialRequests: parsed.data.specialRequests ?? null,
+        notes: parsed.data.notes ?? null,
       },
     });
 
-    return NextResponse.json({ success: true, data: { transfer } }, { status: 201 });
+    await createAuditLog({
+      actorId: userId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: 'TransferBooking',
+      entityId: transfer.id,
+      newValue: {
+        caseId: transfer.caseId,
+        transferType: transfer.transferType,
+        status: transfer.status,
+        scheduledAt: scheduledDate.toISOString(),
+        passengerCount: transfer.passengerCount,
+      },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
+      route: '/api/v1/manager/transfers',
+    });
+
+    if (
+      caseRecord.patient?.userId &&
+      caseRecord.patient.userId !== userId &&
+      typeof prisma.notification?.createMany === 'function'
+    ) {
+      try {
+        await prisma.notification.createMany({
+          data: [
+            {
+              userId: caseRecord.patient.userId,
+              channel: 'IN_APP',
+              title: 'Ground Transfer Scheduled',
+              body: `Your ${transfer.transferType.replace(/_/g, ' ').toLowerCase()} from ${transfer.pickupLocation} to ${transfer.dropLocation} has been scheduled.`,
+              triggerEvent: 'TRANSFER_SCHEDULED',
+            },
+          ],
+        });
+      } catch (notifyErr) {
+        console.warn('[Transfer Create Notification Error]', notifyErr);
+      }
+    }
+
+    return apiSuccess({ transfer }, undefined, 201);
   } catch (err) {
     console.error('Failed to create transfer:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Internal Server Error', 500);
   }
 }
 
@@ -128,52 +225,78 @@ export async function PUT(request: NextRequest) {
     if (error) return error;
     const { userId, role: userRole } = authUser!;
     if (userRole !== 'MANAGER' && userRole !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      return apiError(ERROR_CODES.FORBIDDEN, 'Unauthorized', 403);
     }
 
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) return NextResponse.json({ error: 'Transfer ID required' }, { status: 400 });
+    const id = searchParams.get('id')?.trim();
+    if (!id) return apiError(ERROR_CODES.BAD_REQUEST, 'Transfer ID required', 400);
 
     const existing = await prisma.transferBooking.findUnique({
       where: { id },
       include: {
         case: {
           select: {
+            id: true,
             status: true,
             managerId: true,
-            patient: { select: { assignedManagerId: true } },
+            patient: { select: { userId: true, assignedManagerId: true } },
           },
         },
       },
     });
-    if (!existing) return NextResponse.json({ error: 'Transfer not found' }, { status: 404 });
+    if (!existing) return apiError(ERROR_CODES.NOT_FOUND, 'Transfer not found', 404);
     if (
       userRole === 'MANAGER' &&
       existing.case.managerId !== userId &&
       existing.case.patient?.assignedManagerId !== userId
     ) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return apiError(ERROR_CODES.FORBIDDEN, 'Forbidden', 403);
     }
-    if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {
-      return NextResponse.json({ error: 'Cannot update transfer on a closed case' }, { status: 400 });
+    if (existing.case.status === 'CLOSED') {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot update transfer on a closed case',
+        400
+      );
     }
 
     const parsedBody = await parseJsonBody(request);
     if (!parsedBody.ok) return parsedBody.response;
     const parsed = updateTransferSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation error', details: parsed.error.issues }, { status: 400 });
+      return apiError(
+        ERROR_CODES.VALIDATION_ERROR,
+        'Validation error',
+        400,
+        parsed.error.issues
+      );
     }
 
     const updateData: Record<string, unknown> = {};
     if (parsed.data.status !== undefined) {
+      const allowedNext = ALLOWED_TRANSFER_TRANSITIONS[existing.status];
+      if (allowedNext && !allowedNext.has(parsed.data.status)) {
+        return apiError(
+          ERROR_CODES.INVALID_STATUS_TRANSITION,
+          `Cannot transition transfer from ${existing.status} to ${parsed.data.status}`,
+          400
+        );
+      }
       updateData.status = parsed.data.status;
-      if (parsed.data.status === 'COMPLETED') updateData.completedAt = new Date();
+      if (parsed.data.status === 'COMPLETED') {
+        updateData.completedAt = existing.completedAt ?? new Date();
+      } else if (existing.status === 'COMPLETED') {
+        updateData.completedAt = null;
+      }
     }
+    if (parsed.data.vehicleType !== undefined) updateData.vehicleType = parsed.data.vehicleType;
     if (parsed.data.driverName !== undefined) updateData.driverName = parsed.data.driverName;
     if (parsed.data.driverPhone !== undefined) updateData.driverPhone = parsed.data.driverPhone;
+    if (parsed.data.estimatedCost !== undefined) updateData.estimatedCost = parsed.data.estimatedCost;
     if (parsed.data.actualCost !== undefined) updateData.actualCost = parsed.data.actualCost;
+    if (parsed.data.passengerCount !== undefined) updateData.passengerCount = parsed.data.passengerCount;
+    if (parsed.data.specialRequests !== undefined) updateData.specialRequests = parsed.data.specialRequests;
     if (parsed.data.notes !== undefined) updateData.notes = parsed.data.notes;
 
     const updated = await prisma.transferBooking.update({
@@ -181,9 +304,57 @@ export async function PUT(request: NextRequest) {
       data: updateData,
     });
 
-    return NextResponse.json({ success: true, data: { transfer: updated } });
+    await createAuditLog({
+      actorId: userId,
+      action: AUDIT_ACTIONS.UPDATE,
+      entityType: 'TransferBooking',
+      entityId: updated.id,
+      oldValue: {
+        status: existing.status,
+        completedAt: existing.completedAt,
+      },
+      newValue: {
+        status: updated.status,
+        completedAt: updated.completedAt,
+        driverAssigned: Boolean(updated.driverName),
+        ...(parsed.data.actualCost !== undefined ? { actualCostUpdated: true } : {}),
+      },
+      ipAddress: getClientIP(request),
+      userAgent: request.headers.get('user-agent') || undefined,
+      route: '/api/v1/manager/transfers',
+    });
+
+    if (
+      existing.case.patient?.userId &&
+      existing.case.patient.userId !== userId &&
+      typeof prisma.notification?.createMany === 'function'
+    ) {
+      const statusChanged = parsed.data.status !== undefined && parsed.data.status !== existing.status;
+      const driverChanged =
+        (parsed.data.driverName !== undefined && parsed.data.driverName !== existing.driverName) ||
+        (parsed.data.driverPhone !== undefined && parsed.data.driverPhone !== existing.driverPhone);
+      if (statusChanged || driverChanged) {
+        try {
+          await prisma.notification.createMany({
+            data: [
+              {
+                userId: existing.case.patient.userId,
+                channel: 'IN_APP',
+                title: 'Ground Transfer Updated',
+                body: `Your ${updated.transferType.replace(/_/g, ' ').toLowerCase()} is now ${updated.status.replace(/_/g, ' ').toLowerCase()}${updated.driverName ? ` (Driver: ${updated.driverName})` : ''}.`,
+                triggerEvent: 'TRANSFER_UPDATED',
+              },
+            ],
+          });
+        } catch (notifyErr) {
+          console.warn('[Transfer Update Notification Error]', notifyErr);
+        }
+      }
+    }
+
+    return apiSuccess({ transfer: updated });
   } catch (err) {
     console.error('Failed to update transfer:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return apiError(ERROR_CODES.INTERNAL_ERROR, 'Internal Server Error', 500);
   }
 }

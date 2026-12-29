@@ -14,6 +14,7 @@ import { sanitizeInvoiceForViewer } from '@/lib/services/billing.service';
 
 const SUPPORTED_CURRENCY_SET = new Set(Object.keys(SUPPORTED_CURRENCIES));
 const DECIMAL_10_2_MAX = 99_999_999.99;
+const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{1,120}$/;
 
 const createMilestonesSchema = z.object({
   caseId: z.string().trim().min(1, 'caseId is required'),
@@ -24,6 +25,23 @@ const createMilestonesSchema = z.object({
     .finite('totalPackageCost must be finite')
     .positive('totalPackageCost must be greater than zero')
     .max(DECIMAL_10_2_MAX, `totalPackageCost cannot exceed ${DECIMAL_10_2_MAX}`),
+  hotelAmount: z.coerce
+    .number()
+    .finite('hotelAmount must be finite')
+    .min(0, 'hotelAmount cannot be negative')
+    .max(DECIMAL_10_2_MAX, `hotelAmount cannot exceed ${DECIMAL_10_2_MAX}`)
+    .optional(),
+  logisticsAmount: z.coerce
+    .number()
+    .finite('logisticsAmount must be finite')
+    .min(0, 'logisticsAmount cannot be negative')
+    .max(DECIMAL_10_2_MAX, `logisticsAmount cannot exceed ${DECIMAL_10_2_MAX}`)
+    .optional(),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .regex(IDEMPOTENCY_KEY_REGEX, 'Invalid idempotencyKey format')
+    .optional(),
   currency: z
     .string()
     .trim()
@@ -37,6 +55,46 @@ const createMilestonesSchema = z.object({
     .max(200)
     .default('Comprehensive Surgical Package'),
 });
+
+function isPrismaUniqueError(err: unknown): { isP2002: boolean; target: string } {
+  if (typeof err !== 'object' || err === null || !('code' in err)) {
+    return { isP2002: false, target: '' };
+  }
+  const e = err as { code?: unknown; meta?: { target?: unknown } };
+  if (e.code !== 'P2002') return { isP2002: false, target: '' };
+  const target = Array.isArray(e.meta?.target)
+    ? e.meta.target.join(',')
+    : typeof e.meta?.target === 'string'
+      ? e.meta.target
+      : '';
+  return { isP2002: true, target };
+}
+
+async function findExistingMilestoneBatch(idempotencyKey: string) {
+  const keys = [`${idempotencyKey}-m1`, `${idempotencyKey}-m2`, `${idempotencyKey}-m3`];
+  return prisma.invoice.findMany({
+    where: { idempotencyKey: { in: keys } },
+    include: {
+      lineItems: { orderBy: { sortOrder: 'asc' } },
+      hospital: { select: { id: true, name: true, city: true } },
+    },
+    orderBy: { installmentNumber: 'asc' },
+  });
+}
+
+function matchesExistingMilestoneBatch(
+  existing: Array<{ caseId: string; currency: string; subtotal: unknown }>,
+  caseId: string,
+  currency: string,
+  totalPackageCost: number
+): boolean {
+  if (existing.length === 0) return false;
+  if (!existing.every((inv) => inv.caseId === caseId && inv.currency.toUpperCase() === currency)) {
+    return false;
+  }
+  const subtotalSum = existing.reduce((sum, inv) => sum + Number(inv.subtotal || 0), 0);
+  return Math.abs(subtotalSum - totalPackageCost) <= 0.02;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,9 +129,29 @@ export async function POST(request: NextRequest) {
       hospitalId,
       hotelId,
       totalPackageCost: costNum,
+      hotelAmount,
+      logisticsAmount,
+      idempotencyKey: bodyIdempotencyKey,
       currency,
       procedureTitle,
     } = parsed.data;
+
+    const headerIdempotencyKey = request.headers.get('idempotency-key')?.trim() || undefined;
+    if (headerIdempotencyKey && !IDEMPOTENCY_KEY_REGEX.test(headerIdempotencyKey)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Idempotency-Key header format', 400);
+    }
+    const resolvedIdempotencyKey = headerIdempotencyKey || bodyIdempotencyKey || null;
+
+    const normalizedHotelAmount = hotelAmount ?? 0;
+    const normalizedLogisticsAmount = logisticsAmount ?? 0;
+    if (normalizedHotelAmount + normalizedLogisticsAmount > costNum + 0.001) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'hotelAmount + logisticsAmount cannot exceed totalPackageCost',
+        400
+      );
+    }
+
     const normalizedHospitalId = hospitalId || null;
     const normalizedHotelId = hotelId || null;
 
@@ -112,6 +190,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (resolvedIdempotencyKey) {
+      const existingBatch = await findExistingMilestoneBatch(resolvedIdempotencyKey);
+      if (existingBatch.length > 0) {
+        if (!matchesExistingMilestoneBatch(existingBatch, caseId, currency, costNum)) {
+          return apiError(
+            ERROR_CODES.CONFLICT,
+            'Idempotency key has already been used with a different milestone invoice payload',
+            409
+          );
+        }
+        const visibleExisting = existingBatch.map((inv) =>
+          sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
+        );
+        return apiSuccess({ invoices: visibleExisting, deduplicated: true }, undefined, 200);
+      }
+    }
+
     if (normalizedHospitalId) {
       const hospital = await prisma.hospital.findUnique({
         where: { id: normalizedHospitalId },
@@ -131,15 +226,44 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const createdInvoices = await generate3StageMilestoneInvoices({
-      caseId,
-      hospitalId: normalizedHospitalId,
-      hotelId: normalizedHotelId,
-      totalPackageCost: costNum,
-      currency,
-      procedureTitle,
-      createdById: authUser!.userId,
-    });
+    let createdInvoices;
+    try {
+      createdInvoices = await generate3StageMilestoneInvoices({
+        caseId,
+        hospitalId: normalizedHospitalId,
+        hotelId: normalizedHotelId,
+        totalPackageCost: costNum,
+        hotelAmount: normalizedHotelAmount,
+        logisticsAmount: normalizedLogisticsAmount,
+        idempotencyKey: resolvedIdempotencyKey,
+        currency,
+        procedureTitle,
+        createdById: authUser!.userId,
+      });
+    } catch (genErr) {
+      const unique = isPrismaUniqueError(genErr);
+      if (
+        resolvedIdempotencyKey &&
+        (genErr instanceof DuplicateMilestoneInvoicesError ||
+          (unique.isP2002 && unique.target.includes('idempotency')))
+      ) {
+        const existingBatch = await findExistingMilestoneBatch(resolvedIdempotencyKey);
+        if (existingBatch.length > 0) {
+          if (!matchesExistingMilestoneBatch(existingBatch, caseId, currency, costNum)) {
+            return apiError(
+              ERROR_CODES.CONFLICT,
+              'Idempotency key has already been used with a different milestone invoice payload',
+              409
+            );
+          }
+          const visibleExisting = existingBatch.map((inv) =>
+            sanitizeInvoiceForViewer(inv as unknown as Record<string, unknown>, authUser!.role)
+          );
+          return apiSuccess({ invoices: visibleExisting, deduplicated: true }, undefined, 200);
+        }
+      }
+      throw genErr;
+    }
 
     const createdIds = createdInvoices.map((inv) => inv.id);
     const enrichedInvoices = await prisma.invoice.findMany({
@@ -165,6 +289,9 @@ export async function POST(request: NextRequest) {
       entityId: caseId,
       newValue: {
         totalPackageCost: costNum,
+        hotelAmount: normalizedHotelAmount,
+        logisticsAmount: normalizedLogisticsAmount,
+        idempotencyKeyUsed: Boolean(resolvedIdempotencyKey),
         currency,
         invoicesCount: enrichedInvoices.length,
         procedureTitle,

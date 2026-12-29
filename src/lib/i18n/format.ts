@@ -63,6 +63,35 @@ export function localizeEnumLabel(
   return humanizeLabel(value);
 }
 
+const GENERIC_ERROR_CODES = new Set([
+  'BAD_REQUEST',
+  'CONFLICT',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'INTERNAL_ERROR',
+  'SERVICE_UNAVAILABLE',
+]);
+
+function resolveErrorEntry(
+  code: unknown,
+  message: unknown,
+  tErrors: SafeTranslator
+): string | null {
+  const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+  if (typeof code === 'string' && code) {
+    if (GENERIC_ERROR_CODES.has(code) && trimmedMessage) {
+      return trimmedMessage;
+    }
+    if (tErrors.has(code)) {
+      return tErrors(code);
+    }
+  }
+  if (trimmedMessage) {
+    return trimmedMessage;
+  }
+  return null;
+}
+
 /**
  * Translate API error payload `{ code, message }` or thrown unknown error to localized message using `errors` namespace.
  */
@@ -85,20 +114,16 @@ export function translateApiError(
     const record = errorObj as { code?: unknown; message?: unknown; error?: unknown };
     if (record.error && typeof record.error === 'object') {
       const nested = record.error as { code?: unknown; message?: unknown };
-      if (typeof nested.code === 'string' && tErrors.has(nested.code)) {
-        return tErrors(nested.code);
-      }
-      if (typeof nested.message === 'string' && nested.message) {
-        return nested.message;
+      const resolvedNested = resolveErrorEntry(nested.code, nested.message, tErrors);
+      if (resolvedNested) {
+        return resolvedNested;
       }
     } else if (typeof record.error === 'string' && record.error) {
       return tErrors.has(record.error) ? tErrors(record.error) : record.error;
     }
-    if (typeof record.code === 'string' && tErrors.has(record.code)) {
-      return tErrors(record.code);
-    }
-    if (typeof record.message === 'string' && record.message) {
-      return record.message;
+    const resolvedTop = resolveErrorEntry(record.code, record.message, tErrors);
+    if (resolvedTop) {
+      return resolvedTop;
     }
   }
   return tErrors.has('INTERNAL_ERROR') ? tErrors('INTERNAL_ERROR') : fallback;

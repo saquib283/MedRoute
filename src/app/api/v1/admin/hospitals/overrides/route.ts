@@ -77,8 +77,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { hospitalId, rate, startDate, endDate, notes } = result.data;
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = new Date(startDate.trim());
+    const trimmedEndDate = endDate.trim();
+    const end = /^\d{4}-\d{2}-\d{2}$/.test(trimmedEndDate)
+      ? new Date(`${trimmedEndDate}T23:59:59.999Z`)
+      : new Date(trimmedEndDate);
 
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid startDate or endDate', 400);
@@ -90,38 +93,47 @@ export async function POST(request: NextRequest) {
 
     const hospital = await prisma.hospital.findUnique({
       where: { id: hospitalId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, isActive: true },
     });
     if (!hospital) {
       return apiError(ERROR_CODES.HOSPITAL_NOT_FOUND, 'Hospital not found', 404);
     }
+    if (!hospital.isActive) {
+      return apiError(ERROR_CODES.HOSPITAL_INACTIVE, 'Selected hospital is inactive', 400);
+    }
 
-    const overlapping = await prisma.commissionOverride.findFirst({
-      where: {
-        hospitalId,
-        startDate: { lt: end },
-        endDate: { gt: start },
-      },
-      select: { id: true },
+    const override = await prisma.$transaction(async (tx) => {
+      const overlapping = await tx.commissionOverride.findFirst({
+        where: {
+          hospitalId,
+          startDate: { lt: end },
+          endDate: { gt: start },
+        },
+        select: { id: true },
+      });
+      if (overlapping) {
+        return null;
+      }
+
+      return tx.commissionOverride.create({
+        data: {
+          hospitalId,
+          rate,
+          startDate: start,
+          endDate: end,
+          description: notes,
+        },
+        include: { hospital: { select: { name: true, city: true } } },
+      });
     });
-    if (overlapping) {
+
+    if (!override) {
       return apiError(
         ERROR_CODES.CONFLICT,
         'An overlapping commission override already exists for this hospital and date range',
         409
       );
     }
-
-    const override = await prisma.commissionOverride.create({
-      data: {
-        hospitalId,
-        rate,
-        startDate: start,
-        endDate: end,
-        description: notes,
-      },
-      include: { hospital: { select: { name: true, city: true } } },
-    });
 
     await createAuditLog({
       actorId: authUser!.userId,

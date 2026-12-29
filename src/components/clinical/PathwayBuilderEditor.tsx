@@ -925,8 +925,7 @@ export function PathwayBuilderEditor({
                       role !== 'ADMIN' &&
                       (step.requiredRole === 'DOCTOR' || step.requiredRole === 'ADMIN');
                     const lockRestrictedFields = isClosed || isRestrictedRoleStep;
-                    const lockCompletedRestricted =
-                      isClosed || (isRestrictedRoleStep && step.status === 'COMPLETED');
+                    const lockCompletedRestricted = lockRestrictedFields;
                     const statusVariant =
                       step.status === 'COMPLETED'
                         ? 'success'

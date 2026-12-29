@@ -42,6 +42,7 @@ interface InvoiceItem {
   milestoneName: string | null;
   installmentNumber: number | null;
   totalInstallments: number | null;
+  subtotal?: number;
   totalAmount: number;
   paidAmount: number;
   balanceDue: number;
@@ -242,6 +243,17 @@ export default function AdminBillingMasterPage() {
   const [pendingSettlementAction, setPendingSettlementAction] =
     useState<PendingSettlementAction | null>(null);
 
+  // Manual settlement creation modal state
+  const [createSettlementOpen, setCreateSettlementOpen] = useState(false);
+  const [newSetInvoiceId, setNewSetInvoiceId] = useState('');
+  const [newSetPartnerType, setNewSetPartnerType] = useState<'HOSPITAL' | 'HOTEL' | 'LOGISTICS'>('HOSPITAL');
+  const [newSetPartnerId, setNewSetPartnerId] = useState('');
+  const [newSetPartnerName, setNewSetPartnerName] = useState('');
+  const [newSetGrossAmount, setNewSetGrossAmount] = useState('');
+  const [newSetCommRate, setNewSetCommRate] = useState('');
+  const [newSetNotes, setNewSetNotes] = useState('');
+  const [creatingSettlement, setCreatingSettlement] = useState(false);
+
   const ruleNameId = useId();
   const ruleRateId = useId();
   const ruleFlatId = useId();
@@ -256,6 +268,11 @@ export default function AdminBillingMasterPage() {
   const payDateId = useId();
   const payNotesId = useId();
   const claimNotesId = useId();
+  const newSetPartnerIdInputId = useId();
+  const newSetPartnerNameInputId = useId();
+  const newSetGrossId = useId();
+  const newSetRateId = useId();
+  const newSetNotesId = useId();
 
   const currencyOptions = useMemo(
     () =>
@@ -677,6 +694,108 @@ export default function AdminBillingMasterPage() {
   };
 
   const selectedSettlement = settlements.find((s) => s.id === settlementModalId) ?? null;
+  const eligibleSettlementInvoices = useMemo(
+    () => invoices.filter((inv) => !['DRAFT', 'CANCELLED', 'REFUNDED'].includes(inv.status)),
+    [invoices]
+  );
+  const selectedNewSetInvoice = useMemo(
+    () => eligibleSettlementInvoices.find((inv) => inv.id === newSetInvoiceId) ?? null,
+    [eligibleSettlementInvoices, newSetInvoiceId]
+  );
+
+  const openCreateSettlementModal = () => {
+    const firstInv = eligibleSettlementInvoices[0] ?? null;
+    setNewSetInvoiceId(firstInv?.id ?? '');
+    setNewSetPartnerType('HOSPITAL');
+    setNewSetPartnerId(partners.hospitals[0]?.id ?? '');
+    setNewSetPartnerName('');
+    setNewSetGrossAmount(
+      firstInv
+        ? String(
+            firstInv.subtotal !== undefined && Number(firstInv.subtotal) > 0
+              ? Number(firstInv.subtotal)
+              : Number(firstInv.totalAmount)
+          )
+        : ''
+    );
+    setNewSetCommRate('');
+    setNewSetNotes('');
+    setCreateSettlementOpen(true);
+  };
+
+  const handleCreateSettlementSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSetInvoiceId || !selectedNewSetInvoice) {
+      toast.error('Please select an issued invoice.');
+      return;
+    }
+    const trimmedPartnerId = newSetPartnerId.trim();
+    if (!trimmedPartnerId) {
+      toast.error('Please select or enter a partner.');
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      invoiceId: newSetInvoiceId,
+      partnerType: newSetPartnerType,
+      partnerId: trimmedPartnerId,
+    };
+    if (newSetPartnerName.trim()) {
+      payload.partnerName = newSetPartnerName.trim();
+    }
+    if (newSetGrossAmount.trim()) {
+      const grossNum = Number(newSetGrossAmount);
+      if (!Number.isFinite(grossNum) || grossNum <= 0) {
+        toast.error('Gross amount must be greater than zero.');
+        return;
+      }
+      if (grossNum > Number(selectedNewSetInvoice.totalAmount) + 0.01) {
+        toast.error(
+          `Gross amount cannot exceed invoice total (${formatExactMoney(
+            Number(selectedNewSetInvoice.totalAmount),
+            selectedNewSetInvoice.currency || 'INR',
+            intlTag
+          )}).`
+        );
+        return;
+      }
+      payload.grossAmount = grossNum;
+    }
+    if (newSetCommRate.trim()) {
+      const rateNum = Number(newSetCommRate);
+      if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100) {
+        toast.error('Commission rate must be between 0 and 100.');
+        return;
+      }
+      payload.commissionRate = rateNum;
+    }
+    if (newSetNotes.trim()) {
+      payload.notes = newSetNotes.trim();
+    }
+
+    setCreatingSettlement(true);
+    try {
+      const res = await fetch('/api/v1/finance/settlements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && d?.success) {
+        toast.success(
+          `Settlement ${d.data?.settlement?.settlementNumber || ''} created.`
+        );
+        setCreateSettlementOpen(false);
+        await fetchSettlements();
+      } else {
+        toast.error(translateApiError(d, tErrors, t('settlementFailed')));
+      }
+    } catch {
+      toast.error(t('settlementFailed'));
+    } finally {
+      setCreatingSettlement(false);
+    }
+  };
+
   const summaryCurrency = invoiceSummary?.reportingCurrency || 'INR';
 
   return (
@@ -1346,9 +1465,20 @@ export default function AdminBillingMasterPage() {
       {activeTab === 'settlements' && (
         <TabPanel>
           <Card padding="none" className="overflow-hidden">
-            <div className="px-5 py-4 border-b border-surface-200">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('settlementsHeading')}</h2>
-              <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('settlementsSub')}</p>
+            <div className="px-5 py-4 border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">{t('settlementsHeading')}</h2>
+                <p className="text-[13px] text-surface-500 mt-1 leading-relaxed">{t('settlementsSub')}</p>
+              </div>
+              <Button
+                size="sm"
+                onClick={openCreateSettlementModal}
+                disabled={eligibleSettlementInvoices.length === 0}
+                title={eligibleSettlementInvoices.length === 0 ? 'No issued invoices available' : undefined}
+              >
+                <PlusCircle className="w-3.5 h-3.5 me-1" aria-hidden="true" />
+                <span>Create Settlement</span>
+              </Button>
             </div>
 
             {settlementsError ? (
@@ -1648,6 +1778,177 @@ export default function AdminBillingMasterPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Manual Create Settlement Modal */}
+      <Modal
+        open={createSettlementOpen}
+        onClose={() => setCreateSettlementOpen(false)}
+        preventClose={creatingSettlement}
+        title="Create Partner Settlement"
+        subtitle="Manually generate a pending payout voucher linked to an issued invoice."
+        maxWidth="md"
+      >
+        <form onSubmit={(e) => void handleCreateSettlementSubmit(e)} className="space-y-4">
+          <Select
+            label="Issued Invoice"
+            searchable
+            required
+            value={newSetInvoiceId}
+            onChange={(val) => {
+              setNewSetInvoiceId(val);
+              const inv = eligibleSettlementInvoices.find((i) => i.id === val);
+              if (inv) {
+                setNewSetGrossAmount(
+                  String(
+                    inv.subtotal !== undefined && Number(inv.subtotal) > 0
+                      ? Number(inv.subtotal)
+                      : Number(inv.totalAmount)
+                  )
+                );
+              }
+            }}
+            options={eligibleSettlementInvoices.map((inv) => ({
+              value: inv.id,
+              label: `${inv.invoiceNumber} — ${inv.case?.patient?.user?.fullName || t('patientFallback')} (${formatExactMoney(Number(inv.totalAmount), inv.currency || 'INR', intlTag)})`,
+            }))}
+          />
+
+          <Select
+            label="Partner Type"
+            value={newSetPartnerType}
+            onChange={(val) => {
+              const nextType = val as 'HOSPITAL' | 'HOTEL' | 'LOGISTICS';
+              setNewSetPartnerType(nextType);
+              setNewSetPartnerName('');
+              if (nextType === 'HOSPITAL') {
+                setNewSetPartnerId(partners.hospitals[0]?.id ?? '');
+              } else if (nextType === 'HOTEL') {
+                setNewSetPartnerId(partners.hotels[0]?.id ?? '');
+              } else {
+                setNewSetPartnerId('');
+              }
+            }}
+            options={[
+              { value: 'HOSPITAL', label: getPartnerTypeLabel('HOSPITAL') },
+              { value: 'HOTEL', label: getPartnerTypeLabel('HOTEL') },
+              { value: 'LOGISTICS', label: getPartnerTypeLabel('LOGISTICS') },
+            ]}
+          />
+
+          {newSetPartnerType === 'HOSPITAL' ? (
+            <Select
+              label="Hospital Partner"
+              searchable
+              required
+              value={newSetPartnerId}
+              onChange={(val) => setNewSetPartnerId(val)}
+              options={partners.hospitals.map((h) => ({ value: h.id, label: h.name }))}
+            />
+          ) : newSetPartnerType === 'HOTEL' ? (
+            <Select
+              label="Hotel Partner"
+              searchable
+              required
+              value={newSetPartnerId}
+              onChange={(val) => setNewSetPartnerId(val)}
+              options={partners.hotels.map((h) => ({ value: h.id, label: h.name }))}
+            />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor={newSetPartnerIdInputId} className="block text-xs font-semibold text-surface-600">
+                  Logistics Partner ID <span className="text-danger-600">*</span>
+                </label>
+                <input
+                  id={newSetPartnerIdInputId}
+                  type="text"
+                  required
+                  value={newSetPartnerId}
+                  onChange={(e) => setNewSetPartnerId(e.target.value)}
+                  placeholder="e.g. log-airport-transfer"
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm font-mono focus:outline-none focus:border-primary-600"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor={newSetPartnerNameInputId} className="block text-xs font-semibold text-surface-600">
+                  Partner Name
+                </label>
+                <input
+                  id={newSetPartnerNameInputId}
+                  type="text"
+                  value={newSetPartnerName}
+                  onChange={(e) => setNewSetPartnerName(e.target.value)}
+                  placeholder="e.g. MedRoute Transfers"
+                  className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm focus:outline-none focus:border-primary-600"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor={newSetGrossId} className="block text-xs font-semibold text-surface-600">
+                Gross Amount ({selectedNewSetInvoice?.currency || 'INR'})
+              </label>
+              <input
+                id={newSetGrossId}
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={newSetGrossAmount}
+                onChange={(e) => setNewSetGrossAmount(e.target.value)}
+                placeholder="Defaults to invoice subtotal"
+                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm tabular-nums focus:outline-none focus:border-primary-600"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor={newSetRateId} className="block text-xs font-semibold text-surface-600">
+                Commission Rate % (optional)
+              </label>
+              <input
+                id={newSetRateId}
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                value={newSetCommRate}
+                onChange={(e) => setNewSetCommRate(e.target.value)}
+                placeholder="Auto from active rule"
+                className="w-full min-h-11 px-3 bg-white border border-surface-400 rounded-md text-sm tabular-nums focus:outline-none focus:border-primary-600"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor={newSetNotesId} className="block text-xs font-semibold text-surface-600">
+              Notes (optional)
+            </label>
+            <textarea
+              id={newSetNotesId}
+              rows={2}
+              value={newSetNotes}
+              onChange={(e) => setNewSetNotes(e.target.value)}
+              placeholder="Optional settlement reference or memo"
+              className="w-full p-2.5 bg-white border border-surface-400 rounded-md text-sm focus:outline-none focus:border-primary-600"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCreateSettlementOpen(false)}
+              disabled={creatingSettlement}
+            >
+              {t('cancelBtn')}
+            </Button>
+            <Button type="submit" isLoading={creatingSettlement} disabled={creatingSettlement}>
+              Create Settlement
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Settlement UTR Modal */}

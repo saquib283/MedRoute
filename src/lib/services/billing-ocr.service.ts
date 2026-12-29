@@ -5,6 +5,7 @@
  */
 
 import zlib from 'zlib';
+import { SUPPORTED_CURRENCIES as SUPPORTED_CURRENCY_MAP } from '@/lib/currency/currencies';
 
 export type OcrItemCategory =
   | 'SURGERY_OT'
@@ -61,7 +62,15 @@ export const MAX_TOTAL_INFLATE_BYTES = 25 * 1024 * 1024; // 25 MB cumulative dec
 const MAX_OCR_LINE_LENGTH = 512;
 const MAX_FILE_NAME_LENGTH = 120;
 const CONTROL_AND_BIDI_REGEX = /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
-const SUPPORTED_CURRENCIES = /\b(USD|INR|EUR|GBP|AED|OMR)\b/i;
+const CURRENCY_CODE_ALTERNATION = Object.keys(SUPPORTED_CURRENCY_MAP)
+  .map((code) => code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+const SUPPORTED_CURRENCIES = new RegExp(`\\b(${CURRENCY_CODE_ALTERNATION})\\b`, 'i');
+const TRAILING_CURRENCY_ITEM_REGEX = new RegExp(
+  `^([\\p{L}][\\p{L}\\p{M}\\p{N}\\s,&()\\/'ʻʼ.-]{3,}?)\\s+(?:${CURRENCY_CODE_ALTERNATION}|[$₹€£₽])\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s*$`,
+  'iu'
+);
 const INVOICE_NUM_REGEX = /\b(?:INV|BILL)(?:[-_A-Z]{0,16}\d[-_A-Z0-9]{0,24})\b/i;
 const HOSPITAL_LINE_REGEX =
   /\b[A-Za-z0-9 &.,'-]{0,120}(?:Hospital|Medical Center|Clinic|Institute|Healthcare)\b/i;
@@ -743,9 +752,7 @@ function parseLineItemFromText(line: string, pageNumber: number): OcrLineItem | 
   }
 
   // Pattern 3: Trailing currency amount -> Description $1,200.00 or Description USD 1,200.00
-  const trailingMatch = trimmed.match(
-    /^([A-Za-z][A-Za-z0-9\s,&()\/.-]{3,}?)\s+(?:USD|INR|EUR|GBP|AED|OMR|[$₹€£])\s*([\d,]+(?:\.\d{1,2})?)\s*$/i
-  );
+  const trailingMatch = trimmed.match(TRAILING_CURRENCY_ITEM_REGEX);
   if (trailingMatch) {
     const description = trailingMatch[1].trim();
     const amount = parseNumericToken(trailingMatch[2]);

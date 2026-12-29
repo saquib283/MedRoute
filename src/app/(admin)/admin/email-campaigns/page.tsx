@@ -145,7 +145,6 @@ export default function EmailCampaignsPage() {
   };
 
   const queuedCampaigns = campaigns.filter((c) => c.status === 'QUEUED');
-  const hasQueuedCampaigns = queuedCampaigns.length > 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -192,16 +191,14 @@ export default function EmailCampaignsPage() {
           className="w-full sm:w-48"
         />
         <Button variant="secondary" size="sm" onClick={() => fetchCampaigns()}>{t('refreshBtn')}</Button>
-        {hasQueuedCampaigns && (
-          <Button
-            variant="secondary"
-            size="sm"
-            isLoading={processingQueued}
-            onClick={() => setConfirmProcessQueuedOpen(true)}
-          >
-            {t('processDueBtn')}
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          isLoading={processingQueued}
+          onClick={() => setConfirmProcessQueuedOpen(true)}
+        >
+          {t('processDueBtn')}
+        </Button>
       </Card>
 
       {/* Table */}
@@ -218,6 +215,7 @@ export default function EmailCampaignsPage() {
                 <TableHead className="px-5">{t('thAudience')}</TableHead>
                 <TableHead className="px-5">{t('thStatus')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thSent')}</TableHead>
+                <TableHead align="end" className="px-5">{t('detailFailedCount')}</TableHead>
                 <TableHead className="px-5">{t('thDate')}</TableHead>
                 <TableHead align="end" className="px-5">{t('thActions')}</TableHead>
               </TableRow>
@@ -225,7 +223,7 @@ export default function EmailCampaignsPage() {
             <TableBody>
               {campaigns.length === 0 ? (
                 <TableRow hover={false}>
-                  <TableCell colSpan={6} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
+                  <TableCell colSpan={7} align="center" className="px-5 py-12 text-surface-500">{t('empty')}</TableCell>
                 </TableRow>
               ) : (
                 campaigns.map((c) => (
@@ -239,6 +237,7 @@ export default function EmailCampaignsPage() {
                     <TableCell dataLabel={t('thAudience')} className="px-5 py-3.5"><Badge variant={c.targetRole === 'LEADS_ACTIVE' ? 'primary' : 'default'}>{getAudienceLabel(c.targetRole)}</Badge></TableCell>
                     <TableCell dataLabel={t('thStatus')} className="px-5 py-3.5"><Badge variant={STATUS_VARIANTS[c.status] || 'default'} dot>{getStatusLabel(c.status)}</Badge></TableCell>
                     <TableCell dataLabel={t('thSent')} align="end" numeric className="px-5 py-3.5 text-surface-700 font-medium">{c.sentCount}</TableCell>
+                    <TableCell dataLabel={t('detailFailedCount')} align="end" numeric className={`px-5 py-3.5 font-medium ${c.failedCount > 0 ? 'text-danger-600' : 'text-surface-500'}`}>{c.failedCount}</TableCell>
                     <TableCell dataLabel={t('thDate')} numeric className="px-5 py-3.5 text-surface-500 text-xs">
                       {c.sentAt
                         ? formatLocalizedDate(c.sentAt, locale, 'dateTime')
@@ -347,10 +346,13 @@ export default function EmailCampaignsPage() {
         details={[
           {
             label: t('queuedCountLabel'),
-            value: t('queuedCountValue', {
-              count: queuedCampaigns.length,
-              preview: `${queuedCampaigns.slice(0, 2).map((c) => c.name).join(', ')}${queuedCampaigns.length > 2 ? ', …' : ''}`,
-            }),
+            value:
+              queuedCampaigns.length > 0
+                ? t('queuedCountValue', {
+                    count: queuedCampaigns.length,
+                    preview: `${queuedCampaigns.slice(0, 2).map((c) => c.name).join(', ')}${queuedCampaigns.length > 2 ? ', …' : ''}`,
+                  })
+                : t('scopeAll'),
           },
           {
             label: t('processingScopeLabel'),

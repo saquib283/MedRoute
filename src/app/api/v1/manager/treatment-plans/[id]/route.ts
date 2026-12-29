@@ -107,12 +107,20 @@ export async function PUT(
 
     const existing = await prisma.treatmentPlan.findUnique({
       where: { id },
-      include: { case: true },
+      include: {
+        case: {
+          include: { patient: { select: { assignedManagerId: true } } },
+        },
+      },
     });
     if (!existing) {
       return NextResponse.json({ error: 'Treatment plan not found' }, { status: 404 });
     }
-    if (userRole === 'MANAGER' && existing.case.managerId !== userId) {
+    if (
+      userRole === 'MANAGER' &&
+      existing.case.managerId !== userId &&
+      existing.case.patient?.assignedManagerId !== userId
+    ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
     if (userRole === 'MANAGER' && existing.case.status === 'CLOSED') {

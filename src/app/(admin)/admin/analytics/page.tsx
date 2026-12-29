@@ -567,6 +567,62 @@ export default function AnalyticsPage() {
             </Card>
           </div>
 
+          {rev.invoiceTotals && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden tabular-nums">
+              <div className="bg-white px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Formal Invoices Billed
+                </p>
+                <p className="text-xl font-bold tracking-[-0.02em] text-surface-900 mt-1">
+                  <PriceTag
+                    amountInINR={rev.invoiceTotals.totalInvoiced}
+                    sourceCurrency={rev.invoiceTotals.reportingCurrency}
+                    size="inherit"
+                  />
+                </p>
+              </div>
+              <div className="bg-white px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Formal Invoices Collected
+                </p>
+                <p className="text-xl font-bold tracking-[-0.02em] text-success-800 mt-1">
+                  <PriceTag
+                    amountInINR={rev.invoiceTotals.totalCollected}
+                    sourceCurrency={rev.invoiceTotals.reportingCurrency}
+                    size="inherit"
+                    className="text-success-800"
+                  />
+                </p>
+              </div>
+              <div className="bg-white px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Formal Invoices Outstanding
+                </p>
+                <p className="text-xl font-bold tracking-[-0.02em] text-warning-800 mt-1">
+                  <PriceTag
+                    amountInINR={rev.invoiceTotals.totalOutstanding}
+                    sourceCurrency={rev.invoiceTotals.reportingCurrency}
+                    size="inherit"
+                    className="text-warning-800"
+                  />
+                </p>
+              </div>
+              <div className="bg-white px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Platform Commission (Invoices)
+                </p>
+                <p className="text-xl font-bold tracking-[-0.02em] text-primary-800 mt-1">
+                  <PriceTag
+                    amountInINR={rev.invoiceTotals.totalPlatformCommission}
+                    sourceCurrency={rev.invoiceTotals.reportingCurrency}
+                    size="inherit"
+                    className="text-primary-800"
+                  />
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <Card padding="lg" className="lg:col-span-2 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">

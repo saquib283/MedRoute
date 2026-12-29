@@ -60,6 +60,21 @@ export async function GET(request: NextRequest) {
       where,
       include: {
         hotel: true,
+        case: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+        formCRegistrations: {
+          select: {
+            id: true,
+            status: true,
+            deadline: true,
+            submittedAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        },
         patient: {
           select: {
             id: true,

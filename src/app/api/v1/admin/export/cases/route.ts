@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — GET /api/v1/admin/export/cases
  * CSV export of cases.
  */
@@ -20,10 +20,24 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const status = searchParams.get('status') || '';
+    const status = searchParams.get('status')?.trim() || '';
+    const managerId = searchParams.get('managerId')?.trim() || '';
+    const urgent = searchParams.get('urgent')?.trim() || '';
+    const search = searchParams.get('search')?.trim() || '';
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
+    if (managerId === 'unassigned') where.managerId = null;
+    else if (managerId) where.managerId = managerId;
+    if (urgent === 'true') where.isUrgent = true;
+    else if (urgent === 'false') where.isUrgent = false;
+    if (search) {
+      where.OR = [
+        { id: { contains: search } },
+        { patient: { user: { fullName: { contains: search } } } },
+        { patient: { user: { email: { contains: search } } } },
+      ];
+    }
 
     const cases = await prisma.case.findMany({
       where,

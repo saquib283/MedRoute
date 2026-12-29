@@ -131,14 +131,64 @@ export async function GET(request: NextRequest) {
       { gross: number; commission: number; netPayable: number; count: number }
     > = {};
     const totalSettledByCurrency: Record<string, number> = {};
+    const pendingByCurrency: Record<string, number> = {};
+    const approvedByCurrency: Record<string, number> = {};
+    const disputedByCurrency: Record<string, number> = {};
+    const statusBreakdown: Record<
+      'PENDING' | 'APPROVED' | 'PROCESSED' | 'DISPUTED',
+      {
+        count: number;
+        grossByCurrency: Record<string, number>;
+        commissionByCurrency: Record<string, number>;
+        netPayableByCurrency: Record<string, number>;
+      }
+    > = {
+      PENDING: { count: 0, grossByCurrency: {}, commissionByCurrency: {}, netPayableByCurrency: {} },
+      APPROVED: { count: 0, grossByCurrency: {}, commissionByCurrency: {}, netPayableByCurrency: {} },
+      PROCESSED: { count: 0, grossByCurrency: {}, commissionByCurrency: {}, netPayableByCurrency: {} },
+      DISPUTED: { count: 0, grossByCurrency: {}, commissionByCurrency: {}, netPayableByCurrency: {} },
+    };
     const processedEntries: Array<{ currency: string; netPayable: number }> = [];
 
     for (const s of settlements) {
-      if (s.status !== 'PROCESSED') continue;
       const code = (s.currency || 'INR').toUpperCase();
       const grossAmt = Number(s.grossAmount);
       const commAmt = Number(s.commissionAmount);
       const netAmt = Number(s.netPayable);
+
+      if (
+        s.status === 'PENDING' ||
+        s.status === 'APPROVED' ||
+        s.status === 'PROCESSED' ||
+        s.status === 'DISPUTED'
+      ) {
+        const bucket = statusBreakdown[s.status];
+        bucket.count += 1;
+        bucket.grossByCurrency[code] = roundCurrencyAmount(
+          (bucket.grossByCurrency[code] || 0) + grossAmt
+        );
+        bucket.commissionByCurrency[code] = roundCurrencyAmount(
+          (bucket.commissionByCurrency[code] || 0) + commAmt
+        );
+        bucket.netPayableByCurrency[code] = roundCurrencyAmount(
+          (bucket.netPayableByCurrency[code] || 0) + netAmt
+        );
+      }
+
+      if (s.status === 'PENDING') {
+        pendingByCurrency[code] = roundCurrencyAmount((pendingByCurrency[code] || 0) + netAmt);
+        continue;
+      }
+      if (s.status === 'APPROVED') {
+        approvedByCurrency[code] = roundCurrencyAmount((approvedByCurrency[code] || 0) + netAmt);
+        continue;
+      }
+      if (s.status === 'DISPUTED') {
+        disputedByCurrency[code] = roundCurrencyAmount((disputedByCurrency[code] || 0) + netAmt);
+        continue;
+      }
+      if (s.status !== 'PROCESSED') continue;
+
       if (!totalsByCurrency[code]) {
         totalsByCurrency[code] = { gross: 0, commission: 0, netPayable: 0, count: 0 };
       }
@@ -192,6 +242,10 @@ export async function GET(request: NextRequest) {
         totalSettledInr,
         totalSettledUsd,
         totalSettledByCurrency,
+        pendingByCurrency,
+        approvedByCurrency,
+        disputedByCurrency,
+        statusBreakdown,
         totalsByCurrency,
         settlementCount: settlements.length,
       },

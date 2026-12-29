@@ -22,10 +22,33 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const entityType = searchParams.get('entityType') || '';
     const action = searchParams.get('action') || '';
+    const actorSearch = searchParams.get('actorSearch') || '';
+    const dateFrom = searchParams.get('dateFrom') || '';
+    const dateTo = searchParams.get('dateTo') || '';
 
     const where: Record<string, unknown> = {};
     if (entityType) where.entityType = entityType;
-    if (action) where.action = { contains: action };
+    if (action) where.action = action;
+    if (actorSearch) {
+      where.actor = { fullName: { contains: actorSearch } };
+    }
+    if (dateFrom || dateTo) {
+      const createdAt: Record<string, Date> = {};
+      if (dateFrom) {
+        const fromDate = new Date(dateFrom.trim());
+        if (!Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
+      }
+      if (dateTo) {
+        const trimmedDateTo = dateTo.trim();
+        const toDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDateTo)
+          ? new Date(`${trimmedDateTo}T23:59:59.999Z`)
+          : new Date(trimmedDateTo);
+        if (!Number.isNaN(toDate.getTime())) createdAt.lte = toDate;
+      }
+      if (Object.keys(createdAt).length > 0) {
+        where.createdAt = createdAt;
+      }
+    }
 
     const logs = await prisma.auditLog.findMany({
       where,
@@ -56,6 +79,9 @@ export async function GET(request: NextRequest) {
       newValue: {
         entityType: entityType || null,
         action: action || null,
+        actorSearch: actorSearch || null,
+        dateFrom: dateFrom || null,
+        dateTo: dateTo || null,
         exportedCount: logs.length,
       },
       ipAddress: getClientIP(request),

@@ -277,6 +277,12 @@ export default function AppointmentsPage() {
       return;
     }
 
+    const scheduledAtDate = parseAsIstDate(scheduledAt);
+    if (Number.isNaN(scheduledAtDate.getTime())) {
+      setErrorMsg(t('validationMissingFields'));
+      return;
+    }
+
     setIsSubmitLoading(true);
     try {
       const res = await fetch('/api/v1/patient/appointments', {
@@ -289,7 +295,7 @@ export default function AppointmentsPage() {
           appointmentType: selectedType,
           mode: selectedMode,
           interpreterLanguage: interpreterLanguage.trim() || undefined,
-          scheduledAt,
+          scheduledAt: scheduledAtDate.toISOString(),
         }),
       });
 
@@ -394,8 +400,12 @@ export default function AppointmentsPage() {
   );
 
   const upcomingAppointments = useMemo(() => {
+    const now = new Date();
     return appointments.filter(
-      (app) => new Date(app.scheduledAt) >= new Date() && app.status !== 'CANCELLED'
+      (app) =>
+        new Date(app.scheduledAt) >= now &&
+        app.status !== 'CANCELLED' &&
+        app.status !== 'COMPLETED'
     );
   }, [appointments]);
 
@@ -407,7 +417,11 @@ export default function AppointmentsPage() {
     return appointments.filter((app) => {
       if (selectedFilter === 'ALL') return true;
       if (selectedFilter === 'UPCOMING') {
-        return new Date(app.scheduledAt) >= new Date() && app.status !== 'CANCELLED';
+        return (
+          new Date(app.scheduledAt) >= new Date() &&
+          app.status !== 'CANCELLED' &&
+          app.status !== 'COMPLETED'
+        );
       }
       return app.status === selectedFilter;
     });

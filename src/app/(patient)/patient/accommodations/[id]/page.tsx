@@ -119,9 +119,12 @@ export default function HotelDetailPage({ params }: { params: Promise<{ id: stri
         }
 
         if (casesData.success && Array.isArray(casesData.data?.cases)) {
-          setCases(casesData.data.cases);
-          if (casesData.data.cases.length > 0) {
-            setSelectedCaseId(casesData.data.cases[0].id);
+          const openCases = (casesData.data.cases as CaseShort[]).filter(
+            (c) => c.status !== 'CLOSED'
+          );
+          setCases(openCases);
+          if (openCases.length > 0) {
+            setSelectedCaseId(openCases[0].id);
           }
         }
       } catch (err) {

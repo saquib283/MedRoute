@@ -154,6 +154,29 @@ interface PersistentPendingClaim {
   medicalBill?: { billNumber: string; title: string } | null;
 }
 
+interface BillingCurrencyTotals {
+  billed: number;
+  paid: number;
+  balanceDue: number;
+}
+
+interface BillingSummaryPayload {
+  totalBilled: number;
+  totalPaid: number;
+  totalBalanceDue: number;
+  currency: string;
+  paidMilestonesCount: number;
+  totalMilestonesCount: number;
+  billsSummary?: {
+    totalBilled: number;
+    totalPaid: number;
+    totalBalanceDue: number;
+    currency: string;
+    paidBillsCount: number;
+    totalBillsCount: number;
+  };
+}
+
 function formatBillCategory(raw?: string | null): string {
   if (!raw) return 'Hospital Care';
   return raw
@@ -214,6 +237,9 @@ export default function PatientBillingPage() {
   const [invoices, setInvoices] = useState<RelationalInvoice[]>([]);
   const [pendingClaims, setPendingClaims] = useState<PersistentPendingClaim[]>([]);
   const [bankDetails, setBankDetails] = useState<BankDetailsPayload | null>(null);
+  const [billingSummary, setBillingSummary] = useState<BillingSummaryPayload | null>(null);
+  const [totalsByCurrency, setTotalsByCurrency] = useState<Record<string, BillingCurrencyTotals>>({});
+  const [showArchived, setShowArchived] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -234,15 +260,37 @@ export default function PatientBillingPage() {
     referenceNo: string;
   } | null>(null);
 
+  const activeBills = useMemo(
+    () => bills.filter((b) => b.status !== 'CANCELLED' && b.status !== 'REFUNDED'),
+    [bills]
+  );
+  const archivedBills = useMemo(
+    () => bills.filter((b) => b.status === 'CANCELLED' || b.status === 'REFUNDED'),
+    [bills]
+  );
+  const activeInvoices = useMemo(
+    () => invoices.filter((inv) => inv.status !== 'CANCELLED' && inv.status !== 'REFUNDED'),
+    [invoices]
+  );
+  const archivedInvoices = useMemo(
+    () => invoices.filter((inv) => inv.status === 'CANCELLED' || inv.status === 'REFUNDED'),
+    [invoices]
+  );
+  const archivedCount = archivedBills.length + archivedInvoices.length;
+  const currencyBucketEntries = useMemo(
+    () => Object.entries(totalsByCurrency),
+    [totalsByCurrency]
+  );
+
   const firstUnsettledBillId = useMemo(
     () =>
-      bills.find((b) => {
-        if (b.status === 'PAID' || b.status === 'CANCELLED') return false;
+      activeBills.find((b) => {
+        if (b.status === 'PAID') return false;
         const total = Number(b.totalAmount) || 0;
         const paid = Number(b.paidAmount) || 0;
         return total - paid > 0;
       })?.id ?? null,
-    [bills]
+    [activeBills]
   );
 
   const isBillExpanded = useCallback(
@@ -278,6 +326,8 @@ export default function PatientBillingPage() {
         setInvoices(data.data.invoices || []);
         setPendingClaims(data.data.pendingClaims || []);
         setBankDetails(data.data.bankDetails ?? null);
+        setBillingSummary(data.data.summary ?? null);
+        setTotalsByCurrency(data.data.totalsByCurrency ?? {});
       } else {
         const msg = translateApiError(data?.error, tErrors, t('fetchError'));
         setLoadError(msg);
@@ -624,7 +674,95 @@ export default function PatientBillingPage() {
         </Card>
       ) : (
         <div className="space-y-6">
-          {bills.map((bill) => {
+          {(activeBills.length > 0 || activeInvoices.length > 0 || archivedCount > 0) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Card padding="md" className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Active Balance Due
+                </p>
+                {currencyBucketEntries.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {currencyBucketEntries.map(([code, bucket]) => (
+                      <p
+                        key={`due-${code}`}
+                        className="text-xl font-bold tracking-[-0.02em] tabular-nums text-warning-800"
+                      >
+                        {formatExact(bucket.balanceDue, code as CurrencyCode)}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xl font-bold tracking-[-0.02em] tabular-nums text-surface-900">
+                    {formatExact(0, (billingSummary?.currency || 'USD') as CurrencyCode)}
+                  </p>
+                )}
+                <p className="text-xs text-surface-500">
+                  {activeBills.length + activeInvoices.length} active statement(s)
+                  {archivedCount > 0 ? ` · ${archivedCount} cancelled/refunded excluded` : ''}
+                </p>
+              </Card>
+
+              <Card padding="md" className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Total Paid
+                </p>
+                {currencyBucketEntries.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {currencyBucketEntries.map(([code, bucket]) => (
+                      <p
+                        key={`paid-${code}`}
+                        className="text-xl font-bold tracking-[-0.02em] tabular-nums text-success-700"
+                      >
+                        {formatExact(bucket.paid, code as CurrencyCode)}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xl font-bold tracking-[-0.02em] tabular-nums text-success-700">
+                    {formatExact(0, (billingSummary?.currency || 'USD') as CurrencyCode)}
+                  </p>
+                )}
+                <p className="text-xs text-surface-500">
+                  Verified payments on active statements
+                </p>
+              </Card>
+
+              <Card padding="md" className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                  Total Active Billed
+                </p>
+                {currencyBucketEntries.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {currencyBucketEntries.map(([code, bucket]) => (
+                      <p
+                        key={`billed-${code}`}
+                        className="text-xl font-bold tracking-[-0.02em] tabular-nums text-surface-900"
+                      >
+                        {formatExact(bucket.billed, code as CurrencyCode)}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xl font-bold tracking-[-0.02em] tabular-nums text-surface-900">
+                    {formatExact(0, (billingSummary?.currency || 'USD') as CurrencyCode)}
+                  </p>
+                )}
+                <p className="text-xs text-surface-500">
+                  {(billingSummary?.paidMilestonesCount ?? 0) +
+                    (billingSummary?.billsSummary?.paidBillsCount ?? 0)}{' '}
+                  of {activeBills.length + activeInvoices.length} settled
+                </p>
+              </Card>
+            </div>
+          )}
+
+          {activeBills.length === 0 && activeInvoices.length === 0 && archivedCount > 0 && (
+            <Card className="p-6 text-center text-sm text-surface-600">
+              You have no active owed bills or invoices.
+            </Card>
+          )}
+
+          {activeBills.map((bill) => {
             const total = Number(bill.totalAmount) || 0;
             const paid = Number(bill.paidAmount) || 0;
             const due = Math.max(0, total - paid);
@@ -889,7 +1027,7 @@ export default function PatientBillingPage() {
             );
           })}
 
-          {invoices.map((inv) => {
+          {activeInvoices.map((inv) => {
             const total = Number(inv.totalAmount) || 0;
             const paid = Number(inv.paidAmount) || 0;
             const due = Math.max(
@@ -1149,6 +1287,89 @@ export default function PatientBillingPage() {
               </Card>
             );
           })}
+
+          {archivedCount > 0 && (
+            <section className="pt-4 border-t border-surface-200 space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowArchived((prev) => !prev)}
+                aria-expanded={showArchived}
+                className="w-full min-h-11 px-3 py-2 rounded-md bg-surface-100/80 hover:bg-surface-100 border border-surface-200 flex items-center justify-between gap-3 text-sm font-medium text-surface-700 transition-colors"
+              >
+                <span>
+                  Cancelled &amp; Refunded Statements ({archivedCount})
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-surface-500 transition-transform duration-150 ${
+                    showArchived ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {showArchived && (
+                <div className="space-y-3 opacity-80">
+                  {archivedBills.map((bill) => (
+                    <Card key={`arch-bill-${bill.id}`} className="p-4 bg-surface-50 border-surface-200">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs text-surface-600 bg-white border border-surface-200 px-2 py-0.5 rounded tabular-nums">
+                              {bill.billNumber}
+                            </span>
+                            {renderStatusBadge(bill.status)}
+                          </div>
+                          <p className="text-sm font-medium text-surface-700 line-through">
+                            {bill.title}
+                          </p>
+                          <p className="text-xs text-surface-500 tabular-nums">
+                            {t('issuedDate', {
+                              date: formatLocalizedDate(bill.createdAt, locale, 'short'),
+                            })}
+                          </p>
+                        </div>
+                        <div className="text-end shrink-0">
+                          <p className="text-xs text-surface-500">Excluded from balance</p>
+                          <p className="text-sm font-semibold text-surface-600 tabular-nums line-through">
+                            {formatExact(Number(bill.totalAmount) || 0, (bill.currency as CurrencyCode) || 'USD')}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+
+                  {archivedInvoices.map((inv) => (
+                    <Card key={`arch-inv-${inv.id}`} className="p-4 bg-surface-50 border-surface-200">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs text-surface-600 bg-white border border-surface-200 px-2 py-0.5 rounded tabular-nums">
+                              {inv.invoiceNumber}
+                            </span>
+                            {renderStatusBadge(inv.status)}
+                          </div>
+                          <p className="text-sm font-medium text-surface-700 line-through">
+                            {inv.milestoneName || localizeEnumLabel(inv.invoiceType, tEnums, 'label')}
+                          </p>
+                          <p className="text-xs text-surface-500 tabular-nums">
+                            {t('issuedDate', {
+                              date: formatLocalizedDate(inv.issuedAt || inv.createdAt, locale, 'short'),
+                            })}
+                          </p>
+                        </div>
+                        <div className="text-end shrink-0">
+                          <p className="text-xs text-surface-500">Excluded from balance</p>
+                          <p className="text-sm font-semibold text-surface-600 tabular-nums line-through">
+                            {formatExact(Number(inv.totalAmount) || 0, (inv.currency as CurrencyCode) || 'INR')}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 

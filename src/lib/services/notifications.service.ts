@@ -57,6 +57,7 @@ export async function listUserNotifications({
   const safeLimit = clampLimit(limit);
   const where = {
     userId,
+    channel: 'IN_APP' as const,
     ...(unreadOnly ? { isRead: false } : {}),
   };
 
@@ -67,7 +68,7 @@ export async function listUserNotifications({
       take: safeLimit,
     }),
     prisma.notification.count({
-      where: { userId, isRead: false },
+      where: { userId, channel: 'IN_APP', isRead: false },
     }),
   ]);
 
@@ -114,16 +115,16 @@ export async function markUserNotificationsRead(
 
   if (markAllRead === true) {
     await prisma.notification.updateMany({
-      where: { userId: input.userId, isRead: false },
+      where: { userId: input.userId, channel: 'IN_APP', isRead: false },
       data: { isRead: true },
     });
   } else if (notificationId) {
     const existing = await prisma.notification.findUnique({
       where: { id: notificationId },
-      select: { id: true, userId: true, isRead: true },
+      select: { id: true, userId: true, channel: true, isRead: true },
     });
 
-    if (!existing) {
+    if (!existing || existing.channel !== 'IN_APP') {
       return {
         ok: false,
         code: ERROR_CODES.NOT_FOUND,
@@ -150,7 +151,7 @@ export async function markUserNotificationsRead(
   }
 
   const unreadCount = await prisma.notification.count({
-    where: { userId: input.userId, isRead: false },
+    where: { userId: input.userId, channel: 'IN_APP', isRead: false },
   });
 
   return {

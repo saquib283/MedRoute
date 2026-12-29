@@ -5,7 +5,7 @@
  * Provides seamless currency conversion, formatting, country detection, and persistence.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useLocale } from 'next-intl';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import {
@@ -37,6 +37,7 @@ interface CurrencyContextValue {
   countries: Record<CountryCode, CountryMeta>;
   setCurrency: (currency: CurrencyCode) => void;
   setCountry: (countryCode: CountryCode) => void;
+  refreshRates: () => Promise<void>;
   convert: (
     amountInINR: number | string | null | undefined,
     targetCurrency?: CurrencyCode,
@@ -146,6 +147,15 @@ export function CurrencyProvider({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isFallback, setIsFallback] = useState<boolean>(true);
   const [ratesAsOf, setRatesAsOf] = useState<string | null>(DEFAULT_EXCHANGE_RATES_AS_OF);
+  const latestRatesReqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const getNumberLocaleTag = useCallback(
     (target: CurrencyCode): string => {
@@ -197,91 +207,97 @@ export function CurrencyProvider({
   }, []);
 
   // Fetch live exchange rates and server geo-detection
-  useEffect(() => {
-    const controller = new AbortController();
-    let mounted = true;
+  const fetchRates = useCallback(async (signal?: AbortSignal) => {
+    const reqId = ++latestRatesReqRef.current;
+    try {
+      const res = await fetch('/api/v1/currency/rates', {
+        signal,
+        cache: 'no-store',
+      });
+      if (!isMountedRef.current || reqId !== latestRatesReqRef.current) return;
+      if (!res.ok) {
+        setIsFallback(true);
+        return;
+      }
 
-    async function fetchRates() {
-      try {
-        const res = await fetch('/api/v1/currency/rates', {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          if (mounted) {
-            setIsFallback(true);
-          }
-          return;
-        }
+      const data = await res.json();
+      if (!isMountedRef.current || reqId !== latestRatesReqRef.current) return;
 
-        const data = await res.json();
-        if (!mounted) return;
+      if (data?.success && data?.data?.rates && typeof data.data.rates === 'object') {
+        setRates(data.data.rates);
 
-        if (data?.success && data?.data?.rates && typeof data.data.rates === 'object') {
-          setRates(data.data.rates);
-
-          let hasCleanBaseRates = false;
-          if (data.data.baseRates && typeof data.data.baseRates === 'object') {
-            setBaseRates(data.data.baseRates);
-            hasCleanBaseRates = true;
-          } else if (Array.isArray(data.data.ratesDetail)) {
-            const derivedBase: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, INR: 1 };
-            for (const row of data.data.ratesDetail as Array<{
-              toCurrency?: string;
-              rate?: number;
-            }>) {
-              const code = row.toCurrency?.trim().toUpperCase();
-              const rateVal = Number(row.rate);
-              if (code && Number.isFinite(rateVal) && rateVal > 0) {
-                derivedBase[code] = rateVal;
-              }
-            }
-            setBaseRates(derivedBase);
-            hasCleanBaseRates = true;
-          }
-          // Never overwrite baseRates with marked-up display rates when baseRates/ratesDetail are absent
-
-          setIsFallback(Boolean(data.data.isFallback) || !hasCleanBaseRates);
-          setRatesAsOf(
-            typeof data.data.asOfDate === 'string'
-              ? data.data.asOfDate
-              : DEFAULT_EXCHANGE_RATES_AS_OF
-          );
-
-          // If user hasn't explicitly chosen yet, update with server-detected country
-          const savedCurrency =
-            safeGetStorageItem(STORAGE_KEY_CURRENCY) || readCookie(COOKIE_KEY_CURRENCY);
-          if (!savedCurrency && data.data.detectedCountry) {
-            const detected = data.data.detectedCountry as CountryMeta;
-            if (detected.code && hasOwn(COUNTRIES, detected.code)) {
-              setCurrentCountryState(COUNTRIES[detected.code]);
-              setCurrentCurrencyState(COUNTRIES[detected.code].defaultCurrency);
+        let hasCleanBaseRates = false;
+        if (data.data.baseRates && typeof data.data.baseRates === 'object') {
+          setBaseRates(data.data.baseRates);
+          hasCleanBaseRates = true;
+        } else if (Array.isArray(data.data.ratesDetail)) {
+          const derivedBase: Record<string, number> = { ...DEFAULT_EXCHANGE_RATES, INR: 1 };
+          for (const row of data.data.ratesDetail as Array<{
+            toCurrency?: string;
+            rate?: number;
+          }>) {
+            const code = row.toCurrency?.trim().toUpperCase();
+            const rateVal = Number(row.rate);
+            if (code && Number.isFinite(rateVal) && rateVal > 0) {
+              derivedBase[code] = rateVal;
             }
           }
-        } else {
-          setIsFallback(true);
+          setBaseRates(derivedBase);
+          hasCleanBaseRates = true;
         }
-      } catch (err) {
-        if ((err as { name?: string } | null)?.name === 'AbortError') {
-          return;
+        // Never overwrite baseRates with marked-up display rates when baseRates/ratesDetail are absent
+
+        setIsFallback(Boolean(data.data.isFallback) || !hasCleanBaseRates);
+        setRatesAsOf(
+          typeof data.data.asOfDate === 'string'
+            ? data.data.asOfDate
+            : DEFAULT_EXCHANGE_RATES_AS_OF
+        );
+
+        // If user hasn't explicitly chosen yet, update with server-detected country
+        const savedCurrency =
+          safeGetStorageItem(STORAGE_KEY_CURRENCY) || readCookie(COOKIE_KEY_CURRENCY);
+        if (!savedCurrency && data.data.detectedCountry) {
+          const detected = data.data.detectedCountry as CountryMeta;
+          if (detected.code && hasOwn(COUNTRIES, detected.code)) {
+            setCurrentCountryState(COUNTRIES[detected.code]);
+            setCurrentCurrencyState(COUNTRIES[detected.code].defaultCurrency);
+          }
         }
-        console.warn('Using fallback exchange rates:', err);
-        if (mounted) {
-          setIsFallback(true);
-        }
-      } finally {
-        if (mounted) {
-          setIsLoading(false);
-        }
+      } else {
+        setIsFallback(true);
+      }
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name === 'AbortError') {
+        return;
+      }
+      console.warn('Using fallback exchange rates:', err);
+      if (isMountedRef.current && reqId === latestRatesReqRef.current) {
+        setIsFallback(true);
+      }
+    } finally {
+      if (isMountedRef.current && reqId === latestRatesReqRef.current) {
+        setIsLoading(false);
       }
     }
+  }, []);
 
-    void fetchRates();
+  const refreshRates = useCallback(async () => {
+    await fetchRates();
+  }, [fetchRates]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        void fetchRates(controller.signal);
+      }
+    });
 
     return () => {
-      mounted = false;
       controller.abort();
     };
-  }, []);
+  }, [fetchRates]);
 
   const setCurrency = useCallback((code: CurrencyCode) => {
     const upper = code.trim().toUpperCase();
@@ -475,6 +491,7 @@ export function CurrencyProvider({
     countries: COUNTRIES,
     setCurrency,
     setCountry,
+    refreshRates,
     convert,
     format,
     formatExact,

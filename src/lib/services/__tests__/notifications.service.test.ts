@@ -82,13 +82,13 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     expect(json.data.notifications).toHaveLength(1);
     expect(mockedPrisma.notification.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'u-pat-1', isRead: false },
+        where: { userId: 'u-pat-1', channel: 'IN_APP', isRead: false },
         orderBy: { sentAt: 'desc' },
         take: 15,
       })
     );
     expect(mockedPrisma.notification.count).toHaveBeenCalledWith({
-      where: { userId: 'u-pat-1', isRead: false },
+      where: { userId: 'u-pat-1', channel: 'IN_APP', isRead: false },
     });
   });
 
@@ -107,7 +107,7 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     expect(resOver.status).toBe(200);
     expect(mockedPrisma.notification.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { userId: 'u-doc-1' },
+        where: { userId: 'u-doc-1', channel: 'IN_APP' },
         take: 50,
       })
     );
@@ -123,7 +123,7 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     expect(resDefault.status).toBe(200);
     expect(mockedPrisma.notification.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { userId: 'u-doc-1' },
+        where: { userId: 'u-doc-1', channel: 'IN_APP' },
         take: 20,
       })
     );
@@ -133,6 +133,7 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     mockedPrisma.notification.findUnique.mockResolvedValueOnce({
       id: 'notif-other',
       userId: 'u-other',
+      channel: 'IN_APP',
       isRead: false,
     });
 
@@ -154,6 +155,7 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     mockedPrisma.notification.findUnique.mockResolvedValueOnce({
       id: 'notif-1',
       userId: 'u-pat-1',
+      channel: 'IN_APP',
       isRead: false,
     });
     mockedPrisma.notification.update.mockResolvedValueOnce({ id: 'notif-1', isRead: true });
@@ -193,7 +195,7 @@ describe('Task 2: In-App Notification Reader APIs & RBAC', () => {
     expect(allRes.status).toBe(200);
     expect(allJson.data.unreadCount).toBe(0);
     expect(mockedPrisma.notification.updateMany).toHaveBeenCalledWith({
-      where: { userId: 'u-pat-1', isRead: false },
+      where: { userId: 'u-pat-1', channel: 'IN_APP', isRead: false },
       data: { isRead: true },
     });
   });

@@ -30,9 +30,9 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     let dateFilter: Date | undefined;
     if (period === 'month') {
-      dateFilter = new Date(now.getFullYear(), now.getMonth(), 1);
+      dateFilter = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     } else if (period === 'year') {
-      dateFilter = new Date(now.getFullYear(), 0, 1);
+      dateFilter = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
     }
 
     const invoiceWhere: Record<string, unknown> = {
@@ -140,6 +140,56 @@ export async function GET(request: NextRequest) {
       where: dateFilter ? { createdAt: { gte: dateFilter } } : undefined,
     });
 
+    // Dual-ledger visibility: summarize non-cancelled MedicalBills without altering invoice summary
+    let medicalBillCount = 0;
+    let medicalBillBilled = 0;
+    let medicalBillPaid = 0;
+    let medicalBillOutstanding = 0;
+    let skippedMedicalBillCount = 0;
+    const skippedBillCurrencies = new Set<string>();
+
+    if (typeof prisma?.medicalBill?.findMany === 'function') {
+      const billWhere: Record<string, unknown> = { status: { not: 'CANCELLED' } };
+      if (dateFilter) billWhere.createdAt = { gte: dateFilter };
+      const medicalBills = await prisma.medicalBill.findMany({
+        where: billWhere,
+        select: {
+          totalAmount: true,
+          paidAmount: true,
+          currency: true,
+        },
+      });
+
+      for (const bill of medicalBills) {
+        const srcCurrency = (bill.currency || REPORTING_CURRENCY).toUpperCase();
+        try {
+          const totalInr = convertCurrencyAmount(
+            Number(bill.totalAmount),
+            srcCurrency,
+            REPORTING_CURRENCY,
+            fxRates
+          );
+          const paidInr = convertCurrencyAmount(
+            Number(bill.paidAmount),
+            srcCurrency,
+            REPORTING_CURRENCY,
+            fxRates
+          );
+          medicalBillCount += 1;
+          medicalBillBilled += totalInr;
+          medicalBillPaid += paidInr;
+          medicalBillOutstanding += Math.max(0, totalInr - paidInr);
+        } catch (convErr) {
+          console.warn(
+            `[Admin Revenue] Skipping medical bill with unsupported currency "${srcCurrency}":`,
+            convErr
+          );
+          skippedBillCurrencies.add(srcCurrency);
+          skippedMedicalBillCount += 1;
+        }
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: {
@@ -153,6 +203,19 @@ export async function GET(request: NextRequest) {
           hotelCommission: roundCurrencyAmount(hotelCommission),
           facilitationRevenue: roundCurrencyAmount(facilitationRevenue),
           logisticsRevenue: roundCurrencyAmount(logisticsRevenue),
+        },
+        medicalBillSummary: {
+          reportingCurrency: REPORTING_CURRENCY,
+          totalCount: medicalBillCount,
+          totalBilled: roundCurrencyAmount(medicalBillBilled),
+          totalPaid: roundCurrencyAmount(medicalBillPaid),
+          totalOutstanding: roundCurrencyAmount(medicalBillOutstanding),
+          ...(skippedMedicalBillCount > 0
+            ? {
+                skippedCount: skippedMedicalBillCount,
+                skippedCurrencies: Array.from(skippedBillCurrencies),
+              }
+            : {}),
         },
         cases: { total: totalCases, active: activeCases },
         revenueByHospital: Object.values(revenueByHospital)

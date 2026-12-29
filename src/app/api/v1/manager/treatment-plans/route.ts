@@ -38,9 +38,11 @@ export async function GET(request: NextRequest) {
     if (caseId) {
       where.caseId = caseId;
     }
-    // Manager can only see plans for their cases
+    // Manager can only see plans for assigned cases
     if (userRole === 'MANAGER') {
-      where.case = { managerId: userId };
+      where.case = {
+        OR: [{ managerId: userId }, { patient: { assignedManagerId: userId } }],
+      };
     }
 
     const plans = await prisma.treatmentPlan.findMany({
@@ -95,11 +97,18 @@ export async function POST(request: NextRequest) {
     const { caseId, title, description, estimatedDuration, estimatedHospitalStay, estimatedRecovery, items } = parsed.data;
 
     // Verify manager owns the case
-    const caseRecord = await prisma.case.findUnique({ where: { id: caseId } });
+    const caseRecord = await prisma.case.findUnique({
+      where: { id: caseId },
+      include: { patient: { select: { assignedManagerId: true } } },
+    });
     if (!caseRecord) {
       return NextResponse.json({ error: 'Case not found' }, { status: 404 });
     }
-    if (userRole === 'MANAGER' && caseRecord.managerId !== userId) {
+    if (
+      userRole === 'MANAGER' &&
+      caseRecord.managerId !== userId &&
+      caseRecord.patient?.assignedManagerId !== userId
+    ) {
       return NextResponse.json({ error: 'Not authorized for this case' }, { status: 403 });
     }
     if (userRole === 'MANAGER' && caseRecord.status === 'CLOSED') {

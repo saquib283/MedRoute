@@ -10,6 +10,7 @@ import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 import {
   resolveScopedHotelContext,
   sanitizeFormCRecordForPartner,
+  syncFormCToCaseLifecycle,
 } from '@/lib/hotel/hotel-scope';
 
 const ALLOWED_FORM_C_STATUSES: ReadonlySet<FormCStatus> = new Set([
@@ -349,6 +350,38 @@ export async function PUT(request: NextRequest) {
     const acknowledgementDocUrl =
       typeof body.acknowledgementDocUrl === 'string' ? body.acknowledgementDocUrl.trim() : '';
     const notes = typeof body.notes === 'string' ? body.notes.trim() : undefined;
+    const rawPassportNumber = body.passportNumber;
+    const rawVisaNumber = body.visaNumber;
+    const trimmedPassportNumber =
+      typeof rawPassportNumber === 'string' ? rawPassportNumber.trim() : undefined;
+    const trimmedVisaNumber =
+      typeof rawVisaNumber === 'string' ? rawVisaNumber.trim() : undefined;
+
+    if (
+      rawPassportNumber !== undefined &&
+      (!trimmedPassportNumber ||
+        trimmedPassportNumber.length < 3 ||
+        /^\*+/.test(trimmedPassportNumber))
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'passportNumber must be a valid non-empty unmasked value',
+        400
+      );
+    }
+
+    if (
+      rawVisaNumber !== undefined &&
+      (!trimmedVisaNumber ||
+        trimmedVisaNumber.length < 3 ||
+        /^\*+/.test(trimmedVisaNumber))
+    ) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'visaNumber must be a valid non-empty unmasked value',
+        400
+      );
+    }
 
     if (acknowledgementDocUrl && !isSafeHttpUrl(acknowledgementDocUrl)) {
       return apiError(
@@ -381,7 +414,20 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const nextStatus = (status || 'SUBMITTED_TO_BOI') as FormCStatus;
+    const isOpenStatus =
+      existing.status === 'PENDING_SUBMISSION' || existing.status === 'OVERDUE';
+
+    if ((rawPassportNumber !== undefined || rawVisaNumber !== undefined) && !isOpenStatus) {
+      return apiError(
+        ERROR_CODES.BAD_REQUEST,
+        'Passport and visa numbers can only be updated on open Form C filings',
+        400
+      );
+    }
+
+    const nextStatus = (
+      status || (formCApplicationNumber ? 'SUBMITTED_TO_BOI' : existing.status)
+    ) as FormCStatus;
     if (!ALLOWED_FORM_C_STATUSES.has(nextStatus)) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status value', 400);
     }
@@ -434,6 +480,8 @@ export async function PUT(request: NextRequest) {
         status: nextStatus,
         ...(formCApplicationNumber ? { formCApplicationNumber } : {}),
         ...(acknowledgementDocUrl ? { acknowledgementDocUrl } : {}),
+        ...(trimmedPassportNumber ? { passportNumber: encrypt(trimmedPassportNumber) } : {}),
+        ...(trimmedVisaNumber ? { visaNumber: trimmedVisaNumber } : {}),
         ...(notes !== undefined ? { notes: notes || null } : {}),
         ...(nextStatus === 'SUBMITTED_TO_BOI' || nextStatus === 'ACKNOWLEDGED'
           ? {
@@ -442,6 +490,13 @@ export async function PUT(request: NextRequest) {
             }
           : {}),
       },
+    });
+
+    await syncFormCToCaseLifecycle({
+      caseId: updated.caseId ?? existing.caseId,
+      status: updated.status,
+      formCApplicationNumber: updated.formCApplicationNumber,
+      submittedAt: updated.submittedAt,
     });
 
     await createAuditLog({
@@ -456,6 +511,8 @@ export async function PUT(request: NextRequest) {
       newValue: {
         status: updated.status,
         formCApplicationNumber: updated.formCApplicationNumber,
+        ...(trimmedPassportNumber ? { passportUpdated: true } : {}),
+        ...(trimmedVisaNumber ? { visaUpdated: true } : {}),
       },
       ipAddress: getClientIP(request),
       userAgent: request.headers.get('user-agent') || undefined,

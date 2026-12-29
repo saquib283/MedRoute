@@ -1613,7 +1613,10 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
       {/* ─── 1-Click Conversion Modal ───────────────────────────────── */}
       <ConvertLeadModal
         open={convertModalOpen}
-        onClose={() => setConvertModalOpen(false)}
+        onClose={() => {
+          setConvertModalOpen(false);
+          void fetchDossier();
+        }}
         role={role}
         lead={lead}
         duplicatePatients={duplicatePatients}

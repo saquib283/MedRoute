@@ -152,7 +152,15 @@ export default function HospitalFinancePage() {
     ];
     const csvCell = (val: string | number) => {
       const str = String(val);
-      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      const trimmed = str.trim();
+      const isPlainNegativeNumber = /^-\d+(\.\d+)?$/.test(trimmed);
+      const startsWithFormulaTrigger =
+        trimmed.length > 0 &&
+        (/^[=+@|%]/.test(trimmed) || (trimmed[0] === '-' && !isPlainNegativeNumber));
+      const safe =
+        str.startsWith('\t') || str.startsWith('\r') || startsWithFormulaTrigger
+          ? `'${str}`
+          : str;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const rows = filteredLedger.map((l) => [

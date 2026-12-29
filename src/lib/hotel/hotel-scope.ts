@@ -202,6 +202,7 @@ export function sanitizeHotelBookingForPartner<T extends Record<string, unknown>
 
   return {
     ...rest,
+    ...(_caseId !== undefined ? { hasLinkedCase: Boolean(_caseId) } : {}),
     ...(sanitizedPatient !== undefined ? { patient: sanitizedPatient } : {}),
     ...(sanitizedCase !== undefined ? { case: sanitizedCase } : {}),
   };
@@ -227,6 +228,7 @@ export function sanitizeFormCRecordForPartner(
     deadline: Date;
     status: string;
     formCApplicationNumber?: string | null;
+    acknowledgementDocUrl?: string | null;
     submittedAt?: Date | null;
     notes?: string | null;
     booking?: unknown;
@@ -248,9 +250,77 @@ export function sanitizeFormCRecordForPartner(
     deadline: record.deadline,
     status: record.status,
     formCApplicationNumber: record.formCApplicationNumber ?? null,
+    acknowledgementDocUrl: record.acknowledgementDocUrl ?? null,
     submittedAt: record.submittedAt ?? null,
     notes: record.notes ?? null,
     hoursRemaining: computeHoursRemaining(record.deadline, now),
     ...(record.booking !== undefined ? { booking: record.booking } : {}),
   };
+}
+
+/**
+ * Propagate Form C submission/acknowledgement back to Case.travelLogistics
+ * and mark any pending RECORD_FORM_C clinical step as COMPLETED.
+ */
+export async function syncFormCToCaseLifecycle(params: {
+  caseId: string | null | undefined;
+  status: string;
+  formCApplicationNumber?: string | null;
+  submittedAt?: Date | null;
+}): Promise<void> {
+  if (
+    !params.caseId ||
+    (params.status !== 'SUBMITTED_TO_BOI' && params.status !== 'ACKNOWLEDGED')
+  ) {
+    return;
+  }
+
+  const now = new Date();
+  const submittedIso = (params.submittedAt ?? now).toISOString();
+
+  if (
+    typeof prisma.case?.findUnique === 'function' &&
+    typeof prisma.case?.update === 'function'
+  ) {
+    const targetCase = await prisma.case.findUnique({
+      where: { id: params.caseId },
+      select: { id: true, travelLogistics: true },
+    });
+    if (targetCase) {
+      const existingLogistics =
+        targetCase.travelLogistics &&
+        typeof targetCase.travelLogistics === 'object' &&
+        !Array.isArray(targetCase.travelLogistics)
+          ? (targetCase.travelLogistics as Record<string, unknown>)
+          : {};
+      const mergedLogistics: Record<string, unknown> = {
+        ...existingLogistics,
+        formCSubmittedAt: submittedIso,
+        ...(params.formCApplicationNumber
+          ? { frroNumber: params.formCApplicationNumber }
+          : {}),
+        updatedAt: now.toISOString(),
+      };
+      await prisma.case.update({
+        where: { id: params.caseId },
+        data: {
+          travelLogistics: mergedLogistics as unknown as import('@prisma/client').Prisma.InputJsonValue,
+        },
+      });
+    }
+  }
+
+  if (typeof prisma.clinicalStep?.updateMany === 'function') {
+    await prisma.clinicalStep.updateMany({
+      where: {
+        caseId: params.caseId,
+        actionType: 'RECORD_FORM_C',
+        status: { not: 'COMPLETED' },
+      },
+      data: {
+        status: 'COMPLETED',
+        completedAt: now,
+      },
+    });
+  }
 }

@@ -103,16 +103,18 @@ export async function POST(request: NextRequest) {
       data: notificationData,
     });
 
+    const deliveryMode = channel === 'IN_APP' ? 'IN_APP' : 'QUEUED_NO_PROVIDER';
+
     await createAuditLog({
       actorId: authUser!.userId,
       action: AUDIT_ACTIONS.BROADCAST_NOTIFICATION,
       entityType: 'Notification',
       entityId: 'broadcast',
-      newValue: { targetRole, title, channel, count: targetUsers.length },
+      newValue: { targetRole, title, channel, count: targetUsers.length, deliveryMode },
       ipAddress: getClientIP(request),
     });
 
-    return apiSuccess({ sentCount: targetUsers.length });
+    return apiSuccess({ sentCount: targetUsers.length, deliveryMode });
   } catch (err) {
     console.error('[Admin Notifications POST Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to send broadcast', 500);

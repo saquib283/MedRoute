@@ -7,7 +7,10 @@ import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog } from '@/lib/api/audit-logger';
 import { FormCStatus } from '@prisma/client';
 import { decrypt, encrypt } from '@/lib/auth/crypto';
-import { maskPlainDocumentNumber } from '@/lib/hotel/hotel-scope';
+import {
+  maskPlainDocumentNumber,
+  syncFormCToCaseLifecycle,
+} from '@/lib/hotel/hotel-scope';
 import { maskPassportNumber } from '@/lib/services/phi.service';
 import { isSafeHttpUrl } from '@/lib/validation/booking-helpers';
 
@@ -306,19 +309,19 @@ export async function POST(request: NextRequest) {
     const deadline = new Date(arrival.getTime() + 24 * 60 * 60 * 1000);
     const initialStatus: FormCStatus = trimmedAppNo ? 'SUBMITTED_TO_BOI' : 'PENDING_SUBMISSION';
 
-    const cleanNotes = typeof notes === 'string' ? notes : null;
+    const cleanNotes = typeof notes === 'string' ? notes.trim() || null : null;
     const record = await prisma.formCRegistration.create({
       data: {
-        caseId,
+        caseId: caseId.trim(),
         patientId: patientCase.patientId,
         hotelId: effectiveHotelId,
-        bookingId: typeof bookingId === 'string' && bookingId.trim() ? bookingId : null,
-        hotelName,
-        guestFullName,
-        nationality,
+        bookingId: typeof bookingId === 'string' && bookingId.trim() ? bookingId.trim() : null,
+        hotelName: hotelName.trim(),
+        guestFullName: guestFullName.trim(),
+        nationality: nationality.trim(),
         passportNumber: encrypt(trimmedPassport),
-        visaNumber,
-        visaType: typeof visaType === 'string' && visaType.trim() ? visaType : 'MEDICAL',
+        visaNumber: visaNumber.trim(),
+        visaType: typeof visaType === 'string' && visaType.trim() ? visaType.trim() : 'MEDICAL',
         arrivalDate: arrival,
         departureDate: departure,
         deadline,
@@ -375,7 +378,15 @@ export async function PUT(request: NextRequest) {
 
     const parsedBody = await parseJsonBody(request);
     if (!parsedBody.ok) return parsedBody.response;
-    const { id, status, formCApplicationNumber, acknowledgementDocUrl, notes } = parsedBody.data as Record<string, unknown>;
+    const {
+      id,
+      status,
+      formCApplicationNumber,
+      acknowledgementDocUrl,
+      notes,
+      passportNumber,
+      visaNumber,
+    } = parsedBody.data as Record<string, unknown>;
 
     if (typeof id !== 'string' || !id.trim()) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Form C record id is required', 400);
@@ -408,6 +419,20 @@ export async function PUT(request: NextRequest) {
       typeof formCApplicationNumber === 'string' ? formCApplicationNumber.trim() : '';
     const trimmedDocUrl =
       typeof acknowledgementDocUrl === 'string' ? acknowledgementDocUrl.trim() : '';
+    const trimmedPassport =
+      typeof passportNumber === 'string' ? passportNumber.trim() : undefined;
+    const trimmedVisa =
+      typeof visaNumber === 'string' ? visaNumber.trim() : undefined;
+
+    if (passportNumber !== undefined && (!trimmedPassport || trimmedPassport.length < 3)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'passportNumber must be a valid non-empty string', 400);
+    }
+    if (visaNumber !== undefined && (!trimmedVisa || trimmedVisa.length < 3)) {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'visaNumber must be a valid non-empty string', 400);
+    }
+    if (notes !== undefined && notes !== null && typeof notes !== 'string') {
+      return apiError(ERROR_CODES.BAD_REQUEST, 'notes must be a string or null', 400);
+    }
 
     if (trimmedStatus && !VALID_FORM_C_STATUSES.has(trimmedStatus)) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid Form C status value', 400);
@@ -465,7 +490,11 @@ export async function PUT(request: NextRequest) {
     if (trimmedStatus) updateData.status = trimmedStatus;
     if (trimmedAppNo) updateData.formCApplicationNumber = trimmedAppNo;
     if (trimmedDocUrl) updateData.acknowledgementDocUrl = trimmedDocUrl;
-    if (notes !== undefined) updateData.notes = notes;
+    if (trimmedPassport) updateData.passportNumber = encrypt(trimmedPassport);
+    if (trimmedVisa) updateData.visaNumber = trimmedVisa;
+    if (notes !== undefined) {
+      updateData.notes = typeof notes === 'string' ? notes.trim() || null : null;
+    }
 
     if (trimmedStatus === 'SUBMITTED_TO_BOI' || trimmedStatus === 'ACKNOWLEDGED') {
       updateData.submittedAt = existing.submittedAt || new Date();
@@ -477,13 +506,25 @@ export async function PUT(request: NextRequest) {
       data: updateData,
     });
 
+    await syncFormCToCaseLifecycle({
+      caseId: updated.caseId ?? existing.caseId,
+      status: updated.status,
+      formCApplicationNumber: updated.formCApplicationNumber,
+      submittedAt: updated.submittedAt,
+    });
+
     await createAuditLog({
       actorId: authUser!.userId,
       action: 'FORM_C_UPDATED',
       entityType: 'FormCRegistration',
       entityId: updated.id,
       oldValue: { status: existing.status },
-      newValue: { status: updated.status, formCAppNo: updated.formCApplicationNumber },
+      newValue: {
+        status: updated.status,
+        formCAppNo: updated.formCApplicationNumber,
+        ...(trimmedPassport ? { passportUpdated: true } : {}),
+        ...(trimmedVisa ? { visaUpdated: true } : {}),
+      },
       ipAddress: getClientIP(request),
       userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/compliance/form-c',

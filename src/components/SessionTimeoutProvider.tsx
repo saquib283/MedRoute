@@ -89,10 +89,23 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     if (isRefreshingRef.current) return false;
     isRefreshingRef.current = true;
     try {
-      const res = await fetch('/api/v1/auth/refresh', { method: 'POST' });
+      let res = await fetch('/api/v1/auth/refresh', { method: 'POST' });
+      if (res.status === 401) {
+        let errCode = '';
+        try {
+          const payload = await res.clone().json();
+          errCode = payload?.error?.code ?? '';
+        } catch {
+          errCode = '';
+        }
+        if (errCode !== 'REFRESH_TOKEN_REUSED') {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          res = await fetch('/api/v1/auth/refresh', { method: 'POST' });
+        }
+      }
       if (!res.ok) {
         setShowWarning(false);
-        router.push('/login?reason=expired');
+        router.push(res.status === 503 ? '/login?reason=maintenance' : '/login?reason=expired');
         return false;
       }
       lastRefreshRef.current = Date.now();

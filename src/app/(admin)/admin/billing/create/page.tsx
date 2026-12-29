@@ -49,6 +49,95 @@ interface HotelOption {
   commissionPercent: number | null;
 }
 
+interface CommissionRuleOption {
+  id: string;
+  category: string;
+  partnerId: string | null;
+  ratePercent: number | string;
+  flatFee: number | string | null;
+  minFee: number | string | null;
+  maxFee: number | string | null;
+  currency: string;
+  startDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+}
+
+function isRuleCurrentlyEffective(rule: CommissionRuleOption, nowMs: number): boolean {
+  if (!rule.isActive) return false;
+  if (rule.startDate) {
+    const startMs = new Date(rule.startDate).getTime();
+    if (Number.isFinite(startMs) && startMs > nowMs) return false;
+  }
+  if (rule.endDate) {
+    const endMs = new Date(rule.endDate).getTime();
+    if (Number.isFinite(endMs) && endMs < nowMs) return false;
+  }
+  return true;
+}
+
+function resolvePreviewRule(params: {
+  rules: CommissionRuleOption[];
+  category: string;
+  partnerId: string | null;
+  entityRate: number | null | undefined;
+  fallbackRate: number;
+}): {
+  ratePercent: number;
+  flatFee: number;
+  minFee: number | null;
+  maxFee: number | null;
+  currency: string;
+  sourceLabel: 'rule' | 'entity' | 'default';
+} {
+  const nowMs = Date.now();
+  const effective = params.rules.filter(
+    (r) => r.category === params.category && isRuleCurrentlyEffective(r, nowMs)
+  );
+  if (params.partnerId) {
+    const specific = effective.find((r) => r.partnerId === params.partnerId);
+    if (specific) {
+      return {
+        ratePercent: Number(specific.ratePercent) || 0,
+        flatFee: specific.flatFee !== null && specific.flatFee !== undefined ? Number(specific.flatFee) : 0,
+        minFee: specific.minFee !== null && specific.minFee !== undefined ? Number(specific.minFee) : null,
+        maxFee: specific.maxFee !== null && specific.maxFee !== undefined ? Number(specific.maxFee) : null,
+        currency: (specific.currency || 'INR').toUpperCase(),
+        sourceLabel: 'rule',
+      };
+    }
+  }
+  if (params.entityRate !== null && params.entityRate !== undefined && Number.isFinite(Number(params.entityRate))) {
+    return {
+      ratePercent: Number(params.entityRate),
+      flatFee: 0,
+      minFee: null,
+      maxFee: null,
+      currency: 'INR',
+      sourceLabel: 'entity',
+    };
+  }
+  const globalRule = effective.find((r) => !r.partnerId);
+  if (globalRule) {
+    return {
+      ratePercent: Number(globalRule.ratePercent) || 0,
+      flatFee: globalRule.flatFee !== null && globalRule.flatFee !== undefined ? Number(globalRule.flatFee) : 0,
+      minFee: globalRule.minFee !== null && globalRule.minFee !== undefined ? Number(globalRule.minFee) : null,
+      maxFee: globalRule.maxFee !== null && globalRule.maxFee !== undefined ? Number(globalRule.maxFee) : null,
+      currency: (globalRule.currency || 'INR').toUpperCase(),
+      sourceLabel: 'rule',
+    };
+  }
+  return {
+    ratePercent: params.fallbackRate,
+    flatFee: 0,
+    minFee: null,
+    maxFee: null,
+    currency: 'INR',
+    sourceLabel: 'default',
+  };
+}
+
 interface LineItem {
   id: string;
   description: string;
@@ -79,9 +168,11 @@ export default function CreateMasterInvoicePage() {
   const [cases, setCases] = useState<CaseOption[]>([]);
   const [hospitals, setHospitals] = useState<HospitalOption[]>([]);
   const [hotels, setHotels] = useState<HotelOption[]>([]);
+  const [commissionRules, setCommissionRules] = useState<CommissionRuleOption[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [taxRatePct, setTaxRatePct] = useState<number>(DEFAULT_TAX_RATE_PCT);
+  const [taxRateLoaded, setTaxRateLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
@@ -136,14 +227,23 @@ export default function CreateMasterInvoicePage() {
         setHospitals(rulesData.data.partners.hospitals || []);
         setHotels(rulesData.data.partners.hotels || []);
       }
+      if (rulesData?.success && Array.isArray(rulesData.data?.rules)) {
+        setCommissionRules(rulesData.data.rules);
+      }
 
       // Leave hospital & hotel unselected by default ("None / Unspecified")
       setSelectedHospitalId('');
       setSelectedHotelId('');
 
-      const initialTax = Number(rulesData?.data?.taxRate);
-      if (Number.isFinite(initialTax) && initialTax >= 0 && initialTax <= 100) {
-        setTaxRatePct(initialTax);
+      const rawTaxRate = rulesData?.data?.taxRate;
+      if (rawTaxRate !== null && rawTaxRate !== undefined && rawTaxRate !== '') {
+        const initialTax = Number(rawTaxRate);
+        if (Number.isFinite(initialTax) && initialTax >= 0 && initialTax <= 100) {
+          setTaxRatePct(initialTax);
+          setTaxRateLoaded(true);
+        }
+      } else {
+        setTaxRateLoaded(false);
       }
 
       setInitialSnapshot(
@@ -201,17 +301,61 @@ export default function CreateMasterInvoicePage() {
   const taxAmount = round2(subtotal * (taxRatePct / 100));
   const grandTotal = round2(subtotal + taxAmount);
 
-  // Split calculations synced with selected partner base rates (server recalculates with overrides)
+  // Split calculations synced with active CommissionRules & partner defaults (server recalculates overrides/FX)
   const selectedHospital = hospitals.find((h) => h.id === selectedHospitalId);
-  const hospitalRatePct =
-    selectedHospital?.commissionRate !== null && selectedHospital?.commissionRate !== undefined
-      ? Number(selectedHospital.commissionRate)
-      : 12.5;
   const selectedHotel = hotels.find((h) => h.id === selectedHotelId);
-  const hotelRatePct =
-    selectedHotel?.commissionPercent !== null && selectedHotel?.commissionPercent !== undefined
-      ? Number(selectedHotel.commissionPercent)
-      : 15;
+
+  const hospitalRule = useMemo(
+    () =>
+      resolvePreviewRule({
+        rules: commissionRules,
+        category: 'HOSPITAL_SURGICAL',
+        partnerId: selectedHospitalId || null,
+        entityRate: selectedHospital?.commissionRate,
+        fallbackRate: 12.5,
+      }),
+    [commissionRules, selectedHospitalId, selectedHospital?.commissionRate]
+  );
+  const hotelRule = useMemo(
+    () =>
+      resolvePreviewRule({
+        rules: commissionRules,
+        category: 'HOTEL_ACCOMMODATION',
+        partnerId: selectedHotelId || null,
+        entityRate: selectedHotel?.commissionPercent,
+        fallbackRate: 15,
+      }),
+    [commissionRules, selectedHotelId, selectedHotel?.commissionPercent]
+  );
+  const logisticsRule = useMemo(
+    () =>
+      resolvePreviewRule({
+        rules: commissionRules,
+        category: 'LOGISTICS_TRANSFER',
+        partnerId: null,
+        entityRate: null,
+        fallbackRate: 0,
+      }),
+    [commissionRules]
+  );
+
+  const hospitalRatePct = hospitalRule.ratePercent;
+  const hotelRatePct = hotelRule.ratePercent;
+
+  const computePreviewCommission = (
+    gross: number,
+    rule: ReturnType<typeof resolvePreviewRule>,
+    active: boolean
+  ): number => {
+    if (!active || gross <= 0) return 0;
+    let raw = gross * (rule.ratePercent / 100);
+    if (rule.currency === currency.toUpperCase()) {
+      raw += rule.flatFee;
+      if (rule.minFee !== null && raw < rule.minFee) raw = rule.minFee;
+      if (rule.maxFee !== null && raw > rule.maxFee) raw = rule.maxFee;
+    }
+    return round2(Math.min(gross, Math.max(0, raw)));
+  };
 
   const hospitalGross = round2(
     lineItems.filter((i) => i.category === 'PROCEDURE').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
@@ -226,10 +370,13 @@ export default function CreateMasterInvoicePage() {
     lineItems.filter((i) => i.category === 'FEE').reduce((s, i) => s + Number(i.unitPrice || 0) * i.quantity, 0)
   );
 
-  const hospitalComm = selectedHospitalId ? round2(hospitalGross * (hospitalRatePct / 100)) : 0;
-  const hotelComm = selectedHotelId ? round2(hotelGross * (hotelRatePct / 100)) : 0;
-  const logisticsComm = round2(logisticsGross * 0.2);
-  const totalPlatformMargin = round2(hospitalComm + hotelComm + logisticsComm + facilitationGross);
+  const hospitalComm = computePreviewCommission(hospitalGross, hospitalRule, Boolean(selectedHospitalId));
+  const hotelComm = computePreviewCommission(hotelGross, hotelRule, Boolean(selectedHotelId));
+  // Invoice schema does not link a logisticsPartnerId yet, so logistics commission & settlement are not accrued on invoices.
+  const logisticsComm = 0;
+  const totalPlatformMargin = round2(
+    hospitalComm + hotelComm + logisticsComm + (isMilestoneMode ? 0 : facilitationGross)
+  );
 
   const currentSnapshot = useMemo(
     () =>
@@ -565,18 +712,18 @@ export default function CreateMasterInvoicePage() {
               )}
 
               {logisticsGross > 0 && (
-                <>
-                  <div className="flex justify-between py-1 border-b border-surface-100 text-primary-700 font-medium">
-                    <span>{t('logisticsFee')}</span>
-                    <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums">
-                      +<PriceTag amountInINR={logisticsComm} sourceCurrency={currency} size="xs" className="text-primary-700" />
+                <div className="py-1.5 border-b border-surface-100 space-y-1">
+                  <div className="flex justify-between text-surface-600">
+                    <span>
+                      Logistics commission
+                      {logisticsRule.sourceLabel === 'rule' ? ` (rule: ${logisticsRule.ratePercent}%)` : ''}
                     </span>
+                    <PriceTag amountInINR={0} sourceCurrency={currency} size="xs" className="text-surface-600" />
                   </div>
-                  <div className="flex justify-between py-1 border-b border-surface-100 text-success-700">
-                    <span>Net logistics payout</span>
-                    <PriceTag amountInINR={Math.max(0, logisticsGross - logisticsComm)} sourceCurrency={currency} size="xs" className="text-success-700" />
-                  </div>
-                </>
+                  <p className="text-xs text-warning-800 bg-warning-50 border border-warning-200 rounded px-2 py-1 leading-relaxed">
+                    Logistics partner commissions and automated settlements are not active in the invoice schema yet; record manually via Partner Settlements if needed.
+                  </p>
+                </div>
               )}
 
               <div className="flex justify-between py-1 border-b border-surface-100">
@@ -591,7 +738,9 @@ export default function CreateMasterInvoicePage() {
                 <PriceTag amountInINR={subtotal} sourceCurrency={currency} size="xs" />
               </div>
               <div className="flex justify-between py-1 border-b border-surface-100">
-                <span className="text-surface-600">Estimated tax ({taxRatePct}%)</span>
+                <span className="text-surface-600">
+                  Estimated tax ({taxRatePct}%{taxRateLoaded ? '' : ' default'})
+                </span>
                 <PriceTag amountInINR={taxAmount} sourceCurrency={currency} size="xs" />
               </div>
               <div className="flex justify-between py-1.5 font-semibold text-surface-900">

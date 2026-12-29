@@ -176,9 +176,23 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
 };
 
 /**
- * Check if a role can access a given route.
+ * Check if a role can access a given route (and optional HTTP method).
  */
-export function canAccessRoute(role: UserRole, pathname: string): boolean {
+export function canAccessRoute(
+  role: UserRole,
+  pathname: string,
+  method?: string
+): boolean {
+  // Allow partner HOTEL desks to delete their own accommodation media files via the shared endpoint
+  if (
+    role === 'HOTEL' &&
+    method?.toUpperCase() === 'DELETE' &&
+    pathname.startsWith('/accommodations/media/') &&
+    pathname.length > '/accommodations/media/'.length
+  ) {
+    return true;
+  }
+
   for (const [prefix, allowedRoles] of Object.entries(ROUTE_ROLES)) {
     if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
       return allowedRoles.includes(role);

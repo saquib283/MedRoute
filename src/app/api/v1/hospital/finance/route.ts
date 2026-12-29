@@ -11,12 +11,15 @@ import {
 
 const HOSPITAL_LINE_ITEM_CATEGORIES = new Set([
   'PROCEDURE',
-  'ROOM',
   'TREATMENT',
+  'CLINICAL',
+  'INPATIENT',
   'ICU',
   'SURGERY',
   'DIAGNOSTICS',
   'MEDICATION',
+  'PHARMACY',
+  'DRUGS',
   'CONSULTATION',
 ]);
 
@@ -57,7 +60,19 @@ export async function GET(request: NextRequest) {
     const invoices = await prisma.invoice.findMany({
       where: {
         hospitalId,
-        status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] },
+        OR: [
+          { status: { notIn: ['DRAFT', 'CANCELLED', 'REFUNDED'] } },
+          {
+            status: { in: ['CANCELLED', 'REFUNDED'] },
+            settlements: {
+              some: {
+                partnerType: 'HOSPITAL',
+                partnerId: hospitalId,
+                status: 'DISPUTED',
+              },
+            },
+          },
+        ],
       },
       select: {
         id: true,
@@ -186,6 +201,9 @@ export async function GET(request: NextRequest) {
       { totalInvoices: number; totalGross: number; totalCommission: number; totalNetHospital: number }
     > = {};
     for (const item of ledger) {
+      if (item.status === 'CANCELLED' || item.status === 'REFUNDED') {
+        continue;
+      }
       const cur = (item.currency || 'INR').toUpperCase();
       if (!totalsByCurrency[cur]) {
         totalsByCurrency[cur] = {
@@ -207,12 +225,16 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const activeLedger = ledger.filter(
+      (item) => item.status !== 'CANCELLED' && item.status !== 'REFUNDED'
+    );
     const currencyKeys = Object.keys(totalsByCurrency);
     const isMixedCurrency = currencyKeys.length > 1;
     let reportingCurrency = currencyKeys.length === 1 ? currencyKeys[0] : 'INR';
     let totalGross = 0;
     let totalCommission = 0;
     let totalNetHospital = 0;
+    let cachedBaseRates: Record<string, number> | null = null;
 
     if (!isMixedCurrency && currencyKeys.length === 1) {
       const bucket = totalsByCurrency[currencyKeys[0]];
@@ -221,27 +243,112 @@ export async function GET(request: NextRequest) {
       totalNetHospital = bucket.totalNetHospital;
     } else if (isMixedCurrency) {
       reportingCurrency = 'INR';
-      const baseRates = await loadBaseExchangeRates();
+      cachedBaseRates = await loadBaseExchangeRates();
       totalGross = roundCurrencyAmount(
-        ledger.reduce(
-          (sum, item) => sum + convertCurrencyAmount(item.grossAmount, item.currency, 'INR', baseRates),
+        activeLedger.reduce(
+          (sum, item) =>
+            sum + convertCurrencyAmount(item.grossAmount, item.currency, 'INR', cachedBaseRates!),
           0
         )
       );
       totalCommission = roundCurrencyAmount(
-        ledger.reduce(
+        activeLedger.reduce(
           (sum, item) =>
-            sum + convertCurrencyAmount(item.commissionAmount, item.currency, 'INR', baseRates),
+            sum +
+            convertCurrencyAmount(item.commissionAmount, item.currency, 'INR', cachedBaseRates!),
           0
         )
       );
       totalNetHospital = roundCurrencyAmount(
-        ledger.reduce(
+        activeLedger.reduce(
           (sum, item) =>
-            sum + convertCurrencyAmount(item.netPayableToHospital, item.currency, 'INR', baseRates),
+            sum +
+            convertCurrencyAmount(
+              item.netPayableToHospital,
+              item.currency,
+              'INR',
+              cachedBaseRates!
+            ),
           0
         )
       );
+    }
+
+    const disputedCount = ledger.filter((item) => item.settlementStatus === 'DISPUTED').length;
+
+    const medicalBillTotalsByCurrency: Record<
+      string,
+      { count: number; totalBilled: number; totalPaid: number; totalOutstanding: number }
+    > = {};
+    let medicalBillCount = 0;
+    let medicalBillReportingCurrency = 'INR';
+    let medicalBillTotalBilled = 0;
+    let medicalBillTotalPaid = 0;
+    let medicalBillTotalOutstanding = 0;
+
+    if (typeof prisma?.medicalBill?.findMany === 'function') {
+      const hospitalBills = await prisma.medicalBill.findMany({
+        where: {
+          hospitalId,
+          status: { not: 'CANCELLED' },
+        },
+        select: {
+          totalAmount: true,
+          paidAmount: true,
+          currency: true,
+          status: true,
+        },
+      });
+      for (const bill of hospitalBills) {
+        const cur = (bill.currency || 'INR').toUpperCase();
+        const billed = roundCurrencyAmount(Number(bill.totalAmount) || 0);
+        const paid = roundCurrencyAmount(Number(bill.paidAmount) || 0);
+        const outstanding = roundCurrencyAmount(Math.max(0, billed - paid));
+        if (!medicalBillTotalsByCurrency[cur]) {
+          medicalBillTotalsByCurrency[cur] = {
+            count: 0,
+            totalBilled: 0,
+            totalPaid: 0,
+            totalOutstanding: 0,
+          };
+        }
+        medicalBillTotalsByCurrency[cur].count += 1;
+        medicalBillTotalsByCurrency[cur].totalBilled = roundCurrencyAmount(
+          medicalBillTotalsByCurrency[cur].totalBilled + billed
+        );
+        medicalBillTotalsByCurrency[cur].totalPaid = roundCurrencyAmount(
+          medicalBillTotalsByCurrency[cur].totalPaid + paid
+        );
+        medicalBillTotalsByCurrency[cur].totalOutstanding = roundCurrencyAmount(
+          medicalBillTotalsByCurrency[cur].totalOutstanding + outstanding
+        );
+        medicalBillCount += 1;
+      }
+
+      const billCurrencyKeys = Object.keys(medicalBillTotalsByCurrency);
+      if (billCurrencyKeys.length === 1) {
+        medicalBillReportingCurrency = billCurrencyKeys[0];
+        const bucket = medicalBillTotalsByCurrency[billCurrencyKeys[0]];
+        medicalBillTotalBilled = bucket.totalBilled;
+        medicalBillTotalPaid = bucket.totalPaid;
+        medicalBillTotalOutstanding = bucket.totalOutstanding;
+      } else if (billCurrencyKeys.length > 1) {
+        medicalBillReportingCurrency = 'INR';
+        const rates = cachedBaseRates ?? (await loadBaseExchangeRates());
+        for (const [cur, bucket] of Object.entries(medicalBillTotalsByCurrency)) {
+          medicalBillTotalBilled = roundCurrencyAmount(
+            medicalBillTotalBilled +
+              convertCurrencyAmount(bucket.totalBilled, cur, 'INR', rates)
+          );
+          medicalBillTotalPaid = roundCurrencyAmount(
+            medicalBillTotalPaid + convertCurrencyAmount(bucket.totalPaid, cur, 'INR', rates)
+          );
+          medicalBillTotalOutstanding = roundCurrencyAmount(
+            medicalBillTotalOutstanding +
+              convertCurrencyAmount(bucket.totalOutstanding, cur, 'INR', rates)
+          );
+        }
+      }
     }
 
     return apiSuccess({
@@ -254,11 +361,20 @@ export async function GET(request: NextRequest) {
         reportingCurrency,
         isMixedCurrency,
         totalsByCurrency,
-        totalInvoices: ledger.length,
+        totalInvoices: activeLedger.length,
+        disputedCount,
         totalGross,
         totalCommission,
         totalNetHospital,
         commissionRate: defaultCommissionRate,
+      },
+      medicalBillSummary: {
+        reportingCurrency: medicalBillReportingCurrency,
+        count: medicalBillCount,
+        totalBilled: medicalBillTotalBilled,
+        totalPaid: medicalBillTotalPaid,
+        totalOutstanding: medicalBillTotalOutstanding,
+        totalsByCurrency: medicalBillTotalsByCurrency,
       },
       ledger,
     });

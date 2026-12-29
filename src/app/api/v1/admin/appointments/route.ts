@@ -80,7 +80,15 @@ export async function GET(request: NextRequest) {
       prisma.appointment.count({ where }),
     ]);
 
-    return apiSuccess({ appointments, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+    const sanitizedAppointments = appointments.map((appt) => {
+      const { googleCalendarEventId, ...rest } = appt;
+      return {
+        ...rest,
+        hasGoogleCalendarEvent: Boolean(googleCalendarEventId),
+      };
+    });
+
+    return apiSuccess({ appointments: sanitizedAppointments, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (err) {
     console.error('[Admin Appointments GET Error]', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Failed to fetch appointments', 500);

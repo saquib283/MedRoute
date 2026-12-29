@@ -18,7 +18,7 @@ import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/Confirm
 import { toast } from '@/components/ui/Toast';
 import { APPOINTMENT_TYPE_LABELS } from '@/lib/constants';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
-import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
+import { ALLOWED_APPOINTMENT_TRANSITIONS, formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 
 interface Appointment {
   id: string;
@@ -281,15 +281,33 @@ export default function AdminAppointmentsPage() {
         </div>
         <Button
           variant="secondary"
-          onClick={() => {
-            const params = new URLSearchParams();
-            if (search) params.set('search', search);
-            if (statusFilter) params.set('status', statusFilter);
-            if (typeFilter) params.set('type', typeFilter);
-            if (hospitalFilter) params.set('hospitalId', hospitalFilter);
-            const qs = params.toString();
-            window.open(`/api/v1/admin/export/appointments${qs ? `?${qs}` : ''}`, '_blank');
-            toast.success(t('exportStarted'));
+          onClick={async () => {
+            try {
+              const params = new URLSearchParams();
+              if (search) params.set('search', search);
+              if (statusFilter) params.set('status', statusFilter);
+              if (typeFilter) params.set('type', typeFilter);
+              if (hospitalFilter) params.set('hospitalId', hospitalFilter);
+              const qs = params.toString();
+              const res = await fetch(`/api/v1/admin/export/appointments${qs ? `?${qs}` : ''}`);
+              if (!res.ok) {
+                const errJson = await res.json().catch(() => null);
+                toast.error(translateApiError(errJson, tErrors, t('loadError')));
+                return;
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = `appointments-export-${new Date().toISOString().split('T')[0]}.csv`;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              URL.revokeObjectURL(url);
+              toast.success(t('exportStarted'));
+            } catch {
+              toast.error(t('loadError'));
+            }
           }}
         >
           ↓ {t('exportCsvBtn')}
@@ -501,83 +519,103 @@ export default function AdminAppointmentsPage() {
               </div>
             </div>
 
-            {selectedAppt.status !== 'CANCELLED' && selectedAppt.status !== 'COMPLETED' && (
-              <div className="pt-4 border-t border-surface-200 space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  {selectedAppt.status !== 'CONFIRMED' && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      isLoading={actionLoading}
-                      onClick={() =>
-                        setPendingQuickConfirm({
-                          appt: selectedAppt,
-                          targetStatus: 'CONFIRMED',
-                        })
-                      }
-                    >
-                      {t('confirmBtn')}
-                    </Button>
-                  )}
-                  {selectedAppt.status !== 'IN_PROGRESS' && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      isLoading={actionLoading}
-                      onClick={() => handleUpdateDetails('IN_PROGRESS')}
-                    >
-                      {t('markInProgressBtn')}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    isLoading={actionLoading}
-                    onClick={() =>
-                      setPendingQuickConfirm({
-                        appt: selectedAppt,
-                        targetStatus: 'COMPLETED',
-                      })
-                    }
-                  >
-                    {t('markCompletedBtn')}
-                  </Button>
-                </div>
+            {(() => {
+              const allowedTransitions = ALLOWED_APPOINTMENT_TRANSITIONS[selectedAppt.status] ?? [];
+              if (allowedTransitions.length === 0) return null;
+              const canConfirm = allowedTransitions.includes('CONFIRMED');
+              const canStartProgress = allowedTransitions.includes('IN_PROGRESS');
+              const canComplete = allowedTransitions.includes('COMPLETED');
+              const canCancel = allowedTransitions.includes('CANCELLED');
+              const canReschedule = allowedTransitions.includes('RESCHEDULED');
 
-                <div className="flex gap-3">
-                  <Button
-                    variant="secondary"
-                    className="flex-1 text-danger-600 hover:bg-danger-50 border-danger-200"
-                    onClick={() => {
-                      const apptId = selectedAppt.id;
-                      setSelectedAppt(null);
-                      setCancelModal({ open: true, id: apptId, reason: '' });
-                    }}
-                  >
-                    {t('cancelAppointmentBtn')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    className="flex-1"
-                    onClick={() => {
-                      const apptId = selectedAppt.id;
-                      const dtStr = formatIsoAsIstDateTimeInput(selectedAppt.scheduledAt);
-                      setSelectedAppt(null);
-                      setRescheduleModal({
-                        open: true,
-                        id: apptId,
-                        dateStr: dtStr,
-                      });
-                    }}
-                  >
-                    {t('rescheduleBtn')}
-                  </Button>
+              return (
+                <div className="pt-4 border-t border-surface-200 space-y-3">
+                  {(canConfirm || canStartProgress || canComplete) && (
+                    <div className="flex flex-wrap gap-2">
+                      {canConfirm && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          isLoading={actionLoading}
+                          onClick={() =>
+                            setPendingQuickConfirm({
+                              appt: selectedAppt,
+                              targetStatus: 'CONFIRMED',
+                            })
+                          }
+                        >
+                          {t('confirmBtn')}
+                        </Button>
+                      )}
+                      {canStartProgress && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          isLoading={actionLoading}
+                          onClick={() => handleUpdateDetails('IN_PROGRESS')}
+                        >
+                          {t('markInProgressBtn')}
+                        </Button>
+                      )}
+                      {canComplete && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          isLoading={actionLoading}
+                          onClick={() =>
+                            setPendingQuickConfirm({
+                              appt: selectedAppt,
+                              targetStatus: 'COMPLETED',
+                            })
+                          }
+                        >
+                          {t('markCompletedBtn')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  {(canCancel || canReschedule) && (
+                    <div className="flex gap-3">
+                      {canCancel && (
+                        <Button
+                          variant="secondary"
+                          className="flex-1 text-danger-600 hover:bg-danger-50 border-danger-200"
+                          onClick={() => {
+                            const apptId = selectedAppt.id;
+                            setSelectedAppt(null);
+                            setCancelModal({ open: true, id: apptId, reason: '' });
+                          }}
+                        >
+                          {t('cancelAppointmentBtn')}
+                        </Button>
+                      )}
+                      {canReschedule && (
+                        <Button
+                          variant="primary"
+                          className="flex-1"
+                          onClick={() => {
+                            const apptId = selectedAppt.id;
+                            const dtStr = formatIsoAsIstDateTimeInput(selectedAppt.scheduledAt);
+                            setSelectedAppt(null);
+                            setRescheduleModal({
+                              open: true,
+                              id: apptId,
+                              dateStr: dtStr,
+                            });
+                          }}
+                        >
+                          {t('rescheduleBtn')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </Modal>

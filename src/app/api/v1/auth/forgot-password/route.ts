@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     const { rateLimited, deliveryUnavailable } = await requestPasswordResetOtp(result.data.email);
     if (deliveryUnavailable) {
       return apiError(
-        ERROR_CODES.INTERNAL_ERROR,
+        ERROR_CODES.SERVICE_UNAVAILABLE,
         'Password reset service is temporarily unavailable. Please contact support.',
         503
       );

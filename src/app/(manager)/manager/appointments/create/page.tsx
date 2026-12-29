@@ -62,6 +62,14 @@ interface PatientShort {
   cases: CaseShort[];
 }
 
+function parseIstDateTimeInputToIso(istDateTime: string): string | null {
+  const trimmed = istDateTime.trim();
+  const parsed = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}:00+05:30`)
+    : new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 function CreateAppointmentContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -168,6 +176,14 @@ function CreateAppointmentContent() {
       return;
     }
 
+    const scheduledAtIso = parseIstDateTimeInputToIso(scheduledAtStr);
+    if (!scheduledAtIso) {
+      const msg = t('bookModal.errMissingFields');
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/v1/manager/appointments', {
@@ -185,7 +201,7 @@ function CreateAppointmentContent() {
               ? targetMeetingUrl.trim() || null
               : null,
           interpreterLanguage: targetInterpreterLanguage.trim() || null,
-          scheduledAt: scheduledAtStr,
+          scheduledAt: scheduledAtIso,
         }),
       });
 

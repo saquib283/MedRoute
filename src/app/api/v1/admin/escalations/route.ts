@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Afzal Healthcare — /api/v1/admin/escalations
  * Escalated cases queue with resolve capability.
  */
@@ -150,6 +150,22 @@ export async function PUT(request: NextRequest) {
         },
         ipAddress: getClientIP(request),
       });
+    }
+
+    if (clearEscalation && updated?.managerId && typeof prisma.notification?.create === 'function') {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: updated.managerId,
+            channel: 'IN_APP',
+            title: 'Case Escalation Resolved',
+            body: `Urgent flag on case ${id} has been cleared by an administrator.`,
+            triggerEvent: 'CASE_STATUS_CHANGE',
+          },
+        });
+      } catch (notifyErr) {
+        console.warn('[Escalation Resolution Notification Error]', notifyErr);
+      }
     }
 
     return apiSuccess({

@@ -717,6 +717,7 @@ model TreatmentPlan {
   description       String?             @db.Text
   status            TreatmentPlanStatus @default(DRAFT)
   totalEstimatedCost Decimal?           @map("total_estimated_cost") @db.Decimal(12, 2)
+  currency          String              @default("USD")
   estimatedDuration  String?            @map("estimated_duration") // e.g., "7-10 days"
   estimatedHospitalStay String?         @map("estimated_hospital_stay") // e.g., "5 nights"
   estimatedRecovery  String?            @map("estimated_recovery") // e.g., "2-3 weeks"

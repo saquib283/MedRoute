@@ -4,7 +4,10 @@ import prisma from '@/lib/prisma';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { getClientIP } from '@/lib/api/auth-helper';
-import { updateHotelBooking } from '@/lib/services/accommodations.service';
+import {
+  HOTEL_BOOKING_STATUSES,
+  updateHotelBooking,
+} from '@/lib/services/accommodations.service';
 import {
   HOTEL_GUEST_BOOKING_INCLUDE,
   resolveScopedHotelContext,
@@ -24,6 +27,9 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.HotelBookingWhereInput = { hotelId };
     if (status && status !== 'ALL') {
+      if (!(HOTEL_BOOKING_STATUSES as readonly string[]).includes(status)) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid booking status filter', 400);
+      }
       where.status = status;
     }
     if (search) {
@@ -44,6 +50,7 @@ export async function GET(request: NextRequest) {
           city: true,
           nightlyRateUsd: true,
           commissionPercent: true,
+          isActive: true,
         },
       }),
       prisma.hotelBooking.findMany({

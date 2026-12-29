@@ -89,6 +89,19 @@ export async function POST(request: NextRequest) {
       return apiError(ERROR_CODES.TOKEN_EXPIRED, 'Setup session expired. Please login again.', 401);
     }
 
+    if (!tempSession.user.isActive) {
+      return apiError(ERROR_CODES.ACCOUNT_DISABLED, 'Account is disabled. Contact support.', 403);
+    }
+
+    const { checkMaintenanceActive } = await import('@/lib/services/system-settings.service');
+    if (await checkMaintenanceActive(tempSession.user.role)) {
+      return apiError(
+        ERROR_CODES.MAINTENANCE_MODE,
+        'System is currently undergoing scheduled maintenance. Please try again later.',
+        503
+      );
+    }
+
     // Check if 2FA is already enabled
     if (tempSession.user.totpEnabled) {
       return apiError(ERROR_CODES.TOTP_ALREADY_ENABLED, '2FA is already enabled', 409);

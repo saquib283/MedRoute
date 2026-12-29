@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       : {
           OR: [
             { assignedManagerId: manager.id },
-            { cases: { some: { managerId: manager.id } } },
+            { cases: { some: { managerId: manager.id, status: { not: 'CLOSED' as const } } } },
           ],
         };
     const caseScope = isAdmin
@@ -64,19 +64,19 @@ export async function GET(request: NextRequest) {
           where: isAdmin
             ? {
                 scheduledAt: { gte: now },
-                status: { not: 'CANCELLED' },
+                status: { notIn: ['CANCELLED', 'COMPLETED'] },
               }
             : {
                 case: caseScope,
                 scheduledAt: { gte: now },
-                status: { not: 'CANCELLED' },
+                status: { notIn: ['CANCELLED', 'COMPLETED'] },
               },
         }),
         canQueryLeads
           ? prisma.lead.count({
               where: {
                 ...leadScope,
-                status: { notIn: ['CONVERTED', 'LOST'] },
+                status: { notIn: ['CONVERTED', 'LOST', 'CLOSED'] },
               },
             })
           : Promise.resolve(0),
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
           ? prisma.lead.count({
               where: {
                 ...leadScope,
-                status: { notIn: ['CONVERTED', 'LOST'] },
+                status: { notIn: ['CONVERTED', 'LOST', 'CLOSED'] },
                 firstRespondedAt: null,
                 firstResponseDueAt: { lt: now },
               },

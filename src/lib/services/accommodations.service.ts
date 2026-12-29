@@ -774,7 +774,13 @@ export async function deactivatePartnerHotel(
  */
 export async function updateHotelBooking(
   params: UpdateHotelBookingParams
-): Promise<ServiceResult<{ booking: unknown }>> {
+): Promise<
+  ServiceResult<{
+    booking: unknown;
+    formCSeeded?: boolean;
+    needsManualFormC?: boolean;
+  }>
+> {
   const { actor } = params;
 
   if (
@@ -912,6 +918,15 @@ export async function updateHotelBooking(
         ok: false,
         code: ERROR_CODES.FORBIDDEN,
         message: 'You are not authorized to manage bookings for another hotel',
+        status: 403,
+      };
+    }
+
+    if (booking.hotel.isActive === false) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'This partner hotel property is currently inactive',
         status: 403,
       };
     }
@@ -1093,8 +1108,7 @@ export async function updateHotelBooking(
           targetCaseId &&
           typeof tx.formCRegistration?.create === 'function'
         ) {
-          const checkInBase = new Date(updatedRow.checkInDate ?? booking.checkInDate);
-          const arrivalDate = Number.isNaN(checkInBase.getTime()) ? new Date() : checkInBase;
+          const arrivalDate = new Date();
           const deadline = new Date(arrivalDate.getTime() + 24 * 60 * 60 * 1000);
           const rawLogistics = booking.case?.travelLogistics as
             | { visaNumber?: string | null }
@@ -1161,6 +1175,9 @@ export async function updateHotelBooking(
     ipAddress: actor.ipAddress,
   });
 
+  const needsManualFormC =
+    isCheckInTransition && !formCSeeded && !formCAlreadyExists;
+
   if (
     data.status &&
     data.status !== booking.status &&
@@ -1192,9 +1209,6 @@ export async function updateHotelBooking(
           // Fall back to default English if user locale lookup is unavailable
         }
       }
-
-      const needsManualFormC =
-        isCheckInTransition && !formCSeeded && !formCAlreadyExists;
 
       const formatBookingNotification = (locale: AppLocale) => {
         if (locale === 'uz') {
@@ -1268,6 +1282,9 @@ export async function updateHotelBooking(
 
   return {
     ok: true,
-    data: { booking: sanitizedBooking },
+    data: {
+      booking: sanitizedBooking,
+      ...(isCheckInTransition ? { formCSeeded, needsManualFormC } : {}),
+    },
   };
 }

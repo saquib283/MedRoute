@@ -113,7 +113,7 @@ export default function AdminUsersPage() {
   // Fetch managers list
   const fetchManagers = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/admin/users?role=MANAGER&limit=100');
+      const res = await fetch('/api/v1/admin/users?role=MANAGER&isActive=true&limit=100');
       const data = await res.json();
       if (data.success) {
         setManagers(data.data.users);
@@ -388,11 +388,32 @@ export default function AdminUsersPage() {
           {isSuperAdmin && (
             <Button
               variant="secondary"
-              onClick={() => {
-                const params = new URLSearchParams();
-                if (roleFilter) params.set('role', roleFilter);
-                window.open(`/api/v1/admin/export/users?${params.toString()}`, '_blank');
-                toast.success(t('exportStarted'));
+              onClick={async () => {
+                try {
+                  const params = new URLSearchParams();
+                  if (roleFilter) params.set('role', roleFilter);
+                  if (activeFilter) params.set('isActive', activeFilter);
+                  if (search) params.set('search', search);
+                  const qs = params.toString();
+                  const res = await fetch(`/api/v1/admin/export/users${qs ? `?${qs}` : ''}`);
+                  if (!res.ok) {
+                    const errJson = await res.json().catch(() => null);
+                    toast.error(translateApiError(errJson, tErrors, t('loadError')));
+                    return;
+                  }
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = `users-export-${new Date().toISOString().split('T')[0]}.csv`;
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  URL.revokeObjectURL(url);
+                  toast.success(t('exportStarted'));
+                } catch {
+                  toast.error(t('loadError'));
+                }
               }}
             >
               ↓ {t('exportCsvBtn')}

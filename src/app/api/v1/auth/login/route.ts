@@ -12,7 +12,7 @@ import { apiSuccess, apiError, validationError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { setAuthCookies, getClientIP } from '@/lib/api/auth-helper';
 import { cookies } from 'next/headers';
-import { LOCALE_COOKIE, normalizeLocale } from '@/i18n/config';
+import { LOCALE_COOKIE, isSupportedLocale, normalizeLocale } from '@/i18n/config';
 
 const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 20;
@@ -209,7 +209,10 @@ export async function POST(request: NextRequest) {
 
     const cookieStore = await cookies();
     const resolvedLocale = normalizeLocale(user.preferredLocale);
-    if (!cookieStore.get(LOCALE_COOKIE)?.value && resolvedLocale !== 'en') {
+    if (
+      isSupportedLocale(user.preferredLocale) &&
+      cookieStore.get(LOCALE_COOKIE)?.value !== resolvedLocale
+    ) {
       cookieStore.set(LOCALE_COOKIE, resolvedLocale, {
         httpOnly: false,
         secure: process.env.NODE_ENV === 'production',

@@ -150,6 +150,7 @@ function summarizePhase(
   t: (key: string, values?: Record<string, string | number>) => string
 ): string {
   const completedCount = items.filter((item) => item.status === 'completed').length;
+  const activeOrUpcomingCount = items.filter((item) => item.status !== 'cancelled').length;
   if (phaseStatus === 'completed') {
     return completedCount > 0 ? t('completedSteps', { count: completedCount }) : fallbackDone;
   }
@@ -159,7 +160,9 @@ function summarizePhase(
       items.find((item) => item.status === 'upcoming');
     return activeOrNext ? t('inProgressPrefix', { title: activeOrNext.title }) : t('activeStage');
   }
-  return items.length > 0 ? t('upcomingSteps', { count: items.length }) : fallbackUpcoming;
+  return activeOrUpcomingCount > 0
+    ? t('upcomingSteps', { count: activeOrUpcomingCount })
+    : fallbackUpcoming;
 }
 
 export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProps) {
@@ -238,25 +241,43 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       });
     }
 
-    const arrivalTransfer = (activeCase.transferBookings || []).find(
-      (tb) => tb.transferType === 'AIRPORT_PICKUP' || tb.transferType === 'HOSPITAL_TRANSFER'
+    const arrivalTransfers = (activeCase.transferBookings || []).filter(
+      (tb) =>
+        tb.transferType === 'AIRPORT_PICKUP' ||
+        tb.transferType === 'HOSPITAL_TRANSFER' ||
+        tb.transferType === 'HOTEL_TRANSFER'
     );
-    if (arrivalTransfer) {
-      const isDone = arrivalTransfer.status === 'COMPLETED' || activePhaseIndex >= 2;
+    for (const transfer of arrivalTransfers) {
+      const transferStatus: MilestoneItem['status'] =
+        transfer.status === 'CANCELLED'
+          ? 'cancelled'
+          : transfer.status === 'COMPLETED'
+          ? 'completed'
+          : transfer.status === 'IN_PROGRESS'
+          ? 'active'
+          : phaseStatus(1) === 'active'
+          ? 'active'
+          : 'upcoming';
       travelItems.push({
-        id: `transfer-${arrivalTransfer.id}`,
-        title: localizeEnumLabel(arrivalTransfer.transferType, tEnums, 'label'),
-        subtitle: `${arrivalTransfer.pickupLocation} → ${arrivalTransfer.dropLocation}`,
-        dateLabel: formatShortDate(arrivalTransfer.scheduledAt, locale),
-        status: isDone ? 'completed' : phaseStatus(1) === 'active' ? 'active' : 'upcoming',
+        id: `transfer-${transfer.id}`,
+        title: localizeEnumLabel(transfer.transferType, tEnums, 'label'),
+        subtitle: `${transfer.pickupLocation} → ${transfer.dropLocation}`,
+        dateLabel: formatShortDate(transfer.scheduledAt, locale),
+        status: transferStatus,
         icon: <Plane className="w-4 h-4" aria-hidden="true" />,
       });
     }
 
-    const hotel = activeCase.hotelBookings?.[0];
-    if (hotel) {
-      const hotelDone = hotel.status === 'COMPLETED';
-      const hotelActive = hotel.status === 'CHECKED_IN' || hotel.status === 'CONFIRMED';
+    const hotelBookings = activeCase.hotelBookings || [];
+    for (const hotel of hotelBookings) {
+      const hotelStatus: MilestoneItem['status'] =
+        hotel.status === 'CANCELLED'
+          ? 'cancelled'
+          : hotel.status === 'COMPLETED'
+          ? 'completed'
+          : hotel.status === 'CHECKED_IN' || hotel.status === 'CONFIRMED'
+          ? 'active'
+          : 'upcoming';
       travelItems.push({
         id: `hotel-${hotel.id}`,
         title: hotel.hotel?.name
@@ -264,7 +285,7 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
           : t('items.partnerHotelStay'),
         subtitle: t('items.stayDetails', { roomType: hotel.roomType, nights: hotel.numNights }),
         dateLabel: formatShortDate(hotel.checkInDate, locale),
-        status: hotelDone ? 'completed' : hotelActive ? 'active' : 'upcoming',
+        status: hotelStatus,
         icon: <BedDouble className="w-4 h-4" aria-hidden="true" />,
         actionLabel: t('links.manageStay'),
         href: '/patient/accommodations',
@@ -399,16 +420,24 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
     });
 
-    const departureTransfer = (activeCase.transferBookings || []).find(
+    const departureTransfers = (activeCase.transferBookings || []).filter(
       (tb) => tb.transferType === 'AIRPORT_DROP'
     );
-    if (departureTransfer) {
+    for (const departureTransfer of departureTransfers) {
+      const depStatus: MilestoneItem['status'] =
+        departureTransfer.status === 'CANCELLED'
+          ? 'cancelled'
+          : departureTransfer.status === 'COMPLETED'
+          ? 'completed'
+          : departureTransfer.status === 'IN_PROGRESS'
+          ? 'active'
+          : 'upcoming';
       homeItems.push({
         id: `transfer-${departureTransfer.id}`,
         title: localizeEnumLabel(departureTransfer.transferType, tEnums, 'label'),
         subtitle: `${departureTransfer.pickupLocation} → ${departureTransfer.dropLocation}`,
         dateLabel: formatShortDate(departureTransfer.scheduledAt, locale),
-        status: departureTransfer.status === 'COMPLETED' ? 'completed' : 'upcoming',
+        status: depStatus,
         icon: <Plane className="w-4 h-4" aria-hidden="true" />,
       });
     }
@@ -651,12 +680,19 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
                         <div className="min-w-0">
                           <p
                             className={`text-sm font-medium ${
-                              item.status === 'upcoming'
+                              item.status === 'cancelled'
+                                ? 'text-surface-500 line-through'
+                                : item.status === 'upcoming'
                                 ? 'text-surface-600'
                                 : 'text-surface-900'
                             }`}
                           >
                             {item.title}
+                            {item.status === 'cancelled' && (
+                              <span className="ms-2 inline-block no-underline text-xs font-medium text-danger-700">
+                                ({localizeEnumLabel('CANCELLED', tEnums, 'status')})
+                              </span>
+                            )}
                           </p>
                           {item.subtitle && (
                             <p className="text-xs text-surface-500 leading-relaxed">

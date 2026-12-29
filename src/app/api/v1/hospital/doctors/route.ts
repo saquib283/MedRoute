@@ -6,7 +6,9 @@ import { resolveScopedHospitalContext } from '@/lib/hospital/hospital-scope';
 
 export async function GET(request: NextRequest) {
   try {
-    const { context, error } = await resolveScopedHospitalContext(request);
+    const { context, error } = await resolveScopedHospitalContext(request, {
+      requireActive: true,
+    });
     if (error || !context) return error!;
 
     const doctors = await prisma.doctor.findMany({

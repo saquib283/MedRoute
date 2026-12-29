@@ -128,6 +128,12 @@ export interface CaseLifecycleSnapshot {
   hospitalQuotes?: unknown[];
   availableHospitals?: unknown[];
   availableDoctors?: unknown[];
+  verificationCode?: string | null;
+  verificationUrl?: string | null;
+  hasDischargeSummary?: boolean;
+  hasInpatientHistory?: boolean;
+  isTransplantCase?: boolean;
+  hasApprovedThota?: boolean;
   nextActions: PatientNextActionItem[];
 }
 
@@ -459,6 +465,8 @@ async function buildLifecycleSnapshotFromCase(
     passportExpiry?: Date | null;
     availableHospitals?: unknown[];
     availableDoctors?: unknown[];
+    verificationCode?: string | null;
+    verificationUrl?: string | null;
   }
 ): Promise<CaseLifecycleSnapshot> {
   const isDoctorViewer = overrides?.actorRole === 'DOCTOR';
@@ -555,6 +563,45 @@ async function buildLifecycleSnapshotFromCase(
     postReturnFollowUps: effectiveFollowUps,
   };
 
+  const effectiveNotes = overrides?.notes !== undefined ? overrides.notes : targetCase.notes;
+  const [dischargeSummaryCount, transplantCompliance] = await Promise.all([
+    prisma.dischargeSummary?.count
+      ? prisma.dischargeSummary.count({ where: { caseId: targetCase.id } })
+      : Promise.resolve(0),
+    prisma.transplantCompliance?.findUnique
+      ? prisma.transplantCompliance.findUnique({
+          where: { caseId: targetCase.id },
+          select: { approvalStatus: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  const hasDischargeDoc = documents.some((d) => d.category === 'DISCHARGE_SUMMARY');
+  const hasDischargeSummary =
+    (typeof dischargeSummaryCount === 'number' && dischargeSummaryCount > 0) || hasDischargeDoc;
+  const hasInpatientStepCompleted = Array.isArray(effectiveClinicalSteps)
+    ? effectiveClinicalSteps.some((step) => {
+        const s = step as { category?: string; status?: string };
+        return (
+          (s.category === 'TREATMENT' || s.category === 'POST_OP' || s.category === 'DISCHARGE') &&
+          s.status === 'COMPLETED'
+        );
+      })
+    : false;
+  const hasInpatientHistory = hasDischargeSummary || hasInpatientStepCompleted;
+  const specialtyText = [
+    (effectivePrimaryDoctor as { specialisation?: { name?: string | null } | null } | null)
+      ?.specialisation?.name,
+    effectiveTreatmentPlan?.specialty,
+    effectiveTreatmentPlan?.procedureName,
+    effectiveNotes,
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .join(' ');
+  const isTransplantCase =
+    Boolean(transplantCompliance) || /\btransplant\b/i.test(specialtyText);
+  const hasApprovedThota =
+    transplantCompliance?.approvalStatus === 'APPROVED_NOC_ISSUED';
+
   const formattedCase = isDoctorViewer
     ? sanitizeCaseForDoctor(rawFormattedCase as unknown as Record<string, unknown>)
     : rawFormattedCase;
@@ -579,6 +626,16 @@ async function buildLifecycleSnapshotFromCase(
     ...(overrides?.availableDoctors !== undefined
       ? { availableDoctors: overrides.availableDoctors }
       : {}),
+    ...(overrides?.verificationCode !== undefined
+      ? { verificationCode: overrides.verificationCode }
+      : {}),
+    ...(overrides?.verificationUrl !== undefined
+      ? { verificationUrl: overrides.verificationUrl }
+      : {}),
+    hasDischargeSummary,
+    hasInpatientHistory,
+    isTransplantCase,
+    hasApprovedThota,
     nextActions,
   };
 }
@@ -1009,16 +1066,18 @@ export async function publishCaseTreatmentPlan(params: {
         orderBy: { updatedAt: 'desc' },
       });
       const totalDays = treatmentPlan.hospitalLosDays + treatmentPlan.recoveryStayDays;
+      const isPriced = Number.isFinite(resolvedEstimatedCost) && resolvedEstimatedCost > 0;
       const syncedFields = {
         title: treatmentPlan.procedureName,
         description: treatmentPlan.doctorOpinionNotes || treatmentPlan.diagnosis,
-        status: 'SENT_TO_PATIENT' as const,
+        status: isPriced ? ('SENT_TO_PATIENT' as const) : ('DRAFT' as const),
         totalEstimatedCost: resolvedEstimatedCost,
+        currency: resolvedCurrency,
         estimatedDuration: `${totalDays} days`,
         estimatedHospitalStay: `${treatmentPlan.hospitalLosDays} days`,
         estimatedRecovery: `${treatmentPlan.recoveryStayDays} days`,
         patientNotes: null,
-        sentAt: now,
+        sentAt: isPriced ? now : null,
         respondedAt: null,
       };
       if (existingRelationalPlan && existingRelationalPlan.status !== 'ACCEPTED') {
@@ -1316,7 +1375,10 @@ export async function acceptCaseTreatmentPlan(params: {
         }
 
         const effectiveCost = Number(effectivePlan.estimatedCostUsd ?? 0);
-        const effectiveCurrency = effectivePlan.currency || 'USD';
+        const normalizedCurrency = (effectivePlan.currency || 'USD')
+          .trim()
+          .toUpperCase()
+          .slice(0, 10);
         attemptUpdatedPlan = {
           ...effectivePlan,
           consentAcceptedAt,
@@ -1336,6 +1398,7 @@ export async function acceptCaseTreatmentPlan(params: {
             treatmentPlan: attemptUpdatedPlan as unknown as Prisma.InputJsonValue,
             status: attemptNextStatus,
             totalEstimatedCost: effectiveCost,
+            estimatedCostCurrency: normalizedCurrency,
           },
         });
 
@@ -1345,7 +1408,7 @@ export async function acceptCaseTreatmentPlan(params: {
             signerFullName: effectiveSignerName,
             planTitle: attemptUpdatedPlan.procedureName,
             totalEstimatedCost: effectiveCost,
-            currency: effectiveCurrency,
+            currency: normalizedCurrency,
             hospitalName: access.targetCase.hospital?.name,
           });
           const documentHash = computeSha256({
@@ -1353,7 +1416,7 @@ export async function acceptCaseTreatmentPlan(params: {
             diagnosis: attemptUpdatedPlan.diagnosis,
             procedureName: attemptUpdatedPlan.procedureName,
             estimatedCostUsd: effectiveCost,
-            currency: effectiveCurrency,
+            currency: normalizedCurrency,
             hospitalLosDays: attemptUpdatedPlan.hospitalLosDays,
             recoveryStayDays: attemptUpdatedPlan.recoveryStayDays,
             signerFullName: effectiveSignerName,
@@ -1377,7 +1440,7 @@ export async function acceptCaseTreatmentPlan(params: {
                 diagnosis: attemptUpdatedPlan.diagnosis,
                 procedureName: attemptUpdatedPlan.procedureName,
                 estimatedCostUsd: effectiveCost,
-                currency: effectiveCurrency,
+                currency: normalizedCurrency,
                 hospitalLosDays: attemptUpdatedPlan.hospitalLosDays,
                 recoveryStayDays: attemptUpdatedPlan.recoveryStayDays,
                 publishedAt: effectivePlan.publishedAt ?? null,
@@ -1405,6 +1468,7 @@ export async function acceptCaseTreatmentPlan(params: {
                 respondedAt: now,
                 patientNotes: parsed.data.patientNotes?.trim() || null,
                 totalEstimatedCost: effectiveCost,
+                currency: normalizedCurrency,
               },
             });
           } else if (!latestRelPlan) {
@@ -1419,6 +1483,7 @@ export async function acceptCaseTreatmentPlan(params: {
                   attemptUpdatedPlan.doctorOpinionNotes || attemptUpdatedPlan.diagnosis,
                 status: 'ACCEPTED',
                 totalEstimatedCost: effectiveCost,
+                currency: normalizedCurrency,
                 estimatedDuration: `${totalDays} days`,
                 estimatedHospitalStay: `${attemptUpdatedPlan.hospitalLosDays} days`,
                 estimatedRecovery: `${attemptUpdatedPlan.recoveryStayDays} days`,
@@ -1597,6 +1662,8 @@ export async function acceptCaseTreatmentPlan(params: {
     status: nextStatus,
     clinicalSteps: freshClinicalSteps,
     treatmentPlan: updatedPlan,
+    verificationCode,
+    verificationUrl: verificationCode ? `/verify/${verificationCode}` : null,
   });
 
   return { ok: true, data: snapshot };
@@ -2109,21 +2176,33 @@ export async function recordCaseFormC(params: {
     },
   });
 
+  const trimmedFrro = parsed.data.frroNumber?.trim() || '';
   if (prisma.formCRegistration?.updateMany) {
-    await prisma.formCRegistration.updateMany({
-      where: {
-        caseId: params.caseId,
-        bookingId: { not: null },
-        status: { in: ['PENDING_SUBMISSION', 'OVERDUE', 'SUBMITTED_TO_BOI'] },
-      },
-      data: {
-        status: 'SUBMITTED_TO_BOI',
-        submittedAt: new Date(submittedIso),
-        ...(parsed.data.frroNumber !== undefined
-          ? { formCApplicationNumber: parsed.data.frroNumber || null }
-          : {}),
-      },
-    });
+    if (trimmedFrro) {
+      await prisma.formCRegistration.updateMany({
+        where: {
+          caseId: params.caseId,
+          status: { in: ['PENDING_SUBMISSION', 'OVERDUE', 'SUBMITTED_TO_BOI'] },
+        },
+        data: {
+          status: 'SUBMITTED_TO_BOI',
+          submittedAt: new Date(submittedIso),
+          formCApplicationNumber: trimmedFrro,
+        },
+      });
+    } else {
+      await prisma.formCRegistration.updateMany({
+        where: {
+          caseId: params.caseId,
+          formCApplicationNumber: { not: null },
+          status: { in: ['PENDING_SUBMISSION', 'OVERDUE', 'SUBMITTED_TO_BOI'] },
+        },
+        data: {
+          status: 'SUBMITTED_TO_BOI',
+          submittedAt: new Date(submittedIso),
+        },
+      });
+    }
   }
 
   if (prisma.clinicalStep?.updateMany) {

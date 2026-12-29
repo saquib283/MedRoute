@@ -139,7 +139,17 @@ export default function HotelBookingsPage() {
         return;
       }
       if (nextStatus === 'CHECKED_IN') {
-        toast.success(t('checkInToast'));
+        if (json.data?.needsManualFormC) {
+          toast.warning(
+            "Guest checked in, but Form 'C' could not be auto-created (missing passport or linked case). Please register FRRO Form 'C' manually within 24 hours."
+          );
+        } else if (json.data?.formCSeeded) {
+          toast.success(
+            "Guest checked in. Draft FRRO Form 'C' created — verify visa number and submit within 24 hours."
+          );
+        } else {
+          toast.success(t('checkInToast'));
+        }
       } else {
         toast.success(
           t('movedToToast', { status: localizeEnumLabel(nextStatus, tEnums, 'status') })
@@ -463,16 +473,50 @@ export default function HotelBookingsPage() {
                             {t('checkOutAction')}
                           </Button>
                         )}
-                        {(b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && (
-                          <Link
-                            href={`/hotel/form-c/create?bookingId=${b.id}`}
-                            aria-label={`${t('registerFormCAction')} ${b.bookingNo}`}
-                            className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-800 whitespace-nowrap transition-colors"
-                          >
-                            <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                            <span>{t('registerFormCAction')}</span>
-                          </Link>
-                        )}
+                        {(b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && (() => {
+                          const stayWithLink = b as HotelStayRecord & {
+                            hasLinkedCase?: boolean;
+                            caseId?: string | null;
+                          };
+                          const isLinkedToCase =
+                            stayWithLink.hasLinkedCase === true || Boolean(stayWithLink.caseId);
+                          const hasOpenFormC = (b.formCRegistrations || []).some(
+                            (reg) =>
+                              reg.status === 'PENDING_SUBMISSION' || reg.status === 'OVERDUE'
+                          );
+                          if (hasOpenFormC) {
+                            return (
+                              <Link
+                                href="/hotel/form-c"
+                                aria-label={`View Form 'C' ${b.bookingNo}`}
+                                className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-primary-200 bg-primary-50/70 hover:bg-primary-100 text-xs font-medium text-primary-800 whitespace-nowrap transition-colors"
+                              >
+                                <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                                <span>View Form &apos;C&apos;</span>
+                              </Link>
+                            );
+                          }
+                          if (!isLinkedToCase) {
+                            return (
+                              <span
+                                title="Link this reservation to a medical travel case before registering Form 'C'."
+                                className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-surface-200 bg-surface-50 text-xs font-medium text-surface-500 whitespace-nowrap cursor-not-allowed"
+                              >
+                                No linked case
+                              </span>
+                            );
+                          }
+                          return (
+                            <Link
+                              href={`/hotel/form-c/create?bookingId=${b.id}`}
+                              aria-label={`${t('registerFormCAction')} ${b.bookingNo}`}
+                              className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-800 whitespace-nowrap transition-colors"
+                            >
+                              <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
+                              <span>{t('registerFormCAction')}</span>
+                            </Link>
+                          );
+                        })()}
                       </div>
                     </TableCell>
                   </TableRow>

@@ -12,12 +12,12 @@ import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { hashPassword } from '@/lib/auth/password';
 import { onboardPatient } from '@/lib/services/onboarding.service';
 import { formatPatientForViewer } from '@/lib/services/phi.service';
-import { paginationSchema } from '@/lib/validation/schemas';
+import { paginationSchema, registerSchema } from '@/lib/validation/schemas';
 import { z } from 'zod';
 
 const createUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8).max(128),
+  password: registerSchema.shape.password,
   fullName: z.string().min(1),
   role: z.enum(['PATIENT', 'MANAGER', 'ADMIN', 'DOCTOR', 'HOSPITAL', 'HOTEL']),
   hospitalId: z.string().nullable().optional(),
@@ -179,9 +179,15 @@ export async function POST(request: NextRequest) {
       if (!result.data.hospitalId) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'hospitalId is required for HOSPITAL portal accounts', 400);
       }
-      const hospital = await prisma.hospital.findUnique({ where: { id: result.data.hospitalId }, select: { id: true } });
+      const hospital = await prisma.hospital.findUnique({
+        where: { id: result.data.hospitalId },
+        select: { id: true, isActive: true },
+      });
       if (!hospital) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Hospital not found', 404);
+      }
+      if (!hospital.isActive) {
+        return apiError(ERROR_CODES.HOSPITAL_INACTIVE, 'Selected hospital is inactive', 400);
       }
     }
 
@@ -189,9 +195,15 @@ export async function POST(request: NextRequest) {
       if (!result.data.hotelId) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId is required for HOTEL portal accounts', 400);
       }
-      const hotel = await prisma.hotel.findUnique({ where: { id: result.data.hotelId }, select: { id: true } });
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: result.data.hotelId },
+        select: { id: true, isActive: true },
+      });
       if (!hotel) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+      }
+      if (!hotel.isActive) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Selected partner hotel is inactive', 400);
       }
     }
 
@@ -284,9 +296,17 @@ export async function PUT(request: NextRequest) {
       if (!targetHospitalId) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'hospitalId is required for HOSPITAL portal accounts', 400);
       }
-      const hospital = await prisma.hospital.findUnique({ where: { id: targetHospitalId }, select: { id: true } });
+      const hospital = await prisma.hospital.findUnique({
+        where: { id: targetHospitalId },
+        select: { id: true, isActive: true },
+      });
       if (!hospital) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Hospital not found', 404);
+      }
+      const isAssigningHospital =
+        targetHospitalId !== existingUser.hospitalId || existingUser.role !== 'HOSPITAL';
+      if (isAssigningHospital && !hospital.isActive) {
+        return apiError(ERROR_CODES.HOSPITAL_INACTIVE, 'Selected hospital is inactive', 400);
       }
       nextUpdateData.hospitalId = targetHospitalId;
     } else if (updateData.role !== undefined || updateData.hospitalId !== undefined) {
@@ -299,9 +319,17 @@ export async function PUT(request: NextRequest) {
       if (!targetHotelId) {
         return apiError(ERROR_CODES.BAD_REQUEST, 'hotelId is required for HOTEL portal accounts', 400);
       }
-      const hotel = await prisma.hotel.findUnique({ where: { id: targetHotelId }, select: { id: true } });
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: targetHotelId },
+        select: { id: true, isActive: true },
+      });
       if (!hotel) {
         return apiError(ERROR_CODES.NOT_FOUND, 'Partner hotel not found', 404);
+      }
+      const isAssigningHotel =
+        targetHotelId !== existingUser.hotelId || existingUser.role !== 'HOTEL';
+      if (isAssigningHotel && !hotel.isActive) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Selected partner hotel is inactive', 400);
       }
       nextUpdateData.hotelId = targetHotelId;
     } else if (updateData.role !== undefined || updateData.hotelId !== undefined) {
@@ -317,6 +345,8 @@ export async function PUT(request: NextRequest) {
       nextRole !== existingUser.role ||
       nextHospitalId !== existingUser.hospitalId ||
       nextHotelId !== existingUser.hotelId;
+    const shouldDeactivateDoctor =
+      nextUpdateData.isActive === false && existingUser.role === 'DOCTOR';
 
     const user = await prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
@@ -324,6 +354,13 @@ export async function PUT(request: NextRequest) {
         data: nextUpdateData,
         select: { id: true, email: true, fullName: true, role: true, hospitalId: true, hotelId: true, isActive: true },
       });
+
+      if (shouldDeactivateDoctor) {
+        await tx.doctor.updateMany({
+          where: { userId: id },
+          data: { isActive: false },
+        });
+      }
 
       if (shouldRevokeTokens) {
         await tx.refreshToken.updateMany({
@@ -392,16 +429,25 @@ export async function DELETE(request: NextRequest) {
       return apiError(ERROR_CODES.USER_NOT_FOUND, 'User not found', 404);
     }
 
-    // Soft delete
-    await prisma.user.update({
-      where: { id: userId },
-      data: { isActive: false },
-    });
+    // Soft delete (and cascade deactivation to linked Doctor profile)
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { isActive: false },
+      });
 
-    // Revoke tokens
-    await prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
+      if (existingUser.role === 'DOCTOR') {
+        await tx.doctor.updateMany({
+          where: { userId },
+          data: { isActive: false },
+        });
+      }
+
+      // Revoke tokens
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
 
     await createAuditLog({

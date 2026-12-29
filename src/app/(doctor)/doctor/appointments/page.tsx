@@ -21,6 +21,7 @@ import { LOCALE_META, normalizeLocale } from '@/i18n/config';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import { APPOINTMENT_MODES } from '@/lib/constants';
 import {
+  ALLOWED_APPOINTMENT_TRANSITIONS,
   formatConsultationScheduleDualTz,
   isGoogleMeetUrl,
   isSafeHttpUrl,
@@ -84,15 +85,6 @@ export default function DoctorAppointmentsPage() {
     tRef.current = t;
     tErrorsRef.current = tErrors;
   }, [t, tErrors]);
-
-  const statusOptions = useMemo(
-    () =>
-      STATUS_VALUES.map((value) => ({
-        value,
-        label: t(`statusOptions.${value}`),
-      })),
-    [t]
-  );
 
   const [filter, setFilter] = useState<FilterTab>('upcoming');
   const [searchQuery, setSearchQuery] = useState('');
@@ -304,6 +296,16 @@ export default function DoctorAppointmentsPage() {
         <div className="space-y-4">
           {filteredAppointments.map((appt) => {
             const targetCaseId = appt.case?.id || appt.caseId;
+            const allowedNext = ALLOWED_APPOINTMENT_TRANSITIONS[appt.status] ?? [];
+            const apptStatusOptions = STATUS_VALUES.filter(
+              (val) => val === appt.status || allowedNext.includes(val)
+            ).map((value) => ({
+              value,
+              label: t(`statusOptions.${value}`),
+            }));
+            const hasSelectableTransition = allowedNext.some((status) =>
+              (STATUS_VALUES as readonly string[]).includes(status)
+            );
             const isLocked =
               appt.status === 'COMPLETED' ||
               appt.status === 'CANCELLED' ||
@@ -396,8 +398,8 @@ export default function DoctorAppointmentsPage() {
                           if (isLocked || newStatus === appt.status) return;
                           setPendingStatusChange({ appt, newStatus });
                         }}
-                        options={statusOptions}
-                        disabled={isSaving || isLocked}
+                        options={apptStatusOptions}
+                        disabled={isSaving || isLocked || !hasSelectableTransition}
                       />
                     </div>
 

@@ -38,9 +38,20 @@ export async function GET(request: NextRequest) {
     }
     if (dateFrom || dateTo) {
       const createdAt: Record<string, Date> = {};
-      if (dateFrom) createdAt.gte = new Date(dateFrom);
-      if (dateTo) createdAt.lte = new Date(dateTo);
-      where.createdAt = createdAt;
+      if (dateFrom) {
+        const fromDate = new Date(dateFrom.trim());
+        if (!Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
+      }
+      if (dateTo) {
+        const trimmedDateTo = dateTo.trim();
+        const toDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDateTo)
+          ? new Date(`${trimmedDateTo}T23:59:59.999Z`)
+          : new Date(trimmedDateTo);
+        if (!Number.isNaN(toDate.getTime())) createdAt.lte = toDate;
+      }
+      if (Object.keys(createdAt).length > 0) {
+        where.createdAt = createdAt;
+      }
     }
 
     const [logs, total] = await Promise.all([

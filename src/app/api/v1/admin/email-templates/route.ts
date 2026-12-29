@@ -113,6 +113,13 @@ export async function POST(request: NextRequest) {
     // Check unique name
     const existing = await prisma.emailTemplate.findUnique({ where: { name: result.data.name } });
     if (existing) {
+      if (!existing.isActive) {
+        return apiError(
+          ERROR_CODES.CONFLICT,
+          'A deleted template with this name already exists. Please choose a different name or reactivate the existing template.',
+          409
+        );
+      }
       return apiError(ERROR_CODES.CONFLICT, 'A template with this name already exists', 409);
     }
 
@@ -237,6 +244,17 @@ export async function DELETE(request: NextRequest) {
     const existing = await prisma.emailTemplate.findUnique({ where: { id } });
     if (!existing) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Template not found', 404);
+    }
+
+    const queuedCampaignCount = await prisma.emailCampaign.count({
+      where: { templateId: id, status: 'QUEUED' },
+    });
+    if (queuedCampaignCount > 0) {
+      return apiError(
+        ERROR_CODES.CONFLICT,
+        `Cannot delete template while ${queuedCampaignCount} queued campaign(s) reference it. Cancel or process them first.`,
+        409
+      );
     }
 
     // Soft delete

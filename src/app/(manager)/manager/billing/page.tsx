@@ -203,7 +203,7 @@ function ManagerBillingContent() {
   const t = useTranslations('portals.manager.billing');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
-  const { convert, format } = useCurrency();
+  const { convert, formatExact, currentCurrency } = useCurrency();
 
   const [activeTab, setActiveTab] = useState<'bills' | 'invoices' | 'claims'>('bills');
 
@@ -582,21 +582,38 @@ function ManagerBillingContent() {
     }
   };
 
-  // FIX C2: convert(amount, target='INR', source=bill.currency)
+  // Avoid double FX roundtrip / markup inflation when source currency matches viewer currency
   const metrics = useMemo(() => {
     const activeBills = bills.filter((b) => b.status !== 'CANCELLED');
-    const totalRevINR = activeBills.reduce(
-      (acc, b) => acc + convert(Number(b.totalAmount) || 0, 'INR', b.currency || 'USD'),
-      0
+    const round2 = (n: number) => Math.round((n + 1e-9) * 100) / 100;
+    const totalRev = round2(
+      activeBills.reduce(
+        (acc, b) =>
+          acc +
+          convert(
+            Number(b.totalAmount) || 0,
+            currentCurrency,
+            (b.currency || 'USD').toUpperCase()
+          ),
+        0
+      )
     );
-    const paidRevINR = activeBills.reduce(
-      (acc, b) => acc + convert(Number(b.paidAmount) || 0, 'INR', b.currency || 'USD'),
-      0
+    const paidRev = round2(
+      activeBills.reduce(
+        (acc, b) =>
+          acc +
+          convert(
+            Number(b.paidAmount) || 0,
+            currentCurrency,
+            (b.currency || 'USD').toUpperCase()
+          ),
+        0
+      )
     );
     const pendingCount = bills.filter((b) => b.status === 'PENDING').length;
     const partialCount = bills.filter((b) => b.status === 'PARTIALLY_PAID').length;
-    return { totalRevINR, paidRevINR, pendingCount, partialCount };
-  }, [bills, convert]);
+    return { totalRev, paidRev, pendingCount, partialCount };
+  }, [bills, convert, currentCurrency]);
 
   const filteredBills = useMemo(() => {
     return bills.filter((b) => {
@@ -715,7 +732,7 @@ function ManagerBillingContent() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiTotalInvoiced')}</p>
             <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
-              {format(metrics.totalRevINR)}
+              {formatExact(metrics.totalRev, currentCurrency)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiActiveSub')}</p>
           </div>
@@ -728,7 +745,7 @@ function ManagerBillingContent() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">{t('kpiPaidAmount')}</p>
             <p className="text-2xl sm:text-3xl font-bold tracking-[-0.025em] tabular-nums text-surface-900 mt-1.5">
-              {format(metrics.paidRevINR)}
+              {formatExact(metrics.paidRev, currentCurrency)}
             </p>
             <p className="text-xs text-surface-500 mt-1">{t('kpiPaidSub')}</p>
           </div>

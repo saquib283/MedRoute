@@ -137,11 +137,13 @@ export default function PatientProfilePage() {
   );
 
   const bloodGroupOptions: SelectOption[] = useMemo(
-    () =>
-      BLOOD_GROUP_CODES.map((code) => ({
+    () => [
+      { value: '', label: t('bloodGroupPlaceholder') },
+      ...BLOOD_GROUP_CODES.map((code) => ({
         value: code,
         label: t(`bloodGroups.${code}`),
       })),
+    ],
     [t]
   );
 
@@ -420,12 +422,16 @@ export default function PatientProfilePage() {
   );
 
   const languageOptions: SelectOption[] = useMemo(() => {
+    const emptyOption: SelectOption = {
+      value: '',
+      label: t('preferredCareLanguagePlaceholder'),
+    };
     const base = COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang }));
     if (primaryLanguage && !COMMON_LANGUAGES.includes(primaryLanguage as (typeof COMMON_LANGUAGES)[number])) {
-      return [{ value: primaryLanguage, label: primaryLanguage }, ...base];
+      return [emptyOption, { value: primaryLanguage, label: primaryLanguage }, ...base];
     }
-    return base;
-  }, [primaryLanguage]);
+    return [emptyOption, ...base];
+  }, [primaryLanguage, t]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -443,19 +449,17 @@ export default function PatientProfilePage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          bloodGroup: bloodGroup || undefined,
-          primaryLanguage: primaryLanguage.trim() || undefined,
+          bloodGroup: bloodGroup || null,
+          primaryLanguage: primaryLanguage.trim() || null,
           passportExpiry: passportExpiry.trim() ? passportExpiry.trim() : null,
-          ...(hasEmergencyContact
+          emergencyContact: hasEmergencyContact
             ? {
-                emergencyContact: {
-                  name: emergencyName.trim(),
-                  countryCode: emergencyCountryCode,
-                  phone: emergencyPhone.trim(),
-                  relation: emergencyRelation.trim(),
-                },
+                name: emergencyName.trim(),
+                countryCode: emergencyCountryCode,
+                phone: emergencyPhone.trim(),
+                relation: emergencyRelation.trim(),
               }
-            : {}),
+            : null,
           allergies,
           medications,
           surgeries,
