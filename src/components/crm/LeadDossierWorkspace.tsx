@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { Card } from '@/components/ui/Card';
+import { getInitials } from '@/components/chat/ChatPrimitives';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
@@ -50,16 +50,23 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
+  ArrowUpRight,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
+  Clock,
   ExternalLink,
+  FileCheck2,
   FileText,
+  History,
   Mail,
   MessageCircle,
   Phone,
   Plus,
   Receipt,
+  ShieldCheck,
   Sparkles,
   UserCheck,
   UserPlus,
@@ -155,6 +162,54 @@ const KNOWN_ACTIVITY_TYPES = new Set([
   'STATUS_CHANGE',
   'CONVERSION',
 ]);
+
+function getActivityMeta(activityType: string): {
+  Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  nodeClass: string;
+} {
+  switch (activityType) {
+    case 'WHATSAPP':
+      return {
+        Icon: MessageCircle,
+        nodeClass: 'bg-success-50 text-success-700 border-success-200',
+      };
+    case 'PHONE_CALL':
+      return {
+        Icon: Phone,
+        nodeClass: 'bg-info-50 text-info-700 border-info-200',
+      };
+    case 'EMAIL':
+      return {
+        Icon: Mail,
+        nodeClass: 'bg-surface-100 text-surface-700 border-surface-200',
+      };
+    case 'QUOTE_ESTIMATE':
+      return {
+        Icon: Receipt,
+        nodeClass: 'bg-primary-50 text-primary-700 border-primary-200',
+      };
+    case 'FOLLOW_UP_SCHEDULED':
+      return {
+        Icon: CalendarClock,
+        nodeClass: 'bg-warning-50 text-warning-700 border-warning-200',
+      };
+    case 'CONVERSION':
+      return {
+        Icon: CheckCircle2,
+        nodeClass: 'bg-success-50 text-success-700 border-success-200',
+      };
+    case 'STATUS_CHANGE':
+      return {
+        Icon: ArrowRightLeft,
+        nodeClass: 'bg-surface-100 text-surface-600 border-surface-200',
+      };
+    default:
+      return {
+        Icon: FileText,
+        nodeClass: 'bg-surface-100 text-surface-600 border-surface-200',
+      };
+  }
+}
 
 export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWorkspaceProps) {
   const locale = useLocale();
@@ -679,51 +734,153 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
   if (loading) {
     return (
-      <Card className="py-20 text-center">
-        <div className="inline-flex items-center gap-2.5 text-xs text-surface-500">
-          <div
-            role="status"
-            className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"
-          >
-            <span className="sr-only">{t('dossier.loading')}</span>
+      <div className="space-y-4 animate-pulse" aria-busy="true">
+        <span className="sr-only" role="status">
+          {t('dossier.loading')}
+        </span>
+
+        {/* Header Skeleton */}
+        <div className="pb-4 border-b border-surface-200 space-y-3">
+          <div className="h-4 w-28 rounded bg-surface-200/80" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-full bg-surface-200/80 shrink-0" />
+              <div className="space-y-2">
+                <div className="h-6 w-52 rounded bg-surface-200" />
+                <div className="h-3.5 w-64 rounded bg-surface-200/70" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-10 w-32 rounded-md bg-surface-200/70" />
+              <div className="h-10 w-44 rounded-md bg-surface-200" />
+            </div>
           </div>
-          <span>{t('dossier.loading')}</span>
+          <div className="flex gap-2">
+            <div className="h-6 w-24 rounded-md bg-surface-200/70" />
+            <div className="h-6 w-32 rounded-md bg-surface-200/70" />
+            <div className="h-6 w-24 rounded-md bg-surface-200/70" />
+          </div>
         </div>
-      </Card>
+
+        {/* 2-Column Skeleton */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="rounded-xl border border-surface-200 bg-white overflow-hidden">
+              <div className="h-12 px-5 border-b border-surface-150 flex items-center">
+                <div className="h-4 w-48 rounded bg-surface-200" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 border-b border-surface-150 bg-surface-50/40">
+                <div className="p-4 space-y-2">
+                  <div className="h-3 w-12 rounded bg-surface-200/70" />
+                  <div className="h-4 w-36 rounded bg-surface-200" />
+                </div>
+                <div className="p-4 space-y-2">
+                  <div className="h-3 w-12 rounded bg-surface-200/70" />
+                  <div className="h-4 w-32 rounded bg-surface-200" />
+                </div>
+                <div className="p-4 space-y-2">
+                  <div className="h-3 w-16 rounded bg-surface-200/70" />
+                  <div className="h-4 w-32 rounded bg-surface-200" />
+                </div>
+              </div>
+              <div className="p-5 space-y-3">
+                <div className="h-3 w-36 rounded bg-surface-200/70" />
+                <div className="h-4 w-3/4 rounded bg-surface-200" />
+                <div className="flex gap-2 pt-2">
+                  <div className="h-6 w-28 rounded-md bg-surface-200/70" />
+                  <div className="h-6 w-28 rounded-md bg-surface-200/70" />
+                </div>
+              </div>
+            </div>
+            <div className="rounded-xl border border-surface-200 bg-white h-20" />
+            <div className="rounded-xl border border-surface-200 bg-white h-40" />
+          </div>
+          <div className="lg:col-span-1 rounded-xl border border-surface-200 bg-white h-96" />
+        </div>
+      </div>
     );
   }
 
   if (loadError || !lead) {
     return (
-      <Card className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-danger-700">{loadError || t('dossier.notFound')}</p>
+      <div className="rounded-xl border border-surface-200 bg-white p-10 text-center space-y-4 shadow-2xs">
+        <div className="w-10 h-10 mx-auto rounded-full bg-danger-50 text-danger-600 flex items-center justify-center border border-danger-200">
+          <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+        </div>
+        <p className="text-sm font-medium text-surface-900">{loadError || t('dossier.notFound')}</p>
         <Link
           href={backHref}
-          className="inline-flex items-center gap-2 min-h-11 px-4 rounded-md bg-white border border-surface-400 text-xs font-medium text-surface-700 hover:bg-surface-50"
+          className="inline-flex items-center gap-2 min-h-10 px-4 rounded-md bg-white border border-surface-300 hover:border-surface-400 text-xs font-medium text-surface-700 hover:bg-surface-50 transition-colors"
         >
           <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
           <span>{t('dossier.backToLeadsPipeline')}</span>
         </Link>
-      </Card>
+      </div>
     );
   }
 
   const isLockedConverted = lead.status === 'CONVERTED';
+  const hasPreliminaryQuote =
+    lead.preliminaryQuoteUsd !== null &&
+    lead.preliminaryQuoteUsd !== undefined &&
+    String(lead.preliminaryQuoteUsd).trim() !== '';
+  const whatsappDisplay = lead.whatsappNumber || lead.phone || null;
 
   return (
     <div className="space-y-5">
-      {/* ─── Dossier Header ─────────────────────────────────────────── */}
-      <div className="pb-5 border-b border-surface-200 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href={backHref}
-            className="inline-flex items-center gap-1.5 min-h-11 px-2 -ms-2 rounded-md text-[13px] font-medium text-surface-600 hover:text-surface-900 hover:bg-surface-100 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4 rtl-flip" aria-hidden="true" />
-            <span>{t('dossier.backToPipeline')}</span>
-          </Link>
+      {/* ─── Compact Unified Dossier Header ─────────────────────────── */}
+      <header className="pb-4 border-b border-surface-200 space-y-3">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1.5 py-1 pe-2 -ms-1 rounded-md text-xs font-medium text-surface-500 hover:text-surface-900 hover:bg-surface-100/80 transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+          <span>{t('dossier.backToPipeline')}</span>
+        </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Identity + Actions on a single horizontal baseline */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div
+              className="w-11 h-11 rounded-full bg-primary-50 text-primary-800 border border-primary-200/90 flex items-center justify-center text-sm font-semibold tracking-tight shrink-0"
+              aria-hidden="true"
+            >
+              {getInitials(lead.fullName)}
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-[-0.025em] leading-[1.15] text-surface-900 truncate">
+                  {lead.fullName}
+                </h1>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-100 border border-surface-200/90 font-mono text-xs font-medium text-surface-600 tabular-nums shrink-0">
+                  {lead.referenceNo}
+                </span>
+              </div>
+
+              <p className="text-[13px] text-surface-600 truncate">
+                {[
+                  `${lead.nationality}${
+                    lead.countryOfResidence
+                      ? ` ${t('dossier.residesIn', { country: lead.countryOfResidence })}`
+                      : ''
+                  }`,
+                  lead.preferredLanguage
+                    ? t('dossier.languageMeta', {
+                        language: getLanguageLabel(lead.preferredLanguage),
+                      })
+                    : null,
+                  lead.assignedManager
+                    ? t('dossier.coordinatorMeta', { name: lead.assignedManager.fullName })
+                    : t('dossier.unassignedPool'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!lead.assignedManagerId && !isLockedConverted && lead.status !== 'LOST' && (
               <Button
                 type="button"
@@ -742,18 +899,18 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 rounded-md bg-white hover:bg-success-50 text-success-800 text-[13px] font-medium border border-success-300 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-md bg-white hover:bg-success-50 text-success-800 text-[13px] font-medium border border-surface-300 hover:border-success-300 shadow-2xs transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-success-600" aria-hidden="true" />
                 <span>{t('dossier.openWhatsApp')}</span>
-                <ExternalLink className="w-3.5 h-3.5 text-success-600/80" aria-hidden="true" />
+                <ExternalLink className="w-3.5 h-3.5 text-success-600/75" aria-hidden="true" />
               </a>
             )}
 
             {isLockedConverted && lead.convertedCaseId ? (
               <Link
                 href={`${caseBasePath}/${lead.convertedCaseId}`}
-                className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-[13px] font-medium border border-primary-700/20 shadow-2xs transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-[13px] font-medium border border-primary-700/20 shadow-2xs transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                 <span>{t('dossier.viewConvertedCase')}</span>
@@ -763,6 +920,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 <Button
                   type="button"
                   size="sm"
+                  className="px-4"
                   onClick={() => {
                     setConvertInitialMode('NEW_PATIENT');
                     setPreselectedPatientId(undefined);
@@ -777,97 +935,91 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-baseline gap-2.5">
-              <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
-                {lead.fullName}
-              </h1>
-              <span className="font-mono text-xs text-surface-500 tabular-nums">
-                {lead.referenceNo}
-              </span>
-            </div>
-
-            <p className="text-[13px] text-surface-600">
-              {lead.nationality}
-              {lead.countryOfResidence
-                ? ` ${t('dossier.residesIn', { country: lead.countryOfResidence })}`
-                : ''}
-              {lead.preferredLanguage
-                ? ` · ${t('dossier.languageMeta', { language: getLanguageLabel(lead.preferredLanguage) })}`
-                : ''}
-              {lead.assignedManager
-                ? ` · ${t('dossier.coordinatorMeta', { name: lead.assignedManager.fullName })}`
-                : ` · ${t('dossier.unassignedPool')}`}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <LeadStatusBadge status={lead.status} />
-              <LeadTemperatureBadge temperature={lead.temperature} score={lead.leadScore} />
-              <LeadSlaBadge
-                firstResponseDueAt={lead.firstResponseDueAt}
-                firstRespondedAt={lead.firstRespondedAt}
-                status={lead.status}
-                slaState={lead.slaState}
-                nowMs={nowMs}
-              />
-            </div>
-          </div>
+        {/* Status Strip + Contextual Score Breakdown Trigger */}
+        <div className="flex flex-wrap items-center gap-2">
+          <LeadStatusBadge status={lead.status} />
+          <LeadTemperatureBadge temperature={lead.temperature} score={lead.leadScore} />
+          <LeadSlaBadge
+            firstResponseDueAt={lead.firstResponseDueAt}
+            firstRespondedAt={lead.firstRespondedAt}
+            status={lead.status}
+            slaState={lead.slaState}
+            nowMs={nowMs}
+          />
 
           {lead.scoreBreakdown && lead.scoreBreakdown.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showScoreBreakdown}
-              onClick={() => setShowScoreBreakdown((prev) => !prev)}
-              className="self-start md:self-end inline-flex items-center gap-1.5 min-h-11 px-3 rounded-md bg-white border border-surface-300 hover:border-surface-400 hover:bg-surface-50 text-xs font-medium text-surface-700 transition-colors shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-              <span>
-                {showScoreBreakdown ? t('dossier.hideScoreBreakdown') : t('dossier.scoreBreakdown')}
-              </span>
-            </button>
+            <>
+              <span className="h-4 w-px bg-surface-200 hidden sm:inline-block" aria-hidden="true" />
+              <button
+                type="button"
+                aria-expanded={showScoreBreakdown}
+                onClick={() => setShowScoreBreakdown((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 min-h-8 px-2.5 py-1 rounded-md text-xs font-medium text-surface-600 hover:text-primary-800 hover:bg-surface-100 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+                <span>
+                  {showScoreBreakdown
+                    ? t('dossier.hideScoreBreakdown')
+                    : t('dossier.scoreBreakdown')}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-surface-400 transition-transform duration-150 ${
+                    showScoreBreakdown ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            </>
           )}
         </div>
 
         {showScoreBreakdown && lead.scoreBreakdown && (
-          <div className="p-3.5 rounded-lg bg-surface-50 border border-surface-200">
-            <p className="text-xs font-semibold text-surface-800 mb-2">
+          <div className="px-4 py-3 rounded-xl bg-surface-50 border border-surface-200/90 space-y-2">
+            <p className="text-xs font-semibold text-surface-700 tabular-nums">
               {t('dossier.scoreBreakdownHeading', { score: lead.leadScore })}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {lead.scoreBreakdown.map((item) => (
-                <Badge key={item} variant="default" size="sm">
+                <span
+                  key={item}
+                  className="inline-flex items-center px-2.5 py-1 rounded-md bg-white border border-surface-200 text-xs font-medium text-surface-700"
+                >
                   {item}
-                </Badge>
+                </span>
               ))}
             </div>
           </div>
         )}
-      </div>
+      </header>
 
       {/* ─── Duplicate Detection Banner ─────────────────────────────── */}
       {(duplicatePatients.length > 0 || duplicateLeads.length > 0) && (
-        <Card className="border-warning-300 bg-warning-50/40 p-4 space-y-3">
+        <section
+          aria-label={t('dossier.duplicateTitle')}
+          className="rounded-xl border border-warning-300 bg-warning-50/50 p-4 space-y-3"
+        >
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="w-8 h-8 rounded-full bg-warning-100 text-warning-700 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+            </div>
             <div>
-              <h2 className="text-[15px] font-semibold text-warning-900">
+              <h2 className="text-sm font-semibold text-warning-900">
                 {t('dossier.duplicateTitle')}
               </h2>
-              <p className="text-xs text-warning-800 mt-0.5">
+              <p className="text-xs text-warning-800 mt-0.5 leading-relaxed">
                 {t('dossier.duplicateDesc')}
               </p>
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="divide-y divide-warning-200/80 rounded-lg border border-warning-200/90 bg-white overflow-hidden">
             {duplicatePatients.map((pat) => (
               <div
                 key={`pat-${pat.id}`}
-                className="p-3 rounded-md bg-white border border-warning-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="text-xs">
-                  <div className="flex items-center gap-2">
+                <div className="text-xs min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="primary" size="sm">
                       {t('dossier.existingPatientBadge')}
                     </Badge>
@@ -876,21 +1028,18 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       ({localizeEnumLabel(pat.status, tEnums, 'status')})
                     </span>
                   </div>
-                  <p className="text-surface-600 mt-1">
-                    {[
-                      pat.maskedEmail,
-                      pat.maskedPhone,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}{' '}
-                    · {t('dossier.matchedByLabel', { fields: formatMatchedBy(pat.matchedBy) })}
+                  <p className="text-surface-600 mt-1 tabular-nums">
+                    {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
+                    {t('dossier.matchedByLabel', { fields: formatMatchedBy(pat.matchedBy) })}
                   </p>
                 </div>
 
                 {!isLockedConverted && lead.status !== 'LOST' && (
                   <Button
                     type="button"
+                    variant="secondary"
                     size="sm"
+                    className="border-warning-400 text-warning-900 hover:bg-warning-50 shrink-0"
                     onClick={() => {
                       setConvertInitialMode('EXISTING_PATIENT');
                       setPreselectedPatientId(pat.id);
@@ -906,18 +1055,20 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             {duplicateLeads.map((dupLead) => (
               <div
                 key={`lead-${dupLead.id}`}
-                className="p-3 rounded-md bg-white border border-warning-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="text-xs">
-                  <div className="flex items-center gap-2">
+                <div className="text-xs min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="warning" size="sm">
                       {t('dossier.relatedLeadBadge')}
                     </Badge>
-                    <span className="font-mono text-surface-600">{dupLead.referenceNo}</span>
+                    <span className="font-mono text-surface-600 tabular-nums">
+                      {dupLead.referenceNo}
+                    </span>
                     <span className="font-semibold text-surface-900">{dupLead.fullName}</span>
                     <span className="text-surface-500">({getStatusLabel(dupLead.status)})</span>
                   </div>
-                  <p className="text-surface-600 mt-1">
+                  <p className="text-surface-600 mt-1 tabular-nums">
                     {[dupLead.maskedEmail, dupLead.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
                     {t('dossier.matchedByLabel', { fields: formatMatchedBy(dupLead.matchedBy) })}
                   </p>
@@ -925,24 +1076,24 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
 
                 <Link
                   href={`${basePath}/${dupLead.id}`}
-                  className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-white border border-surface-400 hover:bg-surface-50 text-xs font-medium text-surface-700 shrink-0"
+                  className="inline-flex items-center justify-center min-h-10 px-3.5 rounded-md bg-white border border-surface-300 hover:border-surface-400 hover:bg-surface-50 text-xs font-medium text-surface-700 shrink-0 transition-colors"
                 >
                   {t('dossier.openLead')}
                 </Link>
               </div>
             ))}
           </div>
-        </Card>
+        </section>
       )}
 
-      {/* ─── Main 2/3 + 1/3 Dossier Grid ────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Left Column: Intake Summary + Composer + Activity Timeline */}
-        <div className="lg:col-span-2 space-y-5">
-          {/* Contact & Clinical Summary (Hairline-First, zero nested boxes) */}
-          <Card padding="none" className="overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-surface-200 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
+      {/* ─── Main 2/3 + 1/3 Dossier Workspace ───────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        {/* Left Column: Intake Profile + Log Contact + Timeline */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Patient Inquiry & Intake Profile Sheet */}
+          <section className="rounded-xl border border-surface-200 bg-white overflow-hidden shadow-2xs">
+            <div className="px-5 py-3.5 border-b border-surface-150 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-surface-900">
                 {t('dossier.intakeProfileTitle')}
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -957,100 +1108,170 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               </div>
             </div>
 
-            {/* Direct Contact Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 border-b border-surface-200 text-xs">
-              <div className="bg-surface-50/70 px-5 py-3 min-w-0">
-                <p className="text-surface-500 font-medium flex items-center gap-1.5">
+            {/* Direct Contact Row (hairline divided, all channels actionable) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-surface-150 bg-surface-50/45">
+              <div className="px-5 py-3 min-w-0 border-b sm:border-b-0 sm:border-e border-surface-150">
+                <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
                   <span>{t('dossier.emailLabel')}</span>
                 </p>
                 {lead.email ? (
                   <a
                     href={`mailto:${lead.email}`}
-                    className="block text-[13px] font-medium text-primary-700 hover:text-primary-800 mt-1 truncate"
                     title={lead.email}
+                    className="block text-[13.5px] font-medium text-primary-700 hover:text-primary-800 hover:underline underline-offset-2 mt-1 truncate transition-colors"
                   >
                     {lead.email}
                   </a>
                 ) : (
-                  <p className="text-[13px] text-surface-500 mt-1">—</p>
+                  <p className="text-[13.5px] text-surface-400 mt-1">—</p>
                 )}
               </div>
-              <div className="bg-surface-50/70 px-5 py-3 min-w-0">
-                <p className="text-surface-500 font-medium flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+
+              <div className="px-5 py-3 min-w-0 border-b sm:border-b-0 sm:border-e border-surface-150">
+                <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
                   <span>{t('dossier.phoneLabel')}</span>
                 </p>
                 {lead.phone ? (
                   <a
                     href={`tel:${lead.phone}`}
-                    className="block text-[13px] font-medium text-surface-900 hover:text-primary-700 mt-1 tabular-nums truncate"
+                    className="block text-[13.5px] font-medium text-surface-900 hover:text-primary-700 hover:underline underline-offset-2 mt-1 tabular-nums truncate transition-colors"
                   >
                     {lead.phone}
                   </a>
                 ) : (
-                  <p className="text-[13px] text-surface-500 mt-1">—</p>
+                  <p className="text-[13.5px] text-surface-400 mt-1">—</p>
                 )}
               </div>
-              <div className="bg-surface-50/70 px-5 py-3 min-w-0">
-                <p className="text-surface-500 font-medium flex items-center gap-1.5">
+
+              <div className="px-5 py-3 min-w-0">
+                <p className="text-xs font-medium text-surface-500 flex items-center gap-1.5">
                   <MessageCircle className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
                   <span>{t('dossier.whatsappLabel')}</span>
                 </p>
-                <p className="text-[13px] font-medium text-surface-900 mt-1 tabular-nums truncate">
-                  {lead.whatsappNumber || lead.phone || '—'}
-                </p>
+                {whatsappDisplay && whatsappHref ? (
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 max-w-full text-[13.5px] font-medium text-success-800 hover:text-success-900 hover:underline underline-offset-2 mt-1 tabular-nums transition-colors"
+                  >
+                    <span className="truncate">{whatsappDisplay}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-success-600/80 shrink-0" aria-hidden="true" />
+                  </a>
+                ) : whatsappDisplay ? (
+                  <a
+                    href={`tel:${whatsappDisplay}`}
+                    className="block text-[13.5px] font-medium text-surface-900 hover:text-primary-700 mt-1 tabular-nums truncate transition-colors"
+                  >
+                    {whatsappDisplay}
+                  </a>
+                ) : (
+                  <p className="text-[13.5px] text-surface-400 mt-1">—</p>
+                )}
               </div>
             </div>
 
-            {/* Commercial & Timestamp Ledger Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-surface-200 border-b border-surface-200 text-xs">
-              <div className="bg-white px-5 py-3">
-                <p className="text-surface-500 font-medium">{t('dossier.declaredBudgetLabel')}</p>
-                <p className="text-sm font-semibold text-surface-900 mt-0.5 tabular-nums">
+            {/* Commercial & Created Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-surface-150">
+              <div className="px-5 py-3 border-b sm:border-b-0 sm:border-e border-surface-150">
+                <p className="text-xs font-medium text-surface-500">
+                  {t('dossier.declaredBudgetLabel')}
+                </p>
+                <p
+                  className={`text-sm mt-1 tabular-nums ${
+                    lead.estimatedBudgetUsd !== null &&
+                    lead.estimatedBudgetUsd !== undefined &&
+                    String(lead.estimatedBudgetUsd).trim() !== ''
+                      ? 'font-semibold text-surface-900'
+                      : 'text-surface-400'
+                  }`}
+                >
                   {formatCurrencyUsd(lead.estimatedBudgetUsd, intlTag)}
                 </p>
               </div>
-              <div className="bg-white px-5 py-3">
-                <p className="text-surface-500 font-medium">{t('dossier.preliminaryQuoteLabel')}</p>
-                <p className="text-sm font-semibold text-primary-700 mt-0.5 tabular-nums">
+
+              <div className="px-5 py-3 border-b sm:border-b-0 sm:border-e border-surface-150">
+                <p className="text-xs font-medium text-surface-500">
+                  {t('dossier.preliminaryQuoteLabel')}
+                </p>
+                <p
+                  className={`text-sm mt-1 tabular-nums ${
+                    hasPreliminaryQuote ? 'font-semibold text-primary-700' : 'text-surface-400'
+                  }`}
+                >
                   {formatCurrencyUsd(lead.preliminaryQuoteUsd, intlTag)}
                 </p>
               </div>
-              <div className="bg-white px-5 py-3">
-                <p className="text-surface-500 font-medium">{t('dossier.createdLabel')}</p>
-                <p className="text-sm font-medium text-surface-800 mt-0.5 tabular-nums">
+
+              <div className="px-5 py-3">
+                <p className="text-xs font-medium text-surface-500">{t('dossier.createdLabel')}</p>
+                <p className="text-sm font-medium text-surface-800 mt-1 tabular-nums">
                   {formatDateTimeShort(lead.createdAt, locale)}
                 </p>
               </div>
             </div>
 
-            {/* Open Medical Condition Summary */}
-            <div className="px-5 py-4 space-y-3">
-              <p className="text-xs font-medium text-surface-500">
-                {t('dossier.conditionSummaryLabel')}
-              </p>
-              <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-wrap max-w-prose">
-                {lead.medicalCondition}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge variant={lead.hasDiagnosticReports ? 'success' : 'default'} size="sm">
-                    {lead.hasDiagnosticReports
-                      ? t('dossier.diagnosticsReady')
-                      : t('dossier.diagnosticsPending')}
-                  </Badge>
-                  <Badge variant={lead.passportReady ? 'success' : 'default'} size="sm">
-                    {lead.passportReady
-                      ? t('dossier.passportReady')
-                      : t('dossier.passportPending')}
-                  </Badge>
+            {/* Clinical Summary & Readiness Row */}
+            <div className="px-5 py-4 space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-surface-500">
+                  {t('dossier.conditionSummaryLabel')}
+                </p>
+                <p className="text-sm text-surface-800 leading-[1.6] whitespace-pre-wrap max-w-prose">
+                  {lead.medicalCondition}
+                </p>
+              </div>
+
+              <div className="pt-3.5 border-t border-surface-150 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium ${
+                      lead.hasDiagnosticReports
+                        ? 'bg-success-50 text-success-800 border-success-200'
+                        : 'bg-surface-50 text-surface-600 border-surface-200'
+                    }`}
+                  >
+                    {lead.hasDiagnosticReports ? (
+                      <FileCheck2 className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lead.hasDiagnosticReports
+                        ? t('dossier.diagnosticsReady')
+                        : t('dossier.diagnosticsPending')}
+                    </span>
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium ${
+                      lead.passportReady
+                        ? 'bg-success-50 text-success-800 border-success-200'
+                        : 'bg-surface-50 text-surface-600 border-surface-200'
+                    }`}
+                  >
+                    {lead.passportReady ? (
+                      <ShieldCheck className="w-3.5 h-3.5 text-success-600 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lead.passportReady
+                        ? t('dossier.passportReady')
+                        : t('dossier.passportPending')}
+                    </span>
+                  </span>
+
                   {lead.preferredTravelWindow && (
-                    <Badge variant="info" size="sm">
-                      {getTravelWindowLabel(lead.preferredTravelWindow)}
-                    </Badge>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-info-50 text-info-800 border-info-200 text-xs font-medium">
+                      <Calendar className="w-3.5 h-3.5 text-info-600 shrink-0" aria-hidden="true" />
+                      <span>{getTravelWindowLabel(lead.preferredTravelWindow)}</span>
+                    </span>
                   )}
                 </div>
+
                 {(lead.utmSource || lead.utmMedium || lead.utmCampaign) && (
                   <p className="text-xs text-surface-500 font-mono truncate max-w-full">
                     {t('dossier.utmAttribution', {
@@ -1062,25 +1283,30 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 )}
               </div>
             </div>
-          </Card>
+          </section>
 
-          {/* Activity & Touchpoint Composer */}
-          <Card padding="none">
-            <div className="px-5 py-3.5 border-b border-surface-200 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+          {/* Activity & Touchpoint Composer (demoted trigger keeps single primary CTA) */}
+          <section className="rounded-xl border border-surface-200 bg-white overflow-hidden shadow-2xs">
+            <div
+              className={`px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                isComposerOpen ? 'border-b border-surface-150 bg-surface-50/40' : ''
+              }`}
+            >
               <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-surface-900">
                   {t('dossier.composerTitle')}
                 </h2>
-                <p className="text-[13px] text-surface-500 mt-0.5">
+                <p className="text-xs text-surface-500 mt-0.5 leading-relaxed">
                   {t('dossier.composerSubtitle')}
                 </p>
               </div>
               <Button
                 type="button"
                 size="sm"
-                variant={isComposerOpen ? 'secondary' : 'primary'}
+                variant="secondary"
                 aria-expanded={isComposerOpen}
                 onClick={() => setIsComposerOpen((prev) => !prev)}
+                className="shrink-0"
               >
                 {isComposerOpen ? (
                   <>
@@ -1097,7 +1323,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
             </div>
 
             {isComposerOpen && (
-              <form onSubmit={handleLogActivity} className="p-5 space-y-4 bg-surface-50/40">
+              <form onSubmit={handleLogActivity} className="p-5 space-y-4 bg-surface-50/35">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {COMPOSER_TYPES.map((item) => {
                     const Icon = item.Icon;
@@ -1107,13 +1333,18 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         key={item.value}
                         type="button"
                         onClick={() => setActivityType(item.value)}
-                        className={`min-h-11 px-3 rounded-md border text-xs font-medium flex items-center gap-2 transition-colors ${
+                        className={`min-h-10 px-3 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors ${
                           active
-                            ? 'bg-primary-50 border-primary-300 text-primary-900'
-                            : 'bg-white border-surface-200 text-surface-700 hover:bg-surface-50'
+                            ? 'bg-primary-50 border-primary-400 text-primary-900 shadow-2xs'
+                            : 'bg-white border-surface-200 text-surface-700 hover:border-surface-300 hover:bg-surface-50'
                         }`}
                       >
-                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <Icon
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            active ? 'text-primary-700' : 'text-surface-500'
+                          }`}
+                          aria-hidden="true"
+                        />
                         <span className="truncate">{t(item.labelKey)}</span>
                       </button>
                     );
@@ -1129,7 +1360,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                           key={tplKey}
                           type="button"
                           onClick={() => setActivitySummary(tplText)}
-                          className="inline-flex items-center min-h-11 px-2.5 py-1 rounded-md bg-surface-100 hover:bg-surface-200 text-xs font-medium text-surface-700 transition-colors"
+                          className="inline-flex items-center min-h-9 px-3 py-1 rounded-full bg-white hover:bg-primary-50 border border-surface-200 hover:border-primary-200 text-xs font-medium text-surface-700 hover:text-primary-800 transition-colors"
                         >
                           + {tplText}
                         </button>
@@ -1157,10 +1388,13 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     value={activityDueAt}
                     onChange={(val) => setActivityDueAt(val)}
                   />
+                  <div />
+                </div>
 
+                <div className="pt-3 border-t border-surface-150 flex flex-wrap items-center justify-between gap-3">
                   {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
                   !lead.firstRespondedAt ? (
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-10 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={markResponded}
@@ -1170,141 +1404,177 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       <span>{t('dossier.markSlaResponded')}</span>
                     </label>
                   ) : (
-                    <div className="flex justify-end">
-                      <Button type="submit" isLoading={loggingActivity} className="w-full sm:w-auto">
-                        {t('dossier.logTouchpointBtn')}
-                      </Button>
-                    </div>
+                    <span />
                   )}
-                </div>
 
-                {(activityType === 'NOTE' || activityType === 'FOLLOW_UP_SCHEDULED') &&
-                  !lead.firstRespondedAt && (
-                    <div className="flex justify-end">
-                      <Button type="submit" isLoading={loggingActivity}>
-                        {t('dossier.logTouchpointBtn')}
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 ms-auto">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsComposerOpen(false)}
+                    >
+                      {tCommon('actions.close')}
+                    </Button>
+                    <Button type="submit" size="sm" isLoading={loggingActivity}>
+                      {t('dossier.logTouchpointBtn')}
+                    </Button>
+                  </div>
+                </div>
               </form>
             )}
-          </Card>
+          </section>
 
-          {/* Activity & Follow-Up Checklist Timeline (flat hairline rows) */}
-          <Card padding="none" className="overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-surface-200 flex items-center justify-between">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900">
+          {/* Activity & Follow-Up Timeline Sheet */}
+          <section className="rounded-xl border border-surface-200 bg-white overflow-hidden shadow-2xs">
+            <div className="px-5 py-3.5 border-b border-surface-150 flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-surface-900">
                 {t('dossier.timelineTitle')}
               </h2>
-              <Badge variant="default" className="tabular-nums">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-100 text-xs font-medium text-surface-600 tabular-nums">
                 {t('dossier.eventsCount', { count: (lead.activities || []).length })}
-              </Badge>
+              </span>
             </div>
 
             {!lead.activities || lead.activities.length === 0 ? (
-              <p className="text-xs text-surface-500 py-8 px-5 text-center">
-                {t('dossier.emptyActivities')}
-              </p>
+              <div className="py-10 px-5 text-center space-y-2">
+                <div className="w-10 h-10 mx-auto rounded-full bg-surface-100 border border-surface-200/80 text-surface-400 flex items-center justify-center">
+                  <History className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <p className="text-xs text-surface-500 max-w-sm mx-auto leading-relaxed">
+                  {t('dossier.emptyActivities')}
+                </p>
+              </div>
             ) : (
-              <div className="divide-y divide-surface-100">
-                {lead.activities.map((act) => {
+              <ol className="px-5 py-4 space-y-0">
+                {lead.activities.map((act, idx) => {
                   const hasFollowUpTask = Boolean(act.dueAt);
                   const isCompleted = Boolean(act.completedAt);
+                  const isLast = idx === (lead.activities?.length || 0) - 1;
+                  const { Icon, nodeClass } = getActivityMeta(act.activityType);
 
                   return (
-                    <div key={act.id} className="px-5 py-3.5 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant={
-                              act.activityType === 'CONVERSION'
-                                ? 'success'
-                                : act.activityType === 'FOLLOW_UP_SCHEDULED'
-                                ? 'warning'
-                                : 'primary'
-                            }
-                            size="sm"
-                          >
-                            {KNOWN_ACTIVITY_TYPES.has(act.activityType)
-                              ? t(`activityTypes.${act.activityType}`)
-                              : localizeEnumLabel(act.activityType, tEnums, 'label')}
-                          </Badge>
-                          <span className="text-xs font-medium text-surface-700">
-                            {act.actor?.fullName || t('dossier.systemActor')}
-                          </span>
-                        </div>
-                        <span className="text-xs text-surface-500 tabular-nums">
-                          {formatDateTimeShort(act.createdAt, locale)}
-                        </span>
+                    <li key={act.id} className="relative flex items-start gap-3.5 pb-5 last:pb-0">
+                      {!isLast && (
+                        <span
+                          className="absolute top-8 bottom-0 start-[13px] w-px bg-surface-200"
+                          aria-hidden="true"
+                        />
+                      )}
+
+                      <div
+                        className={`relative z-10 w-7 h-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${nodeClass}`}
+                        aria-hidden="true"
+                      >
+                        <Icon className="w-3.5 h-3.5" />
                       </div>
 
-                      <p className="text-sm text-surface-900 leading-relaxed">{act.summary}</p>
-
-                      {hasFollowUpTask && (
-                        <div className="pt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="text-surface-600 tabular-nums">
-                            {t('dossier.duePrefix', { date: formatDateTimeShort(act.dueAt, locale) })}
-                            {isCompleted && act.completedAt
-                              ? ` · ${t('dossier.completedSuffix', {
-                                  date: formatDateTimeShort(act.completedAt, locale),
-                                })}`
-                              : ''}
-                          </span>
-                          {isCompleted ? (
-                            <Badge variant="success" size="sm">
-                              {t('dossier.completedBadge')}
-                            </Badge>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              isLoading={completingId === act.id}
-                              onClick={() => void handleCompleteFollowUp(act.id)}
-                            >
-                              {t('dossier.markCompleteBtn')}
-                            </Button>
-                          )}
+                      <div
+                        className={`flex-1 min-w-0 ${
+                          !isLast ? 'pb-4 border-b border-surface-150/80' : ''
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="text-xs font-semibold text-surface-900">
+                              {KNOWN_ACTIVITY_TYPES.has(act.activityType)
+                                ? t(`activityTypes.${act.activityType}`)
+                                : localizeEnumLabel(act.activityType, tEnums, 'label')}
+                            </span>
+                            <span className="text-xs text-surface-400" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-xs text-surface-600 truncate">
+                              {act.actor?.fullName || t('dossier.systemActor')}
+                            </span>
+                          </div>
+                          <time
+                            dateTime={act.createdAt}
+                            className="text-xs text-surface-500 tabular-nums shrink-0"
+                          >
+                            {formatDateTimeShort(act.createdAt, locale)}
+                          </time>
                         </div>
-                      )}
-                    </div>
+
+                        <p className="text-[13.5px] text-surface-800 leading-[1.55] mt-1 max-w-prose">
+                          {act.summary}
+                        </p>
+
+                        {hasFollowUpTask && (
+                          <div className="mt-2.5 px-3 py-2 rounded-lg bg-surface-50 border border-surface-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 text-surface-600 tabular-nums">
+                              <CalendarClock
+                                className="w-3.5 h-3.5 text-surface-400 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {t('dossier.duePrefix', {
+                                  date: formatDateTimeShort(act.dueAt, locale),
+                                })}
+                                {isCompleted && act.completedAt
+                                  ? ` · ${t('dossier.completedSuffix', {
+                                      date: formatDateTimeShort(act.completedAt, locale),
+                                    })}`
+                                  : ''}
+                              </span>
+                            </span>
+                            {isCompleted ? (
+                              <Badge variant="success" size="sm">
+                                {t('dossier.completedBadge')}
+                              </Badge>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="min-h-9 px-3 text-xs"
+                                isLoading={completingId === act.id}
+                                onClick={() => void handleCompleteFollowUp(act.id)}
+                              >
+                                {t('dossier.markCompleteBtn')}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </li>
                   );
                 })}
-              </div>
+              </ol>
             )}
-          </Card>
+          </section>
         </div>
 
-        {/* Right Rail: Flattened Inspector Sheet (zero nested bordered boxes) */}
-        <div className="lg:col-span-1 lg:sticky lg:top-[4.5rem]">
-          <Card padding="none">
-            <div className="px-5 py-3.5 border-b border-surface-200 bg-surface-50/50 rounded-t-lg">
-              <h2 className="text-[15px] font-semibold text-surface-900">
+        {/* Right Rail: Compact Sticky Inspector Panel */}
+        <aside className="lg:col-span-1 lg:sticky lg:top-[4.5rem]">
+          <div className="rounded-xl border border-surface-200 bg-white shadow-2xs overflow-visible">
+            <div className="px-4 py-3 border-b border-surface-150 bg-surface-50/55 rounded-t-xl">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-surface-900">
                 {t('dossier.rightRailTitle')}
               </h2>
-              <p className="text-[13px] text-surface-500 mt-0.5">
+              <p className="text-xs text-surface-500 mt-0.5 leading-snug">
                 {t('dossier.rightRailSubtitle')}
               </p>
             </div>
 
             {isLockedConverted && (
-              <div className="mx-4 mt-4 p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900">
+              <div className="mx-4 mt-3 px-3 py-2.5 rounded-lg bg-success-50 border border-success-200 text-xs text-success-900 leading-relaxed">
                 {t('dossier.convertedLockedNotice')}
               </div>
             )}
 
-            <form onSubmit={handleSaveTriage} className="divide-y divide-surface-200">
-              {/* Section 1: Pipeline & Follow-Up (Open by default) */}
+            <form onSubmit={handleSaveTriage} className="divide-y divide-surface-150">
+              {/* Section 1: Stage & Follow-Up (tight vertical rhythm so all 3 fields fit above fold) */}
               <details open className="group">
-                <summary className="list-none cursor-pointer select-none px-5 py-3 min-h-11 flex items-center justify-between gap-2 text-[13px] font-semibold text-surface-900 hover:bg-surface-50/80 transition-colors">
+                <summary className="list-none cursor-pointer select-none px-4 py-2.5 min-h-10 flex items-center justify-between gap-2 text-[13px] font-semibold text-surface-900 hover:bg-surface-50/80 transition-colors">
                   <span className="truncate">{t('dossier.sectionPipelineTitle')}</span>
                   <ChevronDown
-                    className="w-4 h-4 text-surface-400 shrink-0 transition-transform group-open:rotate-180"
+                    className="w-4 h-4 text-surface-400 shrink-0 transition-transform duration-150 group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
 
-                <div className="px-5 pb-5 pt-1 space-y-3.5">
+                <div className="px-4 pb-3.5 pt-0.5 space-y-3">
                   <Select
                     label={t('dossier.pipelineStageLabel')}
                     value={targetStatus}
@@ -1317,7 +1587,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   />
 
                   {targetStatus === 'LOST' && (
-                    <div className="p-3 rounded-md bg-danger-50/50 border border-danger-200 space-y-3">
+                    <div className="p-3 rounded-lg bg-danger-50/50 border border-danger-200 space-y-3">
                       <Select
                         label={t('dossier.lostReasonLabel')}
                         required
@@ -1377,7 +1647,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       <span className="block text-xs font-semibold text-surface-600">
                         {t('dossier.ownerCoordinatorLabel')}
                       </span>
-                      <div className="min-h-11 px-3 py-2 rounded-md border border-surface-200 bg-surface-50 text-sm text-surface-800 flex items-center">
+                      <div className="min-h-[44px] px-3 py-2 rounded-md border border-surface-200 bg-surface-50 text-sm text-surface-800 flex items-center">
                         {lead.assignedManager?.fullName || t('dossier.unassignedPool')}
                       </div>
                     </div>
@@ -1396,9 +1666,9 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 </div>
               </details>
 
-              {/* Section 2: Clinical Triage & Quote (Collapsed by default) */}
+              {/* Section 2: Medical Review & Quote (Collapsed by default with inline preview) */}
               <details className="group">
-                <summary className="list-none cursor-pointer select-none px-5 py-3 min-h-11 flex items-center justify-between gap-2 text-[13px] font-semibold text-surface-900 hover:bg-surface-50/80 transition-colors">
+                <summary className="list-none cursor-pointer select-none px-4 py-2.5 min-h-11 flex items-center justify-between gap-2 text-[13px] font-semibold text-surface-900 hover:bg-surface-50/80 transition-colors">
                   <span className="truncate">{t('dossier.sectionTriageQuoteTitle')}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     {preliminaryQuoteUsd.trim() ? (
@@ -1406,18 +1676,18 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                         {formatCurrencyUsd(Number(preliminaryQuoteUsd), intlTag)}
                       </span>
                     ) : specialtyInterest ? (
-                      <span className="text-xs text-surface-500 truncate max-w-[110px]">
+                      <span className="text-xs font-medium text-surface-500 truncate max-w-[116px]">
                         {getSpecialtyLabel(specialtyInterest)}
                       </span>
                     ) : null}
                     <ChevronDown
-                      className="w-4 h-4 text-surface-400 transition-transform group-open:rotate-180"
+                      className="w-4 h-4 text-surface-400 transition-transform duration-150 group-open:rotate-180"
                       aria-hidden="true"
                     />
                   </div>
                 </summary>
 
-                <div className="px-5 pb-5 pt-1 space-y-3.5">
+                <div className="px-4 pb-4 pt-1 space-y-3">
                   <Select
                     label={t('dossier.targetHospitalLabel')}
                     value={targetHospitalId}
@@ -1546,8 +1816,8 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                  <div className="pt-1 space-y-0.5 border-t border-surface-150">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-10 cursor-pointer w-full">
                       <input
                         type="checkbox"
                         checked={hasDiagnosticReports}
@@ -1560,7 +1830,7 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                       />
                       <span>{t('dossier.reportsUploadedCheck')}</span>
                     </label>
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-11 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-surface-700 min-h-10 cursor-pointer w-full">
                       <input
                         type="checkbox"
                         checked={passportReady}
@@ -1578,17 +1848,18 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
               </details>
 
               {!transitionGuard.allowed && (
-                <div className="px-5 py-3 bg-warning-50/70 text-xs text-warning-900">
+                <div className="px-4 py-2.5 bg-warning-50/75 text-xs text-warning-900 leading-relaxed">
                   {translatedGuardReason}
                 </div>
               )}
 
               {!isLockedConverted && (
-                <div className="px-5 py-3.5 bg-surface-50/70 rounded-b-lg flex items-center gap-2">
+                <div className="px-4 py-3 bg-surface-50/70 rounded-b-xl flex items-center gap-2">
                   {dirtyCount > 0 && (
                     <Button
                       type="button"
                       variant="secondary"
+                      size="sm"
                       onClick={() => hydrateRightRail(lead, true)}
                       disabled={savingTriage}
                     >
@@ -1597,6 +1868,8 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                   )}
                   <Button
                     type="submit"
+                    size="sm"
+                    variant={dirtyCount > 0 ? 'primary' : 'secondary'}
                     fullWidth
                     isLoading={savingTriage}
                     disabled={!transitionGuard.allowed}
@@ -1606,8 +1879,8 @@ export function LeadDossierWorkspace({ leadId, role, backHref }: LeadDossierWork
                 </div>
               )}
             </form>
-          </Card>
-        </div>
+          </div>
+        </aside>
       </div>
 
       {/* ─── 1-Click Conversion Modal ───────────────────────────────── */}
