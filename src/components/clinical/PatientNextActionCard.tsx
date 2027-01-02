@@ -92,7 +92,7 @@ export function PatientNextActionCard({
   hospitalName,
   doctorName,
   externalModal = null,
-  className = 'lg:col-span-2',
+  className = '',
   onExternalModalClose,
   onUpdated,
 }: PatientNextActionCardProps) {
@@ -336,7 +336,7 @@ export function PatientNextActionCard({
 
   return (
     <div id="treatment-plan" className={className}>
-      <Card className="p-5 space-y-4 h-full">
+      <Card className="p-6 space-y-4">
         <div className="border-b border-surface-100 pb-3 flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-lg font-semibold tracking-[-0.015em] leading-[1.35] text-surface-900">{t('heading')}</h2>

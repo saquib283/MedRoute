@@ -347,7 +347,7 @@
     "urgentBadge": "Urgent",
     "showTop3": "Show top 3 actions",
     "showAll": "Show all {count} actions",
-    "allDoneTitle": "All current patient milestones are up to date",
+    "allDoneTitle": "You're all caught up",
     "allDoneClosed": "Your medical journey has concluded. Your documents remain safely accessible in your vault.",
     "allDoneActive": "Your clinical team and case coordinator are actively reviewing the next stage of your care.",
     "viewTreatmentPlan": "View Treatment Plan",
@@ -1255,7 +1255,15 @@
     "allCompleted": "All scheduled milestones are complete.",
     "todayHeading": "Scheduled Today",
     "unscheduledTask": "Upcoming step (date to be confirmed)",
-    "ownerLabel": "Team",
+    "ownerLabel": "Handled by",
+    "roles": {
+      "PATIENT": "You",
+      "DOCTOR": "Your Doctor",
+      "MANAGER": "Care Coordinator",
+      "HOSPITAL": "Hospital Team",
+      "HOTEL": "Stay Concierge",
+      "ADMIN": "Care Team"
+    },
     "categories": {
       "PRE_OP": "Preparation",
       "TREATMENT": "Treatment",

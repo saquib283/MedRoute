@@ -347,7 +347,7 @@
     "urgentBadge": "Shoshilinch",
     "showTop3": "Dastlabki 3 tasini koʻrsatish",
     "showAll": "Barcha {count} ta vazifani koʻrsatish",
-    "allDoneTitle": "Joriy barcha bemor bosqichlari yangilangan",
+    "allDoneTitle": "Barcha joriy vazifalaringiz bajarilgan",
     "allDoneClosed": "Tibbiy safaringiz yakunlandi. Hujjatlaringiz arxivda xavfsiz saqlanib qoladi.",
     "allDoneActive": "Klinik jamoa va shaxsiy koordinatoringiz davolanishning keyingi bosqichini koʻrib chiqmoqda.",
     "viewTreatmentPlan": "Davolash rejasini koʻrish",
@@ -1256,6 +1256,14 @@
     "todayHeading": "Bugun rejalashtirilgan",
     "unscheduledTask": "Keyingi bosqich (sana aniqlanadi)",
     "ownerLabel": "Masʼul",
+    "roles": {
+      "PATIENT": "Siz",
+      "DOCTOR": "Shifokoringiz",
+      "MANAGER": "Koordinator",
+      "HOSPITAL": "Shifoxona jamoasi",
+      "HOTEL": "Mehmonxona xizmati",
+      "ADMIN": "Parvarish jamoasi"
+    },
     "categories": {
       "PRE_OP": "Tayyorgarlik",
       "TREATMENT": "Davolanish",

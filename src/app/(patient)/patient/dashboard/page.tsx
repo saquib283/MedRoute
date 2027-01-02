@@ -424,38 +424,58 @@ export default function PatientDashboard() {
 
       <div
         aria-busy={isSwitchingCase}
-        className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-opacity duration-150 ${
+        className={`grid grid-cols-1 lg:grid-cols-12 gap-6 items-start transition-opacity duration-150 ${
           isSwitchingCase ? 'opacity-60' : 'opacity-100'
         }`}
       >
-        <PatientNextActionCard
-          caseId={activeCase?.id}
-          caseStatus={effectiveCaseStatus}
-          treatmentPlan={effectiveTreatmentPlan}
-          postReturnFollowUps={effectiveFollowUps}
-          documents={effectiveDocuments}
-          travelLogistics={effectiveTravelLogistics}
-          unpaidBillCount={effectiveUnpaidBillCount}
-          hospitalName={effectiveHospital?.name}
-          doctorName={
-            effectiveDoctor ? formatDoctorDisplayName(effectiveDoctor.fullName) : null
-          }
-          externalModal={requestedModal}
-          onExternalModalClose={() => setRequestedModal(null)}
-          onUpdated={handleLifecycleUpdated}
-        />
+        {/* Left Main Column: Next Actions + Daily Care Plan stacked with zero dead space */}
+        <div className="lg:col-span-8 space-y-6 min-w-0">
+          <PatientNextActionCard
+            caseId={activeCase?.id}
+            caseStatus={effectiveCaseStatus}
+            treatmentPlan={effectiveTreatmentPlan}
+            postReturnFollowUps={effectiveFollowUps}
+            documents={effectiveDocuments}
+            travelLogistics={effectiveTravelLogistics}
+            unpaidBillCount={effectiveUnpaidBillCount}
+            hospitalName={effectiveHospital?.name}
+            doctorName={
+              effectiveDoctor ? formatDoctorDisplayName(effectiveDoctor.fullName) : null
+            }
+            externalModal={requestedModal}
+            onExternalModalClose={() => setRequestedModal(null)}
+            onUpdated={handleLifecycleUpdated}
+          />
 
-        <Card className="lg:col-span-1 p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="border-b border-surface-100 pb-3">
-              <h2 className="text-[15px] font-semibold text-surface-900">{t('assignedCareTeamTitle')}</h2>
-              <p className="text-[13px] text-surface-500 mt-0.5">
-                {t('assignedCareTeamSubtitle')}
-              </p>
-            </div>
+          {!loadError && effectiveSteps.length > 0 && (
+            <DailyCarePlanCard
+              steps={effectiveSteps as unknown as {
+                id: string;
+                title: string;
+                category: string;
+                status: string;
+                requiredRole?: string | null;
+                scheduledDate?: string | null;
+                timeSlot?: string | null;
+              }[]}
+            />
+          )}
+        </div>
 
+        {/* Right Sticky Care Team Card (clean hairline rows, zero chunky nested boxes) */}
+        <Card padding="none" className="lg:col-span-4 lg:sticky lg:top-24 overflow-hidden">
+          <div className="px-6 py-4 border-b border-surface-200">
+            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-surface-900">
+              {t('assignedCareTeamTitle')}
+            </h2>
+            <p className="text-[13px] text-surface-500 mt-0.5">
+              {t('assignedCareTeamSubtitle')}
+            </p>
+          </div>
+
+          <div className="divide-y divide-surface-200 px-6">
             {activeCase?.manager ? (
-              <div className="space-y-3">
+              <div className="py-5 space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-primary-50 text-primary-800 border border-primary-200 rounded-full flex items-center justify-center font-semibold text-sm shrink-0">
                     {activeCase.manager.fullName.charAt(0)}
@@ -468,104 +488,86 @@ export default function PatientDashboard() {
                   </div>
                 </div>
 
-                <div className="space-y-1.5 text-xs">
-                  {activeCase.manager.phone && (
-                    <a
-                      href={`tel:${activeCase.manager.phone}`}
-                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 font-medium transition-colors"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                      <span className="tabular-nums truncate">{activeCase.manager.phone}</span>
-                    </a>
-                  )}
-                  {activeCase.manager.email && (
-                    <a
-                      href={`mailto:${activeCase.manager.email}`}
-                      className="flex items-center gap-2 px-3 min-h-11 rounded-md bg-surface-50 hover:bg-surface-100 border border-surface-200 text-surface-700 transition-colors"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{activeCase.manager.email}</span>
-                    </a>
-                  )}
-                </div>
+                {(activeCase.manager.phone || activeCase.manager.email) && (
+                  <div className="space-y-1 text-xs pt-1">
+                    {activeCase.manager.phone && (
+                      <a
+                        href={`tel:${activeCase.manager.phone}`}
+                        className="flex items-center gap-2.5 min-h-9 text-surface-700 hover:text-primary-700 font-medium transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                        <span className="tabular-nums truncate">{activeCase.manager.phone}</span>
+                      </a>
+                    )}
+                    {activeCase.manager.email && (
+                      <a
+                        href={`mailto:${activeCase.manager.email}`}
+                        className="flex items-center gap-2.5 min-h-9 text-surface-700 hover:text-primary-700 transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-surface-400 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{activeCase.manager.email}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
-              <p className="py-2 text-xs text-surface-500 leading-relaxed">
+              <p className="py-5 text-xs text-surface-500 leading-relaxed">
                 {t('coordinatorAssigning')}
               </p>
             )}
 
-            {/* Assigned Hospital & Primary Attending Specialist */}
-            <div className="pt-3 border-t border-surface-100 space-y-2.5 text-xs">
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-                  <Building2 className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-medium text-surface-600 block">
-                    {t('assignedHospitalLabel')}
+            <div className="py-4 flex items-start gap-3">
+              <Building2 className="w-4 h-4 text-surface-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500 block">
+                  {t('assignedHospitalLabel')}
+                </span>
+                <span className="text-sm font-semibold text-surface-900 block mt-0.5">
+                  {effectiveHospital?.name || t('evaluatingHospitalMatch')}
+                </span>
+                {effectiveHospital?.city && (
+                  <span className="text-xs text-surface-500 block mt-0.5">
+                    {effectiveHospital.city}
+                    {effectiveHospital.accreditation
+                      ? ` · ${effectiveHospital.accreditation}`
+                      : ''}
                   </span>
-                  <span className="text-xs font-semibold text-surface-900 block truncate">
-                    {effectiveHospital?.name || t('evaluatingHospitalMatch')}
-                  </span>
-                  {effectiveHospital?.city && (
-                    <span className="text-xs text-surface-600 block">
-                      {effectiveHospital.city}
-                      {effectiveHospital.accreditation
-                        ? ` • ${effectiveHospital.accreditation}`
-                        : ''}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
+            </div>
 
-              <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-md bg-surface-100 text-surface-600 border border-surface-200 flex items-center justify-center shrink-0">
-                  <Stethoscope className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs font-medium text-surface-600 block">
-                    {t('doctorRole')}
+            <div className="py-4 flex items-start gap-3">
+              <Stethoscope className="w-4 h-4 text-surface-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500 block">
+                  {t('doctorRole')}
+                </span>
+                <span className="text-sm font-semibold text-surface-900 block mt-0.5">
+                  {effectiveDoctor
+                    ? formatDoctorDisplayName(effectiveDoctor.fullName)
+                    : t('assigningSpecialist')}
+                </span>
+                {effectiveDoctor?.specialisation?.name && (
+                  <span className="text-xs text-surface-500 block mt-0.5">
+                    {effectiveDoctor.specialisation.name}
                   </span>
-                  <span className="text-xs font-semibold text-surface-900 block truncate">
-                    {effectiveDoctor
-                      ? formatDoctorDisplayName(effectiveDoctor.fullName)
-                      : t('assigningSpecialist')}
-                  </span>
-                  {effectiveDoctor?.specialisation?.name && (
-                    <span className="text-xs text-surface-600 block truncate">
-                      {effectiveDoctor.specialisation.name}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           </div>
 
-          <Link
-            href="/patient/messages"
-            className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors"
-          >
-            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t('openCoordinatorChat')}</span>
-          </Link>
+          <div className="px-6 py-4 bg-surface-50/80 border-t border-surface-200">
+            <Link
+              href="/patient/messages"
+              className="w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-md bg-white hover:bg-primary-50 text-primary-800 text-xs font-semibold border border-primary-200 transition-colors"
+            >
+              <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('openCoordinatorChat')}</span>
+            </Link>
+          </div>
         </Card>
       </div>
-
-      {/* ─── Daily Care Plan (Today & Upcoming) ──────────────────────────── */}
-      {!loadError && effectiveSteps.length > 0 && (
-        <DailyCarePlanCard
-          steps={effectiveSteps as unknown as {
-            id: string;
-            title: string;
-            category: string;
-            status: string;
-            requiredRole?: string | null;
-            scheduledDate?: string | null;
-            timeSlot?: string | null;
-          }[]}
-        />
-      )}
 
       {/* ─── Treatment Roadmap / Care Progress ───────────────────────────── */}
       {!loadError && effectiveSteps.length > 0 ? (
