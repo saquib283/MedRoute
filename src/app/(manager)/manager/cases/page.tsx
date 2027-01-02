@@ -54,6 +54,8 @@ interface Case {
   patientId: string;
   managerId: string | null;
   status: string;
+  carePathType?: string | null;
+  unpaidInvoicesCount?: number;
   notes: string | null;
   isUrgent: boolean;
   escalationNote: string | null;
@@ -74,6 +76,8 @@ interface CaseGateSnapshot {
   hasVerifiedPassport: boolean;
   hasClearedFitToFly: boolean;
   unpaidBillCount: number;
+  unpaidInvoicesCount: number;
+  carePathType: string | null;
   documentCount: number;
 }
 
@@ -188,12 +192,20 @@ export default function CasesPipeline() {
         );
         const unpaidBillCount =
           typeof json.data.unpaidBillCount === 'number' ? json.data.unpaidBillCount : 0;
+        const unpaidInvoicesCount =
+          typeof json.data.unpaidInvoicesCount === 'number' ? json.data.unpaidInvoicesCount : 0;
+        const carePathType =
+          typeof json.data.case?.carePathType === 'string'
+            ? json.data.case.carePathType
+            : null;
 
         setGateSnapshot({
           caseId: activeCaseId,
           hasVerifiedPassport,
           hasClearedFitToFly,
           unpaidBillCount,
+          unpaidInvoicesCount,
+          carePathType,
           documentCount: docs.length,
         });
       } catch {
@@ -242,6 +254,8 @@ export default function CasesPipeline() {
       hasVerifiedPassport: false,
       hasClearedFitToFly: currentCaseStatus === 'FIT_TO_FLY_CLEARED' || currentCaseStatus === 'REMOTE_REHAB',
       unpaidBillCount: 0,
+      unpaidInvoicesCount: editingCase?.unpaidInvoicesCount ?? 0,
+      carePathType: editingCase?.carePathType ?? null,
       documentCount: 0,
     };
   }, [gateSnapshot, editingCase, currentCaseStatus]);
@@ -257,9 +271,12 @@ export default function CasesPipeline() {
     const rawResult = validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
+      carePathType: activeGateState.carePathType ?? editingCase?.carePathType ?? null,
+      isAdmin: false,
       hasVerifiedPassport: activeGateState.hasVerifiedPassport,
       hasClearedFitToFly: activeGateState.hasClearedFitToFly,
       unpaidBillCount: activeGateState.unpaidBillCount,
+      unpaidInvoicesCount: activeGateState.unpaidInvoicesCount,
       overrideReason: null,
     });
     if (rawResult.ok) return rawResult;
@@ -268,7 +285,7 @@ export default function CasesPipeline() {
       ok: false as const,
       message: translatedKey ? tWorkspace(translatedKey) : rawResult.message,
     };
-  }, [currentCaseStatus, targetStatus, activeGateState, tWorkspace]);
+  }, [currentCaseStatus, targetStatus, activeGateState, editingCase?.carePathType, tWorkspace]);
 
   const executeUpdateCase = async () => {
     if (!editingCase) return;

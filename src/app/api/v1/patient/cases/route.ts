@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
         hospitalId: true,
         primaryDoctorId: true,
         status: true,
+        carePathType: true,
         notes: true,
         isUrgent: true,
         arrivalDate: true,
@@ -157,12 +158,19 @@ export async function GET(request: NextRequest) {
           orderBy: { scheduledAt: 'asc' },
           take: 2,
         },
+        invoices: {
+          where: {
+            status: { notIn: ['DRAFT', 'PAID', 'CANCELLED', 'REFUNDED'] },
+          },
+          select: { id: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    const formattedCases = cases.map((c) => ({
+    const formattedCases = cases.map(({ invoices, ...c }) => ({
       ...c,
+      unpaidInvoicesCount: Array.isArray(invoices) ? invoices.length : 0,
       notes: c.notes ? safeDecryptString(c.notes) : c.notes,
       ...(c.travelLogistics !== undefined
         ? {

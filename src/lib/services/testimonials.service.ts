@@ -127,6 +127,100 @@ export async function submitPatientTestimonial(params: {
   body: unknown;
   ipAddress?: string;
 }): Promise<ServiceResult<{ testimonial: unknown }>> {
+  const rawBody =
+    params.body && typeof params.body === 'object'
+      ? (params.body as Record<string, unknown>)
+      : null;
+  const isWithdrawOnly =
+    rawBody !== null &&
+    typeof rawBody.caseId === 'string' &&
+    rawBody.caseId.trim().length > 0 &&
+    rawBody.consentToPublish === false &&
+    Object.keys(rawBody).every((k) => k === 'caseId' || k === 'consentToPublish');
+
+  if (isWithdrawOnly) {
+    const withdrawCaseId = (rawBody.caseId as string).trim();
+    const patient = await prisma.patient.findUnique({
+      where: { userId: params.userId },
+      select: { id: true },
+    });
+    if (!patient) {
+      return {
+        ok: false,
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Patient profile not found',
+        status: 404,
+      };
+    }
+
+    const targetCase = await prisma.case.findUnique({
+      where: { id: withdrawCaseId },
+      select: {
+        id: true,
+        patientId: true,
+        testimonial: {
+          select: {
+            id: true,
+            status: true,
+            consentToPublish: true,
+          },
+        },
+      },
+    });
+    if (!targetCase) {
+      return {
+        ok: false,
+        code: ERROR_CODES.CASE_NOT_FOUND,
+        message: 'Case not found',
+        status: 404,
+      };
+    }
+    if (targetCase.patientId !== patient.id) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'You can only update consent for your own care case',
+        status: 403,
+      };
+    }
+    if (!targetCase.testimonial) {
+      return {
+        ok: false,
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Testimonial not found',
+        status: 404,
+      };
+    }
+
+    const updated = await prisma.testimonial.update({
+      where: { id: targetCase.testimonial.id },
+      data: { consentToPublish: false },
+      include: {
+        hospital: { select: { id: true, name: true, city: true } },
+      },
+    });
+
+    await createAuditLog({
+      actorId: params.userId,
+      action: AUDIT_ACTIONS.SUBMIT_TESTIMONIAL,
+      entityType: 'Testimonial',
+      entityId: updated.id,
+      oldValue: {
+        consentToPublish: targetCase.testimonial.consentToPublish,
+        status: targetCase.testimonial.status,
+      },
+      newValue: {
+        caseId: targetCase.id,
+        consentToPublish: false,
+        status: updated.status,
+      },
+      ipAddress: params.ipAddress,
+      route: '/api/v1/patient/testimonials',
+    });
+
+    return { ok: true, data: { testimonial: updated } };
+  }
+
   const parsed = submitTestimonialSchema.safeParse(params.body);
   if (!parsed.success) {
     return {
@@ -170,6 +264,13 @@ export async function submitPatientTestimonial(params: {
         select: {
           id: true,
           status: true,
+          consentToPublish: true,
+          rating: true,
+          headline: true,
+          story: true,
+          displayName: true,
+          country: true,
+          locale: true,
         },
       },
     },
@@ -205,6 +306,47 @@ export async function submitPatientTestimonial(params: {
   }
 
   if (targetCase.testimonial?.status === 'APPROVED') {
+    const existing = targetCase.testimonial;
+    const isConsentWithdrawalOnly =
+      parsed.data.consentToPublish === false &&
+      existing.consentToPublish === true &&
+      parsed.data.rating === existing.rating &&
+      parsed.data.headline === existing.headline &&
+      parsed.data.story === existing.story &&
+      parsed.data.displayName === existing.displayName &&
+      (parsed.data.country === undefined || parsed.data.country === existing.country) &&
+      (parsed.data.locale === undefined || parsed.data.locale === existing.locale);
+
+    if (isConsentWithdrawalOnly) {
+      const updated = await prisma.testimonial.update({
+        where: { id: existing.id },
+        data: { consentToPublish: false },
+        include: {
+          hospital: { select: { id: true, name: true, city: true } },
+        },
+      });
+
+      await createAuditLog({
+        actorId: params.userId,
+        action: AUDIT_ACTIONS.SUBMIT_TESTIMONIAL,
+        entityType: 'Testimonial',
+        entityId: updated.id,
+        oldValue: {
+          consentToPublish: existing.consentToPublish,
+          status: existing.status,
+        },
+        newValue: {
+          caseId: targetCase.id,
+          consentToPublish: false,
+          status: updated.status,
+        },
+        ipAddress: params.ipAddress,
+        route: '/api/v1/patient/testimonials',
+      });
+
+      return { ok: true, data: { testimonial: updated } };
+    }
+
     return {
       ok: false,
       code: ERROR_CODES.BAD_REQUEST,
@@ -376,6 +518,19 @@ export async function reviewTestimonial(params: {
       code: ERROR_CODES.NOT_FOUND,
       message: 'Testimonial not found',
       status: 404,
+    };
+  }
+
+  if (
+    parsed.data.consentToPublish === true &&
+    existing.consentToPublish === false
+  ) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message:
+        'Administrators cannot grant publication consent on behalf of a patient; only the patient can opt in to publish.',
+      status: 400,
     };
   }
 

@@ -280,9 +280,12 @@ export function resolveDoctorTravelDecision(input: {
 
   if (input.travelRecommendation === 'REMOTE_ONLY') {
     return {
-      nextStatus: baseStatus,
+      nextStatus:
+        input.currentStatus === 'PRE_OP_CLEARANCE' ? 'UNDER_REVIEW' : baseStatus,
       nextCarePathType: 'SECOND_OPINION',
-      autoAdvanced: existingTrack !== 'SECOND_OPINION',
+      autoAdvanced:
+        existingTrack !== 'SECOND_OPINION' ||
+        input.currentStatus === 'PRE_OP_CLEARANCE',
     };
   }
 
@@ -1611,6 +1614,7 @@ export function validateCaseStatusTransition(
 
     if (
       params.hasInpatientHistory === true &&
+      !isNonInpatientTrack &&
       !params.hasClearedFitToFly &&
       !hasStrictAdminOverride
     ) {

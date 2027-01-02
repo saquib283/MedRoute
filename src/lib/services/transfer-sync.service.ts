@@ -201,12 +201,25 @@ export function buildSpecialRequestsFromLogistics(
 export async function syncTravelLogisticsToTransferBooking(params: {
   caseId: string;
   mergedLogistics: TravelLogisticsPayload;
+  previousLogistics?: TravelLogisticsPayload | null;
+  explicitDestinationChange?: boolean;
   isStaff: boolean;
+  actorUserId?: string | null;
   hospital?: HospitalRef | null;
   hotelBookings?: ActiveHotelBookingRef[] | null;
   caseIsUrgent?: boolean;
 }): Promise<{ synced: boolean; action: 'created' | 'updated' | 'skipped'; transferId?: string }> {
-  const { caseId, mergedLogistics, isStaff, hospital, hotelBookings, caseIsUrgent } = params;
+  const {
+    caseId,
+    mergedLogistics,
+    previousLogistics,
+    explicitDestinationChange,
+    isStaff,
+    actorUserId,
+    hospital,
+    hotelBookings,
+    caseIsUrgent,
+  } = params;
   if (
     typeof prisma.transferBooking?.findFirst !== 'function' ||
     typeof prisma.transferBooking?.create !== 'function'
@@ -259,9 +272,23 @@ export async function syncTravelLogisticsToTransferBooking(params: {
     if (typeof prisma.transferBooking?.update !== 'function') {
       return { synced: false, action: 'skipped' };
     }
-    const staffChangingDestination =
-      mergedLogistics.pickupDestinationPreference !== undefined ||
-      mergedLogistics.pickupUrgentRequested !== undefined;
+    const hasDestinationDiff = previousLogistics
+      ? mergedLogistics.pickupDestinationPreference !==
+          previousLogistics.pickupDestinationPreference ||
+        Boolean(mergedLogistics.pickupUrgentRequested) !==
+          Boolean(previousLogistics.pickupUrgentRequested) ||
+        mergedLogistics.pickupRoutingReason !==
+          previousLogistics.pickupRoutingReason
+      : false;
+    const shouldUpdateDestination =
+      isStaff && (explicitDestinationChange === true || hasDestinationDiff);
+    const specialRequestsInputsChanged = previousLogistics
+      ? mergedLogistics.arrivalFlightNo !== previousLogistics.arrivalFlightNo ||
+        mergedLogistics.wheelchairSsrCode !== previousLogistics.wheelchairSsrCode ||
+        Boolean(mergedLogistics.pickupUrgentRequested) !==
+          Boolean(previousLogistics.pickupUrgentRequested) ||
+        mergedLogistics.pickupPreferenceNotes !== previousLogistics.pickupPreferenceNotes
+      : false;
 
     await prisma.transferBooking.update({
       where: { id: existingPickup.id },
@@ -272,8 +299,8 @@ export async function syncTravelLogisticsToTransferBooking(params: {
           : {}),
         flightNumber: mergedLogistics.arrivalFlightNo?.trim() || null,
         passengerCount: Math.max(1, companionCount + 1),
-        ...(specialRequests ? { specialRequests } : {}),
-        ...(staffChangingDestination
+        ...(specialRequests || specialRequestsInputsChanged ? { specialRequests } : {}),
+        ...(shouldUpdateDestination
           ? {
               destinationType: resolvedDest.destinationType,
               dropLocation: resolvedDest.dropLocation,
@@ -296,6 +323,8 @@ export async function syncTravelLogisticsToTransferBooking(params: {
   }
 
   if (!existingPickup && isStaff && mergedLogistics.pickupConfirmed === true && hasValidDate) {
+    const pickupLocation = mergedLogistics.arrivalAirport?.trim() || 'Arrival Airport';
+    const flightNumber = mergedLogistics.arrivalFlightNo?.trim() || null;
     const created = await prisma.transferBooking.create({
       data: {
         caseId,
@@ -306,9 +335,9 @@ export async function syncTravelLogisticsToTransferBooking(params: {
         hotelBookingId: resolvedDest.hotelBookingId,
         status: 'SCHEDULED',
         scheduledAt: scheduledPickupDate!,
-        pickupLocation: mergedLogistics.arrivalAirport?.trim() || 'Arrival Airport',
+        pickupLocation,
         dropLocation: resolvedDest.dropLocation,
-        flightNumber: mergedLogistics.arrivalFlightNo?.trim() || null,
+        flightNumber,
         vehicleType: suggestVehicleForRouting({
           isUrgent: resolvedDest.isUrgent,
           routingReason: resolvedDest.routingReason,
@@ -318,6 +347,23 @@ export async function syncTravelLogisticsToTransferBooking(params: {
         notes: mergedLogistics.pickupDriverNotes?.trim() || null,
       },
     });
+
+    await dispatchTransferNotifications({
+      event: 'CREATED',
+      actorUserId: actorUserId || '',
+      caseId,
+      transferType: 'AIRPORT_PICKUP',
+      destinationType: resolvedDest.destinationType,
+      pickupLocation,
+      dropLocation: resolvedDest.dropLocation,
+      flightNumber,
+      isUrgent: resolvedDest.isUrgent,
+      receiverName: null,
+      driverName: null,
+      status: 'SCHEDULED',
+      hotelBookingId: resolvedDest.hotelBookingId,
+    });
+
     return { synced: true, action: 'created', transferId: created.id };
   }
 
@@ -330,6 +376,7 @@ export async function syncTravelLogisticsToTransferBooking(params: {
  */
 export async function syncTransferBookingToTravelLogistics(params: {
   transfer: {
+    id?: string;
     caseId: string;
     transferType: string;
     status: string;
@@ -343,10 +390,13 @@ export async function syncTransferBookingToTravelLogistics(params: {
     driverPhone?: string | null;
     isUrgent?: boolean;
     routingReason?: string | null;
+    specialRequests?: string | null;
   };
   receiver?: { fullName: string; phone?: string | null } | null;
+  flightNumberExplicitlySet?: boolean;
+  specialRequestsExplicitlySet?: boolean;
 }): Promise<void> {
-  const { transfer, receiver } = params;
+  const { transfer, receiver, flightNumberExplicitlySet, specialRequestsExplicitlySet } = params;
   if (transfer.transferType !== 'AIRPORT_PICKUP') return;
   if (
     typeof prisma.case?.findUnique !== 'function' ||
@@ -368,6 +418,20 @@ export async function syncTransferBookingToTravelLogistics(params: {
       : {};
 
   const isCancelled = transfer.status === 'CANCELLED';
+  let hasOtherActivePickup = false;
+  if (isCancelled && typeof prisma.transferBooking?.findFirst === 'function') {
+    const otherPickup = await prisma.transferBooking.findFirst({
+      where: {
+        caseId: transfer.caseId,
+        transferType: 'AIRPORT_PICKUP',
+        status: { not: 'CANCELLED' },
+        ...(transfer.id ? { id: { not: transfer.id } } : {}),
+      },
+      select: { id: true },
+    });
+    hasOtherActivePickup = Boolean(otherPickup);
+  }
+
   const freshDriverNotes = isCancelled
     ? null
     : buildTransferDriverNoteSummary({
@@ -383,19 +447,41 @@ export async function syncTransferBookingToTravelLogistics(params: {
         isUrgent: transfer.isUrgent,
       });
 
+  const hasValidScheduledAt =
+    transfer.scheduledAt instanceof Date && !Number.isNaN(transfer.scheduledAt.getTime());
+
   const mergedLogistics: Record<string, unknown> = {
     ...existingLogistics,
-    airportPickupRequired: true,
-    pickupConfirmed: !isCancelled,
-    pickupDriverNotes: freshDriverNotes,
-    ...(transfer.destinationType === 'HOSPITAL_DIRECT'
+    ...(!isCancelled ? { airportPickupRequired: true } : {}),
+    pickupConfirmed: isCancelled ? hasOtherActivePickup : true,
+    ...(isCancelled
+      ? hasOtherActivePickup
+        ? {}
+        : { pickupDriverNotes: null }
+      : { pickupDriverNotes: freshDriverNotes }),
+    ...(!isCancelled && hasValidScheduledAt
+      ? { arrivalAt: transfer.scheduledAt.toISOString() }
+      : {}),
+    ...(!isCancelled && transfer.destinationType === 'HOSPITAL_DIRECT'
       ? { pickupDestinationPreference: 'HOSPITAL_DIRECT' }
-      : transfer.destinationType === 'HOTEL' || transfer.destinationType === 'GUEST_HOUSE'
+      : !isCancelled &&
+        (transfer.destinationType === 'HOTEL' || transfer.destinationType === 'GUEST_HOUSE')
       ? { pickupDestinationPreference: 'GUEST_HOUSE' }
       : {}),
-    ...(transfer.isUrgent !== undefined ? { pickupUrgentRequested: transfer.isUrgent } : {}),
-    ...(transfer.routingReason ? { pickupRoutingReason: transfer.routingReason } : {}),
-    ...(transfer.flightNumber ? { arrivalFlightNo: transfer.flightNumber } : {}),
+    ...(!isCancelled && transfer.isUrgent !== undefined
+      ? { pickupUrgentRequested: transfer.isUrgent }
+      : {}),
+    ...(!isCancelled && transfer.routingReason
+      ? { pickupRoutingReason: transfer.routingReason }
+      : {}),
+    ...(!isCancelled && transfer.flightNumber?.trim()
+      ? { arrivalFlightNo: transfer.flightNumber.trim() }
+      : !isCancelled && flightNumberExplicitlySet
+      ? { arrivalFlightNo: null }
+      : {}),
+    ...(!isCancelled && specialRequestsExplicitlySet && !transfer.specialRequests?.trim()
+      ? { pickupPreferenceNotes: null }
+      : {}),
     updatedAt: new Date().toISOString(),
   };
 

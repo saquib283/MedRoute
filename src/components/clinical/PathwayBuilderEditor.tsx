@@ -96,6 +96,8 @@ const ACTION_TYPE_PAIRS = [
   { value: 'ISSUE_VIL', key: 'ISSUE_VIL' },
   { value: 'SIGN_FIT_TO_FLY', key: 'SIGN_FIT_TO_FLY' },
   { value: 'ISSUE_PROFORMA', key: 'ISSUE_PROFORMA' },
+  { value: 'APPROVE_QUOTE', key: 'APPROVE_QUOTE' },
+  { value: 'THOTA_CLEARANCE', key: 'THOTA_CLEARANCE' },
   { value: 'UPLOAD_DOCS', key: 'UPLOAD_DOCS' },
   { value: 'RECORD_FORM_C', key: 'RECORD_FORM_C' },
   { value: 'SIGN_PAC', key: 'SIGN_PAC' },
@@ -108,6 +110,11 @@ const ACTION_TYPE_PAIRS = [
   { value: 'SETTLE_BILL', key: 'SETTLE_BILL' },
   { value: 'SCHEDULE_TELE_REHAB', key: 'SCHEDULE_TELE_REHAB' },
 ] as const;
+
+const ACTION_TYPE_FALLBACK_LABELS: Partial<Record<string, string>> = {
+  APPROVE_QUOTE: 'Approve Quote & Treatment Plan',
+  THOTA_CLEARANCE: 'THOTA Authorization Clearance',
+};
 
 const ROLE_OPTION_PAIRS = [
   { value: '', key: 'ANY' },
@@ -1101,7 +1108,9 @@ export function PathwayBuilderEditor({
                             disabled={lockCompletedRestricted}
                             options={ACTION_TYPE_PAIRS.map((a) => ({
                               value: a.value,
-                              label: t(`actionTypes.${a.key}`),
+                              label: t.has(`actionTypes.${a.key}`)
+                                ? t(`actionTypes.${a.key}`)
+                                : ACTION_TYPE_FALLBACK_LABELS[a.key] || a.key,
                             }))}
                           />
                         </div>

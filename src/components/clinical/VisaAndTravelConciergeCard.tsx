@@ -66,6 +66,11 @@ function isMaskedPassportValue(val: string): boolean {
   return trimmed === '—' || /^\*+[A-Za-z0-9]{0,4}$/.test(trimmed);
 }
 
+function isMaskedDocumentValue(val: string): boolean {
+  const trimmed = val.trim();
+  return trimmed === '—' || /^\*+/.test(trimmed);
+}
+
 export function VisaAndTravelConciergeCard({
   caseId,
   passportExpiry,
@@ -278,6 +283,13 @@ export function VisaAndTravelConciergeCard({
     if (!caseId) return;
     setIsSaving(true);
     try {
+      const trimmedVisaNumber = visaNumber.trim();
+      const initialVisaNumber = (travelLogistics?.visaNumber || '').trim();
+      const omitVisaNumber =
+        trimmedVisaNumber.length > 0 &&
+        isMaskedDocumentValue(trimmedVisaNumber) &&
+        trimmedVisaNumber === initialVisaNumber;
+
       const payload = {
         action: 'UPDATE_TRAVEL_LOGISTICS' as const,
         passportExpiry: passportExpiryInput.trim() ? passportExpiryInput.trim() : null,
@@ -318,7 +330,7 @@ export function VisaAndTravelConciergeCard({
         departureAirline: departureAirline.trim() || null,
         departureFlightNo: departureFlightNo.trim() || null,
         departureAt: departureAt ? parseIstDateTimeInputToIso(departureAt) : null,
-        visaNumber: visaNumber.trim() || null,
+        ...(omitVisaNumber ? {} : { visaNumber: trimmedVisaNumber || null }),
         visaExpiryDate: visaExpiryDate.trim() ? visaExpiryDate.trim() : null,
       };
 

@@ -774,6 +774,20 @@ export async function PUT(request: NextRequest) {
       if (parsed.data.isUrgent !== undefined) {
         updateData.isUrgent = parsed.data.isUrgent;
       }
+      const nextUrgent = parsed.data.isUrgent ?? existing.isUrgent;
+      const nextRoutingReason = parsed.data.routingReason ?? existing.routingReason;
+      const urgencyOrReasonChanged =
+        (parsed.data.isUrgent !== undefined && parsed.data.isUrgent !== existing.isUrgent) ||
+        (parsed.data.routingReason !== undefined &&
+          parsed.data.routingReason !== existing.routingReason);
+      if (urgencyOrReasonChanged && parsed.data.vehicleType === undefined) {
+        const suggested = suggestVehicleForRouting({
+          isUrgent: nextUrgent,
+          routingReason: nextRoutingReason,
+          currentVehicleType: existing.vehicleType,
+        });
+        if (suggested) updateData.vehicleType = suggested;
+      }
     }
 
     if (parsed.data.flightNumber !== undefined) updateData.flightNumber = parsed.data.flightNumber;
@@ -832,6 +846,8 @@ export async function PUT(request: NextRequest) {
       await syncTransferBookingToTravelLogistics({
         transfer: updated,
         receiver: receiverInfo,
+        flightNumberExplicitlySet: parsed.data.flightNumber !== undefined,
+        specialRequestsExplicitlySet: parsed.data.specialRequests !== undefined,
       });
     } catch (syncErr) {
       console.warn('[TransferBooking Update -> TravelLogistics Sync Error]', syncErr);

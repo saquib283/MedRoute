@@ -154,6 +154,13 @@ function ConvertLeadModalBody({
     return doctors.filter((d) => d.hospitalId === hospitalId);
   }, [doctors, hospitalId]);
 
+  const selectedDoctor = useMemo(
+    () => (primaryDoctorId ? doctors.find((d) => d.id === primaryDoctorId) || null : null),
+    [doctors, primaryDoctorId]
+  );
+
+  const effectiveHospitalId = hospitalId || selectedDoctor?.hospitalId || '';
+
   const doctorOptions: SelectOption[] = useMemo(
     () => [
       { value: '', label: t('convertModal.doctorLater') },
@@ -211,7 +218,7 @@ function ConvertLeadModalBody({
     }
 
     if (scheduleInitialConsult) {
-      if (!hospitalId || !primaryDoctorId) {
+      if (!effectiveHospitalId || !primaryDoctorId) {
         setFormError(t('convertModal.consultNeedsTeamError'));
         return;
       }
@@ -229,7 +236,7 @@ function ConvertLeadModalBody({
     setIsSubmitting(true);
     try {
       const consultFields =
-        scheduleInitialConsult && hospitalId && primaryDoctorId && initialConsultAt
+        scheduleInitialConsult && effectiveHospitalId && primaryDoctorId && initialConsultAt
           ? {
               scheduleInitialConsult: true,
               initialConsultAt: parseIstDateTimeInputToIso(initialConsultAt) ?? initialConsultAt,
@@ -248,7 +255,7 @@ function ConvertLeadModalBody({
               ...(passportExpiry ? { passportExpiry } : {}),
               ...(phone.trim() ? { phone: phone.trim() } : {}),
               ...(bloodGroup ? { bloodGroup } : {}),
-              hospitalId: hospitalId || null,
+              hospitalId: effectiveHospitalId || null,
               primaryDoctorId: primaryDoctorId || null,
               specialtyId: specialtyId || null,
               carePathType,
@@ -258,7 +265,7 @@ function ConvertLeadModalBody({
           : {
               mode: 'EXISTING_PATIENT' as const,
               existingPatientId: existingPatientId.trim(),
-              hospitalId: hospitalId || null,
+              hospitalId: effectiveHospitalId || null,
               primaryDoctorId: primaryDoctorId || null,
               specialtyId: specialtyId || null,
               carePathType,
@@ -320,8 +327,8 @@ function ConvertLeadModalBody({
   };
 
   const selectedHospitalName = useMemo(
-    () => hospitals.find((h) => h.id === hospitalId)?.name || null,
-    [hospitals, hospitalId]
+    () => hospitals.find((h) => h.id === effectiveHospitalId)?.name || null,
+    [hospitals, effectiveHospitalId]
   );
 
   const matchedExistingPatient = useMemo(
@@ -494,8 +501,8 @@ function ConvertLeadModalBody({
                 </p>
               </div>
             </div>
-            <Badge variant={hospitalId && primaryDoctorId ? 'primary' : 'info'} dot>
-              {hospitalId && primaryDoctorId
+            <Badge variant={effectiveHospitalId && primaryDoctorId ? 'primary' : 'info'} dot>
+              {effectiveHospitalId && primaryDoctorId
                 ? t('convertModal.startsUnderReview')
                 : t('convertModal.startsInquiry')}
             </Badge>
@@ -708,7 +715,7 @@ function ConvertLeadModalBody({
               )}
             </div>
 
-            {hospitalId && primaryDoctorId && (
+            {effectiveHospitalId && primaryDoctorId && (
               <div
                 className={`p-3.5 rounded-xl border transition-colors space-y-3 ${
                   scheduleInitialConsult

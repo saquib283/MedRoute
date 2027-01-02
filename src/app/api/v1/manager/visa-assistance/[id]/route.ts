@@ -138,6 +138,24 @@ export async function PUT(
       },
     });
 
+    if (
+      (parsed.data.status === 'GENERATED' || parsed.data.status === 'SENT') &&
+      parsed.data.status !== existing.status &&
+      typeof prisma.clinicalStep?.updateMany === 'function'
+    ) {
+      await prisma.clinicalStep.updateMany({
+        where: {
+          caseId: existing.case.id,
+          actionType: 'ISSUE_VIL',
+          status: { not: 'COMPLETED' },
+        },
+        data: {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+        },
+      });
+    }
+
     await createChainedAuditLog({
       actorId: userId,
       action: 'VISA_ASSISTANCE_UPDATED',

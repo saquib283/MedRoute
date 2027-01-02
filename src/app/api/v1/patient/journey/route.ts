@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
         hospitalId: true,
         primaryDoctorId: true,
         status: true,
+        carePathType: true,
         notes: true,
         isUrgent: true,
         arrivalDate: true,

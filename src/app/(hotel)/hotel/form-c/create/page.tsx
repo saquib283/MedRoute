@@ -30,6 +30,7 @@ import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/Confirm
 import { FormSectionCard, ReadinessChecklistCard } from '@/components/ui/FormSectionCard';
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
+import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
 import {
   formatLocalizedDate,
   localizeEnumLabel,
@@ -247,7 +248,9 @@ export default function HotelFormCCreatePage() {
 
   const computedSlaDeadlineIso = useMemo(() => {
     if (!arrivalDate) return null;
-    const d = new Date(arrivalDate);
+    const iso = parseIstDateTimeInputToIso(arrivalDate);
+    if (!iso) return null;
+    const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return null;
     return new Date(d.getTime() + 24 * 60 * 60 * 1000).toISOString();
   }, [arrivalDate]);
@@ -264,6 +267,11 @@ export default function HotelFormCCreatePage() {
   const executeCreate = async () => {
     setCreating(true);
     try {
+      const arrivalIso = parseIstDateTimeInputToIso(arrivalDate);
+      if (!arrivalIso) {
+        toast.error(t('createFailedToast'));
+        return;
+      }
       const res = await fetch('/api/v1/hotel/form-c', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -274,7 +282,7 @@ export default function HotelFormCCreatePage() {
           passportNumber,
           visaNumber,
           visaType,
-          arrivalDate: new Date(arrivalDate).toISOString(),
+          arrivalDate: arrivalIso,
           departureDate: departureDate ? new Date(departureDate).toISOString() : undefined,
           formCApplicationNumber: formCApplicationNumber.trim() || undefined,
           notes: notes.trim() || undefined,

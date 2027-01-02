@@ -47,11 +47,13 @@ import {
 export interface PatientNextActionCardProps {
   caseId?: string | null;
   caseStatus: string;
+  carePathType?: string | null;
   treatmentPlan?: TreatmentPlanPayload | null;
   postReturnFollowUps?: FollowUpMilestone[] | null;
   documents: PatientDocumentSummary[];
   travelLogistics?: TravelLogisticsPayload | null;
   unpaidBillCount: number;
+  unpaidInvoicesCount?: number;
   hospitalName?: string | null;
   doctorName?: string | null;
   externalModal?: 'TREATMENT_PLAN_MODAL' | 'FOLLOW_UP_MODAL' | null;
@@ -84,11 +86,13 @@ function getActionIcon(action: PatientNextActionItem) {
 export function PatientNextActionCard({
   caseId,
   caseStatus,
+  carePathType,
   treatmentPlan,
   postReturnFollowUps,
   documents,
   travelLogistics,
   unpaidBillCount,
+  unpaidInvoicesCount = 0,
   hospitalName,
   doctorName,
   externalModal = null,
@@ -174,13 +178,24 @@ export function PatientNextActionCard({
     () =>
       derivePatientNextActions({
         caseStatus,
+        carePathType: carePathType ?? null,
         documents,
         treatmentPlan: treatmentPlan ?? null,
         travelLogistics: travelLogistics ?? null,
         unpaidBillCount,
+        unpaidInvoicesCount,
         postReturnFollowUps: postReturnFollowUps ?? [],
       }),
-    [caseStatus, documents, treatmentPlan, travelLogistics, unpaidBillCount, postReturnFollowUps]
+    [
+      caseStatus,
+      carePathType,
+      documents,
+      treatmentPlan,
+      travelLogistics,
+      unpaidBillCount,
+      unpaidInvoicesCount,
+      postReturnFollowUps,
+    ]
   );
 
   const topActions = useMemo(

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
 import { parseJsonBody } from '@/lib/api/request';
@@ -186,14 +187,29 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Update case arrival/departure dates
-    await prisma.case.update({
-      where: { id: caseId },
-      data: {
-        arrivalDate: arrivalDateObj,
-        departureDate: departureDateObj,
-      },
-    });
+    // Update case arrival/departure dates and keep travelLogistics timestamps in sync
+    if (arrivalDateObj || departureDateObj) {
+      const existingLogistics =
+        caseRecord.travelLogistics &&
+        typeof caseRecord.travelLogistics === 'object' &&
+        !Array.isArray(caseRecord.travelLogistics)
+          ? (caseRecord.travelLogistics as Record<string, unknown>)
+          : {};
+      const mergedLogistics: Record<string, unknown> = {
+        ...existingLogistics,
+        ...(arrivalDateObj ? { arrivalAt: arrivalDateObj.toISOString() } : {}),
+        ...(departureDateObj ? { departureAt: departureDateObj.toISOString() } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      await prisma.case.update({
+        where: { id: caseId },
+        data: {
+          ...(arrivalDateObj ? { arrivalDate: arrivalDateObj } : {}),
+          ...(departureDateObj ? { departureDate: departureDateObj } : {}),
+          travelLogistics: mergedLogistics as Prisma.InputJsonValue,
+        },
+      });
+    }
 
     return NextResponse.json(
       {

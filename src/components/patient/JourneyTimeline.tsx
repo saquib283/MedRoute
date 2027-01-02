@@ -48,6 +48,7 @@ interface PhaseGroup {
 export interface JourneyCaseData {
   id: string;
   status: string;
+  carePathType?: string | null;
   createdAt: string;
   hospital?: { id: string; name: string; city?: string | null } | null;
   primaryDoctor?: { id: string; fullName: string } | null;
@@ -129,6 +130,7 @@ export interface JourneyCaseData {
 
 interface JourneyTimelineProps {
   activeCase: JourneyCaseData;
+  carePathType?: string | null;
   onSelectTab: (tab: JourneyTabId) => void;
 }
 
@@ -176,13 +178,16 @@ function summarizePhase(
     : fallbackUpcoming;
 }
 
-export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProps) {
+export function JourneyTimeline({ activeCase, carePathType, onSelectTab }: JourneyTimelineProps) {
   const locale = useLocale();
   const t = useTranslations('patient.journey.timeline');
   const tEnums = useTranslations('enums');
 
   const activePhaseIndex = PHASE_ORDER_BY_STATUS[activeCase.status] ?? 0;
   const isClosed = activeCase.status === 'CLOSED';
+  const effectiveCarePathType =
+    (carePathType ?? activeCase.carePathType)?.trim().toUpperCase() || null;
+  const isSecondOpinion = effectiveCarePathType === 'SECOND_OPINION';
 
   const phases = useMemo<PhaseGroup[]>(() => {
     const phaseStatus = (index: number): 'completed' | 'active' | 'upcoming' => {
@@ -325,7 +330,7 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       });
     }
 
-    if (travelItems.length === 0) {
+    if (!isSecondOpinion && travelItems.length === 0) {
       travelItems.push({
         id: 'travel-upcoming',
         title: t('items.travelPlaceholderTitle'),
@@ -442,16 +447,18 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
     // Phase 5: Return Travel & Follow-Up
     const homeItems: MilestoneItem[] = [];
     const clearance = activeCase.fitToFlyClearance;
-    homeItems.push({
-      id: 'fit-to-fly',
-      title: t('items.fitToFlyTitle'),
-      subtitle: clearance?.isCleared
-        ? t('items.fitToFlyCleared')
-        : t('items.fitToFlyPending'),
-      dateLabel: formatShortDate(clearance?.clearanceDate || discharge?.fitToTravelDate, locale),
-      status: clearance?.isCleared || discharge?.fitToTravel ? 'completed' : phaseStatus(4) === 'active' ? 'active' : 'upcoming',
-      icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
-    });
+    if (!isSecondOpinion || clearance?.isCleared || discharge?.fitToTravel) {
+      homeItems.push({
+        id: 'fit-to-fly',
+        title: t('items.fitToFlyTitle'),
+        subtitle: clearance?.isCleared
+          ? t('items.fitToFlyCleared')
+          : t('items.fitToFlyPending'),
+        dateLabel: formatShortDate(clearance?.clearanceDate || discharge?.fitToTravelDate, locale),
+        status: clearance?.isCleared || discharge?.fitToTravel ? 'completed' : phaseStatus(4) === 'active' ? 'active' : 'upcoming',
+        icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
+      });
+    }
 
     if (activeCase.travelLogistics?.departureFlightNo || activeCase.travelLogistics?.departureAt) {
       const depFlightLabel = [
@@ -563,17 +570,19 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       },
     ];
 
-    return specs.map((spec) => {
-      const status = phaseStatus(spec.index);
-      return {
-        id: spec.id,
-        title: spec.title,
-        items: spec.items,
-        status,
-        summary: summarizePhase(spec.items, status, spec.fallbackDone, spec.fallbackUpcoming, t),
-      };
-    });
-  }, [activeCase, activePhaseIndex, isClosed, locale, onSelectTab, t, tEnums]);
+    return specs
+      .filter((spec) => !(isSecondOpinion && (spec.id === 'travel' || spec.id === 'home') && spec.items.length === 0))
+      .map((spec) => {
+        const status = phaseStatus(spec.index);
+        return {
+          id: spec.id,
+          title: spec.title,
+          items: spec.items,
+          status,
+          summary: summarizePhase(spec.items, status, spec.fallbackDone, spec.fallbackUpcoming, t),
+        };
+      });
+  }, [activeCase, activePhaseIndex, isClosed, isSecondOpinion, locale, onSelectTab, t, tEnums]);
 
   // Progressive disclosure: only the active phase expands initially.
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});

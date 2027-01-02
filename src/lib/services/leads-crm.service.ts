@@ -202,6 +202,53 @@ async function assertReferralPartnerExists(
   return { ok: true };
 }
 
+async function assertTargetHospitalAndDoctor(params: {
+  hospitalId?: string | null;
+  doctorId?: string | null;
+}): Promise<{ ok: true } | { ok: false; code: string; message: string; status: number }> {
+  const { hospitalId, doctorId } = params;
+
+  if (hospitalId && typeof prisma?.hospital?.findUnique === 'function') {
+    const hospital = await prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: { id: true, isActive: true },
+    });
+    if (!hospital || !hospital.isActive) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Target hospital not found or inactive',
+        status: 400,
+      };
+    }
+  }
+
+  if (doctorId && typeof prisma?.doctor?.findUnique === 'function') {
+    const doctor = await prisma.doctor.findUnique({
+      where: { id: doctorId },
+      select: { id: true, hospitalId: true, isActive: true },
+    });
+    if (!doctor || !doctor.isActive) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Target doctor not found or inactive',
+        status: 400,
+      };
+    }
+    if (hospitalId && doctor.hospitalId !== hospitalId) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Target doctor does not belong to the selected hospital',
+        status: 400,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
 function isStaffActor(actor: LeadActor): boolean {
   return actor.role === 'ADMIN' || actor.role === 'MANAGER';
 }
@@ -287,17 +334,20 @@ async function loadManagerLanguageMap(): Promise<Record<string, string[]>> {
 }
 
 /**
- * Route a new inquiry to the active MANAGER with matching preferredLanguage affinity first,
- * breaking ties by least open workload (active leads + assigned patients).
+ * Route a new inquiry to the active coordinator (`MANAGER`, or `ADMIN` fallback when requested)
+ * with matching preferredLanguage affinity first, breaking ties by least open workload.
  */
-async function resolveAssignedCoordinatorId(preferredLanguage?: string | null): Promise<string | null> {
+async function resolveAssignedCoordinatorId(
+  preferredLanguage?: string | null,
+  role: 'MANAGER' | 'ADMIN' = 'MANAGER'
+): Promise<string | null> {
   if (typeof prisma?.user?.findMany !== 'function') {
     return null;
   }
 
   const [managers, configuredLanguages] = await Promise.all([
     prisma.user.findMany({
-      where: { role: 'MANAGER', isActive: true },
+      where: { role, isActive: true },
       select: {
         id: true,
         fullName: true,
@@ -502,7 +552,9 @@ export async function capturePublicInquiry(
     now
   );
   const slaMinutes = getLeadSlaMinutes(data.urgencyLevel, scoreResult.temperature);
-  const assignedManagerId = await resolveAssignedCoordinatorId(data.preferredLanguage);
+  const assignedManagerId =
+    (await resolveAssignedCoordinatorId(data.preferredLanguage, 'MANAGER')) ??
+    (await resolveAssignedCoordinatorId(data.preferredLanguage, 'ADMIN'));
 
   const lead = await createLeadWithReferenceRetry(
     (referenceNo) =>
@@ -799,6 +851,16 @@ export async function createStaffLead(
     }
   }
 
+  if (data.targetHospitalId || data.targetDoctorId) {
+    const routingCheck = await assertTargetHospitalAndDoctor({
+      hospitalId: data.targetHospitalId,
+      doctorId: data.targetDoctorId,
+    });
+    if (!routingCheck.ok) {
+      return routingCheck;
+    }
+  }
+
   const now = new Date();
   const scoreResult = computeLeadScoreAndTemperature({
     urgencyLevel: data.urgencyLevel,
@@ -813,6 +875,8 @@ export async function createStaffLead(
     phone: data.phone ?? null,
     whatsappNumber: data.whatsappNumber ?? null,
   });
+
+  const slaMinutes = getLeadSlaMinutes(data.urgencyLevel, scoreResult.temperature);
 
   const firstResponseDueAt = computeLeadFirstResponseDueAt(
     data.urgencyLevel,
@@ -881,6 +945,22 @@ export async function createStaffLead(
         summary: `Lead logged by staff (${data.source})`,
       },
     });
+  }
+
+  if (assignedManagerId && typeof prisma?.notification?.create === 'function') {
+    try {
+      await prisma.notification.create({
+        data: {
+          userId: assignedManagerId,
+          channel: 'IN_APP',
+          title: `New ${scoreResult.temperature} Lead Assigned (${created.referenceNo})`,
+          body: `${data.fullName} (${data.nationality}) — SLA target ${slaMinutes}m.`,
+          triggerEvent: 'LEAD_ASSIGNED',
+        },
+      });
+    } catch {
+      // Non-fatal: notification failure must not block staff lead creation
+    }
   }
 
   await createAuditLog({
@@ -1562,10 +1642,15 @@ export async function updateLeadForActor(
   }
 
   const nextStatus = data.status ?? existing.status;
-  if (data.status !== undefined && data.status !== existing.status) {
+  const shouldValidateTransition =
+    data.status !== undefined ||
+    data.lostReason !== undefined ||
+    data.preliminaryQuoteUsd !== undefined ||
+    data.targetHospitalId !== undefined;
+  if (shouldValidateTransition) {
     const transition = validateLeadStatusTransition({
       currentStatus: existing.status,
-      nextStatus: data.status,
+      nextStatus,
       lostReason: data.lostReason !== undefined ? data.lostReason : existing.lostReason,
       preliminaryQuoteUsd:
         data.preliminaryQuoteUsd !== undefined
@@ -1581,6 +1666,20 @@ export async function updateLeadForActor(
         message: transition.reason,
         status: 400,
       };
+    }
+  }
+
+  if (data.targetHospitalId !== undefined || data.targetDoctorId !== undefined) {
+    const effectiveHospitalId =
+      data.targetHospitalId !== undefined ? data.targetHospitalId : existing.targetHospitalId;
+    const effectiveDoctorId =
+      data.targetDoctorId !== undefined ? data.targetDoctorId : existing.targetDoctorId;
+    const routingCheck = await assertTargetHospitalAndDoctor({
+      hospitalId: effectiveHospitalId,
+      doctorId: effectiveDoctorId,
+    });
+    if (!routingCheck.ok) {
+      return routingCheck;
     }
   }
 

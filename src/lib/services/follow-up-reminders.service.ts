@@ -46,6 +46,20 @@ interface RawMilestone {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+async function runInTransaction<T>(fn: (tx: typeof prisma) => Promise<T>): Promise<T> {
+  if (typeof prisma.$transaction === 'function') {
+    let callbackInvoked = false;
+    const result = await prisma.$transaction(async (tx) => {
+      callbackInvoked = true;
+      return fn(tx as unknown as typeof prisma);
+    });
+    if (callbackInvoked) {
+      return result;
+    }
+  }
+  return fn(prisma);
+}
+
 function startOfUtcDay(date: Date): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
@@ -131,7 +145,7 @@ export async function collectDueFollowUpReminders(params: {
         case: caseScopeWhere,
       },
       orderBy: { scheduledAt: 'asc' },
-      take: 150,
+      take: 500,
       select: {
         id: true,
         caseId: true,
@@ -163,7 +177,8 @@ export async function collectDueFollowUpReminders(params: {
           in: ['POST_TREATMENT', 'OUTPATIENT_RECUPERATION', 'FIT_TO_FLY_CLEARED', 'REMOTE_REHAB'],
         },
       },
-      take: 150,
+      orderBy: { lastUpdatedAt: 'asc' },
+      take: 500,
       select: {
         id: true,
         managerId: true,
@@ -224,7 +239,12 @@ export async function collectDueFollowUpReminders(params: {
     for (const rawEntry of c.postReturnFollowUps) {
       if (!rawEntry || typeof rawEntry !== 'object') continue;
       const entry = rawEntry as RawMilestone;
-      if (entry.status === 'REVIEWED' || typeof entry.dueAt !== 'string' || typeof entry.milestone !== 'string') {
+      if (
+        entry.status === 'REVIEWED' ||
+        entry.status === 'SUBMITTED' ||
+        typeof entry.dueAt !== 'string' ||
+        typeof entry.milestone !== 'string'
+      ) {
         continue;
       }
       const dueDate = new Date(entry.dueAt);
@@ -322,19 +342,12 @@ export async function dispatchDueFollowUpReminders(params: {
   }
 
   const cooldownMs = 24 * 60 * 60 * 1000;
+  const cooldownCutoff = new Date(now.getTime() - cooldownMs);
   let dispatchedCount = 0;
   let skippedRecentlySent = 0;
-  const milestoneUpdatesByCase = new Map<string, Set<string>>();
+  const milestoneItemsByCase = new Map<string, DueFollowUpReminderItem[]>();
 
-  for (const item of collected.data.reminders) {
-    if (!params.force && item.reminderSentAt) {
-      const elapsed = now.getTime() - new Date(item.reminderSentAt).getTime();
-      if (Number.isFinite(elapsed) && elapsed < cooldownMs) {
-        skippedRecentlySent += 1;
-        continue;
-      }
-    }
-
+  const buildNotificationsForItem = (item: DueFollowUpReminderItem) => {
     const notifications: {
       userId: string;
       channel: 'IN_APP';
@@ -361,50 +374,134 @@ export async function dispatchDueFollowUpReminders(params: {
       });
     }
 
-    await prisma.notification.createMany({ data: notifications });
+    return notifications;
+  };
 
-    if (item.source === 'FOLLOW_UP_RECORD') {
-      await prisma.followUp.update({
-        where: { id: item.id },
-        data: {
-          reminderSentAt: now,
-          reminderCount: { increment: 1 },
-        },
-      });
-    } else {
-      const key = item.id.split(':')[1];
-      if (key) {
-        const set = milestoneUpdatesByCase.get(item.caseId) ?? new Set<string>();
-        set.add(key);
-        milestoneUpdatesByCase.set(item.caseId, set);
+  for (const item of collected.data.reminders) {
+    if (!params.force && item.reminderSentAt) {
+      const elapsed = now.getTime() - new Date(item.reminderSentAt).getTime();
+      if (Number.isFinite(elapsed) && elapsed < cooldownMs) {
+        skippedRecentlySent += 1;
+        continue;
       }
     }
 
-    dispatchedCount += 1;
+    if (item.source === 'FOLLOW_UP_RECORD') {
+      const notifications = buildNotificationsForItem(item);
+      const sent = await runInTransaction(async (tx) => {
+        if (!params.force && typeof tx.followUp?.updateMany === 'function') {
+          const claimed = await tx.followUp.updateMany({
+            where: {
+              id: item.id,
+              status: 'SCHEDULED',
+              OR: [
+                { reminderSentAt: null },
+                { reminderSentAt: { lte: cooldownCutoff } },
+              ],
+            },
+            data: {
+              reminderSentAt: now,
+              reminderCount: { increment: 1 },
+            },
+          });
+          if (claimed.count === 0) {
+            return false;
+          }
+        } else {
+          await tx.followUp.update({
+            where: { id: item.id },
+            data: {
+              reminderSentAt: now,
+              reminderCount: { increment: 1 },
+            },
+          });
+        }
+        await tx.notification.createMany({ data: notifications });
+        return true;
+      });
+
+      if (sent) {
+        dispatchedCount += 1;
+      } else {
+        skippedRecentlySent += 1;
+      }
+    } else {
+      const list = milestoneItemsByCase.get(item.caseId) ?? [];
+      list.push(item);
+      milestoneItemsByCase.set(item.caseId, list);
+    }
   }
 
-  for (const [caseId, milestoneKeys] of milestoneUpdatesByCase.entries()) {
-    const c = await prisma.case.findUnique({
-      where: { id: caseId },
-      select: { postReturnFollowUps: true },
-    });
-    if (!Array.isArray(c?.postReturnFollowUps)) continue;
-    const nextList = c.postReturnFollowUps.map((entry) => {
-      if (!entry || typeof entry !== 'object') return entry;
-      const obj = entry as RawMilestone;
-      if (typeof obj.milestone === 'string' && milestoneKeys.has(obj.milestone)) {
+  for (const [caseId, caseItems] of milestoneItemsByCase.entries()) {
+    const itemByMilestone = new Map<string, DueFollowUpReminderItem>();
+    for (const item of caseItems) {
+      const key = item.id.split(':')[1];
+      if (key) itemByMilestone.set(key, item);
+    }
+    if (itemByMilestone.size === 0) continue;
+
+    const outcome = await runInTransaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`;
+      }
+      const c = await tx.case.findUnique({
+        where: { id: caseId },
+        select: { postReturnFollowUps: true },
+      });
+      if (!Array.isArray(c?.postReturnFollowUps)) {
+        return { sent: 0, skipped: 0 };
+      }
+
+      const notifications: {
+        userId: string;
+        channel: 'IN_APP';
+        title: string;
+        body: string;
+        triggerEvent: string;
+      }[] = [];
+      let sent = 0;
+      let skipped = 0;
+
+      const nextList = c.postReturnFollowUps.map((entry) => {
+        if (!entry || typeof entry !== 'object') return entry;
+        const obj = entry as RawMilestone;
+        if (typeof obj.milestone !== 'string') return entry;
+        const matchedItem = itemByMilestone.get(obj.milestone);
+        if (!matchedItem) return entry;
+
+        if (obj.status === 'REVIEWED' || obj.status === 'SUBMITTED') {
+          return entry;
+        }
+        if (!params.force && typeof obj.remindedAt === 'string') {
+          const elapsed = now.getTime() - new Date(obj.remindedAt).getTime();
+          if (Number.isFinite(elapsed) && elapsed < cooldownMs) {
+            skipped += 1;
+            return entry;
+          }
+        }
+
+        sent += 1;
+        notifications.push(...buildNotificationsForItem(matchedItem));
         return {
           ...obj,
           remindedAt: now.toISOString(),
           reminderCount: (typeof obj.reminderCount === 'number' ? obj.reminderCount : 0) + 1,
         };
+      });
+
+      if (sent > 0) {
+        await tx.case.update({
+          where: { id: caseId },
+          data: { postReturnFollowUps: nextList as unknown as object },
+        });
+        await tx.notification.createMany({ data: notifications });
       }
-      return entry;
+
+      return { sent, skipped };
     });
-    await prisma.case.update({
-      where: { id: caseId },
-      data: { postReturnFollowUps: nextList as unknown as object },
-    });
+
+    dispatchedCount += outcome.sent;
+    skippedRecentlySent += outcome.skipped;
   }
 
   await createAuditLog({

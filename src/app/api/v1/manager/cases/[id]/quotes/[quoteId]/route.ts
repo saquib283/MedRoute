@@ -6,6 +6,7 @@ import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
+import { computeSha256, generateVerificationCode } from '@/lib/legal/crypto-proof';
 
 const quoteDecisionSchema = z.object({
   status: z.enum(['ACCEPTED_BY_PATIENT', 'REJECTED', 'EXPIRED']),
@@ -61,6 +62,18 @@ async function handleQuoteDecision(
       );
     }
 
+    if (
+      authUser.role === 'PATIENT' &&
+      nextStatus === 'ACCEPTED_BY_PATIENT' &&
+      supersedeExisting
+    ) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        'Only coordinators or administrators can supersede an already accepted hospital quote',
+        403
+      );
+    }
+
     const quote = await prisma.hospitalQuote.findUnique({
       where: { id: quoteId },
       include: {
@@ -70,6 +83,7 @@ async function handleQuoteDecision(
             id: true,
             status: true,
             hospitalId: true,
+            primaryDoctorId: true,
             managerId: true,
             totalEstimatedCost: true,
             estimatedCostCurrency: true,
@@ -79,7 +93,7 @@ async function handleQuoteDecision(
                 id: true,
                 userId: true,
                 assignedManagerId: true,
-                user: { select: { fullName: true } },
+                user: { select: { fullName: true, email: true } },
               },
             },
           },
@@ -138,6 +152,21 @@ async function handleQuoteDecision(
     const route = `/api/v1/manager/cases/${caseId}/quotes/${quoteId}`;
 
     const txResult = await prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`;
+      }
+
+      const lockedCase =
+        typeof tx.case?.findUnique === 'function'
+          ? await tx.case.findUnique({
+              where: { id: caseId },
+              select: { id: true, status: true },
+            })
+          : null;
+      if (lockedCase && lockedCase.status === 'CLOSED') {
+        return { caseClosed: true as const };
+      }
+
       let supersededQuoteIds: string[] = [];
       let losingQuotes: Array<{
         id: string;
@@ -145,6 +174,7 @@ async function handleQuoteDecision(
         title: string;
         reason: 'REJECTED_BY_COMPETITION' | 'SUPERSEDED';
       }> = [];
+      let consentVerificationCode: string | null = null;
 
       if (nextStatus === 'ACCEPTED_BY_PATIENT') {
         const existingAccepted = await tx.hospitalQuote.findMany({
@@ -235,6 +265,7 @@ async function handleQuoteDecision(
         const quoteCost = Number(quote.estimatedCost);
         const caseUpdateData: Prisma.CaseUncheckedUpdateInput = {
           hospitalId: quote.hospitalId,
+          ...(quote.doctorId ? { primaryDoctorId: quote.doctorId } : {}),
           totalEstimatedCost: quote.estimatedCost,
           estimatedCostCurrency: quoteCurrency,
         };
@@ -246,6 +277,58 @@ async function handleQuoteDecision(
           data: caseUpdateData,
         });
         linkedCaseHospital = true;
+
+        if (
+          authUser.role === 'PATIENT' &&
+          typeof tx.legalConsent?.create === 'function'
+        ) {
+          consentVerificationCode = generateVerificationCode('MR-PROOF');
+          const signerFullName = quote.case.patient?.user?.fullName || 'Patient';
+          const signerEmail = quote.case.patient?.user?.email || '';
+          const hospitalLabel = quote.hospital?.name || 'Partner Hospital';
+          const statement =
+            `I, ${signerFullName}, hereby accept hospital quote "${quote.title}" from ${hospitalLabel} ` +
+            `with an estimated cost of ${quoteCurrency} ${Number.isFinite(quoteCost) ? quoteCost : String(quote.estimatedCost)}. ` +
+            `I acknowledge that this quote represents an estimate subject to final in-person hospital evaluation. ` +
+            `Signed electronically on: ${now.toUTCString()}.`;
+          const documentHash = computeSha256({
+            caseId,
+            quoteId: quote.id,
+            hospitalId: quote.hospitalId,
+            doctorId: quote.doctorId ?? null,
+            title: quote.title,
+            estimatedCost: updatedEstimatedCost ?? String(quote.estimatedCost),
+            currency: quoteCurrency,
+            signerFullName,
+            signedAt: now.toISOString(),
+          });
+
+          await tx.legalConsent.create({
+            data: {
+              verificationCode: consentVerificationCode,
+              consentType: 'FINANCIAL_TERMS_AGREEMENT',
+              caseId,
+              patientId: quote.case.patientId,
+              entityType: 'HospitalQuote',
+              entityId: quote.id,
+              documentHash,
+              signerFullName,
+              signerEmail,
+              signerRole: 'PATIENT',
+              statement,
+              metadata: {
+                quoteId: quote.id,
+                hospitalId: quote.hospitalId,
+                title: quote.title,
+                totalEstimatedCost: updatedEstimatedCost,
+                currency: quoteCurrency,
+              },
+              ipAddress,
+              userAgent,
+              signedAt: now,
+            },
+          });
+        }
       }
 
       const updatedQuote = await tx.hospitalQuote.findUnique({
@@ -286,6 +369,7 @@ async function handleQuoteDecision(
         oldValue: {
           status: quote.status,
           caseHospitalId: quote.case.hospitalId,
+          casePrimaryDoctorId: quote.case.primaryDoctorId ?? null,
           totalEstimatedCost:
             quote.case.totalEstimatedCost !== null &&
             quote.case.totalEstimatedCost !== undefined
@@ -299,6 +383,9 @@ async function handleQuoteDecision(
           status: nextStatus,
           ...(reason ? { reason } : {}),
           ...(linkedCaseHospital ? { caseHospitalId: quote.hospitalId } : {}),
+          ...(linkedCaseHospital && quote.doctorId
+            ? { casePrimaryDoctorId: quote.doctorId }
+            : {}),
           ...(updatedEstimatedCost !== null
             ? { totalEstimatedCost: updatedEstimatedCost }
             : {}),
@@ -307,6 +394,7 @@ async function handleQuoteDecision(
             : {}),
           ...(rejectedCompetingCount > 0 ? { rejectedCompetingCount } : {}),
           ...(supersededQuoteIds.length > 0 ? { supersededQuoteIds } : {}),
+          ...(consentVerificationCode ? { consentVerificationCode } : {}),
         },
         ipAddress,
         userAgent,
@@ -322,8 +410,17 @@ async function handleQuoteDecision(
         supersededQuoteIds,
         losingQuotes,
         linkedCaseHospital,
+        consentVerificationCode,
       };
     });
+
+    if ('caseClosed' in txResult && txResult.caseClosed) {
+      return apiError(
+        ERROR_CODES.CASE_ALREADY_CLOSED,
+        'Cannot update hospital quotes for a closed case',
+        400
+      );
+    }
 
     if ('alreadyAccepted' in txResult && txResult.alreadyAccepted) {
       return apiError(
@@ -452,6 +549,9 @@ async function handleQuoteDecision(
       quote: txResult.quote,
       rejectedCompetingCount: txResult.rejectedCompetingCount,
       linkedCaseHospital: txResult.linkedCaseHospital,
+      ...(txResult.consentVerificationCode
+        ? { consentVerificationCode: txResult.consentVerificationCode }
+        : {}),
     });
   } catch (err) {
     console.error('[Manager Case Quote Decision Error]', err);

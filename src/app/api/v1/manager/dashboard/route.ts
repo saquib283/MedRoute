@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/api/auth-helper';
+import {
+  formatDateTimeLocalInIst,
+  parseIstDateTimeInputToIso,
+} from '@/lib/validation/booking-helpers';
 import { resolveDefaultPickupDestination } from '@/lib/services/transfer-sync.service';
 import type { TravelLogisticsPayload } from '@/lib/validation/lifecycle-schemas';
 
@@ -25,11 +29,12 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date(todayStart);
-    todayEnd.setDate(todayEnd.getDate() + 1);
+    const istTodayDate = formatDateTimeLocalInIst(now).slice(0, 10);
+    const todayStartIso = parseIstDateTimeInputToIso(istTodayDate);
+    const todayStart = todayStartIso ? new Date(todayStartIso) : new Date(now);
+    const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
     const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+    const rangeStart = todayStart < twoHoursAgo ? todayStart : twoHoursAgo;
     const next48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
     const next7d = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
@@ -41,6 +46,7 @@ export async function GET(request: NextRequest) {
           };
     const canQueryLeads = typeof prisma?.lead?.count === 'function';
     const canQueryTransfers = typeof prisma?.transferBooking?.findMany === 'function';
+    const canCountTransfers = typeof prisma?.transferBooking?.count === 'function';
 
     const isAdmin = userRole === 'ADMIN';
     const patientScope = isAdmin
@@ -60,6 +66,12 @@ export async function GET(request: NextRequest) {
           ],
         };
 
+    const baseActivePickupWhere = {
+      transferType: 'AIRPORT_PICKUP' as const,
+      status: { in: ['SCHEDULED' as const, 'IN_PROGRESS' as const] },
+      ...(isAdmin ? {} : { case: caseScope }),
+    };
+
     const [
       totalPatients,
       activeCases,
@@ -68,6 +80,10 @@ export async function GET(request: NextRequest) {
       slaBreachedLeads,
       upcomingPickupBookings,
       unbookedArrivingCases,
+      bookedTodayCount,
+      bookedNext48hCount,
+      bookedUrgentCount,
+      bookedUnassignedCount,
     ] = await Promise.all([
       prisma.patient.count({
         where: patientScope,
@@ -111,10 +127,8 @@ export async function GET(request: NextRequest) {
       canQueryTransfers
         ? prisma.transferBooking.findMany({
             where: {
-              transferType: 'AIRPORT_PICKUP',
-              status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
+              ...baseActivePickupWhere,
               scheduledAt: { gte: twoHoursAgo, lt: next7d },
-              ...(isAdmin ? {} : { case: caseScope }),
             },
             select: {
               id: true,
@@ -150,7 +164,7 @@ export async function GET(request: NextRequest) {
             where: {
               ...caseScope,
               status: { not: 'CLOSED' },
-              arrivalDate: { gte: twoHoursAgo, lt: next7d },
+              arrivalDate: { gte: rangeStart, lt: next7d },
               transferBookings: {
                 none: {
                   transferType: 'AIRPORT_PICKUP',
@@ -177,9 +191,54 @@ export async function GET(request: NextRequest) {
               patient: { select: { user: { select: { fullName: true, phone: true } } } },
             },
             orderBy: { arrivalDate: 'asc' },
-            take: 15,
           })
         : Promise.resolve([]),
+      canCountTransfers
+        ? prisma.transferBooking.count({
+            where: {
+              ...baseActivePickupWhere,
+              scheduledAt: { gte: todayStart, lt: todayEnd },
+            },
+          })
+        : Promise.resolve(0),
+      canCountTransfers
+        ? prisma.transferBooking.count({
+            where: {
+              ...baseActivePickupWhere,
+              scheduledAt: { gte: twoHoursAgo, lt: next48h },
+            },
+          })
+        : Promise.resolve(0),
+      canCountTransfers
+        ? prisma.transferBooking.count({
+            where: {
+              transferType: 'AIRPORT_PICKUP',
+              status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
+              scheduledAt: { gte: twoHoursAgo, lt: next7d },
+              AND: [
+                ...(isAdmin ? [] : [{ case: caseScope }]),
+                {
+                  OR: [
+                    { isUrgent: true },
+                    { destinationType: 'HOSPITAL_DIRECT' },
+                    { case: { isUrgent: true } },
+                  ],
+                },
+              ],
+            },
+          })
+        : Promise.resolve(0),
+      canCountTransfers
+        ? prisma.transferBooking.count({
+            where: {
+              ...baseActivePickupWhere,
+              scheduledAt: { gte: twoHoursAgo, lt: next7d },
+              status: 'SCHEDULED',
+              assignedReceiverId: null,
+              driverName: null,
+            },
+          })
+        : Promise.resolve(0),
     ]);
 
     type RadarItem = {
@@ -230,6 +289,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    let unbookedTodayCount = 0;
+    let unbookedNext48hCount = 0;
+    let unbookedUrgentCount = 0;
+    let unbookedUnassignedCount = 0;
+
     for (const c of unbookedArrivingCases) {
       const logistics = (c.travelLogistics ?? null) as TravelLogisticsPayload | null;
       if (logistics && logistics.airportPickupRequired === false) continue;
@@ -240,28 +304,40 @@ export async function GET(request: NextRequest) {
         hotelBookings: c.hotelBookings,
         caseIsUrgent: c.isUrgent,
       });
-      radarItems.push({
-        kind: 'PENDING_BOOKING',
-        id: `pending-${c.id}`,
-        caseId: c.id,
-        patientName: c.patient.user.fullName,
-        patientPhone: c.patient.user.phone,
-        scheduledAt: c.arrivalDate.toISOString(),
-        flightNumber: logistics?.arrivalFlightNo ?? null,
-        pickupLocation: logistics?.arrivalAirport || 'Arrival Airport',
-        dropLocation: suggested.dropLocation,
-        destinationType: suggested.destinationType,
-        isUrgent: suggested.isUrgent || c.isUrgent,
-        status: 'UNBOOKED',
-        receiverName: null,
-        receiverAssignedToMe: false,
-        driverName: null,
-        wheelchairSsrCode:
-          logistics?.wheelchairSsrCode && logistics.wheelchairSsrCode !== 'NONE'
-            ? String(logistics.wheelchairSsrCode)
-            : null,
-        hospitalName: c.hospital?.name ?? null,
-      });
+      const isUrgent = suggested.isUrgent || c.isUrgent;
+      const inToday = c.arrivalDate >= todayStart && c.arrivalDate < todayEnd;
+      const inRadarWindow = c.arrivalDate >= twoHoursAgo && c.arrivalDate < next7d;
+      const inNext48h = c.arrivalDate >= twoHoursAgo && c.arrivalDate < next48h;
+      if (inToday) unbookedTodayCount += 1;
+      if (inNext48h) unbookedNext48hCount += 1;
+      if (inRadarWindow) {
+        unbookedUnassignedCount += 1;
+        if (isUrgent || suggested.destinationType === 'HOSPITAL_DIRECT') {
+          unbookedUrgentCount += 1;
+        }
+        radarItems.push({
+          kind: 'PENDING_BOOKING',
+          id: `pending-${c.id}`,
+          caseId: c.id,
+          patientName: c.patient.user.fullName,
+          patientPhone: c.patient.user.phone,
+          scheduledAt: c.arrivalDate.toISOString(),
+          flightNumber: logistics?.arrivalFlightNo ?? null,
+          pickupLocation: logistics?.arrivalAirport || 'Arrival Airport',
+          dropLocation: suggested.dropLocation,
+          destinationType: suggested.destinationType,
+          isUrgent,
+          status: 'UNBOOKED',
+          receiverName: null,
+          receiverAssignedToMe: false,
+          driverName: null,
+          wheelchairSsrCode:
+            logistics?.wheelchairSsrCode && logistics.wheelchairSsrCode !== 'NONE'
+              ? String(logistics.wheelchairSsrCode)
+              : null,
+          hospitalName: c.hospital?.name ?? null,
+        });
+      }
     }
 
     radarItems.sort((a, b) => {
@@ -269,22 +345,33 @@ export async function GET(request: NextRequest) {
       return new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime();
     });
 
-    const arrivalsToday = radarItems.filter((item) => {
-      const dt = new Date(item.scheduledAt);
-      return dt >= todayStart && dt < todayEnd;
-    }).length;
-    const arrivalsNext48h = radarItems.filter((item) => {
-      const dt = new Date(item.scheduledAt);
-      return dt >= twoHoursAgo && dt < next48h;
-    }).length;
-    const urgentArrivals = radarItems.filter(
-      (item) => item.isUrgent || item.destinationType === 'HOSPITAL_DIRECT'
-    ).length;
-    const unassignedPickups = radarItems.filter(
-      (item) =>
-        item.kind === 'PENDING_BOOKING' ||
-        (!item.receiverName && !item.driverName && item.status === 'SCHEDULED')
-    ).length;
+    const bookedRadarItems = radarItems.filter((item) => item.kind === 'BOOKED');
+    const arrivalsToday =
+      (canCountTransfers
+        ? bookedTodayCount
+        : bookedRadarItems.filter((item) => {
+            const dt = new Date(item.scheduledAt);
+            return dt >= todayStart && dt < todayEnd;
+          }).length) + unbookedTodayCount;
+    const arrivalsNext48h =
+      (canCountTransfers
+        ? bookedNext48hCount
+        : bookedRadarItems.filter((item) => {
+            const dt = new Date(item.scheduledAt);
+            return dt >= twoHoursAgo && dt < next48h;
+          }).length) + unbookedNext48hCount;
+    const urgentArrivals =
+      (canCountTransfers
+        ? bookedUrgentCount
+        : bookedRadarItems.filter(
+            (item) => item.isUrgent || item.destinationType === 'HOSPITAL_DIRECT'
+          ).length) + unbookedUrgentCount;
+    const unassignedPickups =
+      (canCountTransfers
+        ? bookedUnassignedCount
+        : bookedRadarItems.filter(
+            (item) => !item.receiverName && !item.driverName && item.status === 'SCHEDULED'
+          ).length) + unbookedUnassignedCount;
 
     return NextResponse.json({
       metrics: {

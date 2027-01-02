@@ -51,6 +51,7 @@ import {
   submitFollowUpMutationSchema,
   lifecycleMutationSchema,
   CLEAN_PRESET_TEMPLATES,
+  buildPathwayStepsForCarePath,
   buildStandardMvtPathwaySteps,
   validateCaseStatusTransition,
   computeFormCSlaStatus,
@@ -89,6 +90,7 @@ export {
   submitFollowUpMutationSchema,
   lifecycleMutationSchema,
   CLEAN_PRESET_TEMPLATES,
+  buildPathwayStepsForCarePath,
   buildStandardMvtPathwaySteps,
   validateCaseStatusTransition,
   computeFormCSlaStatus,
@@ -126,6 +128,7 @@ export interface CaseLifecycleSnapshot {
   travelLogistics: TravelLogisticsPayload | Partial<TravelLogisticsPayload> | null;
   postReturnFollowUps: FollowUpMilestone[];
   formCSlaStatus?: FormCSlaStatus;
+  arrivalTransferStatus?: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | null;
   unpaidBillCount: number;
   unpaidInvoicesCount: number;
   documents: unknown[];
@@ -459,6 +462,7 @@ async function buildLifecycleSnapshotFromCase(
   overrides?: {
     actorRole?: string;
     status?: string;
+    carePathType?: string;
     hospitalId?: string | null;
     primaryDoctorId?: string | null;
     notes?: string | null;
@@ -488,6 +492,10 @@ async function buildLifecycleSnapshotFromCase(
   } = await fetchCaseSupportingContext(targetCase.id, targetCase.patientId, overrides?.actorRole);
 
   const effectiveStatus = overrides?.status ?? targetCase.status;
+  const effectiveCarePathType =
+    overrides?.carePathType ??
+    (targetCase as { carePathType?: string | null }).carePathType ??
+    null;
   const effectiveHospital =
     overrides?.hospital !== undefined ? overrides.hospital : (targetCase.hospital ?? null);
   const effectivePrimaryDoctor =
@@ -536,11 +544,12 @@ async function buildLifecycleSnapshotFromCase(
     ? []
     : derivePatientNextActions({
         caseStatus: effectiveStatus,
-        carePathType: (targetCase as { carePathType?: string | null }).carePathType ?? null,
+        carePathType: effectiveCarePathType,
         documents,
         treatmentPlan: effectiveTreatmentPlan,
         travelLogistics: formatTravelLogisticsForViewer(rawLogistics, { maskPassport: true }),
         unpaidBillCount,
+        unpaidInvoicesCount,
         postReturnFollowUps: effectiveFollowUps,
         passportExpiry: effectivePassportExpiry,
       });
@@ -556,6 +565,7 @@ async function buildLifecycleSnapshotFromCase(
   const rawFormattedCase = {
     ...targetCase,
     status: effectiveStatus,
+    ...(effectiveCarePathType !== null ? { carePathType: effectiveCarePathType } : {}),
     ...(overrides?.hospitalId !== undefined ? { hospitalId: overrides.hospitalId } : {}),
     ...(overrides?.primaryDoctorId !== undefined
       ? { primaryDoctorId: overrides.primaryDoctorId }
@@ -571,7 +581,7 @@ async function buildLifecycleSnapshotFromCase(
   };
 
   const effectiveNotes = overrides?.notes !== undefined ? overrides.notes : targetCase.notes;
-  const [dischargeSummaryCount, transplantCompliance] = await Promise.all([
+  const [dischargeSummaryCount, transplantCompliance, activeArrivalTransfer] = await Promise.all([
     prisma.dischargeSummary?.count
       ? prisma.dischargeSummary.count({ where: { caseId: targetCase.id } })
       : Promise.resolve(0),
@@ -581,7 +591,20 @@ async function buildLifecycleSnapshotFromCase(
           select: { approvalStatus: true },
         })
       : Promise.resolve(null),
+    !isDoctorViewer && prisma.transferBooking?.findFirst
+      ? prisma.transferBooking.findFirst({
+          where: {
+            caseId: targetCase.id,
+            transferType: 'AIRPORT_PICKUP',
+            status: { in: ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED'] },
+          },
+          orderBy: { scheduledAt: 'desc' },
+          select: { status: true },
+        })
+      : Promise.resolve(null),
   ]);
+  const arrivalTransferStatus =
+    (activeArrivalTransfer?.status as 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | undefined) ?? null;
   const hasDischargeDoc = documents.some((d) => d.category === 'DISCHARGE_SUMMARY');
   const hasDischargeSummary =
     (typeof dischargeSummaryCount === 'number' && dischargeSummaryCount > 0) || hasDischargeDoc;
@@ -621,6 +644,7 @@ async function buildLifecycleSnapshotFromCase(
     travelLogistics: viewerTravelLogistics,
     postReturnFollowUps: effectiveFollowUps,
     ...(formCSlaStatus !== undefined ? { formCSlaStatus } : {}),
+    ...(arrivalTransferStatus !== undefined ? { arrivalTransferStatus } : {}),
     unpaidBillCount,
     unpaidInvoicesCount,
     documents,
@@ -979,6 +1003,25 @@ export async function publishCaseTreatmentPlan(params: {
     };
   }
 
+  const ACTIVE_CARE_STATUSES = new Set([
+    'IN_TREATMENT',
+    'ICU_RECOVERY',
+    'WARD_RECOVERY',
+    'POST_TREATMENT',
+    'OUTPATIENT_RECUPERATION',
+    'FIT_TO_FLY_CLEARED',
+    'REMOTE_REHAB',
+  ]);
+  if (ACTIVE_CARE_STATUSES.has(access.targetCase.status)) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message:
+        'Cannot overwrite or reset consent on a treatment plan while the patient is already in active treatment or recovery.',
+      status: 409,
+    };
+  }
+
   const isDoctorActor = params.actor.role === 'DOCTOR';
   const existingPlan = parseStoredTreatmentPlan(access.targetCase.treatmentPlan);
   const hadAcceptedConsent = Boolean(existingPlan?.consentAcceptedAt);
@@ -1064,9 +1107,22 @@ export async function publishCaseTreatmentPlan(params: {
   const nextStatus: CaseStatus = travelDecision.nextStatus as CaseStatus;
   const nextCarePathType = travelDecision.nextCarePathType;
 
+  const needsMoreTests = parsed.data.travelRecommendation === 'NEEDS_MORE_TESTS';
   const completeMdt =
-    params.actor.role === 'DOCTOR' ||
-    (params.actor.role === 'ADMIN' && Boolean(parsed.data.doctorOpinionNotes));
+    !needsMoreTests &&
+    (params.actor.role === 'DOCTOR' ||
+      (params.actor.role === 'ADMIN' && Boolean(parsed.data.doctorOpinionNotes)));
+
+  const prevCarePathType = access.targetCase.carePathType ?? 'UNDECIDED';
+  const shouldRebuildStepsForTrack =
+    prevCarePathType === 'UNDECIDED' &&
+    nextCarePathType !== 'UNDECIDED' &&
+    !access.targetCase.clinicalSteps.some(
+      (s) =>
+        s.status === 'COMPLETED' &&
+        s.actionType !== 'UPLOAD_DOCS' &&
+        s.actionType !== 'VOTE_MDT'
+    );
 
   await runInTransaction(async (tx) => {
     await tx.case.update({
@@ -1074,11 +1130,36 @@ export async function publishCaseTreatmentPlan(params: {
       data: {
         treatmentPlan: treatmentPlan as unknown as Prisma.InputJsonValue,
         status: nextStatus,
-        ...(nextCarePathType !== (access.targetCase.carePathType ?? 'UNDECIDED')
+        ...(nextCarePathType !== prevCarePathType
           ? { carePathType: nextCarePathType as never }
           : {}),
       },
     });
+
+    if (
+      shouldRebuildStepsForTrack &&
+      tx.clinicalStep?.deleteMany &&
+      tx.clinicalStep?.createMany
+    ) {
+      const rebuiltSteps = buildPathwayStepsForCarePath(
+        nextCarePathType,
+        treatmentPlan.specialty || undefined
+      );
+      await tx.clinicalStep.deleteMany({ where: { caseId: params.caseId } });
+      await tx.clinicalStep.createMany({
+        data: rebuiltSteps.map((step) => ({
+          caseId: params.caseId,
+          stageName: step.stageName,
+          stageOrder: step.stageOrder,
+          stepOrder: step.stepOrder,
+          title: step.title,
+          category: step.category,
+          status: step.status,
+          actionType: step.actionType,
+          requiredRole: step.requiredRole,
+        })),
+      });
+    }
 
     if (
       tx.treatmentPlan?.findFirst &&
@@ -1144,16 +1225,29 @@ export async function publishCaseTreatmentPlan(params: {
         });
       }
 
-      await tx.clinicalStep.updateMany({
-        where: {
-          caseId: params.caseId,
-          actionType: 'ISSUE_PROFORMA',
-        },
-        data: {
-          status: 'ACTION_REQUIRED',
-          completedAt: null,
-        },
-      });
+      if (needsMoreTests) {
+        await tx.clinicalStep.updateMany({
+          where: {
+            caseId: params.caseId,
+            actionType: 'UPLOAD_DOCS',
+          },
+          data: {
+            status: 'ACTION_REQUIRED',
+            completedAt: null,
+          },
+        });
+      } else {
+        await tx.clinicalStep.updateMany({
+          where: {
+            caseId: params.caseId,
+            actionType: 'ISSUE_PROFORMA',
+          },
+          data: {
+            status: 'ACTION_REQUIRED',
+            completedAt: null,
+          },
+        });
+      }
     }
   });
 
@@ -1248,7 +1342,7 @@ export async function publishCaseTreatmentPlan(params: {
   const managerRecipientId =
     access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
   if (
-    isDoctorActor &&
+    (isDoctorActor || params.actor.role === 'ADMIN') &&
     managerRecipientId &&
     (hadAcceptedConsent || parsed.data.travelRecommendation)
   ) {
@@ -1276,12 +1370,13 @@ export async function publishCaseTreatmentPlan(params: {
         body: `Doctor requested additional tests/reports before deciding on travel for ${treatmentPlan.procedureName}.`,
         triggerEvent: 'CASE_STATUS_CHANGE',
       });
-    } else if (hadAcceptedConsent) {
+    }
+    if (hadAcceptedConsent) {
       publishNotifications.push({
         userId: managerRecipientId,
         channel: 'IN_APP',
-        title: 'Accepted Treatment Plan Revised by Specialist',
-        body: `The treating specialist revised an already-accepted treatment plan (${treatmentPlan.procedureName}), clearing prior patient consent and reverting the case to Under Review for re-confirmation.`,
+        title: 'Accepted Treatment Plan Revised',
+        body: `An already-accepted treatment plan (${treatmentPlan.procedureName}) was revised, clearing prior patient consent for re-confirmation.`,
         triggerEvent: 'CASE_STATUS_CHANGE',
       });
     }
@@ -1292,6 +1387,7 @@ export async function publishCaseTreatmentPlan(params: {
   const snapshot = await buildLifecycleSnapshotFromCase(access.targetCase, {
     actorRole: params.actor.role,
     status: nextStatus,
+    carePathType: nextCarePathType,
     clinicalSteps: freshClinicalSteps,
     treatmentPlan,
   });
@@ -1707,12 +1803,18 @@ export async function acceptCaseTreatmentPlan(params: {
   }> = [];
 
   const patientName = access.targetCase.patient.user?.fullName || 'Patient';
-  if (access.targetCase.managerId) {
+  const acceptManagerId =
+    access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
+  const isRemoteOnlyAccept =
+    (access.targetCase.carePathType ?? '').toUpperCase() === 'SECOND_OPINION';
+  if (acceptManagerId) {
     notifications.push({
-      userId: access.targetCase.managerId,
+      userId: acceptManagerId,
       channel: 'IN_APP',
       title: 'Patient Accepted Treatment Plan',
-      body: `${patientName} accepted the treatment plan (${updatedPlan.procedureName}). Please proceed with Visa Invitation Letter (VIL) sponsorship.`,
+      body: isRemoteOnlyAccept
+        ? `${patientName} accepted the remote second-opinion plan (${updatedPlan.procedureName}).`
+        : `${patientName} accepted the treatment plan (${updatedPlan.procedureName}). Please proceed with Visa Invitation Letter (VIL) sponsorship.`,
       triggerEvent: 'CASE_STATUS_CHANGE',
     });
   }
@@ -1780,12 +1882,28 @@ export async function rejectCaseTreatmentPlan(params: {
   }
 
   const existingPlan = parseStoredTreatmentPlan(access.targetCase.treatmentPlan);
-  if (!existingPlan || !existingPlan.procedureName) {
+  if (!existingPlan || !existingPlan.procedureName || !existingPlan.publishedAt) {
     return {
       ok: false,
       code: ERROR_CODES.BAD_REQUEST,
       message: 'No published treatment plan is available to reject on this case',
       status: 400,
+    };
+  }
+  if (
+    access.targetCase.status === 'IN_TREATMENT' ||
+    access.targetCase.status === 'ICU_RECOVERY' ||
+    access.targetCase.status === 'WARD_RECOVERY' ||
+    access.targetCase.status === 'POST_TREATMENT' ||
+    access.targetCase.status === 'OUTPATIENT_RECUPERATION' ||
+    access.targetCase.status === 'FIT_TO_FLY_CLEARED' ||
+    access.targetCase.status === 'REMOTE_REHAB'
+  ) {
+    return {
+      ok: false,
+      code: ERROR_CODES.BAD_REQUEST,
+      message: 'Cannot reject a treatment plan after active treatment or recovery has begun',
+      status: 409,
     };
   }
 
@@ -2082,7 +2200,14 @@ export async function updateCaseTravelLogistics(params: {
       : {}),
     ...(parsed.data.departureAt !== undefined ? { departureAt: parsed.data.departureAt } : {}),
     ...(parsed.data.visaNumber !== undefined
-      ? { visaNumber: parsed.data.visaNumber?.trim() || null }
+      ? (() => {
+          const incoming = parsed.data.visaNumber?.trim() || '';
+          if (incoming && /^\*+/.test(incoming)) {
+            // Never overwrite a real stored visa number with a masked placeholder (e.g. "****1234")
+            return {};
+          }
+          return { visaNumber: incoming || null };
+        })()
       : {}),
     ...(parsed.data.visaExpiryDate !== undefined
       ? { visaExpiryDate: parsed.data.visaExpiryDate }
@@ -2137,6 +2262,12 @@ export async function updateCaseTravelLogistics(params: {
     await syncTravelLogisticsToTransferBooking({
       caseId: params.caseId,
       mergedLogistics,
+      previousLogistics: existingLogistics,
+      explicitDestinationChange:
+        parsed.data.pickupDestinationPreference !== undefined ||
+        parsed.data.pickupUrgentRequested !== undefined ||
+        parsed.data.pickupRoutingReason !== undefined,
+      actorUserId: params.actor.userId,
       isStaff,
       hospital: access.targetCase.hospital
         ? { id: access.targetCase.hospital.id, name: access.targetCase.hospital.name }
@@ -2364,6 +2495,7 @@ export async function recordCaseFormC(params: {
           status: 'SUBMITTED_TO_BOI',
           submittedAt: new Date(submittedIso),
           formCApplicationNumber: trimmedFrro,
+          submittedBy: params.actor.userId,
         },
       });
     } else {
@@ -2376,6 +2508,7 @@ export async function recordCaseFormC(params: {
         data: {
           status: 'SUBMITTED_TO_BOI',
           submittedAt: new Date(submittedIso),
+          submittedBy: params.actor.userId,
         },
       });
     }

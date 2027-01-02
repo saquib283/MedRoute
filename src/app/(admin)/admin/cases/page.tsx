@@ -25,6 +25,8 @@ import { AlertTriangle, ExternalLink, FileCheck2, Settings2 } from 'lucide-react
 interface AdminCase {
   id: string;
   status: string;
+  carePathType?: string | null;
+  unpaidInvoicesCount?: number;
   isUrgent: boolean;
   escalationNote: string | null;
   notes: string | null;
@@ -99,10 +101,14 @@ export default function AdminCasesPage() {
     hasVerifiedPassport: boolean;
     hasClearedFitToFly: boolean;
     unpaidBillCount: number;
+    unpaidInvoicesCount: number;
+    carePathType: string | null;
   }>({
     hasVerifiedPassport: false,
     hasClearedFitToFly: false,
     unpaidBillCount: 0,
+    unpaidInvoicesCount: 0,
+    carePathType: null,
   });
   const [updating, setUpdating] = useState(false);
   const [pendingCaseMutation, setPendingCaseMutation] = useState<
@@ -130,6 +136,8 @@ export default function AdminCasesPage() {
       hasVerifiedPassport: false,
       hasClearedFitToFly: false,
       unpaidBillCount: 0,
+      unpaidInvoicesCount: c.unpaidInvoicesCount ?? 0,
+      carePathType: c.carePathType ?? null,
     });
     setPendingCaseMutation(null);
   };
@@ -149,6 +157,11 @@ export default function AdminCasesPage() {
           ),
           hasClearedFitToFly: Boolean(json.data.case?.fitToFlyClearance?.isCleared === true),
           unpaidBillCount: Number(json.data.unpaidBillCount || 0),
+          unpaidInvoicesCount: Number(json.data.unpaidInvoicesCount ?? 0),
+          carePathType:
+            typeof json.data.case?.carePathType === 'string'
+              ? json.data.case.carePathType
+              : null,
         });
       })
       .catch(() => {});
@@ -190,10 +203,12 @@ export default function AdminCasesPage() {
     return validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: targetStatus,
+      carePathType: gateContext.carePathType ?? selectedCase.carePathType ?? null,
       isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
+      unpaidInvoicesCount: gateContext.unpaidInvoicesCount,
       overrideReason: null,
     });
   }, [selectedCase, targetStatus, gateContext]);
@@ -203,10 +218,12 @@ export default function AdminCasesPage() {
     const rawResult = validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: targetStatus,
+      carePathType: gateContext.carePathType ?? selectedCase.carePathType ?? null,
       isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
+      unpaidInvoicesCount: gateContext.unpaidInvoicesCount,
       overrideReason: overrideReason.trim() || null,
     });
     if (rawResult.ok) return rawResult;
@@ -265,10 +282,12 @@ export default function AdminCasesPage() {
     const guard = validateCaseStatusTransition({
       currentStatus: selectedCase.status,
       nextStatus: desiredStatus,
+      carePathType: gateContext.carePathType ?? selectedCase.carePathType ?? null,
       isAdmin: true,
       hasVerifiedPassport: gateContext.hasVerifiedPassport,
       hasClearedFitToFly: gateContext.hasClearedFitToFly,
       unpaidBillCount: gateContext.unpaidBillCount,
+      unpaidInvoicesCount: gateContext.unpaidInvoicesCount,
       overrideReason: overrideReason.trim() || null,
     });
 

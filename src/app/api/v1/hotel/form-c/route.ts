@@ -299,6 +299,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    if (record.status === 'SUBMITTED_TO_BOI' || record.status === 'ACKNOWLEDGED') {
+      await syncFormCToCaseLifecycle({
+        caseId: record.caseId,
+        status: record.status,
+        formCApplicationNumber: record.formCApplicationNumber,
+        submittedAt: record.submittedAt,
+      });
+    }
+
     await createAuditLog({
       actorId: authUser.userId,
       action: AUDIT_ACTIONS.CREATE,

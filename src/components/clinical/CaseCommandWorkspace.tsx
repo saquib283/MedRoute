@@ -44,7 +44,10 @@ import {
   FOLLOW_UP_MILESTONES,
   getCasePhaseIndex,
 } from '@/lib/constants';
-import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
+import {
+  formatDateTimeLocalInIst,
+  formatDoctorDisplayName,
+} from '@/lib/validation/booking-helpers';
 import {
   CLEAN_PRESET_TEMPLATES,
   computeFormCSlaStatus,
@@ -248,8 +251,13 @@ interface LifecycleSnapshotData {
   travelLogistics: TravelLogisticsPayload | null;
   postReturnFollowUps: FollowUpMilestone[];
   formCSlaStatus: FormCSlaStatus;
+  arrivalTransferStatus?: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | null;
   unpaidBillCount: number;
   unpaidInvoicesCount?: number;
+  hasDischargeSummary?: boolean;
+  hasInpatientHistory?: boolean;
+  isTransplantCase?: boolean;
+  hasApprovedThota?: boolean;
   documents: CaseDocumentSummary[];
   medicalBills: MedicalBillSummary[];
   hotelBookings: HotelBookingSummary[];
@@ -323,13 +331,7 @@ function toDateInputValue(val?: string | null): string {
 }
 
 function toDateTimeLocalValue(val?: string | null): string {
-  if (!val) return '';
-  const parsed = new Date(val);
-  if (Number.isNaN(parsed.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
-    parsed.getDate()
-  )}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return formatDateTimeLocalInIst(val);
 }
 
 export function CaseCommandWorkspace({
@@ -599,6 +601,10 @@ export function CaseCommandWorkspace({
       hasClearedFitToFly,
       unpaidBillCount,
       unpaidInvoicesCount,
+      hasDischargeSummary: snapshot?.hasDischargeSummary,
+      hasInpatientHistory: snapshot?.hasInpatientHistory,
+      isTransplantCase: snapshot?.isTransplantCase,
+      hasApprovedThota: snapshot?.hasApprovedThota,
       overrideReason: null,
     });
   }, [
@@ -610,6 +616,10 @@ export function CaseCommandWorkspace({
     hasClearedFitToFly,
     unpaidBillCount,
     unpaidInvoicesCount,
+    snapshot?.hasDischargeSummary,
+    snapshot?.hasInpatientHistory,
+    snapshot?.isTransplantCase,
+    snapshot?.hasApprovedThota,
   ]);
 
   const liveTransitionGuard = useMemo(() => {
@@ -629,6 +639,10 @@ export function CaseCommandWorkspace({
       hasClearedFitToFly,
       unpaidBillCount,
       unpaidInvoicesCount,
+      hasDischargeSummary: snapshot?.hasDischargeSummary,
+      hasInpatientHistory: snapshot?.hasInpatientHistory,
+      isTransplantCase: snapshot?.isTransplantCase,
+      hasApprovedThota: snapshot?.hasApprovedThota,
       overrideReason: role === 'ADMIN' ? overrideReason.trim() || null : null,
     });
     if (rawResult.ok) return rawResult;
@@ -646,6 +660,10 @@ export function CaseCommandWorkspace({
     hasClearedFitToFly,
     unpaidBillCount,
     unpaidInvoicesCount,
+    snapshot?.hasDischargeSummary,
+    snapshot?.hasInpatientHistory,
+    snapshot?.isTransplantCase,
+    snapshot?.hasApprovedThota,
     overrideReason,
     t,
   ]);
@@ -703,6 +721,7 @@ export function CaseCommandWorkspace({
 
     const statusDirty =
       targetStatus !== (snapCase.status || 'INQUIRY_RECEIVED') ||
+      targetCarePath !== (snapCase.carePathType || 'UNDECIDED') ||
       isUrgent !== Boolean(snapCase.isUrgent) ||
       caseNotes !== (snapCase.notes || '') ||
       escalationNote !== (snapCase.escalationNote || '') ||
@@ -744,6 +763,7 @@ export function CaseCommandWorkspace({
     selectedSpecialtyId,
     assignmentNotes,
     targetStatus,
+    targetCarePath,
     isUrgent,
     caseNotes,
     escalationNote,
@@ -1165,6 +1185,7 @@ export function CaseCommandWorkspace({
 
   const travelArrivalGate = (() => {
     const logistics = snapshot.travelLogistics;
+    const pickupStatus = snapshot.arrivalTransferStatus;
     if (hasRecordedFormC) {
       return { variant: 'success' as const, label: t('triage.travelArrivedFormC') };
     }
@@ -1174,7 +1195,10 @@ export function CaseCommandWorkspace({
     if (liveFormCSlaStatus === 'DUE_WITHIN_24H') {
       return { variant: 'warning' as const, label: t('triage.travelArrivedFormCDue') };
     }
-    if (logistics?.pickupConfirmed) {
+    if (pickupStatus === 'COMPLETED') {
+      return { variant: 'success' as const, label: t('triage.travelPickupConfirmed') };
+    }
+    if (pickupStatus === 'IN_PROGRESS' || logistics?.pickupConfirmed || pickupStatus === 'SCHEDULED') {
       return { variant: 'primary' as const, label: t('triage.travelPickupConfirmed') };
     }
     if (logistics?.arrivalAt || logistics?.arrivalFlightNo) {

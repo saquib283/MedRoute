@@ -30,6 +30,7 @@ import {
 import { safeDecryptString } from '@/lib/services/phi.service';
 import {
   authorizeCaseClinicalAccess,
+  evaluateCaseStatusTransition,
   type ClinicalCaseRecord,
   type ServiceResult,
 } from '@/lib/services/clinical-pathway.service';
@@ -1557,6 +1558,28 @@ export async function upsertCaseFitToFly(
         code: ERROR_CODES.BAD_REQUEST,
         message:
           'Cannot certify Fit-to-Fly clearance directly from inquiry or review without an accepted treatment plan and verified passport',
+        status: 400,
+      };
+    }
+  }
+
+  if (
+    parsed.data.isCleared === true &&
+    access.targetCase.status !== 'REMOTE_REHAB'
+  ) {
+    const transitionGate = await evaluateCaseStatusTransition({
+      caseRecord: {
+        ...access.targetCase,
+        fitToFlyClearance: { isCleared: true },
+      },
+      nextStatus: 'FIT_TO_FLY_CLEARED',
+      isAdmin: params.actor.role === 'ADMIN',
+    });
+    if (!transitionGate.ok) {
+      return {
+        ok: false,
+        code: ERROR_CODES.BAD_REQUEST,
+        message: transitionGate.message,
         status: 400,
       };
     }

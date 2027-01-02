@@ -704,6 +704,7 @@ export async function replaceCasePathway(
     newValue: {
       stepCount: validatedSteps.length,
       caseStatus: validatedCaseStatus ?? auth.targetCase.status,
+      ...(validatedOverrideReason ? { overrideReason: validatedOverrideReason } : {}),
     },
     ipAddress: params.actor.ipAddress,
   });

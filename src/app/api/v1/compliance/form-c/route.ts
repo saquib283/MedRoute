@@ -334,6 +334,15 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    if (record.status === 'SUBMITTED_TO_BOI' || record.status === 'ACKNOWLEDGED') {
+      await syncFormCToCaseLifecycle({
+        caseId: record.caseId,
+        status: record.status,
+        formCApplicationNumber: record.formCApplicationNumber,
+        submittedAt: record.submittedAt,
+      });
+    }
+
     await createAuditLog({
       actorId: authUser!.userId,
       action: 'FORM_C_CREATED',
@@ -449,18 +458,19 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    if (trimmedStatus) {
-      const allowedNext = ALLOWED_FORM_C_TRANSITIONS[existing.status];
-      if (allowedNext && !allowedNext.has(trimmedStatus)) {
-        return apiError(
-          ERROR_CODES.FORBIDDEN,
-          `Cannot revert Form C filing from ${existing.status} to ${trimmedStatus}`,
-          403
-        );
-      }
+    const effectiveNextStatus = (
+      trimmedStatus || (trimmedAppNo ? 'SUBMITTED_TO_BOI' : existing.status)
+    ) as FormCStatus;
+
+    const allowedNext = ALLOWED_FORM_C_TRANSITIONS[existing.status];
+    if (allowedNext && !allowedNext.has(effectiveNextStatus)) {
+      return apiError(
+        ERROR_CODES.FORBIDDEN,
+        `Cannot revert Form C filing from ${existing.status} to ${effectiveNextStatus}`,
+        403
+      );
     }
 
-    const effectiveNextStatus = (trimmedStatus || existing.status) as FormCStatus;
     if (
       (effectiveNextStatus === 'SUBMITTED_TO_BOI' || effectiveNextStatus === 'ACKNOWLEDGED') &&
       !trimmedAppNo &&
@@ -487,7 +497,9 @@ export async function PUT(request: NextRequest) {
     }
 
     const updateData: Record<string, unknown> = {};
-    if (trimmedStatus) updateData.status = trimmedStatus;
+    if (trimmedStatus || effectiveNextStatus !== existing.status) {
+      updateData.status = effectiveNextStatus;
+    }
     if (trimmedAppNo) updateData.formCApplicationNumber = trimmedAppNo;
     if (trimmedDocUrl) updateData.acknowledgementDocUrl = trimmedDocUrl;
     if (trimmedPassport) updateData.passportNumber = encrypt(trimmedPassport);
@@ -496,7 +508,10 @@ export async function PUT(request: NextRequest) {
       updateData.notes = typeof notes === 'string' ? notes.trim() || null : null;
     }
 
-    if (trimmedStatus === 'SUBMITTED_TO_BOI' || trimmedStatus === 'ACKNOWLEDGED') {
+    if (
+      effectiveNextStatus === 'SUBMITTED_TO_BOI' ||
+      effectiveNextStatus === 'ACKNOWLEDGED'
+    ) {
       updateData.submittedAt = existing.submittedAt || new Date();
       updateData.submittedBy = authUser!.email;
     }

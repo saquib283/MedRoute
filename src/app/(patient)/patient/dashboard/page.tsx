@@ -90,6 +90,7 @@ interface ActiveTransferSummary {
 interface CaseRecord {
   id: string;
   status: string;
+  carePathType?: string | null;
   notes: string | null;
   createdAt: string;
   manager: Coordinator | null;
@@ -101,6 +102,7 @@ interface CaseRecord {
   travelLogistics?: TravelLogisticsPayload | null;
   postReturnFollowUps?: FollowUpMilestone[] | null;
   transferBookings?: ActiveTransferSummary[];
+  unpaidInvoicesCount?: number;
 }
 
 interface LifecycleSnapshotResponse {
@@ -111,6 +113,7 @@ interface LifecycleSnapshotResponse {
   travelLogistics?: TravelLogisticsPayload | null;
   postReturnFollowUps?: FollowUpMilestone[];
   unpaidBillCount?: number;
+  unpaidInvoicesCount?: number;
   documents?: PatientDocumentSummary[];
 }
 
@@ -256,6 +259,9 @@ export default function PatientDashboard() {
       return {
         ...prev,
         ...(snapshot.case?.status ? { status: snapshot.case.status } : {}),
+        ...(snapshot.case?.carePathType !== undefined
+          ? { carePathType: snapshot.case.carePathType }
+          : {}),
         ...(Array.isArray(snapshot.case?.clinicalSteps)
           ? { clinicalSteps: snapshot.case.clinicalSteps }
           : {}),
@@ -278,6 +284,8 @@ export default function PatientDashboard() {
 
   const effectiveCaseStatus =
     lifecycleSnapshot?.case?.status || activeCase?.status || 'INQUIRY_RECEIVED';
+  const effectiveCarePathType =
+    lifecycleSnapshot?.case?.carePathType ?? activeCase?.carePathType ?? null;
   const effectiveHospital = lifecycleSnapshot?.hospital ?? activeCase?.hospital ?? null;
   const effectiveDoctor =
     lifecycleSnapshot?.primaryDoctor ?? activeCase?.primaryDoctor ?? null;
@@ -295,6 +303,8 @@ export default function PatientDashboard() {
     [lifecycleSnapshot?.documents, documentsList]
   );
   const effectiveUnpaidBillCount = lifecycleSnapshot?.unpaidBillCount ?? 0;
+  const effectiveUnpaidInvoicesCount =
+    lifecycleSnapshot?.unpaidInvoicesCount ?? activeCase?.unpaidInvoicesCount ?? 0;
   const effectiveSteps =
     (lifecycleSnapshot?.case?.clinicalSteps as ClinicalStepData[] | undefined) ??
     activeCase?.clinicalSteps ??
@@ -463,11 +473,13 @@ export default function PatientDashboard() {
           <PatientNextActionCard
             caseId={activeCase?.id}
             caseStatus={effectiveCaseStatus}
+            carePathType={effectiveCarePathType}
             treatmentPlan={effectiveTreatmentPlan}
             postReturnFollowUps={effectiveFollowUps}
             documents={effectiveDocuments}
             travelLogistics={effectiveTravelLogistics}
             unpaidBillCount={effectiveUnpaidBillCount}
+            unpaidInvoicesCount={effectiveUnpaidInvoicesCount}
             hospitalName={effectiveHospital?.name}
             doctorName={
               effectiveDoctor ? formatDoctorDisplayName(effectiveDoctor.fullName) : null

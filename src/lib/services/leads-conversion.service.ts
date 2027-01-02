@@ -15,7 +15,10 @@ import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 import { convertCurrencyAmount, loadExchangeRates } from '@/lib/services/billing.service';
 import { assertManagerCapacity } from '@/lib/services/system-settings.service';
 import { buildPathwayStepsForCarePath } from '@/lib/validation/lifecycle-schemas';
-import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
+import {
+  isDoctorAvailableOnDate,
+  parseIstDateTimeInputToIso,
+} from '@/lib/validation/booking-helpers';
 import {
   computeLeadSlaState,
   convertLeadSchema,
@@ -26,6 +29,16 @@ class LeadConversionConflictError extends Error {
   constructor(message = 'Lead has already been converted') {
     super(message);
     this.name = 'LeadConversionConflictError';
+  }
+}
+
+class LeadConversionRollbackError extends Error {
+  readonly result: Extract<ConversionServiceResult<never>, { ok: false }>;
+
+  constructor(result: Extract<ConversionServiceResult<never>, { ok: false }>) {
+    super(result.message);
+    this.name = 'LeadConversionRollbackError';
+    this.result = result;
   }
 }
 
@@ -257,10 +270,17 @@ export async function convertLeadToPatientCase(
     }
 
     let doctorUserId: string | null = null;
+    let doctorAvailableDays: unknown = null;
     if (primaryDoctorId && typeof tx.doctor?.findUnique === 'function') {
       const doctor = await tx.doctor.findUnique({
         where: { id: primaryDoctorId },
-        select: { id: true, userId: true, hospitalId: true, isActive: true },
+        select: {
+          id: true,
+          userId: true,
+          hospitalId: true,
+          isActive: true,
+          availableDays: true,
+        },
       });
       if (!doctor || !doctor.isActive) {
         return {
@@ -305,6 +325,48 @@ export async function convertLeadToPatientCase(
         hospitalId = doctor.hospitalId;
       }
       doctorUserId = doctor.userId ?? null;
+      doctorAvailableDays = doctor.availableDays ?? null;
+    }
+
+    // Validate initial consultation parameters strictly before any DB writes
+    let scheduledConsultDate: Date | null = null;
+    if (data.scheduleInitialConsult) {
+      if (!hospitalId || !primaryDoctorId || !data.initialConsultAt) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message:
+            'Hospital, doctor, and consultation date/time are required to schedule the initial video consultation',
+          status: 400,
+        };
+      }
+      const isoConsult = parseIstDateTimeInputToIso(data.initialConsultAt);
+      const consultDate = isoConsult ? new Date(isoConsult) : new Date(NaN);
+      if (Number.isNaN(consultDate.getTime())) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: 'Invalid initial consultation date/time',
+          status: 400,
+        };
+      }
+      if (consultDate.getTime() <= Date.now()) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: 'Initial consultation date/time must be in the future',
+          status: 400,
+        };
+      }
+      if (!isDoctorAvailableOnDate(doctorAvailableDays, consultDate)) {
+        return {
+          ok: false,
+          code: ERROR_CODES.SLOT_UNAVAILABLE,
+          message: 'Doctor is not available on the selected day (IST)',
+          status: 400,
+        };
+      }
+      scheduledConsultDate = consultDate;
     }
 
     const baseManagerId =
@@ -346,6 +408,27 @@ export async function convertLeadToPatientCase(
         const capCheck = await assertManagerCapacity(tx, finalManagerId, 1);
         if (!capCheck.ok) {
           return capCheck;
+        }
+      }
+
+      if (scheduledConsultDate && primaryDoctorId && typeof tx.appointment?.findFirst === 'function') {
+        const windowStart = new Date(scheduledConsultDate.getTime() - 30 * 60 * 1000);
+        const windowEnd = new Date(scheduledConsultDate.getTime() + 30 * 60 * 1000);
+        const conflict = await tx.appointment.findFirst({
+          where: {
+            status: { not: 'CANCELLED' },
+            scheduledAt: { gt: windowStart, lt: windowEnd },
+            doctorId: primaryDoctorId,
+          },
+          select: { id: true, doctorId: true },
+        });
+        if (conflict) {
+          throw new LeadConversionRollbackError({
+            ok: false,
+            code: ERROR_CODES.SLOT_UNAVAILABLE,
+            message: 'Doctor already has an appointment within 30 minutes of this time',
+            status: 409,
+          });
         }
       }
 
@@ -425,11 +508,41 @@ export async function convertLeadToPatientCase(
       }
 
       finalManagerId = existingPatient.assignedManagerId ?? baseManagerId ?? null;
-      if (!existingPatient.assignedManagerId && finalManagerId) {
+      const shouldAssignExistingPatientManager = Boolean(
+        !existingPatient.assignedManagerId && finalManagerId
+      );
+      if (shouldAssignExistingPatientManager && finalManagerId) {
         const capCheck = await assertManagerCapacity(tx, finalManagerId, 1, [existingPatient.id]);
         if (!capCheck.ok) {
           return capCheck;
         }
+      }
+
+      if (scheduledConsultDate && primaryDoctorId && typeof tx.appointment?.findFirst === 'function') {
+        const windowStart = new Date(scheduledConsultDate.getTime() - 30 * 60 * 1000);
+        const windowEnd = new Date(scheduledConsultDate.getTime() + 30 * 60 * 1000);
+        const conflict = await tx.appointment.findFirst({
+          where: {
+            status: { not: 'CANCELLED' },
+            scheduledAt: { gt: windowStart, lt: windowEnd },
+            OR: [{ doctorId: primaryDoctorId }, { patientId: existingPatient.id }],
+          },
+          select: { id: true, doctorId: true },
+        });
+        if (conflict) {
+          throw new LeadConversionRollbackError({
+            ok: false,
+            code: ERROR_CODES.SLOT_UNAVAILABLE,
+            message:
+              conflict.doctorId === primaryDoctorId
+                ? 'Doctor already has an appointment within 30 minutes of this time'
+                : 'Patient already has an appointment within 30 minutes of this time',
+            status: 409,
+          });
+        }
+      }
+
+      if (shouldAssignExistingPatientManager && finalManagerId) {
         await tx.patient.update({
           where: { id: existingPatient.id },
           data: { assignedManagerId: finalManagerId },
@@ -474,24 +587,14 @@ export async function convertLeadToPatientCase(
 
     let initialAppointmentId: string | undefined;
     if (data.scheduleInitialConsult) {
-      if (!hospitalId || !primaryDoctorId || !data.initialConsultAt) {
-        return {
+      if (!hospitalId || !primaryDoctorId || !scheduledConsultDate) {
+        throw new LeadConversionRollbackError({
           ok: false,
           code: ERROR_CODES.BAD_REQUEST,
           message:
             'Hospital, doctor, and consultation date/time are required to schedule the initial video consultation',
           status: 400,
-        };
-      }
-      const isoConsult = parseIstDateTimeInputToIso(data.initialConsultAt);
-      const consultDate = isoConsult ? new Date(isoConsult) : new Date(NaN);
-      if (Number.isNaN(consultDate.getTime())) {
-        return {
-          ok: false,
-          code: ERROR_CODES.BAD_REQUEST,
-          message: 'Invalid initial consultation date/time',
-          status: 400,
-        };
+        });
       }
       if (typeof tx.appointment?.create === 'function') {
         const appt = await tx.appointment.create({
@@ -503,7 +606,7 @@ export async function convertLeadToPatientCase(
             appointmentType: 'SECOND_OPINION',
             mode: 'TELECONSULTATION',
             status: 'SCHEDULED',
-            scheduledAt: consultDate,
+            scheduledAt: scheduledConsultDate,
             interpreterLanguage: data.initialConsultInterpreter?.trim() || null,
             createdBy: actor.userId,
           },
@@ -633,6 +736,10 @@ export async function convertLeadToPatientCase(
     };
     });
   } catch (err) {
+    if (err instanceof LeadConversionRollbackError) {
+      return err.result;
+    }
+
     const prismaCode =
       typeof err === 'object' && err !== null && 'code' in err
         ? (err as { code?: string }).code
@@ -771,6 +878,8 @@ export async function computeLeadsCrmAnalytics(
       lostLeads += 1;
       const reason = lead.lostReason || 'OTHER';
       lostReasonMap.set(reason, (lostReasonMap.get(reason) ?? 0) + 1);
+    } else if (lead.status === 'CLOSED') {
+      // Closed leads are terminal and excluded from activeLeads.
     } else {
       activeLeads += 1;
     }
