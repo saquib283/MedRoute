@@ -1169,6 +1169,29 @@ export function CaseCommandWorkspace({
   const hasRecordedFormC = Boolean(snapshot.travelLogistics?.formCSubmittedAt);
   const currentPhaseIdx = getCasePhaseIndex(currentCaseStatus);
 
+  const travelArrivalGate = (() => {
+    const logistics = snapshot.travelLogistics;
+    if (hasRecordedFormC) {
+      return { variant: 'success' as const, label: t('triage.travelArrivedFormC') };
+    }
+    if (liveFormCSlaStatus === 'OVERDUE_STATUTORY') {
+      return { variant: 'danger' as const, label: t('triage.travelArrivedFormCOverdue') };
+    }
+    if (liveFormCSlaStatus === 'DUE_WITHIN_24H') {
+      return { variant: 'warning' as const, label: t('triage.travelArrivedFormCDue') };
+    }
+    if (logistics?.pickupConfirmed) {
+      return { variant: 'primary' as const, label: t('triage.travelPickupConfirmed') };
+    }
+    if (logistics?.arrivalAt || logistics?.arrivalFlightNo) {
+      return { variant: 'info' as const, label: t('triage.travelFlightScheduled') };
+    }
+    if (logistics?.visaNumber) {
+      return { variant: 'info' as const, label: t('triage.travelVisaIssued') };
+    }
+    return { variant: 'default' as const, label: t('triage.travelNotScheduled') };
+  })();
+
   const confirmConfig = (() => {
     if (!pendingConfirm) return null;
 
@@ -1774,6 +1797,20 @@ export function CaseCommandWorkspace({
                     {hasVerifiedPassport ? t('triage.verified') : t('triage.unverified')}
                   </Badge>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('visa_travel')}
+                  title={t('triage.travelGateJumpTitle')}
+                  className="group flex flex-col gap-1 min-w-0 text-start rounded-md -m-1.5 p-1.5 hover:bg-surface-100/90 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-500 group-hover:text-primary-700 inline-flex items-center gap-1 transition-colors">
+                    <Plane className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{t('triage.travelGateLabel')}</span>
+                  </span>
+                  <Badge variant={travelArrivalGate.variant} dot size="sm" className="w-fit">
+                    {travelArrivalGate.label}
+                  </Badge>
+                </button>
                 <div className="flex flex-col gap-1 min-w-0">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-500">
                     {t('triage.ftfGateLabel')}

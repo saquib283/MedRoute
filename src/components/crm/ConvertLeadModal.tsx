@@ -6,9 +6,10 @@
  * and EXISTING_PATIENT (returning patient case creation).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { getInitials } from '@/components/chat/ChatPrimitives';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -30,7 +31,16 @@ import type {
   HospitalDirectoryItem,
   LeadRecord,
 } from './crm-helpers';
-import { AlertTriangle, Check, CheckCircle2, Copy, UserCheck, UserPlus } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Stethoscope,
+  UserCheck,
+  UserPlus,
+  Video,
+} from 'lucide-react';
 
 export interface ConvertLeadModalProps {
   open: boolean;
@@ -68,6 +78,7 @@ function ConvertLeadModalBody({
   setConfirmOpen,
 }: ConvertLeadModalBodyProps) {
   const router = useRouter();
+  const formId = useId();
   const t = useTranslations('clinical.crm');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
@@ -347,359 +358,428 @@ function ConvertLeadModalBody({
     },
   ];
 
+  const handleClose = () => {
+    if (isSubmitting || confirmOpen) return;
+    onClose();
+  };
+
   if (createdCredentials) {
+    const credentialsFooter = (
+      <>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            const text = t('convertModal.clipboardTemplate', {
+              email: createdCredentials.email,
+              password: createdCredentials.tempPassword,
+            });
+            void navigator.clipboard?.writeText(text);
+            setCopiedCreds(true);
+            toast.success(t('convertModal.credentialsCopiedToast'));
+          }}
+        >
+          {copiedCreds ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          <span>{copiedCreds ? t('convertModal.copied') : t('convertModal.copyCredentials')}</span>
+        </Button>
+        <Button
+          type="button"
+          onClick={() => {
+            const targetId = createdCredentials.caseId;
+            onClose();
+            router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${targetId}`);
+          }}
+        >
+          <span>{t('convertModal.openCaseWorkspace')}</span>
+        </Button>
+      </>
+    );
+
     return (
-      <div className="space-y-4">
-        <div className="p-4 rounded-md bg-success-50 border border-success-200 flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-success-900">
-              {t('convertModal.createdHeading')}
-            </p>
-            <p className="text-xs text-success-800 mt-0.5">
-              {t('convertModal.createdSubtitle')}
-            </p>
+      <Modal
+        open
+        onClose={handleClose}
+        title={t('convertModal.title')}
+        subtitle={t('convertModal.subtitle')}
+        icon={<CheckCircle2 className="w-4 h-4" />}
+        maxWidthClass="max-w-[800px]"
+        footer={credentialsFooter}
+      >
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-success-50 border border-success-200 flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-success-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-success-900">
+                {t('convertModal.createdHeading')}
+              </p>
+              <p className="text-xs text-success-800 mt-0.5 leading-relaxed">
+                {t('convertModal.createdSubtitle')}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="p-4 rounded-md bg-surface-50 border border-surface-200 space-y-2.5 text-xs">
-          <div>
-            <span className="font-medium text-surface-500 block">
-              {t('convertModal.loginEmailLabel')}
-            </span>
-            <span className="font-semibold text-surface-900 select-all">
-              {createdCredentials.email}
-            </span>
-          </div>
-          <div>
-            <span className="font-medium text-surface-500 block">
-              {t('convertModal.tempPwdLabel')}
-            </span>
-            <span className="font-mono font-semibold text-primary-700 text-sm select-all">
-              {createdCredentials.tempPassword}
-            </span>
+          <div className="rounded-xl border border-surface-200 bg-surface-50/70 divide-y sm:divide-y-0 sm:grid sm:grid-cols-2 overflow-hidden">
+            <div className="px-4 py-3.5 sm:border-e border-surface-200/80 space-y-1">
+              <span className="text-xs font-medium text-surface-500 block">
+                {t('convertModal.loginEmailLabel')}
+              </span>
+              <span className="text-sm font-semibold text-surface-900 select-all break-all">
+                {createdCredentials.email}
+              </span>
+            </div>
+            <div className="px-4 py-3.5 space-y-1">
+              <span className="text-xs font-medium text-surface-500 block">
+                {t('convertModal.tempPwdLabel')}
+              </span>
+              <span className="font-mono font-semibold text-primary-700 text-sm select-all">
+                {createdCredentials.tempPassword}
+              </span>
+            </div>
           </div>
         </div>
-
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              const text = t('convertModal.clipboardTemplate', {
-                email: createdCredentials.email,
-                password: createdCredentials.tempPassword,
-              });
-              void navigator.clipboard?.writeText(text);
-              setCopiedCreds(true);
-              toast.success(t('convertModal.credentialsCopiedToast'));
-            }}
-          >
-            {copiedCreds ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copiedCreds ? t('convertModal.copied') : t('convertModal.copyCredentials')}
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              const targetId = createdCredentials.caseId;
-              onClose();
-              router.push(`/${role === 'ADMIN' ? 'admin' : 'manager'}/cases/${targetId}`);
-            }}
-          >
-            {t('convertModal.openCaseWorkspace')}
-          </Button>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
-  return (
-    <>
-      <form onSubmit={handleRequestSubmit} className="space-y-5">
-      {/* Patient summary banner */}
-      <div className="p-3.5 rounded-md bg-surface-50 border border-surface-200 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-medium text-surface-500">
-            {t('convertModal.leadRefBanner', { ref: lead.referenceNo })}
-          </p>
-          <p className="text-sm font-semibold text-surface-900 mt-0.5">
-            {lead.fullName} · {lead.nationality}
-          </p>
-        </div>
-        <Badge variant={hospitalId && primaryDoctorId ? 'primary' : 'info'}>
-          {hospitalId && primaryDoctorId
-            ? t('convertModal.startsUnderReview')
-            : t('convertModal.startsInquiry')}
-        </Badge>
+  const formFooter = (
+    <div className="w-full flex flex-wrap items-center justify-between gap-3">
+      <div className="hidden sm:flex items-center gap-2 text-xs text-surface-500 min-w-0">
+        <span className="truncate font-medium text-surface-700">{lead.fullName}</span>
+        <span aria-hidden="true">·</span>
+        <span className="font-mono tabular-nums">{lead.referenceNo}</span>
       </div>
-
-      {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-md bg-surface-100 border border-surface-200">
-        <button
-          type="button"
-          onClick={() => setMode('NEW_PATIENT')}
-          className={`min-h-11 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-2 transition-colors ${
-            mode === 'NEW_PATIENT'
-              ? 'bg-white text-primary-900 border border-surface-200 shadow-2xs'
-              : 'text-surface-600 hover:text-surface-900'
-          }`}
-        >
-          <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{t('convertModal.tabNewPatient')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('EXISTING_PATIENT')}
-          className={`min-h-11 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-2 transition-colors ${
-            mode === 'EXISTING_PATIENT'
-              ? 'bg-white text-primary-900 border border-surface-200 shadow-2xs'
-              : 'text-surface-600 hover:text-surface-900'
-          }`}
-        >
-          <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>
-            {t('convertModal.tabExistingPatient')}
-            {duplicatePatients.length > 0 ? ` (${duplicatePatients.length})` : ''}
-          </span>
-        </button>
-      </div>
-
-      {mode === 'NEW_PATIENT' ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Input
-              label={t('convertModal.portalEmailLabel')}
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('convertModal.emailPlaceholder')}
-            />
-            <Input
-              label={t('convertModal.phoneLabel')}
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder={t('convertModal.phonePlaceholder')}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <Input
-              label={t('convertModal.passportNoLabel')}
-              value={passportNo}
-              onChange={(e) => setPassportNo(e.target.value)}
-              placeholder={t('convertModal.passportNoPlaceholder')}
-            />
-            <DatePicker
-              label={t('convertModal.passportExpiryLabel')}
-              value={passportExpiry}
-              onChange={(val) => setPassportExpiry(val)}
-            />
-            <DatePicker
-              label={t('convertModal.dobLabel')}
-              required
-              value={dob}
-              onChange={(val) => setDob(val)}
-            />
-          </div>
-
-          {passportValidityWarning && (
-            <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <p className="font-medium">{t('convertModal.passportWarningTitle')}</p>
-                <p className="mt-0.5 text-warning-800">
-                  {t('convertModal.passportWarningDesc')}
-                </p>
-              </div>
-            </div>
-          )}
-
-          <Select
-            label={t('convertModal.bloodGroupLabel')}
-            value={bloodGroup}
-            onChange={setBloodGroup}
-            options={bloodGroupOptions}
-          />
-        </div>
-      ) : (
-        <div className="space-y-3.5">
-          {duplicatePatients.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-surface-700">
-                {t('convertModal.matchedRecordsLabel')}
-              </p>
-              {duplicatePatients.map((pat) => {
-                const selected = existingPatientId === pat.id;
-                return (
-                  <button
-                    key={pat.id}
-                    type="button"
-                    onClick={() => setExistingPatientId(pat.id)}
-                    className={`w-full text-start p-3 rounded-md border min-h-11 flex items-center justify-between gap-3 transition-colors ${
-                      selected
-                        ? 'bg-primary-50 border-primary-300 text-primary-900'
-                        : 'bg-white border-surface-200 hover:border-surface-300 text-surface-800'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold truncate">{pat.fullName}</p>
-                      <p className="text-xs text-surface-500 mt-0.5">
-                        {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
-                        {t('convertModal.matchedBy', {
-                          fields: pat.matchedBy
-                            .map((m) =>
-                              m === 'EMAIL'
-                                ? t('dossier.emailLabel')
-                                : m === 'PHONE'
-                                ? t('dossier.phoneLabel')
-                                : m
-                            )
-                            .join(' & '),
-                        })}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant="default" size="sm">
-                        {localizeEnumLabel(pat.status, tEnums, 'status')}
-                      </Badge>
-                      {selected && (
-                        <CheckCircle2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="p-3 rounded-md bg-surface-50 border border-surface-200 text-xs text-surface-600">
-              {t('convertModal.noDuplicatesNote')}
-            </div>
-          )}
-
-          <Input
-            label={t('convertModal.existingPatientIdLabel')}
-            required
-            value={existingPatientId}
-            onChange={(e) => setExistingPatientId(e.target.value)}
-            placeholder={t('convertModal.existingPatientIdPlaceholder')}
-          />
-        </div>
-      )}
-
-      {/* Clinical Routing & Notes */}
-      <div className="pt-4 border-t border-surface-200 space-y-3.5">
-        <p className="text-xs font-semibold text-surface-800">
-          {t('convertModal.routingSectionTitle')}
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Select
-            label={t('convertModal.targetHospitalLabel')}
-            value={hospitalId}
-            onChange={handleHospitalChange}
-            options={hospitalOptions}
-            searchable
-          />
-          <Select
-            label={t('convertModal.attendingSpecialistLabel')}
-            value={primaryDoctorId}
-            onChange={setPrimaryDoctorId}
-            options={doctorOptions}
-            searchable
-          />
-        </div>
-
-        <Select
-          label={t('convertModal.carePathLabel')}
-          value={carePathType}
-          onChange={setCarePathType}
-          options={carePathOptions}
-        />
-
-        {carePathType === 'SURGICAL_PROCEDURE' && (
-          <Select
-            label={t('convertModal.pathwayPresetLabel')}
-            value={specialtyId}
-            onChange={setSpecialtyId}
-            options={specialtyOptions}
-          />
-        )}
-
-        {hospitalId && primaryDoctorId && (
-          <div className="p-3.5 rounded-lg border border-surface-200 bg-surface-50 space-y-3">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={scheduleInitialConsult}
-                onChange={(e) => setScheduleInitialConsult(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
-              />
-              <span className="text-xs leading-relaxed">
-                <strong className="font-semibold text-surface-900 block">
-                  {t('convertModal.scheduleConsultLabel')}
-                </strong>
-                <span className="text-surface-600">{t('convertModal.scheduleConsultDesc')}</span>
-              </span>
-            </label>
-            {scheduleInitialConsult && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <DatePicker
-                  label={t('convertModal.consultDateLabel')}
-                  includeTime
-                  value={initialConsultAt}
-                  onChange={setInitialConsultAt}
-                />
-                <Select
-                  label={t('convertModal.consultInterpreterLabel')}
-                  value={initialConsultInterpreter}
-                  onChange={setInitialConsultInterpreter}
-                  options={[
-                    { value: '', label: t('convertModal.consultInterpreterNone') },
-                    ...COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="space-y-1.5">
-          <label htmlFor="convert-notes" className="block text-xs font-semibold text-surface-600">
-            {t('convertModal.handoverNotesLabel')}
-          </label>
-          <textarea
-            id="convert-notes"
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder={t('convertModal.handoverNotesPlaceholder')}
-            className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-          />
-        </div>
-      </div>
-
-      {formError && (
-        <div
-          role="alert"
-          className="p-3 rounded-md bg-danger-50 border border-danger-200 text-xs font-medium text-danger-800"
-        >
-          {formError}
-        </div>
-      )}
-
-      <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-surface-200">
-        <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+      <div className="flex items-center gap-2.5 ms-auto">
+        <Button type="button" variant="secondary" onClick={handleClose} disabled={isSubmitting}>
           {t('convertModal.cancel')}
         </Button>
-        <Button type="submit" isLoading={isSubmitting}>
+        <Button type="submit" form={formId} isLoading={isSubmitting}>
           {mode === 'NEW_PATIENT'
             ? t('convertModal.submitNew')
             : t('convertModal.submitExisting')}
         </Button>
       </div>
-    </form>
+    </div>
+  );
+
+  return (
+    <>
+      <Modal
+        open
+        onClose={handleClose}
+        title={t('convertModal.title')}
+        subtitle={t('convertModal.subtitle')}
+        icon={<UserPlus className="w-4 h-4" />}
+        maxWidthClass="max-w-[800px]"
+        preventClose={isSubmitting || confirmOpen}
+        footer={formFooter}
+      >
+        <form id={formId} onSubmit={handleRequestSubmit} className="space-y-5">
+          {/* Patient summary banner */}
+          <div className="px-4 py-3 rounded-xl bg-surface-50/75 border border-surface-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                aria-hidden="true"
+                className="w-9 h-9 rounded-full bg-primary-50 border border-primary-200/80 text-primary-800 text-xs font-semibold flex items-center justify-center shrink-0"
+              >
+                {getInitials(lead.fullName)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-surface-900 truncate">
+                  {lead.fullName}
+                  <span className="text-surface-400 font-normal mx-1.5">·</span>
+                  <span className="font-normal text-surface-600">{lead.nationality}</span>
+                </p>
+                <p className="text-xs font-mono text-surface-500 tabular-nums mt-0.5">
+                  {t('convertModal.leadRefBanner', { ref: lead.referenceNo })}
+                </p>
+              </div>
+            </div>
+            <Badge variant={hospitalId && primaryDoctorId ? 'primary' : 'info'} dot>
+              {hospitalId && primaryDoctorId
+                ? t('convertModal.startsUnderReview')
+                : t('convertModal.startsInquiry')}
+            </Badge>
+          </div>
+
+          {/* Mode Switcher */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 p-1 rounded-lg bg-surface-100 border border-surface-200/80">
+            <button
+              type="button"
+              onClick={() => setMode('NEW_PATIENT')}
+              className={`min-h-10 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                mode === 'NEW_PATIENT'
+                  ? 'bg-white text-primary-900 border border-surface-200/90 shadow-2xs'
+                  : 'text-surface-600 hover:text-surface-900'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('convertModal.tabNewPatient')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('EXISTING_PATIENT')}
+              className={`min-h-10 px-3 rounded-md text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                mode === 'EXISTING_PATIENT'
+                  ? 'bg-white text-primary-900 border border-surface-200/90 shadow-2xs'
+                  : 'text-surface-600 hover:text-surface-900'
+              }`}
+            >
+              <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {t('convertModal.tabExistingPatient')}
+                {duplicatePatients.length > 0 ? ` (${duplicatePatients.length})` : ''}
+              </span>
+            </button>
+          </div>
+
+          {mode === 'NEW_PATIENT' ? (
+            <div className="space-y-4">
+              {/* Balanced 2x3 Grid (no awkward orphan full-width Blood Group) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5">
+                <Input
+                  label={t('convertModal.portalEmailLabel')}
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t('convertModal.emailPlaceholder')}
+                />
+                <Input
+                  label={t('convertModal.phoneLabel')}
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder={t('convertModal.phonePlaceholder')}
+                />
+                <Input
+                  label={t('convertModal.passportNoLabel')}
+                  value={passportNo}
+                  onChange={(e) => setPassportNo(e.target.value)}
+                  placeholder={t('convertModal.passportNoPlaceholder')}
+                />
+                <DatePicker
+                  label={t('convertModal.passportExpiryLabel')}
+                  value={passportExpiry}
+                  onChange={(val) => setPassportExpiry(val)}
+                />
+                <DatePicker
+                  label={t('convertModal.dobLabel')}
+                  required
+                  value={dob}
+                  onChange={(val) => setDob(val)}
+                />
+                <Select
+                  label={t('convertModal.bloodGroupLabel')}
+                  value={bloodGroup}
+                  onChange={setBloodGroup}
+                  options={bloodGroupOptions}
+                />
+              </div>
+
+              {passportValidityWarning && (
+                <div className="px-3.5 py-3 rounded-lg bg-warning-50/80 border border-warning-200 text-xs text-warning-900 flex items-start gap-2.5">
+                  <AlertTriangle
+                    className="w-4 h-4 text-warning-700 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="leading-relaxed">
+                    <p className="font-semibold">{t('convertModal.passportWarningTitle')}</p>
+                    <p className="mt-0.5 text-warning-800">
+                      {t('convertModal.passportWarningDesc')}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {duplicatePatients.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-surface-700">
+                    {t('convertModal.matchedRecordsLabel')}
+                  </p>
+                  <div className="space-y-2">
+                    {duplicatePatients.map((pat) => {
+                      const selected = existingPatientId === pat.id;
+                      return (
+                        <button
+                          key={pat.id}
+                          type="button"
+                          onClick={() => setExistingPatientId(pat.id)}
+                          className={`w-full text-start p-3.5 rounded-xl border min-h-11 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-primary-50/80 border-primary-300 text-primary-900'
+                              : 'bg-white border-surface-200 hover:border-surface-300 text-surface-800'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="w-8 h-8 rounded-full bg-surface-100 border border-surface-200 text-xs font-semibold text-surface-700 flex items-center justify-center shrink-0"
+                            >
+                              {getInitials(pat.fullName)}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{pat.fullName}</p>
+                              <p className="text-xs text-surface-500 mt-0.5 tabular-nums">
+                                {[pat.maskedEmail, pat.maskedPhone].filter(Boolean).join(' · ')} ·{' '}
+                                {t('convertModal.matchedBy', {
+                                  fields: pat.matchedBy
+                                    .map((m) =>
+                                      m === 'EMAIL'
+                                        ? t('dossier.emailLabel')
+                                        : m === 'PHONE'
+                                        ? t('dossier.phoneLabel')
+                                        : m
+                                    )
+                                    .join(' & '),
+                                })}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="default" size="sm">
+                              {localizeEnumLabel(pat.status, tEnums, 'status')}
+                            </Badge>
+                            {selected && (
+                              <CheckCircle2 className="w-4 h-4 text-primary-600" aria-hidden="true" />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="px-3.5 py-3 rounded-lg bg-surface-50 border border-surface-200 text-xs text-surface-600">
+                  {t('convertModal.noDuplicatesNote')}
+                </div>
+              )}
+
+              <Input
+                label={t('convertModal.existingPatientIdLabel')}
+                required
+                value={existingPatientId}
+                onChange={(e) => setExistingPatientId(e.target.value)}
+                placeholder={t('convertModal.existingPatientIdPlaceholder')}
+              />
+            </div>
+          )}
+
+          {/* Clinical Routing & Notes */}
+          <div className="pt-4 border-t border-surface-150 space-y-4">
+            <div className="flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
+              <p className="text-xs font-semibold text-surface-900">
+                {t('convertModal.routingSectionTitle')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5">
+              <Select
+                label={t('convertModal.targetHospitalLabel')}
+                value={hospitalId}
+                onChange={handleHospitalChange}
+                options={hospitalOptions}
+                searchable
+              />
+              <Select
+                label={t('convertModal.attendingSpecialistLabel')}
+                value={primaryDoctorId}
+                onChange={setPrimaryDoctorId}
+                options={doctorOptions}
+                searchable
+              />
+              <div className={carePathType === 'SURGICAL_PROCEDURE' ? '' : 'sm:col-span-2'}>
+                <Select
+                  label={t('convertModal.carePathLabel')}
+                  value={carePathType}
+                  onChange={setCarePathType}
+                  options={carePathOptions}
+                />
+              </div>
+              {carePathType === 'SURGICAL_PROCEDURE' && (
+                <Select
+                  label={t('convertModal.pathwayPresetLabel')}
+                  value={specialtyId}
+                  onChange={setSpecialtyId}
+                  options={specialtyOptions}
+                />
+              )}
+            </div>
+
+            {hospitalId && primaryDoctorId && (
+              <div
+                className={`p-3.5 rounded-xl border transition-colors space-y-3 ${
+                  scheduleInitialConsult
+                    ? 'border-primary-200 bg-primary-50/40'
+                    : 'border-surface-200 bg-surface-50/60'
+                }`}
+              >
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={scheduleInitialConsult}
+                    onChange={(e) => setScheduleInitialConsult(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-primary-600"
+                  />
+                  <span className="text-xs leading-relaxed">
+                    <strong className="font-semibold text-surface-900 inline-flex items-center gap-1.5">
+                      <Video className="w-3.5 h-3.5 text-primary-600 shrink-0" aria-hidden="true" />
+                      <span>{t('convertModal.scheduleConsultLabel')}</span>
+                    </strong>
+                    <span className="text-surface-600 block mt-0.5">
+                      {t('convertModal.scheduleConsultDesc')}
+                    </span>
+                  </span>
+                </label>
+                {scheduleInitialConsult && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 pt-1">
+                    <DatePicker
+                      label={t('convertModal.consultDateLabel')}
+                      includeTime
+                      value={initialConsultAt}
+                      onChange={setInitialConsultAt}
+                    />
+                    <Select
+                      label={t('convertModal.consultInterpreterLabel')}
+                      value={initialConsultInterpreter}
+                      onChange={setInitialConsultInterpreter}
+                      options={[
+                        { value: '', label: t('convertModal.consultInterpreterNone') },
+                        ...COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="convert-notes" className="block text-xs font-semibold text-surface-600">
+                {t('convertModal.handoverNotesLabel')}
+              </label>
+              <textarea
+                id="convert-notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={t('convertModal.handoverNotesPlaceholder')}
+                className="w-full min-h-[76px] p-3 rounded-lg border border-surface-300 hover:border-surface-400 bg-white text-sm text-surface-900 placeholder:text-surface-400 focus:outline-none focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition-colors"
+              />
+            </div>
+          </div>
+
+          {formError && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-lg bg-danger-50 border border-danger-200 text-xs font-medium text-danger-800"
+            >
+              {formError}
+            </div>
+          )}
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={confirmOpen}
@@ -724,42 +804,29 @@ function ConvertLeadModalBody({
 }
 
 export function ConvertLeadModal(props: ConvertLeadModalProps) {
-  const t = useTranslations('clinical.crm.convertModal');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const modalKey = `${props.lead.id}-${props.initialMode || 'NEW_PATIENT'}-${
     props.preselectedPatientId || ''
-  }-${props.open ? 'open' : 'closed'}`;
+  }`;
+
+  if (!props.open) return null;
 
   return (
-    <Modal
-      open={props.open}
-      onClose={() => {
-        if (isSubmitting || confirmOpen) return;
-        props.onClose();
-      }}
-      title={t('title')}
-      subtitle={t('subtitle')}
-      maxWidthClass="max-w-2xl"
-      preventClose={isSubmitting || confirmOpen}
-    >
-      {props.open && (
-        <ConvertLeadModalBody
-          key={modalKey}
-          onClose={props.onClose}
-          role={props.role}
-          lead={props.lead}
-          duplicatePatients={props.duplicatePatients}
-          hospitals={props.hospitals}
-          doctors={props.doctors}
-          initialMode={props.initialMode}
-          preselectedPatientId={props.preselectedPatientId}
-          isSubmitting={isSubmitting}
-          setIsSubmitting={setIsSubmitting}
-          confirmOpen={confirmOpen}
-          setConfirmOpen={setConfirmOpen}
-        />
-      )}
-    </Modal>
+    <ConvertLeadModalBody
+      key={modalKey}
+      onClose={props.onClose}
+      role={props.role}
+      lead={props.lead}
+      duplicatePatients={props.duplicatePatients}
+      hospitals={props.hospitals}
+      doctors={props.doctors}
+      initialMode={props.initialMode}
+      preselectedPatientId={props.preselectedPatientId}
+      isSubmitting={isSubmitting}
+      setIsSubmitting={setIsSubmitting}
+      confirmOpen={confirmOpen}
+      setConfirmOpen={setConfirmOpen}
+    />
   );
 }
