@@ -82,7 +82,7 @@
     "shortStatuses": {
       "INQUIRY_RECEIVED": "Запрос",
       "UNDER_REVIEW": "На проверке",
-      "PRE_OP_CLEARANCE": "До операции",
+      "PRE_OP_CLEARANCE": "Обследование",
       "PLAN_CONFIRMED": "Подтверждён",
       "IN_TREATMENT": "Лечение",
       "ICU_RECOVERY": "Реанимация",

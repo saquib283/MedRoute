@@ -217,4 +217,39 @@ describe('Leads CRM Pure Scoring, SLA & Guardrail Engine', () => {
       expect(fieldErrors.email?.[0]).toBe('Email must be at most 191 characters');
     }
   });
+
+  test('convertLeadSchema NEW_PATIENT allows omitted or blank passportNo while validating non-empty values', () => {
+    const omitted = convertLeadSchema.safeParse({
+      mode: 'NEW_PATIENT',
+      email: 'patient@example.com',
+      dob: '1985-06-15',
+    });
+    expect(omitted.success).toBe(true);
+    if (omitted.success && omitted.data.mode === 'NEW_PATIENT') {
+      expect(omitted.data.passportNo).toBeNull();
+    }
+
+    const blank = convertLeadSchema.safeParse({
+      mode: 'NEW_PATIENT',
+      email: 'patient@example.com',
+      passportNo: '   ',
+      dob: '1985-06-15',
+    });
+    expect(blank.success).toBe(true);
+    if (blank.success && blank.data.mode === 'NEW_PATIENT') {
+      expect(blank.data.passportNo).toBeNull();
+    }
+
+    const tooShort = convertLeadSchema.safeParse({
+      mode: 'NEW_PATIENT',
+      email: 'patient@example.com',
+      passportNo: '1234',
+      dob: '1985-06-15',
+    });
+    expect(tooShort.success).toBe(false);
+    if (!tooShort.success) {
+      const fieldErrors = tooShort.error.flatten().fieldErrors as Record<string, string[] | undefined>;
+      expect(fieldErrors.passportNo?.[0]).toBe('Passport number must be at least 5 characters');
+    }
+  });
 });

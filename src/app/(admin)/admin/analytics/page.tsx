@@ -132,9 +132,12 @@ interface AnalyticsData {
 
 const APPT_TYPE_COLORS: Record<string, string> = {
   CONSULTATION: 'var(--color-primary-500)',
+  SECOND_OPINION: 'var(--color-primary-700)',
+  DIAGNOSTIC_TESTS: 'var(--color-info-500)',
   PRE_OP_ASSESSMENT: 'var(--color-warning-500)',
+  THERAPY_SESSION: 'var(--color-success-600)',
   SURGERY: 'var(--color-danger-500)',
-  POST_OP_REVIEW: 'var(--color-info-600)',
+  POST_OP_REVIEW: 'var(--color-info-700)',
 };
 
 export default function AnalyticsPage() {

@@ -41,7 +41,13 @@ jest.mock('@/lib/services/case-assignment.service', () => ({
 import { NextRequest } from 'next/server';
 import { CASE_STATUS_ORDER, CASE_STATUS_LABELS, CASE_PHASE_GROUPS, getCasePhaseIndex } from '../constants';
 import { updateCaseStatusSchema } from '../validation/schemas';
-import { computeFormCSlaStatus } from '../validation/lifecycle-schemas';
+import {
+  buildPathwayStepsForCarePath,
+  computeFormCSlaStatus,
+  derivePatientNextActions,
+  getRecommendedNextStatuses,
+  validateCaseStatusTransition,
+} from '../validation/lifecycle-schemas';
 import { encrypt } from '../auth/crypto';
 import { GET as getAdminEscalations, PUT as putAdminEscalations } from '@/app/api/v1/admin/escalations/route';
 import { GET as getAdminCases, PUT as putAdminCases } from '@/app/api/v1/admin/cases/route';
@@ -477,5 +483,78 @@ describe('Case Status Stage-Gate Guardrails, PHI Masking & Form C 24h SLA', () =
     const adminJson = await adminRes.json();
     expect(adminJson.data.cases[0].patient.passportNo).toBe('*****5432');
     expect(adminJson.data.cases[0].travelLogistics.attendants[0].passportNo).toBe('*****3344');
+  });
+
+  it('supports flexible non-surgical care tracks in recommendations, presets, guardrails, and patient actions', () => {
+    expect(getRecommendedNextStatuses('UNDER_REVIEW', 'UNDECIDED')).toEqual([
+      'PRE_OP_CLEARANCE',
+      'PLAN_CONFIRMED',
+      'CLOSED',
+    ]);
+    expect(getRecommendedNextStatuses('UNDER_REVIEW', 'SECOND_OPINION')).toEqual([
+      'PLAN_CONFIRMED',
+      'REMOTE_REHAB',
+      'CLOSED',
+    ]);
+    expect(getRecommendedNextStatuses('UNDER_REVIEW', 'DIAGNOSTIC_EVALUATION')).toEqual([
+      'PRE_OP_CLEARANCE',
+      'PLAN_CONFIRMED',
+      'CLOSED',
+    ]);
+    expect(getRecommendedNextStatuses('UNDER_REVIEW', 'NON_SURGICAL_CARE')).toEqual([
+      'PLAN_CONFIRMED',
+      'PRE_OP_CLEARANCE',
+      'IN_TREATMENT',
+    ]);
+
+    // Opinion & Diagnostic presets are concise and omit inpatient ICU/Fit-to-Fly clutter
+    expect(buildPathwayStepsForCarePath('SECOND_OPINION')).toHaveLength(4);
+    expect(buildPathwayStepsForCarePath('DIAGNOSTIC_EVALUATION')).toHaveLength(6);
+    expect(buildPathwayStepsForCarePath('NON_SURGICAL_CARE')).toHaveLength(7);
+
+    // SECOND_OPINION allows closing/remote follow-up without passport or Fit-to-Fly
+    expect(
+      validateCaseStatusTransition({
+        currentStatus: 'UNDER_REVIEW',
+        nextStatus: 'REMOTE_REHAB',
+        carePathType: 'SECOND_OPINION',
+        hasVerifiedPassport: false,
+        hasClearedFitToFly: false,
+        unpaidBillCount: 0,
+      }).ok
+    ).toBe(true);
+    expect(
+      validateCaseStatusTransition({
+        currentStatus: 'REMOTE_REHAB',
+        nextStatus: 'CLOSED',
+        carePathType: 'SECOND_OPINION',
+        hasVerifiedPassport: false,
+        hasClearedFitToFly: false,
+        hasDischargeSummary: false,
+        hasInpatientHistory: false,
+        unpaidBillCount: 0,
+      }).ok
+    ).toBe(true);
+
+    // Inpatient ICU stays STILL enforce verified passport even on diagnostic tracks
+    expect(
+      validateCaseStatusTransition({
+        currentStatus: 'UNDER_REVIEW',
+        nextStatus: 'ICU_RECOVERY',
+        carePathType: 'DIAGNOSTIC_EVALUATION',
+        hasVerifiedPassport: false,
+        hasClearedFitToFly: false,
+        unpaidBillCount: 0,
+      }).ok
+    ).toBe(false);
+
+    // Patient next actions skip passport/visa/flight prompts for remote SECOND_OPINION cases
+    const opinionActions = derivePatientNextActions({
+      caseStatus: 'UNDER_REVIEW',
+      carePathType: 'SECOND_OPINION',
+      documents: [],
+      unpaidBillCount: 0,
+    });
+    expect(opinionActions.map((a) => a.key)).toEqual(['UPLOAD_DIAGNOSTICS']);
   });
 });

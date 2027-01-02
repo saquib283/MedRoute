@@ -192,6 +192,7 @@ export interface CaseStageGateTarget {
   id: string;
   patientId: string;
   status: string;
+  carePathType?: string | null;
   notes?: string | null;
   treatmentPlan?: unknown;
   fitToFlyClearance?: { isCleared?: boolean | null } | null;
@@ -310,6 +311,7 @@ export async function evaluateCaseStatusTransition(params: {
   return validateCaseStatusTransition({
     currentStatus: caseRecord.status,
     nextStatus,
+    carePathType: caseRecord.carePathType ?? null,
     hasVerifiedPassport: verifiedPassportCount > 0,
     hasClearedFitToFly,
     unpaidBillCount,

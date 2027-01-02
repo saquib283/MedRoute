@@ -14,7 +14,7 @@ import { AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 import { convertCurrencyAmount, loadExchangeRates } from '@/lib/services/billing.service';
 import { assertManagerCapacity } from '@/lib/services/system-settings.service';
-import { buildStandardMvtPathwaySteps } from '@/lib/validation/lifecycle-schemas';
+import { buildPathwayStepsForCarePath } from '@/lib/validation/lifecycle-schemas';
 import {
   computeLeadSlaState,
   convertLeadSchema,
@@ -352,7 +352,8 @@ export async function convertLeadToPatientCase(
         generatedTemporaryPassword = rawPassword;
       }
       const passwordHash = await hashPassword(rawPassword);
-      const encryptedPassport = encrypt(data.passportNo.trim());
+      const trimmedPassport = data.passportNo?.trim() || '';
+      const encryptedPassport = trimmedPassport.length > 0 ? encrypt(trimmedPassport) : '';
       const resolvedPhone = (data.phone ?? lead.phone ?? lead.whatsappNumber)?.trim() || null;
 
       const createdUser = await tx.user.create({
@@ -445,12 +446,13 @@ export async function convertLeadToPatientCase(
         primaryDoctorId: primaryDoctorId ?? null,
         referralPartnerId: lead.referralPartnerId ?? null,
         status: caseStatus,
+        carePathType: data.carePathType ?? 'UNDECIDED',
         isUrgent: lead.urgencyLevel === 'URGENT',
         notes: richNotes,
       },
     });
 
-    const pathwaySteps = buildStandardMvtPathwaySteps(specialtyId);
+    const pathwaySteps = buildPathwayStepsForCarePath(data.carePathType, specialtyId);
     await tx.clinicalStep.createMany({
       data: pathwaySteps.map((step) => ({
         caseId: createdCase.id,

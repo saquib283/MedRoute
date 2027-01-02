@@ -195,7 +195,10 @@ export const bookAppointmentSchema = z.object({
   doctorId: z.string().min(1),
   appointmentType: z.enum([
     'CONSULTATION',
+    'SECOND_OPINION',
+    'DIAGNOSTIC_TESTS',
     'PRE_OP_ASSESSMENT',
+    'THERAPY_SESSION',
     'SURGERY',
     'POST_OP_REVIEW',
   ]),

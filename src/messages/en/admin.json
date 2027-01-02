@@ -82,7 +82,7 @@
     "shortStatuses": {
       "INQUIRY_RECEIVED": "Inquiry",
       "UNDER_REVIEW": "Review",
-      "PRE_OP_CLEARANCE": "Before Surgery",
+      "PRE_OP_CLEARANCE": "Tests & Prep",
       "PLAN_CONFIRMED": "Confirmed",
       "IN_TREATMENT": "Treatment",
       "ICU_RECOVERY": "Intensive Care",

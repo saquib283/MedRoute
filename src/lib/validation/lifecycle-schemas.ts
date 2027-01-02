@@ -976,6 +976,325 @@ export const CLEAN_PRESET_TEMPLATES: PathwayPresetTemplate[] = [
   },
 ];
 
+export const CARE_PATH_PRESET_TEMPLATES: PathwayPresetTemplate[] = [
+  {
+    id: 'UNDECIDED',
+    specialtyName: 'Opinion First — Decide After Doctor Review',
+    description:
+      'Collect records and get a specialist evaluation before choosing second opinion, diagnostic tests, non-surgical care, or surgery.',
+    icon: 'Compass',
+    steps: [
+      {
+        stageName: 'Stage 1: Records Intake & Specialist Review',
+        stageOrder: 1,
+        stepOrder: 1,
+        title: 'Diagnostic Medical Records & History Upload',
+        category: 'PRE_OP',
+        status: 'IN_PROGRESS',
+        actionType: 'UPLOAD_DOCS',
+        requiredRole: 'PATIENT',
+      },
+      {
+        stageName: 'Stage 1: Records Intake & Specialist Review',
+        stageOrder: 1,
+        stepOrder: 2,
+        title: 'Specialist Case Review & Initial Assessment',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        actionType: 'VOTE_MDT',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 2: Opinion & Care Track Decision',
+        stageOrder: 2,
+        stepOrder: 1,
+        title: 'Written Medical Opinion & Recommended Next Steps',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        actionType: 'ISSUE_PROFORMA',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 2: Opinion & Care Track Decision',
+        stageOrder: 2,
+        stepOrder: 2,
+        title: 'Select Care Track (Opinion / Tests / Non-Surgical / Surgery)',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        requiredRole: 'MANAGER',
+      },
+    ],
+  },
+  {
+    id: 'SECOND_OPINION',
+    specialtyName: 'Remote Second Opinion Only',
+    description:
+      'Specialist record review, written opinion, and video consultation with no hospital admission or travel required.',
+    icon: 'Stethoscope',
+    steps: [
+      {
+        stageName: 'Stage 1: Medical Records & Scan Review',
+        stageOrder: 1,
+        stepOrder: 1,
+        title: 'Existing Reports, Labs & Imaging Intake',
+        category: 'PRE_OP',
+        status: 'IN_PROGRESS',
+        actionType: 'UPLOAD_DOCS',
+        requiredRole: 'PATIENT',
+      },
+      {
+        stageName: 'Stage 1: Medical Records & Scan Review',
+        stageOrder: 1,
+        stepOrder: 2,
+        title: 'Specialist Evaluation & Case Triage',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        actionType: 'VOTE_MDT',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 2: Written Opinion & Consultation',
+        stageOrder: 2,
+        stepOrder: 1,
+        title: 'Issue Formal Written Second Opinion',
+        category: 'DISCHARGE',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 2: Written Opinion & Consultation',
+        stageOrder: 2,
+        stepOrder: 2,
+        title: 'Video Consultation & Patient Decision',
+        category: 'REHAB',
+        status: 'PENDING',
+        requiredRole: 'MANAGER',
+      },
+    ],
+  },
+  {
+    id: 'DIAGNOSTIC_EVALUATION',
+    specialtyName: 'Diagnostic Tests & Evaluation',
+    description:
+      'Structured lab workup, imaging (MRI/CT/PET), or biopsy review to confirm diagnosis before choosing treatment.',
+    icon: 'Microscope',
+    steps: [
+      {
+        stageName: 'Stage 1: History & Diagnostic Orders',
+        stageOrder: 1,
+        stepOrder: 1,
+        title: 'Upload Prior Scans, Labs & Referral Notes',
+        category: 'PRE_OP',
+        status: 'IN_PROGRESS',
+        actionType: 'UPLOAD_DOCS',
+        requiredRole: 'PATIENT',
+      },
+      {
+        stageName: 'Stage 1: History & Diagnostic Orders',
+        stageOrder: 1,
+        stepOrder: 2,
+        title: 'Specialist List of Required Diagnostic Tests',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 2: Testing & Imaging',
+        stageOrder: 2,
+        stepOrder: 1,
+        title: 'Schedule Labs, Scans, or Biopsy Appointments',
+        category: 'TREATMENT',
+        status: 'PENDING',
+        requiredRole: 'MANAGER',
+      },
+      {
+        stageName: 'Stage 2: Testing & Imaging',
+        stageOrder: 2,
+        stepOrder: 2,
+        title: 'Complete Diagnostic Workup & Upload Results',
+        category: 'TREATMENT',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 3: Results Review & Next Track',
+        stageOrder: 3,
+        stepOrder: 1,
+        title: 'Results Consultation & Confirmed Diagnosis',
+        category: 'DISCHARGE',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 3: Results Review & Next Track',
+        stageOrder: 3,
+        stepOrder: 2,
+        title: 'Choose Next Track (Non-Surgical / Surgical / Close)',
+        category: 'REHAB',
+        status: 'PENDING',
+        requiredRole: 'MANAGER',
+      },
+    ],
+  },
+  {
+    id: 'NON_SURGICAL_CARE',
+    specialtyName: 'Non-Surgical / Medical Management',
+    description:
+      'Outpatient therapy, medication protocol, chemotherapy cycles, or rehabilitation without inpatient surgery.',
+    icon: 'HeartPulse',
+    steps: [
+      {
+        stageName: 'Stage 1: Evaluation & Care Plan',
+        stageOrder: 1,
+        stepOrder: 1,
+        title: 'Medical Records & Specialist Assessment',
+        category: 'PRE_OP',
+        status: 'IN_PROGRESS',
+        actionType: 'UPLOAD_DOCS',
+        requiredRole: 'PATIENT',
+      },
+      {
+        stageName: 'Stage 1: Evaluation & Care Plan',
+        stageOrder: 1,
+        stepOrder: 2,
+        title: 'Structured Non-Surgical Plan & Cost Estimate',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        actionType: 'ISSUE_PROFORMA',
+        requiredRole: 'MANAGER',
+      },
+      {
+        stageName: 'Stage 2: Approval & Travel (If Needed)',
+        stageOrder: 2,
+        stepOrder: 1,
+        title: 'Patient Consent & Outpatient Schedule Booking',
+        category: 'PRE_OP',
+        status: 'PENDING',
+        requiredRole: 'MANAGER',
+      },
+      {
+        stageName: 'Stage 3: Active Medical Care / Therapy',
+        stageOrder: 3,
+        stepOrder: 1,
+        title: 'Medication, Infusion, or Rehab Sessions',
+        category: 'TREATMENT',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 3: Active Medical Care / Therapy',
+        stageOrder: 3,
+        stepOrder: 2,
+        title: 'Treatment Response Check & Adjustments',
+        category: 'POST_OP',
+        status: 'PENDING',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 4: Summary & Follow-Up',
+        stageOrder: 4,
+        stepOrder: 1,
+        title: 'Medication Schedule & Care Summary',
+        category: 'DISCHARGE',
+        status: 'PENDING',
+        actionType: 'DISCHARGE_SUMMARY',
+        requiredRole: 'DOCTOR',
+      },
+      {
+        stageName: 'Stage 4: Summary & Follow-Up',
+        stageOrder: 4,
+        stepOrder: 2,
+        title: 'Remote Day-7, Day-30 & Day-90 Progress Check-Ins',
+        category: 'REHAB',
+        status: 'PENDING',
+        actionType: 'SCHEDULE_TELE_REHAB',
+        requiredRole: 'DOCTOR',
+      },
+    ],
+  },
+];
+
+export function buildPathwayStepsForCarePath(
+  carePathType?: string | null,
+  specialtyId?: string
+): PresetStageStep[] {
+  const normalizedTrack = carePathType?.trim().toUpperCase();
+  if (!normalizedTrack || normalizedTrack === 'SURGICAL_PROCEDURE') {
+    return buildStandardMvtPathwaySteps(specialtyId);
+  }
+  const matched = CARE_PATH_PRESET_TEMPLATES.find((tpl) => tpl.id === normalizedTrack);
+  if (!matched) {
+    return buildStandardMvtPathwaySteps(specialtyId);
+  }
+  return matched.steps.map((step, index) => ({
+    stageName: step.stageName,
+    stageOrder: step.stageOrder,
+    stepOrder: step.stepOrder,
+    title: step.title,
+    category: step.category,
+    status: index === 0 ? 'IN_PROGRESS' : 'PENDING',
+    ...(step.actionType ? { actionType: step.actionType } : {}),
+    ...(step.requiredRole ? { requiredRole: step.requiredRole } : {}),
+    ...(step.actionUrl ? { actionUrl: step.actionUrl } : {}),
+  }));
+}
+
+export function getRecommendedNextStatuses(
+  currentStatus: string,
+  carePathType?: string | null
+): string[] {
+  const track = carePathType?.trim().toUpperCase() || 'UNDECIDED';
+
+  if (currentStatus === 'INQUIRY_RECEIVED') {
+    return ['UNDER_REVIEW'];
+  }
+
+  if (currentStatus === 'UNDER_REVIEW') {
+    switch (track) {
+      case 'SECOND_OPINION':
+        return ['PLAN_CONFIRMED', 'REMOTE_REHAB', 'CLOSED'];
+      case 'DIAGNOSTIC_EVALUATION':
+        return ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED', 'CLOSED'];
+      case 'NON_SURGICAL_CARE':
+        return ['PLAN_CONFIRMED', 'PRE_OP_CLEARANCE', 'IN_TREATMENT'];
+      case 'SURGICAL_PROCEDURE':
+        return ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED'];
+      default:
+        return ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED', 'CLOSED'];
+    }
+  }
+
+  if (currentStatus === 'PRE_OP_CLEARANCE') {
+    return track === 'DIAGNOSTIC_EVALUATION'
+      ? ['PLAN_CONFIRMED', 'IN_TREATMENT', 'CLOSED']
+      : ['PLAN_CONFIRMED'];
+  }
+
+  if (currentStatus === 'PLAN_CONFIRMED') {
+    if (track === 'SECOND_OPINION') return ['REMOTE_REHAB', 'CLOSED'];
+    if (track === 'DIAGNOSTIC_EVALUATION') return ['IN_TREATMENT', 'CLOSED'];
+    return ['IN_TREATMENT'];
+  }
+
+  if (currentStatus === 'IN_TREATMENT') {
+    if (track === 'SURGICAL_PROCEDURE') {
+      return ['ICU_RECOVERY', 'WARD_RECOVERY', 'POST_TREATMENT'];
+    }
+    if (track === 'NON_SURGICAL_CARE' || track === 'DIAGNOSTIC_EVALUATION' || track === 'SECOND_OPINION') {
+      return ['POST_TREATMENT', 'OUTPATIENT_RECUPERATION', 'CLOSED'];
+    }
+    return ['WARD_RECOVERY', 'POST_TREATMENT', 'OUTPATIENT_RECUPERATION'];
+  }
+
+  const idx = CASE_STATUS_ORDER.indexOf(
+    currentStatus as (typeof CASE_STATUS_ORDER)[number]
+  );
+  if (idx >= 0 && idx < CASE_STATUS_ORDER.length - 1) {
+    return [CASE_STATUS_ORDER[idx + 1]];
+  }
+  return [];
+}
+
 export function buildStandardMvtPathwaySteps(specialtyId?: string): PresetStageStep[] {
   const normalized = specialtyId?.trim().toUpperCase();
   const matchedPreset = normalized
@@ -1011,9 +1330,14 @@ export interface ValidateCaseStatusTransitionParams {
   hasInpatientHistory?: boolean;
   isTransplantCase?: boolean;
   hasApprovedThota?: boolean;
+  carePathType?: string | null;
 }
 
 const VALID_CASE_STATUSES = new Set<string>(CASE_STATUS_ORDER);
+const INPATIENT_ONLY_STATUSES = new Set<string>([
+  'ICU_RECOVERY',
+  'WARD_RECOVERY',
+]);
 const INPATIENT_SURGICAL_STATUSES = new Set<string>([
   'IN_TREATMENT',
   'ICU_RECOVERY',
@@ -1090,7 +1414,17 @@ export function validateCaseStatusTransition(
     };
   }
 
-  if (params.nextStatus === 'REMOTE_REHAB' && !params.hasClearedFitToFly && !hasEffectiveOverride) {
+  const normalizedTrack = params.carePathType?.trim().toUpperCase() || 'UNDECIDED';
+  const isNonInpatientTrack =
+    normalizedTrack === 'SECOND_OPINION' || normalizedTrack === 'DIAGNOSTIC_EVALUATION';
+  const isSecondOpinionTrack = normalizedTrack === 'SECOND_OPINION';
+
+  if (
+    params.nextStatus === 'REMOTE_REHAB' &&
+    !params.hasClearedFitToFly &&
+    !isSecondOpinionTrack &&
+    !hasEffectiveOverride
+  ) {
     return {
       ok: false,
       message:
@@ -1098,9 +1432,13 @@ export function validateCaseStatusTransition(
     };
   }
 
+  const requiresPassportGate =
+    INPATIENT_ONLY_STATUSES.has(params.nextStatus) ||
+    (!isNonInpatientTrack && INPATIENT_SURGICAL_STATUSES.has(params.nextStatus));
+
   if (
     !INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) &&
-    INPATIENT_SURGICAL_STATUSES.has(params.nextStatus) &&
+    requiresPassportGate &&
     !params.hasVerifiedPassport &&
     !hasEffectiveOverride
   ) {
@@ -1131,6 +1469,7 @@ export function validateCaseStatusTransition(
 
     if (
       INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) &&
+      !isNonInpatientTrack &&
       !params.hasClearedFitToFly &&
       !hasEffectiveOverride
     ) {
@@ -1154,10 +1493,10 @@ export function validateCaseStatusTransition(
     }
 
     const isInpatientOrPostTreatmentClosure =
-      INPATIENT_SURGICAL_STATUSES.has(params.currentStatus) ||
+      (!isNonInpatientTrack && INPATIENT_SURGICAL_STATUSES.has(params.currentStatus)) ||
       params.hasInpatientHistory === true ||
       params.currentStatus === 'FIT_TO_FLY_CLEARED' ||
-      params.currentStatus === 'REMOTE_REHAB';
+      (!isSecondOpinionTrack && params.currentStatus === 'REMOTE_REHAB');
 
     if (
       isInpatientOrPostTreatmentClosure &&
@@ -1277,6 +1616,7 @@ export interface PatientDocumentSummary {
 
 export interface PatientNextActionContext {
   caseStatus: string;
+  carePathType?: string | null;
   documents: PatientDocumentSummary[];
   treatmentPlan?: TreatmentPlanPayload | null;
   travelLogistics?: TravelLogisticsPayload | null;
@@ -1432,10 +1772,11 @@ export function derivePatientNextActions(
       });
     }
 
+    const isSecondOpinionOnly = input.carePathType === 'SECOND_OPINION';
     const passportAlreadyFlagged = unresolvedRejectedDocs.some(
       (d) => d.category === 'PASSPORT'
     );
-    if (!hasValidCategoryDoc('PASSPORT') && !passportAlreadyFlagged) {
+    if (!isSecondOpinionOnly && !hasValidCategoryDoc('PASSPORT') && !passportAlreadyFlagged) {
       actions.push({
         key: 'UPLOAD_PASSPORT',
         title: 'Upload Passport Bio-Page',
@@ -1459,6 +1800,7 @@ export function derivePatientNextActions(
   );
   if (
     isPreArrivalPhase &&
+    input.carePathType !== 'SECOND_OPINION' &&
     (input.caseStatus === 'PRE_OP_CLEARANCE' ||
       input.caseStatus === 'PLAN_CONFIRMED' ||
       hasIssuedVil)

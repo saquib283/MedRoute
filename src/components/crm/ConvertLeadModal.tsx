@@ -17,7 +17,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
+import { CARE_PATH_TYPES, MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   formatDoctorDisplayName,
@@ -105,7 +105,17 @@ function ConvertLeadModalBody({
   const [hospitalId, setHospitalId] = useState(lead.targetHospitalId || '');
   const [primaryDoctorId, setPrimaryDoctorId] = useState(lead.targetDoctorId || '');
   const [specialtyId, setSpecialtyId] = useState(lead.specialtyInterest || '');
+  const [carePathType, setCarePathType] = useState<string>('UNDECIDED');
   const [notes, setNotes] = useState('');
+
+  const carePathOptions: SelectOption[] = useMemo(
+    () =>
+      CARE_PATH_TYPES.map((track) => ({
+        value: track,
+        label: localizeEnumLabel(track, tEnums, 'status'),
+      })),
+    [tEnums]
+  );
 
   const passportValidityWarning = useMemo(() => {
     if (!passportExpiry) return false;
@@ -172,7 +182,7 @@ function ConvertLeadModalBody({
         setFormError(t('convertModal.emailRequiredError'));
         return;
       }
-      if (passportNo.trim().length < 5) {
+      if (passportNo.trim().length > 0 && passportNo.trim().length < 5) {
         setFormError(t('convertModal.passportLengthError'));
         return;
       }
@@ -197,7 +207,7 @@ function ConvertLeadModalBody({
           ? {
               mode: 'NEW_PATIENT' as const,
               email: email.trim(),
-              passportNo: passportNo.trim(),
+              ...(passportNo.trim() ? { passportNo: passportNo.trim() } : {}),
               dob,
               ...(passportExpiry ? { passportExpiry } : {}),
               ...(phone.trim() ? { phone: phone.trim() } : {}),
@@ -205,6 +215,7 @@ function ConvertLeadModalBody({
               hospitalId: hospitalId || null,
               primaryDoctorId: primaryDoctorId || null,
               specialtyId: specialtyId || null,
+              carePathType,
               notes: notes.trim() || null,
             }
           : {
@@ -213,6 +224,7 @@ function ConvertLeadModalBody({
               hospitalId: hospitalId || null,
               primaryDoctorId: primaryDoctorId || null,
               specialtyId: specialtyId || null,
+              carePathType,
               notes: notes.trim() || null,
             };
 
@@ -448,7 +460,6 @@ function ConvertLeadModalBody({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Input
               label={t('convertModal.passportNoLabel')}
-              required
               value={passportNo}
               onChange={(e) => setPassportNo(e.target.value)}
               placeholder={t('convertModal.passportNoPlaceholder')}
@@ -574,11 +585,20 @@ function ConvertLeadModalBody({
         </div>
 
         <Select
-          label={t('convertModal.pathwayPresetLabel')}
-          value={specialtyId}
-          onChange={setSpecialtyId}
-          options={specialtyOptions}
+          label={t('convertModal.carePathLabel')}
+          value={carePathType}
+          onChange={setCarePathType}
+          options={carePathOptions}
         />
+
+        {carePathType === 'SURGICAL_PROCEDURE' && (
+          <Select
+            label={t('convertModal.pathwayPresetLabel')}
+            value={specialtyId}
+            onChange={setSpecialtyId}
+            options={specialtyOptions}
+          />
+        )}
 
         <div className="space-y-1.5">
           <label htmlFor="convert-notes" className="block text-xs font-semibold text-surface-600">

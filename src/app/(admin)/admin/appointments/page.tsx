@@ -7,6 +7,17 @@
 
 import { useState, useEffect, useCallback, useId } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import {
+  AlertCircle,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Play,
+  Save,
+  Stethoscope,
+  User,
+} from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -453,137 +464,36 @@ export default function AdminAppointmentsPage() {
         }}
         preventClose={actionLoading || Boolean(pendingQuickConfirm)}
         title={t('detailTitle')}
-        maxWidth="md"
-      >
-        {selectedAppt && (
-          <div className="space-y-5">
-            <div className="space-y-3">
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelPatient')}</p>
-                <p className="text-sm font-medium text-surface-900">{selectedAppt.patient.user.fullName}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelDoctor')}</p>
-                <p className="text-sm font-medium text-surface-900">{formatDoctorDisplayName(selectedAppt.doctor.fullName)}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelHospital')}</p>
-                <p className="text-sm text-surface-700">
-                  {selectedAppt.hospital.name} ({selectedAppt.hospital.city})
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelScheduledTime')}</p>
-                <p className="text-sm text-surface-700 tabular-nums">{formatLocalizedDate(selectedAppt.scheduledAt, locale, 'dateTime')}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-surface-500">{t('labelTypeStatus')}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <Badge variant="default">{getTypeLabel(selectedAppt.appointmentType)}</Badge>
-                  <Badge variant={STATUS_BADGE[selectedAppt.status] || 'default'}>
-                    {getStatusLabel(selectedAppt.status)}
-                  </Badge>
-                </div>
-              </div>
+        subtitle={
+          selectedAppt
+            ? `${getTypeLabel(selectedAppt.appointmentType)} · ${formatLocalizedDate(selectedAppt.scheduledAt, locale, 'dateTime')}`
+            : undefined
+        }
+        icon={<CalendarClock className="w-5 h-5" />}
+        maxWidth="xl"
+        footer={
+          selectedAppt
+            ? (() => {
+                const allowedTransitions = ALLOWED_APPOINTMENT_TRANSITIONS[selectedAppt.status] ?? [];
+                if (allowedTransitions.length === 0) return undefined;
+                const canConfirm = allowedTransitions.includes('CONFIRMED');
+                const canStartProgress = allowedTransitions.includes('IN_PROGRESS');
+                const canComplete = allowedTransitions.includes('COMPLETED');
+                const canCancel = allowedTransitions.includes('CANCELLED');
+                const canReschedule = allowedTransitions.includes('RESCHEDULED');
 
-              {selectedAppt.cancellationReason && (
-                <div>
-                  <p className="text-xs font-medium text-danger-600 mb-1">{t('labelCancellationReason')}</p>
-                  <p className="text-sm text-danger-700 bg-danger-50 p-3 rounded-md border border-danger-200">{selectedAppt.cancellationReason}</p>
-                </div>
-              )}
+                const hasPrimaryProgress = canComplete || canConfirm;
 
-              <div className="space-y-1.5">
-                <label htmlFor={clinicalNotesId} className="block text-xs font-semibold text-surface-600">
-                  {t('labelClinicalNotes')}
-                </label>
-                <textarea
-                  id={clinicalNotesId}
-                  rows={3}
-                  value={notesDraft}
-                  onChange={(e) => setNotesDraft(e.target.value)}
-                  placeholder={t('notesPlaceholder')}
-                  className="w-full p-2.5 border border-surface-400 rounded-md text-sm text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
-                />
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    isLoading={actionLoading}
-                    onClick={() => handleUpdateDetails()}
-                  >
-                    {t('saveNotesBtn')}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {(() => {
-              const allowedTransitions = ALLOWED_APPOINTMENT_TRANSITIONS[selectedAppt.status] ?? [];
-              if (allowedTransitions.length === 0) return null;
-              const canConfirm = allowedTransitions.includes('CONFIRMED');
-              const canStartProgress = allowedTransitions.includes('IN_PROGRESS');
-              const canComplete = allowedTransitions.includes('COMPLETED');
-              const canCancel = allowedTransitions.includes('CANCELLED');
-              const canReschedule = allowedTransitions.includes('RESCHEDULED');
-
-              return (
-                <div className="pt-4 border-t border-surface-200 space-y-3">
-                  {(canConfirm || canStartProgress || canComplete) && (
-                    <div className="flex flex-wrap gap-2">
-                      {canConfirm && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          isLoading={actionLoading}
-                          onClick={() =>
-                            setPendingQuickConfirm({
-                              appt: selectedAppt,
-                              targetStatus: 'CONFIRMED',
-                            })
-                          }
-                        >
-                          {t('confirmBtn')}
-                        </Button>
-                      )}
-                      {canStartProgress && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          isLoading={actionLoading}
-                          onClick={() => handleUpdateDetails('IN_PROGRESS')}
-                        >
-                          {t('markInProgressBtn')}
-                        </Button>
-                      )}
-                      {canComplete && (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          isLoading={actionLoading}
-                          onClick={() =>
-                            setPendingQuickConfirm({
-                              appt: selectedAppt,
-                              targetStatus: 'COMPLETED',
-                            })
-                          }
-                        >
-                          {t('markCompletedBtn')}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-
-                  {(canCancel || canReschedule) && (
-                    <div className="flex gap-3">
+                return (
+                  <div className="w-full flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {canCancel && (
                         <Button
-                          variant="secondary"
-                          className="flex-1 text-danger-600 hover:bg-danger-50 border-danger-200"
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={actionLoading}
+                          className="text-danger-700 hover:bg-danger-50 hover:text-danger-800"
                           onClick={() => {
                             const apptId = selectedAppt.id;
                             setSelectedAppt(null);
@@ -595,8 +505,10 @@ export default function AdminAppointmentsPage() {
                       )}
                       {canReschedule && (
                         <Button
-                          variant="primary"
-                          className="flex-1"
+                          type="button"
+                          variant={hasPrimaryProgress ? 'secondary' : 'primary'}
+                          size="sm"
+                          disabled={actionLoading}
                           onClick={() => {
                             const apptId = selectedAppt.id;
                             const dtStr = formatIsoAsIstDateTimeInput(selectedAppt.scheduledAt);
@@ -608,16 +520,174 @@ export default function AdminAppointmentsPage() {
                             });
                           }}
                         >
-                          {t('rescheduleBtn')}
+                          <CalendarClock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{t('rescheduleBtn')}</span>
                         </Button>
                       )}
                     </div>
-                  )}
+
+                    {(canConfirm || canStartProgress || canComplete) && (
+                      <div className="flex flex-wrap items-center sm:justify-end gap-2">
+                        {canStartProgress && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            isLoading={actionLoading}
+                            onClick={() => handleUpdateDetails('IN_PROGRESS')}
+                          >
+                            <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{t('markInProgressBtn')}</span>
+                          </Button>
+                        )}
+                        {canConfirm && (
+                          <Button
+                            type="button"
+                            variant={canComplete ? 'secondary' : 'primary'}
+                            size="sm"
+                            isLoading={actionLoading}
+                            onClick={() =>
+                              setPendingQuickConfirm({
+                                appt: selectedAppt,
+                                targetStatus: 'CONFIRMED',
+                              })
+                            }
+                          >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{t('confirmBtn')}</span>
+                          </Button>
+                        )}
+                        {canComplete && (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            isLoading={actionLoading}
+                            onClick={() =>
+                              setPendingQuickConfirm({
+                                appt: selectedAppt,
+                                targetStatus: 'COMPLETED',
+                              })
+                            }
+                          >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{t('markCompletedBtn')}</span>
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            : undefined
+        }
+      >
+        {selectedAppt && (() => {
+          const notesDirty = notesDraft !== (selectedAppt.clinicalNotes || '');
+          return (
+            <div className="space-y-5">
+              {/* Top status strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-surface-200">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={STATUS_BADGE[selectedAppt.status] || 'default'} dot>
+                    {getStatusLabel(selectedAppt.status)}
+                  </Badge>
+                  <Badge variant="default">
+                    {getTypeLabel(selectedAppt.appointmentType)}
+                  </Badge>
                 </div>
-              );
-            })()}
-          </div>
-        )}
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-surface-600 tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-surface-500 shrink-0" aria-hidden="true" />
+                  <span>{formatLocalizedDate(selectedAppt.scheduledAt, locale, 'dateTime')}</span>
+                </span>
+              </div>
+
+              {/* Clean 2-column summary grid (flat surface, zero nested borders) */}
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 p-4 rounded-lg bg-surface-50 border border-surface-200">
+                <div className="min-w-0 space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                    <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('labelPatient')}</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-surface-900 break-words">
+                    {selectedAppt.patient.user.fullName}
+                  </dd>
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                    <Stethoscope className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('labelDoctor')}</span>
+                  </dt>
+                  <dd className="text-sm font-semibold text-surface-900 break-words">
+                    {formatDoctorDisplayName(selectedAppt.doctor.fullName)}
+                  </dd>
+                </div>
+
+                <div className="min-w-0 sm:col-span-2 pt-3 border-t border-surface-200 space-y-1">
+                  <dt className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                    <Building2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('labelHospital')}</span>
+                  </dt>
+                  <dd className="text-sm text-surface-800 break-words">
+                    <span className="font-medium text-surface-900">{selectedAppt.hospital.name}</span>
+                    {selectedAppt.hospital.city ? (
+                      <span className="text-surface-500"> · {selectedAppt.hospital.city}</span>
+                    ) : null}
+                  </dd>
+                </div>
+              </dl>
+
+              {selectedAppt.cancellationReason && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3.5 rounded-md bg-danger-50 border border-danger-200"
+                >
+                  <AlertCircle className="w-4 h-4 text-danger-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs font-semibold text-danger-800">
+                      {t('labelCancellationReason')}
+                    </p>
+                    <p className="text-sm text-danger-700 leading-relaxed break-words">
+                      {selectedAppt.cancellationReason}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Clinical Notes with inline aligned Save trigger */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label
+                    htmlFor={clinicalNotesId}
+                    className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-600"
+                  >
+                    {t('labelClinicalNotes')}
+                  </label>
+                  <Button
+                    type="button"
+                    variant={notesDirty ? 'secondary' : 'ghost'}
+                    size="sm"
+                    disabled={!notesDirty || actionLoading}
+                    isLoading={actionLoading && notesDirty}
+                    onClick={() => handleUpdateDetails()}
+                  >
+                    <Save className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('saveNotesBtn')}</span>
+                  </Button>
+                </div>
+                <textarea
+                  id={clinicalNotesId}
+                  rows={4}
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  placeholder={t('notesPlaceholder')}
+                  className="w-full p-3 border border-surface-300 hover:border-surface-400 rounded-md bg-white text-sm text-surface-900 placeholder:text-surface-500 leading-relaxed focus:outline-none focus:border-primary-600 transition-colors"
+                />
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Cancel Dialog */}

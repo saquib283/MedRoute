@@ -321,7 +321,19 @@ const newPatientConversionSchema = z.object({
     .trim()
     .max(191, 'Email must be at most 191 characters')
     .email('Valid email address is required for patient portal account'),
-  passportNo: z.string().trim().min(5, 'Passport number must be at least 5 characters').max(64),
+  passportNo: z
+    .string()
+    .max(64, 'Passport number must be at most 64 characters')
+    .nullable()
+    .optional()
+    .transform((val) => {
+      if (val === undefined || val === null) return null;
+      const trimmed = val.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    })
+    .refine((val) => !val || val.length >= 5, {
+      message: 'Passport number must be at least 5 characters',
+    }),
   dob: z.string().refine((val) => !Number.isNaN(Date.parse(val)), {
     message: 'Valid date of birth is required',
   }),
@@ -343,6 +355,16 @@ const newPatientConversionSchema = z.object({
   hospitalId: optionalTrimmedString(191),
   primaryDoctorId: optionalTrimmedString(191),
   specialtyId: optionalTrimmedString(191),
+  carePathType: z
+    .enum([
+      'UNDECIDED',
+      'SECOND_OPINION',
+      'DIAGNOSTIC_EVALUATION',
+      'NON_SURGICAL_CARE',
+      'SURGICAL_PROCEDURE',
+    ])
+    .optional()
+    .default('UNDECIDED'),
   notes: optionalTrimmedString(4000),
 });
 
@@ -352,6 +374,16 @@ const existingPatientConversionSchema = z.object({
   hospitalId: optionalTrimmedString(191),
   primaryDoctorId: optionalTrimmedString(191),
   specialtyId: optionalTrimmedString(191),
+  carePathType: z
+    .enum([
+      'UNDECIDED',
+      'SECOND_OPINION',
+      'DIAGNOSTIC_EVALUATION',
+      'NON_SURGICAL_CARE',
+      'SURGICAL_PROCEDURE',
+    ])
+    .optional()
+    .default('UNDECIDED'),
   notes: optionalTrimmedString(4000),
 });
 

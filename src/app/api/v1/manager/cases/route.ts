@@ -5,7 +5,7 @@ import { getClientIP, requireAuth } from '@/lib/api/auth-helper';
 import { parseJsonBody } from '@/lib/api/request';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
-import { CASE_STATUS_LABELS, NOTIFICATION_TRIGGERS } from '@/lib/constants';
+import { CASE_STATUS_LABELS, CARE_PATH_TYPES, NOTIFICATION_TRIGGERS } from '@/lib/constants';
 import { createCaseForPatient } from '@/lib/services/onboarding.service';
 import {
   formatPatientForViewer,
@@ -24,6 +24,7 @@ const createCaseManagerSchema = z.object({
 const updateCaseSchema = z.object({
   caseId: z.string(),
   status: z.nativeEnum(CaseStatus).optional(),
+  carePathType: z.enum(CARE_PATH_TYPES).optional(),
   notes: z.string().optional(),
   isUrgent: z.boolean().optional(),
   escalationNote: z.string().nullable().optional(),
@@ -162,7 +163,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid parameters', details: parsed.error.issues }, { status: 400 });
     }
 
-    const { caseId, status, notes, isUrgent, escalationNote, overrideReason } = parsed.data;
+    const { caseId, status, carePathType, notes, isUrgent, escalationNote, overrideReason } = parsed.data;
 
     // Verify the case belongs to this manager (or caller is ADMIN)
     const caseRecord = await prisma.case.findUnique({
@@ -223,7 +224,10 @@ export async function PUT(request: NextRequest) {
       }
 
       const transitionCheck = await evaluateCaseStatusTransition({
-        caseRecord,
+        caseRecord: {
+          ...caseRecord,
+          carePathType: carePathType ?? caseRecord.carePathType,
+        },
         nextStatus: status,
         isAdmin: userRole === 'ADMIN',
         overrideReason: userRole === 'ADMIN' ? normalizedOverrideReason : null,
@@ -247,6 +251,7 @@ export async function PUT(request: NextRequest) {
       where: { id: caseId },
       data: {
         ...(status !== undefined && { status }),
+        ...(carePathType !== undefined && { carePathType }),
         ...(notes !== undefined && { notes }),
         ...(isUrgent !== undefined && { isUrgent }),
         ...(normalizedEscalation !== undefined && { escalationNote: normalizedEscalation }),
@@ -320,6 +325,7 @@ export async function PUT(request: NextRequest) {
       },
       newValue: {
         ...(status !== undefined && { status }),
+        ...(carePathType !== undefined && { carePathType }),
         ...(notes !== undefined && { notes }),
         ...(isUrgent !== undefined && { isUrgent }),
         ...(normalizedEscalation !== undefined && { escalationNote: normalizedEscalation }),

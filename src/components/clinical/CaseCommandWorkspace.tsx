@@ -38,6 +38,7 @@ import {
   translateApiError,
 } from '@/lib/i18n/format';
 import {
+  CARE_PATH_TYPES,
   CASE_PHASE_GROUPS,
   CASE_STATUS_ORDER,
   FOLLOW_UP_MILESTONES,
@@ -47,6 +48,7 @@ import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   CLEAN_PRESET_TEMPLATES,
   computeFormCSlaStatus,
+  getRecommendedNextStatuses,
   validateCaseStatusTransition,
   type FitToFlyChecklistPayload,
   type FollowUpMilestone,
@@ -200,6 +202,7 @@ interface CaseRecord {
   hospitalId: string | null;
   primaryDoctorId: string | null;
   status: string;
+  carePathType?: string;
   notes: string | null;
   isUrgent: boolean;
   escalationNote: string | null;
@@ -383,6 +386,7 @@ export function CaseCommandWorkspace({
 
   // Tab 1 — Case Status, Urgency & Escalation state
   const [targetStatus, setTargetStatus] = useState('INQUIRY_RECEIVED');
+  const [targetCarePath, setTargetCarePath] = useState('UNDECIDED');
   const [isUrgent, setIsUrgent] = useState(false);
   const [caseNotes, setCaseNotes] = useState('');
   const [escalationNote, setEscalationNote] = useState('');
@@ -427,6 +431,7 @@ export function CaseCommandWorkspace({
         setSelectedHospitalId(c.hospitalId || '');
         setSelectedDoctorId(c.primaryDoctorId || '');
         setTargetStatus(c.status || 'INQUIRY_RECEIVED');
+        setTargetCarePath(c.carePathType || 'UNDECIDED');
         setIsUrgent(Boolean(c.isUrgent));
         setCaseNotes(c.notes || '');
         setEscalationNote(c.escalationNote || '');
@@ -574,21 +579,26 @@ export function CaseCommandWorkspace({
 
   const currentCaseStatus = snapshot?.case?.status ?? '';
 
-  const recommendedNextStatus = useMemo(() => {
-    const idx = CASE_STATUS_ORDER.indexOf(
-      currentCaseStatus as (typeof CASE_STATUS_ORDER)[number]
-    );
-    if (idx >= 0 && idx < CASE_STATUS_ORDER.length - 1) {
-      return CASE_STATUS_ORDER[idx + 1];
-    }
-    return null;
-  }, [currentCaseStatus]);
+  const recommendedNextStatuses = useMemo(
+    () => getRecommendedNextStatuses(currentCaseStatus, targetCarePath),
+    [currentCaseStatus, targetCarePath]
+  );
+
+  const carePathOptions = useMemo(
+    () =>
+      CARE_PATH_TYPES.map((track) => ({
+        value: track,
+        label: localizeEnumLabel(track, tEnums, 'status'),
+      })),
+    [tEnums]
+  );
 
   const rawGuardWithoutOverride = useMemo(() => {
     if (!currentCaseStatus) return { ok: true as const };
     return validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
+      carePathType: targetCarePath,
       isAdmin: role === 'ADMIN',
       hasVerifiedPassport,
       hasClearedFitToFly,
@@ -598,6 +608,7 @@ export function CaseCommandWorkspace({
     });
   }, [
     currentCaseStatus,
+    targetCarePath,
     role,
     targetStatus,
     hasVerifiedPassport,
@@ -617,6 +628,7 @@ export function CaseCommandWorkspace({
     const rawResult = validateCaseStatusTransition({
       currentStatus: currentCaseStatus,
       nextStatus: targetStatus,
+      carePathType: targetCarePath,
       isAdmin: role === 'ADMIN',
       hasVerifiedPassport,
       hasClearedFitToFly,
@@ -632,6 +644,7 @@ export function CaseCommandWorkspace({
     };
   }, [
     currentCaseStatus,
+    targetCarePath,
     role,
     targetStatus,
     hasVerifiedPassport,
@@ -815,6 +828,7 @@ export function CaseCommandWorkspace({
           ? {
               id: caseId,
               status: targetStatus,
+              carePathType: targetCarePath,
               notes: caseNotes,
               isUrgent,
               escalationNote: escalationNote.trim() || null,
@@ -823,6 +837,7 @@ export function CaseCommandWorkspace({
           : {
               caseId,
               status: targetStatus,
+              carePathType: targetCarePath,
               notes: caseNotes,
               isUrgent,
               escalationNote: escalationNote.trim() || null,
@@ -883,12 +898,13 @@ export function CaseCommandWorkspace({
     const isOverride = Boolean(overrideReason.trim());
     const isClosing = targetStatus === 'CLOSED' && currentCaseStatus !== 'CLOSED';
     const isStatusChange = targetStatus !== currentCaseStatus;
+    const isTrackChange = targetCarePath !== (snapshot.case.carePathType || 'UNDECIDED');
     const isUrgencyChange =
       isUrgent !== Boolean(snapshot.case.isUrgent) ||
       (escalationNote.trim() !== (snapshot.case.escalationNote || '').trim() &&
         Boolean(escalationNote.trim()));
 
-    if (isClosing || isOverride || isRollback || isStatusChange || isUrgencyChange) {
+    if (isClosing || isOverride || isRollback || isStatusChange || isTrackChange || isUrgencyChange) {
       setPendingConfirm({
         kind: 'SAVE_STATUS',
         isClosing,
@@ -1766,7 +1782,18 @@ export function CaseCommandWorkspace({
             <form onSubmit={handleSaveCaseStatusAndNotes} className="divide-y divide-surface-200">
               {/* Stage Transition Section */}
               <div className="p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {!(isClosed && role === 'MANAGER') && (
+                  <div className="max-w-sm">
+                    <Select
+                      label={t('triage.carePathLabel')}
+                      value={targetCarePath}
+                      onChange={setTargetCarePath}
+                      options={carePathOptions}
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-3">
                   <div className="space-y-1">
                     <span className="text-xs font-medium text-surface-500 block">
                       {t('triage.recommendedNextLabel')}
@@ -1782,27 +1809,31 @@ export function CaseCommandWorkspace({
                     </div>
                   </div>
 
-                  {recommendedNextStatus && !(isClosed && role === 'MANAGER') && (
-                    <div className="shrink-0">
-                      {targetStatus === recommendedNextStatus ? (
-                        <Badge variant="info" size="sm" dot>
-                          {t('triage.nextStageSelectedBadge')}
-                        </Badge>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => setTargetStatus(recommendedNextStatus)}
-                        >
-                          <span>
-                            {t('triage.selectNextStageBtn', {
-                              stage: localizeEnumLabel(recommendedNextStatus, tEnums, 'status'),
-                            })}
-                          </span>
-                          <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
-                        </Button>
-                      )}
+                  {recommendedNextStatuses.length > 0 && !(isClosed && role === 'MANAGER') && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {recommendedNextStatuses.map((nextOpt, idx) => {
+                        const isSelected = targetStatus === nextOpt;
+                        return isSelected ? (
+                          <Badge key={nextOpt} variant="info" size="sm" dot>
+                            {t('triage.nextStageSelectedBadge')}
+                          </Badge>
+                        ) : (
+                          <Button
+                            key={nextOpt}
+                            type="button"
+                            variant={idx === 0 ? 'primary' : 'secondary'}
+                            size="sm"
+                            onClick={() => setTargetStatus(nextOpt)}
+                          >
+                            <span>
+                              {t('triage.selectNextStageBtn', {
+                                stage: localizeEnumLabel(nextOpt, tEnums, 'status'),
+                              })}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                          </Button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

@@ -10,7 +10,7 @@ import { parseJsonBody } from '@/lib/api/request';
 import { apiSuccess, apiError } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/api/audit-logger';
-import { CASE_STATUS_ORDER } from '@/lib/constants';
+import { CASE_STATUS_ORDER, CARE_PATH_TYPES } from '@/lib/constants';
 import { createCaseForPatient } from '@/lib/services/onboarding.service';
 import { assignPatientCoordinator } from '@/lib/services/case-assignment.service';
 import {
@@ -33,6 +33,7 @@ const createCaseAdminSchema = z.object({
 const updateCaseSchema = z.object({
   id: z.string().min(1),
   status: z.enum(VALID_STATUSES).optional(),
+  carePathType: z.enum(CARE_PATH_TYPES).optional(),
   managerId: z.string().nullable().optional(),
   notes: z.string().optional(),
   isUrgent: z.boolean().optional(),
@@ -264,7 +265,10 @@ export async function PUT(request: NextRequest) {
 
     if (restUpdateData.status !== undefined && restUpdateData.status !== existing.status) {
       const transitionCheck = await evaluateCaseStatusTransition({
-        caseRecord: existing,
+        caseRecord: {
+          ...existing,
+          carePathType: restUpdateData.carePathType ?? existing.carePathType,
+        },
         nextStatus: restUpdateData.status,
         isAdmin: true,
         overrideReason: normalizedOverrideReason,
@@ -295,6 +299,7 @@ export async function PUT(request: NextRequest) {
 
     const hasOtherUpdates =
       restUpdateData.status !== undefined ||
+      restUpdateData.carePathType !== undefined ||
       restUpdateData.notes !== undefined ||
       restUpdateData.isUrgent !== undefined ||
       normalizedEscalation !== undefined;
@@ -302,6 +307,7 @@ export async function PUT(request: NextRequest) {
     if (hasOtherUpdates) {
       const caseUpdateData = {
         ...(restUpdateData.status !== undefined && { status: restUpdateData.status }),
+        ...(restUpdateData.carePathType !== undefined && { carePathType: restUpdateData.carePathType }),
         ...(restUpdateData.notes !== undefined && { notes: restUpdateData.notes }),
         ...(restUpdateData.isUrgent !== undefined && { isUrgent: restUpdateData.isUrgent }),
         ...(normalizedEscalation !== undefined && { escalationNote: normalizedEscalation }),

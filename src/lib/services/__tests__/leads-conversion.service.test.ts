@@ -131,10 +131,14 @@ import { GET as getLeadDossierRoute } from '@/app/api/v1/leads/[id]/route';
 import { POST as postLeadActivityRoute } from '@/app/api/v1/leads/[id]/activities/route';
 import { POST as convertLeadRoute } from '@/app/api/v1/leads/[id]/convert/route';
 import { clearSystemSettingsCache } from '@/lib/services/system-settings.service';
-import { buildStandardMvtPathwaySteps } from '@/lib/validation/lifecycle-schemas';
+import {
+  buildPathwayStepsForCarePath,
+  buildStandardMvtPathwaySteps,
+} from '@/lib/validation/lifecycle-schemas';
 import { decrypt } from '@/lib/auth/crypto';
 
-const EXPECTED_DEFAULT_STEP_COUNT = buildStandardMvtPathwaySteps().length;
+const EXPECTED_DEFAULT_STEP_COUNT = buildPathwayStepsForCarePath('UNDECIDED').length;
+const EXPECTED_SURGICAL_STEP_COUNT = buildStandardMvtPathwaySteps().length;
 
 function makeSampleLead(overrides: Record<string, unknown> = {}) {
   return {
@@ -329,6 +333,78 @@ describe('Task 3: Atomic Lead Conversion, Funnel Analytics & LEADS_ACTIVE Nurtur
       if (!dupRes.ok) {
         expect(dupRes.status).toBe(409);
       }
+    });
+
+    it('allows NEW_PATIENT conversion without a passport number and stores an empty string', async () => {
+      mockTxLeadFindUnique.mockResolvedValue(makeSampleLead());
+      mockTxUserCreate.mockResolvedValue({
+        id: 'u-pat-nopass',
+        email: 'nopass@example.com',
+        fullName: 'Tariq Al-Balushi',
+        role: 'PATIENT',
+      });
+      mockTxPatientCreate.mockResolvedValue({
+        id: 'pat-nopass',
+        userId: 'u-pat-nopass',
+      });
+      mockTxCaseCreate.mockResolvedValue({
+        id: 'case-nopass-1',
+        patientId: 'pat-nopass',
+        managerId: 'mgr-1',
+        status: 'INQUIRY_RECEIVED',
+      });
+      mockTxLeadUpdateMany.mockResolvedValue({ count: 1 });
+
+      const res = await convertLeadToPatientCase(
+        'lead-1',
+        {
+          mode: 'NEW_PATIENT',
+          email: 'nopass@example.com',
+          dob: '1988-09-20',
+        },
+        { userId: 'mgr-1', role: 'MANAGER', ipAddress: '127.0.0.1' }
+      );
+
+      expect(res.ok).toBe(true);
+      expect(mockTxPatientCreate.mock.calls[0][0].data.passportNo).toBe('');
+    });
+
+    it('seeds the full surgical pathway when carePathType is SURGICAL_PROCEDURE', async () => {
+      mockTxLeadFindUnique.mockResolvedValue(makeSampleLead());
+      mockTxUserCreate.mockResolvedValue({
+        id: 'u-pat-surg',
+        email: 'surg@example.com',
+        fullName: 'Tariq Al-Balushi',
+        role: 'PATIENT',
+      });
+      mockTxPatientCreate.mockResolvedValue({
+        id: 'pat-surg',
+        userId: 'u-pat-surg',
+      });
+      mockTxCaseCreate.mockResolvedValue({
+        id: 'case-surg-1',
+        patientId: 'pat-surg',
+        managerId: 'mgr-1',
+        status: 'INQUIRY_RECEIVED',
+      });
+      mockTxLeadUpdateMany.mockResolvedValue({ count: 1 });
+
+      const res = await convertLeadToPatientCase(
+        'lead-1',
+        {
+          mode: 'NEW_PATIENT',
+          email: 'surg@example.com',
+          dob: '1980-03-10',
+          carePathType: 'SURGICAL_PROCEDURE',
+        },
+        { userId: 'mgr-1', role: 'MANAGER', ipAddress: '127.0.0.1' }
+      );
+
+      expect(res.ok).toBe(true);
+      expect(mockTxCaseCreate.mock.calls[0][0].data.carePathType).toBe('SURGICAL_PROCEDURE');
+      expect(mockTxClinicalStepCreateMany.mock.calls[0][0].data).toHaveLength(
+        EXPECTED_SURGICAL_STEP_COUNT
+      );
     });
 
     it('rejects NEW_PATIENT conversion when manager capacity is full or email already exists', async () => {

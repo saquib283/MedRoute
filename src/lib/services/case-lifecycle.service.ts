@@ -530,6 +530,7 @@ async function buildLifecycleSnapshotFromCase(
     ? []
     : derivePatientNextActions({
         caseStatus: effectiveStatus,
+        carePathType: (targetCase as { carePathType?: string | null }).carePathType ?? null,
         documents,
         treatmentPlan: effectiveTreatmentPlan,
         travelLogistics: formatTravelLogisticsForViewer(rawLogistics, { maskPassport: true }),

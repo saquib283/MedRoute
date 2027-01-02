@@ -29,7 +29,10 @@ enum AppointmentStatus {
 
 enum AppointmentType {
   CONSULTATION = 'CONSULTATION',
+  SECOND_OPINION = 'SECOND_OPINION',
+  DIAGNOSTIC_TESTS = 'DIAGNOSTIC_TESTS',
   PRE_OP_ASSESSMENT = 'PRE_OP_ASSESSMENT',
+  THERAPY_SESSION = 'THERAPY_SESSION',
   SURGERY = 'SURGERY',
   POST_OP_REVIEW = 'POST_OP_REVIEW',
 }
@@ -361,8 +364,20 @@ function CreateAppointmentContent() {
                   label: localizeEnumLabel('CONSULTATION', tEnums, 'label'),
                 },
                 {
+                  value: AppointmentType.SECOND_OPINION,
+                  label: localizeEnumLabel('SECOND_OPINION', tEnums, 'label'),
+                },
+                {
+                  value: AppointmentType.DIAGNOSTIC_TESTS,
+                  label: localizeEnumLabel('DIAGNOSTIC_TESTS', tEnums, 'label'),
+                },
+                {
                   value: AppointmentType.PRE_OP_ASSESSMENT,
                   label: localizeEnumLabel('PRE_OP_ASSESSMENT', tEnums, 'label'),
+                },
+                {
+                  value: AppointmentType.THERAPY_SESSION,
+                  label: localizeEnumLabel('THERAPY_SESSION', tEnums, 'label'),
                 },
                 {
                   value: AppointmentType.SURGERY,

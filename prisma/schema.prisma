@@ -42,9 +42,20 @@ enum CaseStatus {
   CLOSED
 }
 
+enum CarePathType {
+  UNDECIDED
+  SECOND_OPINION
+  DIAGNOSTIC_EVALUATION
+  NON_SURGICAL_CARE
+  SURGICAL_PROCEDURE
+}
+
 enum AppointmentType {
   CONSULTATION
+  SECOND_OPINION
+  DIAGNOSTIC_TESTS
   PRE_OP_ASSESSMENT
+  THERAPY_SESSION
   SURGERY
   POST_OP_REVIEW
 }
@@ -302,9 +313,10 @@ model Case {
   managerId           String?    @map("manager_id")
   hospitalId          String?    @map("hospital_id")
   primaryDoctorId     String?    @map("primary_doctor_id")
-  referralPartnerId   String?    @map("referral_partner_id")
-  status              CaseStatus @default(INQUIRY_RECEIVED)
-  notes               String?    @db.Text
+  referralPartnerId   String?      @map("referral_partner_id")
+  status              CaseStatus   @default(INQUIRY_RECEIVED)
+  carePathType        CarePathType @default(UNDECIDED) @map("care_path_type")
+  notes               String?      @db.Text
   isUrgent            Boolean    @default(false) @map("is_urgent")
   escalationNote      String?    @map("escalation_note") @db.Text
   // Journey tracking & financials
@@ -351,6 +363,7 @@ model Case {
   @@index([primaryDoctorId])
   @@index([referralPartnerId])
   @@index([status])
+  @@index([carePathType])
   @@map("cases")
 }
 

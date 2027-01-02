@@ -82,7 +82,7 @@
     "shortStatuses": {
       "INQUIRY_RECEIVED": "Soʻrov",
       "UNDER_REVIEW": "Koʻrib chiqish",
-      "PRE_OP_CLEARANCE": "Operatsiyadan oldin",
+      "PRE_OP_CLEARANCE": "Tekshiruv",
       "PLAN_CONFIRMED": "Tasdiqlangan",
       "IN_TREATMENT": "Davolanish",
       "ICU_RECOVERY": "Reanimatsiya",

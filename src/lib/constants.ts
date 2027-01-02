@@ -48,10 +48,28 @@ export const CASE_STATUS_ORDER = [
   CASE_STATUSES.CLOSED,
 ] as const;
 
+export const CARE_PATH_TYPES = [
+  'UNDECIDED',
+  'SECOND_OPINION',
+  'DIAGNOSTIC_EVALUATION',
+  'NON_SURGICAL_CARE',
+  'SURGICAL_PROCEDURE',
+] as const;
+
+export type CarePathTypeValue = (typeof CARE_PATH_TYPES)[number];
+
+export const CARE_PATH_LABELS: Record<CarePathTypeValue, string> = {
+  UNDECIDED: 'Undecided (Review First)',
+  SECOND_OPINION: 'Second Opinion Only',
+  DIAGNOSTIC_EVALUATION: 'Tests & Evaluation',
+  NON_SURGICAL_CARE: 'Non-Surgical Care',
+  SURGICAL_PROCEDURE: 'Surgical / Procedure',
+};
+
 export const CASE_STATUS_LABELS: Record<string, string> = {
   INQUIRY_RECEIVED: 'Inquiry Received',
   UNDER_REVIEW: 'Under Review',
-  PRE_OP_CLEARANCE: 'Pre-Op Clearance',
+  PRE_OP_CLEARANCE: 'Tests & Pre-Treatment Check',
   PLAN_CONFIRMED: 'Plan Confirmed',
   IN_TREATMENT: 'In Treatment',
   ICU_RECOVERY: 'ICU / CCU Recovery',
@@ -64,11 +82,11 @@ export const CASE_STATUS_LABELS: Record<string, string> = {
 };
 
 export const CASE_PHASE_GROUPS = [
-  { key: 'INQUIRY', label: 'Inquiry & Triage', desc: 'Medical inquiry & coordinator assessment', statuses: ['INQUIRY_RECEIVED', 'UNDER_REVIEW'] },
-  { key: 'PRE_OP', label: 'Pre-Op & Plan', desc: 'MDT clearance & confirmed treatment plan', statuses: ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED'] },
-  { key: 'TREATMENT', label: 'In Treatment', desc: 'Active surgical or clinical intervention', statuses: ['IN_TREATMENT'] },
-  { key: 'RECOVERY', label: 'Hospital Recovery', desc: 'ICU, inpatient ward & post-op monitoring', statuses: ['ICU_RECOVERY', 'WARD_RECOVERY', 'POST_TREATMENT'] },
-  { key: 'DISCHARGE', label: 'Discharge & Rehab', desc: 'Outpatient care, Fit-to-Fly & tele-rehab', statuses: ['OUTPATIENT_RECUPERATION', 'FIT_TO_FLY_CLEARED', 'REMOTE_REHAB'] },
+  { key: 'INQUIRY', label: 'Inquiry & Triage', desc: 'Medical inquiry & specialist review', statuses: ['INQUIRY_RECEIVED', 'UNDER_REVIEW'] },
+  { key: 'PRE_OP', label: 'Evaluation, Tests & Plan', desc: 'Diagnostics, opinion & confirmed care plan', statuses: ['PRE_OP_CLEARANCE', 'PLAN_CONFIRMED'] },
+  { key: 'TREATMENT', label: 'In Treatment', desc: 'Active therapy, procedure, or clinical care', statuses: ['IN_TREATMENT'] },
+  { key: 'RECOVERY', label: 'Hospital Recovery', desc: 'ICU, inpatient ward & post-treatment monitoring', statuses: ['ICU_RECOVERY', 'WARD_RECOVERY', 'POST_TREATMENT'] },
+  { key: 'DISCHARGE', label: 'Discharge & Rehab', desc: 'Outpatient care, Fit-to-Fly & remote follow-up', statuses: ['OUTPATIENT_RECUPERATION', 'FIT_TO_FLY_CLEARED', 'REMOTE_REHAB'] },
   { key: 'CLOSED', label: 'Closed', desc: 'Medical journey concluded', statuses: ['CLOSED'] },
 ] as const;
 
@@ -81,16 +99,22 @@ export function getCasePhaseIndex(status: string): number {
 
 export const APPOINTMENT_TYPES = {
   CONSULTATION: 'CONSULTATION',
+  SECOND_OPINION: 'SECOND_OPINION',
+  DIAGNOSTIC_TESTS: 'DIAGNOSTIC_TESTS',
   PRE_OP_ASSESSMENT: 'PRE_OP_ASSESSMENT',
+  THERAPY_SESSION: 'THERAPY_SESSION',
   SURGERY: 'SURGERY',
   POST_OP_REVIEW: 'POST_OP_REVIEW',
 } as const;
 
 export const APPOINTMENT_TYPE_LABELS: Record<string, string> = {
   CONSULTATION: 'Consultation',
-  PRE_OP_ASSESSMENT: 'Pre-op Assessment',
+  SECOND_OPINION: 'Second Opinion',
+  DIAGNOSTIC_TESTS: 'Tests & Scans',
+  PRE_OP_ASSESSMENT: 'Pre-Treatment Checkup',
+  THERAPY_SESSION: 'Therapy / Non-Surgical Care',
   SURGERY: 'Surgery',
-  POST_OP_REVIEW: 'Post-op Review',
+  POST_OP_REVIEW: 'Follow-Up Review',
 };
 
 // ─── Appointment Statuses ───────────────────────────────────────────
