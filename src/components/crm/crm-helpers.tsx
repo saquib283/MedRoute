@@ -221,9 +221,10 @@ export function LeadTemperatureBadge({
         <Badge
           variant={variantMap[temperature] || 'default'}
           size="sm"
+          dot
           className="tabular-nums font-semibold"
         >
-          {score}
+          {score}/100
         </Badge>
       </span>
     );
@@ -239,9 +240,14 @@ export function LeadTemperatureBadge({
 function formatDurationMinutes(totalMinutes: number): string {
   const abs = Math.max(1, Math.round(Math.abs(totalMinutes)));
   if (abs < 60) return `${abs}m`;
-  const hours = Math.floor(abs / 60);
+  const totalHours = Math.floor(abs / 60);
+  if (totalHours >= 24) {
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  }
   const mins = abs % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return mins > 0 ? `${totalHours}h ${mins}m` : `${totalHours}h`;
 }
 
 export function LeadSlaBadge({
