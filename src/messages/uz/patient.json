@@ -89,7 +89,16 @@
       }
     },
     "selectCaseAria": "Faol davolanish keysini tanlang",
-    "switchingCaseStatus": "Keys ma’lumotlari yangilanmoqda…"
+    "switchingCaseStatus": "Keys ma’lumotlari yangilanmoqda…",
+    "pickupCardTitle": "Yaqinlashayotgan aeroport kutib olishi",
+    "pickupUrgentBadge": "Shoshilinch",
+    "pickupStatusEnRoute": "Jamoa yo‘lda",
+    "pickupStatusScheduled": "Rejalashtirilgan",
+    "pickupRouteLabel": "Yo‘nalish",
+    "pickupDestHospital": "To‘g‘ridan-to‘g‘ri shifoxona",
+    "pickupReceiverLabel": "Koordinator",
+    "pickupDriverLabel": "Haydovchi",
+    "pickupViewTravel": "Parvoz va transfer tafsilotlari →"
   },
   "journey": {
     "title": "Mening tibbiy safarim",
@@ -257,7 +266,10 @@
       "partnerHotelFallback": "Hamkor mehmonxona",
       "hotelStaySummary": "{roomType} · {nights} tun ({checkIn} – {checkOut})",
       "manageStaysLink": "Bandlovni boshqarish",
-      "nightsLabel": "{nights} tun"
+      "nightsLabel": "{nights} tun",
+      "urgentTag": "Shoshilinch",
+      "directHospitalTag": "To‘g‘ridan-to‘g‘ri shifoxona",
+      "receiverLabel": "Koordinator: {name} {phone}"
     },
     "billsTab": {
       "heading": "Hisob-fakturalar va toʻlovlar",

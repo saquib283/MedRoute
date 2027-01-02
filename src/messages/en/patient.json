@@ -89,7 +89,16 @@
       }
     },
     "selectCaseAria": "Select active care case",
-    "switchingCaseStatus": "Updating case overview…"
+    "switchingCaseStatus": "Updating case overview…",
+    "pickupCardTitle": "Upcoming Airport Pickup",
+    "pickupUrgentBadge": "Urgent",
+    "pickupStatusEnRoute": "Team on the way",
+    "pickupStatusScheduled": "Scheduled",
+    "pickupRouteLabel": "Route",
+    "pickupDestHospital": "Direct to Hospital",
+    "pickupReceiverLabel": "Coordinator",
+    "pickupDriverLabel": "Driver",
+    "pickupViewTravel": "View flight & travel details →"
   },
   "journey": {
     "title": "My Medical Journey",
@@ -257,7 +266,10 @@
       "partnerHotelFallback": "Partner Hotel",
       "hotelStaySummary": "{roomType} · {nights} nights ({checkIn} – {checkOut})",
       "manageStaysLink": "Manage stays",
-      "nightsLabel": "{nights} nights"
+      "nightsLabel": "{nights} nights",
+      "urgentTag": "Urgent",
+      "directHospitalTag": "Direct to Hospital",
+      "receiverLabel": "Coordinator: {name} {phone}"
     },
     "billsTab": {
       "heading": "Case Invoices & Payments",

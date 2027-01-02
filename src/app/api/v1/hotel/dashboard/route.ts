@@ -27,7 +27,36 @@ export async function GET(request: NextRequest) {
       }),
       prisma.hotelBooking.findMany({
         where: { hotelId },
-        include: HOTEL_GUEST_BOOKING_INCLUDE,
+        include: {
+          ...HOTEL_GUEST_BOOKING_INCLUDE,
+          case: {
+            select: {
+              manager: {
+                select: {
+                  fullName: true,
+                  email: true,
+                  phone: true,
+                },
+              },
+              transferBookings: {
+                where: {
+                  transferType: 'AIRPORT_PICKUP',
+                  status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
+                },
+                select: {
+                  id: true,
+                  status: true,
+                  destinationType: true,
+                  scheduledAt: true,
+                  flightNumber: true,
+                  pickedUpAt: true,
+                },
+                orderBy: { scheduledAt: 'asc' },
+                take: 1,
+              },
+            },
+          },
+        },
         orderBy: { checkInDate: 'asc' },
       }),
       prisma.formCRegistration.findMany({
@@ -100,14 +129,37 @@ export async function GET(request: NextRequest) {
 
     const overdueFormCCount = pendingFormCAlerts.filter((a) => a.isOverdue).length;
 
+    const mapHotelBookingWithArrival = (b: (typeof bookings)[number]) => {
+      const sanitized = sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>);
+      const transfer = b.case?.transferBookings?.[0] ?? null;
+      const arrivalTransfer = transfer
+        ? {
+            status: transfer.status,
+            scheduledAt: transfer.scheduledAt,
+            flightNumber: transfer.flightNumber,
+            pickedUpAt: transfer.pickedUpAt,
+            redirectedToHospital: transfer.destinationType === 'HOSPITAL_DIRECT',
+          }
+        : null;
+      if (sanitized.case && typeof sanitized.case === 'object') {
+        sanitized.case = {
+          manager: (sanitized.case as { manager?: unknown }).manager ?? null,
+        };
+      }
+      return {
+        ...sanitized,
+        arrivalTransfer,
+      };
+    };
+
     const upcomingArrivals = bookings
       .filter((b) => b.status === 'PENDING' || b.status === 'CONFIRMED')
       .slice(0, 8)
-      .map((b) => sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>));
+      .map(mapHotelBookingWithArrival);
 
     const inHouseGuests = bookings
       .filter((b) => b.status === 'CHECKED_IN')
-      .map((b) => sanitizeHotelBookingForPartner(b as unknown as Record<string, unknown>));
+      .map(mapHotelBookingWithArrival);
 
     return apiSuccess({
       hotel: {

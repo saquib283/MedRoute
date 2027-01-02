@@ -126,6 +126,37 @@ export async function GET(request: NextRequest) {
             updatedAt: true,
           },
         },
+        transferBookings: {
+          where: {
+            transferType: 'AIRPORT_PICKUP',
+            status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
+          },
+          select: {
+            id: true,
+            transferType: true,
+            destinationType: true,
+            routingReason: true,
+            isUrgent: true,
+            status: true,
+            scheduledAt: true,
+            pickupLocation: true,
+            dropLocation: true,
+            flightNumber: true,
+            terminalInfo: true,
+            vehicleType: true,
+            driverName: true,
+            driverPhone: true,
+            pickedUpAt: true,
+            assignedReceiver: {
+              select: {
+                fullName: true,
+                phone: true,
+              },
+            },
+          },
+          orderBy: { scheduledAt: 'asc' },
+          take: 2,
+        },
       },
       orderBy: { createdAt: 'desc' },
     });

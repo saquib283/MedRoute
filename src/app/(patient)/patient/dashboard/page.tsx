@@ -24,7 +24,10 @@ import {
   Mail,
   AlertCircle,
   RefreshCw,
+  PlaneLanding,
 } from 'lucide-react';
+import { formatLocalizedDate } from '@/lib/i18n/format';
+import { useLocale } from 'next-intl';
 import {
   ClinicalRoadmapTree,
   ClinicalStepData,
@@ -64,6 +67,26 @@ interface PrimaryDoctorSummary {
   } | null;
 }
 
+interface ActiveTransferSummary {
+  id: string;
+  transferType: string;
+  destinationType?: string | null;
+  isUrgent?: boolean;
+  status: string;
+  scheduledAt: string;
+  pickupLocation: string;
+  dropLocation: string;
+  flightNumber?: string | null;
+  terminalInfo?: string | null;
+  vehicleType?: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  assignedReceiver?: {
+    fullName: string;
+    phone?: string | null;
+  } | null;
+}
+
 interface CaseRecord {
   id: string;
   status: string;
@@ -77,6 +100,7 @@ interface CaseRecord {
   treatmentPlan?: TreatmentPlanPayload | null;
   travelLogistics?: TravelLogisticsPayload | null;
   postReturnFollowUps?: FollowUpMilestone[] | null;
+  transferBookings?: ActiveTransferSummary[];
 }
 
 interface LifecycleSnapshotResponse {
@@ -91,6 +115,7 @@ interface LifecycleSnapshotResponse {
 }
 
 export default function PatientDashboard() {
+  const locale = useLocale();
   const t = useTranslations('patient.dashboard');
   const tEnums = useTranslations('enums');
   const { fullName } = usePatientSession();
@@ -301,6 +326,11 @@ export default function PatientDashboard() {
     return Math.round(((activeIndex + 1) / CASE_PHASE_GROUPS.length) * 100);
   }, [activeIndex]);
 
+  const upcomingPickup = useMemo(
+    () => activeCase?.transferBookings?.[0] ?? null,
+    [activeCase?.transferBookings]
+  );
+
   const firstName = useMemo(() => {
     if (!fullName) return '';
     return fullName.trim().split(/\s+/)[0] || '';
@@ -446,6 +476,107 @@ export default function PatientDashboard() {
             onExternalModalClose={() => setRequestedModal(null)}
             onUpdated={handleLifecycleUpdated}
           />
+
+          {upcomingPickup && (
+            <Card className="p-5 space-y-3 border-l-4 border-l-primary-600">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-md bg-primary-50 border border-primary-200 text-primary-700 flex items-center justify-center shrink-0">
+                    <PlaneLanding className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-surface-900">
+                      {t('pickupCardTitle')}
+                    </h2>
+                    <p className="text-xs text-surface-600 mt-0.5 tabular-nums">
+                      {formatLocalizedDate(upcomingPickup.scheduledAt, locale, 'dateTime')}
+                      {upcomingPickup.flightNumber ? ` · ${upcomingPickup.flightNumber}` : ''}
+                      {upcomingPickup.terminalInfo ? ` (${upcomingPickup.terminalInfo})` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {upcomingPickup.isUrgent && (
+                    <Badge variant="danger" size="sm" dot>
+                      {t('pickupUrgentBadge')}
+                    </Badge>
+                  )}
+                  <Badge
+                    variant={upcomingPickup.status === 'IN_PROGRESS' ? 'success' : 'info'}
+                    size="sm"
+                    dot
+                  >
+                    {upcomingPickup.status === 'IN_PROGRESS'
+                      ? t('pickupStatusEnRoute')
+                      : t('pickupStatusScheduled')}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="text-xs text-surface-700 flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-surface-100">
+                <span>
+                  <span className="text-surface-500">{t('pickupRouteLabel')}: </span>
+                  <span className="font-medium text-surface-900">
+                    {upcomingPickup.pickupLocation} → {upcomingPickup.dropLocation}
+                  </span>
+                </span>
+                {upcomingPickup.destinationType === 'HOSPITAL_DIRECT' && (
+                  <Badge variant="warning" size="sm">
+                    {t('pickupDestHospital')}
+                  </Badge>
+                )}
+                {upcomingPickup.vehicleType && (
+                  <span className="text-surface-500">{upcomingPickup.vehicleType}</span>
+                )}
+              </div>
+
+              {(upcomingPickup.assignedReceiver || upcomingPickup.driverName) && (
+                <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+                  {upcomingPickup.assignedReceiver && (
+                    <span className="text-surface-700">
+                      <span className="text-surface-500">{t('pickupReceiverLabel')}: </span>
+                      <span className="font-medium text-surface-900">
+                        {upcomingPickup.assignedReceiver.fullName}
+                      </span>
+                      {upcomingPickup.assignedReceiver.phone && (
+                        <a
+                          href={`tel:${upcomingPickup.assignedReceiver.phone}`}
+                          className="ms-1.5 text-primary-700 hover:underline tabular-nums"
+                        >
+                          {upcomingPickup.assignedReceiver.phone}
+                        </a>
+                      )}
+                    </span>
+                  )}
+                  {upcomingPickup.driverName && (
+                    <span className="text-surface-700">
+                      <span className="text-surface-500">{t('pickupDriverLabel')}: </span>
+                      <span className="font-medium text-surface-900">
+                        {upcomingPickup.driverName}
+                      </span>
+                      {upcomingPickup.driverPhone && (
+                        <a
+                          href={`tel:${upcomingPickup.driverPhone}`}
+                          className="ms-1.5 text-primary-700 hover:underline tabular-nums"
+                        >
+                          {upcomingPickup.driverPhone}
+                        </a>
+                      )}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="pt-1">
+                <Link
+                  href="/patient/journey?tab=travel"
+                  className="inline-flex items-center min-h-9 text-xs font-medium text-primary-700 hover:underline"
+                >
+                  {t('pickupViewTravel')}
+                </Link>
+              </div>
+            </Card>
+          )}
 
           {!loadError && effectiveSteps.length > 0 && (
             <DailyCarePlanCard

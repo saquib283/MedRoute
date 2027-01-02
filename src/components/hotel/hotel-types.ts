@@ -58,6 +58,13 @@ export interface HotelStayRecord {
     } | null;
   } | null;
   formCRegistrations?: HotelFormCSummary[];
+  arrivalTransfer?: {
+    status: string;
+    scheduledAt: string;
+    flightNumber?: string | null;
+    pickedUpAt?: string | null;
+    redirectedToHospital: boolean;
+  } | null;
 }
 
 export interface FormCAlertItem {

@@ -75,6 +75,10 @@ export interface TravelLogisticsPayload {
   airportPickupRequired?: boolean;
   pickupConfirmed?: boolean;
   pickupDriverNotes?: string | null;
+  pickupDestinationPreference?: 'GUEST_HOUSE' | 'HOSPITAL_DIRECT' | null;
+  pickupUrgentRequested?: boolean;
+  pickupRoutingReason?: string | null;
+  pickupPreferenceNotes?: string | null;
   wheelchairSsrCode?: (typeof SSR_ASSISTANCE_CODES)[number] | string | null;
   dietaryPreferences?: string | null;
   departureAirline?: string | null;
@@ -121,6 +125,22 @@ export const travelLogisticsSchema = z.object({
   airportPickupRequired: z.boolean().optional(),
   pickupConfirmed: z.boolean().optional(),
   pickupDriverNotes: z.string().max(1000).nullable().optional(),
+  pickupDestinationPreference: z
+    .enum(['GUEST_HOUSE', 'HOSPITAL_DIRECT'])
+    .nullable()
+    .optional(),
+  pickupUrgentRequested: z.boolean().optional(),
+  pickupRoutingReason: z
+    .enum([
+      'STANDARD_RECOVERY_STAY',
+      'PATIENT_REQUEST',
+      'CLINICAL_URGENCY',
+      'SAME_DAY_APPOINTMENT',
+      'COORDINATOR_DECISION',
+    ])
+    .nullable()
+    .optional(),
+  pickupPreferenceNotes: z.string().max(1000).nullable().optional(),
   wheelchairSsrCode: optionalSsrAssistanceCodeSchema,
   dietaryPreferences: z.string().max(500).nullable().optional(),
   departureAirline: z.string().max(120).nullable().optional(),
@@ -217,6 +237,22 @@ export const updateTravelLogisticsMutationSchema = z.object({
   airportPickupRequired: z.boolean().optional(),
   pickupConfirmed: z.boolean().optional(),
   pickupDriverNotes: z.string().max(1000).nullable().optional(),
+  pickupDestinationPreference: z
+    .enum(['GUEST_HOUSE', 'HOSPITAL_DIRECT'])
+    .nullable()
+    .optional(),
+  pickupUrgentRequested: z.boolean().optional(),
+  pickupRoutingReason: z
+    .enum([
+      'STANDARD_RECOVERY_STAY',
+      'PATIENT_REQUEST',
+      'CLINICAL_URGENCY',
+      'SAME_DAY_APPOINTMENT',
+      'COORDINATOR_DECISION',
+    ])
+    .nullable()
+    .optional(),
+  pickupPreferenceNotes: z.string().max(1000).nullable().optional(),
   wheelchairSsrCode: optionalSsrAssistanceCodeSchema,
   dietaryPreferences: z.string().max(500).nullable().optional(),
   departureAirline: z.string().max(120).nullable().optional(),

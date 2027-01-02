@@ -99,7 +99,18 @@
       "savedToastTitle": "Safar maʼlumotlari saqlandi",
       "networkError": "Tarmoq xatoligi. Qayta urinib koʻring.",
       "connectionErrorTitle": "Aloqa xatoligi"
-    }
+    },
+    "pickupDestHeading": "Aeroportdan sizni qayerga olib boramiz?",
+    "pickupDestStayTitle": "Mehmonxona / tiklanish uyi",
+    "pickupDestStayDesc": "Avval band qilingan turar joyga joylashish.",
+    "pickupDestHospitalTitle": "To‘g‘ridan-to‘g‘ri shifoxonaga / shifokor qabuliga",
+    "pickupDestHospitalDesc": "Aeroportdan darhol shifokor yoki shifoxona qabuliga borish.",
+    "pickupUrgentLabel": "Shoshilinch yetib kelish deb belgilash",
+    "pickupUrgentDesc": "Tibbiy yordam tayyor bo‘lishi uchun koordinator va shifokorni darhol xabardor qiladi.",
+    "pickupPrefNotesLabel": "Terminal yoki izoh (ixtiyoriy)",
+    "pickupPrefNotesPlaceholder": "masalan, kuchli og‘riq, Terminal 3, 4-chiqishda aravacha kerak",
+    "destDirectUrgentSummary": "Shoshilinch to‘g‘ridan-to‘g‘ri shifoxonaga olib borish so‘ralgan",
+    "destDirectSummary": "Aeroportdan to‘g‘ridan-to‘g‘ri shifokor / shifoxonaga borish so‘ralgan"
   },
   "documentsPanel": {
     "title": "Ish hujjatlari va rasmiy sertifikatlar",

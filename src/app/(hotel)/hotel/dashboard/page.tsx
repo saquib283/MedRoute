@@ -251,10 +251,24 @@ export default function HotelDashboardPage() {
     }
     if (entry.kind === 'ARRIVAL') {
       const isPending = entry.booking?.status === 'PENDING';
+      const arrivalTransfer = entry.booking?.arrivalTransfer;
       return (
-        <Badge variant={isPending ? 'warning' : 'primary'} dot>
-          {isPending ? t('gateTagConfirm') : t('gateTagArrival')}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant={isPending ? 'warning' : 'primary'} dot>
+            {isPending ? t('gateTagConfirm') : t('gateTagArrival')}
+          </Badge>
+          {arrivalTransfer?.redirectedToHospital && (
+            <Badge variant="warning">
+              {t('gateTagHospitalFirst')}
+            </Badge>
+          )}
+          {!arrivalTransfer?.redirectedToHospital &&
+            arrivalTransfer?.status === 'IN_PROGRESS' && (
+              <Badge variant="success" dot>
+                {t('gateTagEnRoute')}
+              </Badge>
+            )}
+        </div>
       );
     }
     return (

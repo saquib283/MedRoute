@@ -289,6 +289,17 @@ export const NOTIFICATION_TRIGGERS = {
   CASE_STATUS_CHANGE: 'CASE_STATUS_CHANGE',
   DOCUMENT_REQUIRED: 'DOCUMENT_REQUIRED',
   ESCALATION_RAISED: 'ESCALATION_RAISED',
+  ARRIVAL_PREFERENCE_UPDATED: 'ARRIVAL_PREFERENCE_UPDATED',
+  URGENT_ARRIVAL_REQUESTED: 'URGENT_ARRIVAL_REQUESTED',
+  DIRECT_ARRIVAL_ALERT: 'DIRECT_ARRIVAL_ALERT',
+  TRANSFER_SCHEDULED: 'TRANSFER_SCHEDULED',
+  TRANSFER_UPDATED: 'TRANSFER_UPDATED',
+  TRANSFER_REDIRECTED: 'TRANSFER_REDIRECTED',
+  TRANSFER_EN_ROUTE: 'TRANSFER_EN_ROUTE',
+  TRANSFER_COMPLETED: 'TRANSFER_COMPLETED',
+  HOTEL_ARRIVAL_SCHEDULED: 'HOTEL_ARRIVAL_SCHEDULED',
+  HOTEL_ARRIVAL_DELAYED: 'HOTEL_ARRIVAL_DELAYED',
+  HOTEL_ARRIVAL_EN_ROUTE: 'HOTEL_ARRIVAL_EN_ROUTE',
 } as const;
 
 // ─── System Limits ──────────────────────────────────────────────────
@@ -449,6 +460,42 @@ export const TRANSFER_STATUS_LABELS: Record<string, string> = {
 };
 
 export const VEHICLE_TYPES = ['SEDAN', 'SUV', 'AMBULANCE', 'VAN', 'MINIBUS'] as const;
+
+export const TRANSFER_DESTINATION_TYPES = [
+  'GUEST_HOUSE',
+  'HOTEL',
+  'HOSPITAL_DIRECT',
+  'AIRPORT',
+  'OTHER',
+] as const;
+
+export type TransferDestinationTypeValue = (typeof TRANSFER_DESTINATION_TYPES)[number];
+
+export const TRANSFER_DESTINATION_LABELS: Record<TransferDestinationTypeValue, string> = {
+  GUEST_HOUSE: 'Guest House',
+  HOTEL: 'Recovery Hotel',
+  HOSPITAL_DIRECT: 'Direct to Hospital / Doctor',
+  AIRPORT: 'Airport',
+  OTHER: 'Other Location',
+};
+
+export const TRANSFER_ROUTING_REASONS = [
+  'STANDARD_RECOVERY_STAY',
+  'PATIENT_REQUEST',
+  'CLINICAL_URGENCY',
+  'SAME_DAY_APPOINTMENT',
+  'COORDINATOR_DECISION',
+] as const;
+
+export type TransferRoutingReasonValue = (typeof TRANSFER_ROUTING_REASONS)[number];
+
+export const TRANSFER_ROUTING_REASON_LABELS: Record<TransferRoutingReasonValue, string> = {
+  STANDARD_RECOVERY_STAY: 'Standard Stay Check-in',
+  PATIENT_REQUEST: 'Requested by Patient',
+  CLINICAL_URGENCY: 'Urgent Medical Review',
+  SAME_DAY_APPOINTMENT: 'Same-Day Appointment',
+  COORDINATOR_DECISION: 'Coordinator Decision',
+};
 
 // ─── Visa Letter Statuses ───────────────────────────────────────────
 

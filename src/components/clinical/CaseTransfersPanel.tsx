@@ -3,7 +3,7 @@
 /**
  * Afzal Healthcare — Embedded Case Transfers & Airport Pickups Panel
  * Surfaces linked TransferBooking rows inside Case Command Center Tab 3
- * with a one-click jump to schedule or manage pickups for this exact case.
+ * with destination badges, urgency indicator, coordinator receiver vs driver, and quick links.
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -12,19 +12,28 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { formatLocalizedDate, localizeEnumLabel } from '@/lib/i18n/format';
-import { Car, Plus } from 'lucide-react';
+import { Building2, Car, Plus, Stethoscope } from 'lucide-react';
 
 interface CaseTransferItem {
   id: string;
   transferType: string;
+  destinationType?: string | null;
+  isUrgent?: boolean;
   status: string;
   scheduledAt: string;
   pickupLocation: string;
   dropLocation: string;
+  flightNumber?: string | null;
+  terminalInfo?: string | null;
   vehicleType?: string | null;
   driverName?: string | null;
   driverPhone?: string | null;
   passengerCount?: number;
+  assignedReceiver?: {
+    id: string;
+    fullName: string;
+    phone?: string | null;
+  } | null;
   appointment?: {
     id: string;
     appointmentType: string;
@@ -40,6 +49,7 @@ export function CaseTransfersPanel({
   role: 'ADMIN' | 'MANAGER';
 }) {
   const locale = useLocale();
+  const t = useTranslations('portals.manager.transfers');
   const tEnums = useTranslations('enums');
   const [transfers, setTransfers] = useState<CaseTransferItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,12 +87,8 @@ export function CaseTransfersPanel({
             <Car className="w-4 h-4 text-primary-600" aria-hidden="true" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-surface-900">
-              Airport Pickups &amp; Ground Transfers
-            </h3>
-            <p className="text-xs text-surface-500 mt-0.5">
-              Synced dispatch records linked directly to this case and its appointments.
-            </p>
+            <h3 className="text-base font-semibold text-surface-900">{t('panelTitle')}</h3>
+            <p className="text-xs text-surface-500 mt-0.5">{t('panelSubtitle')}</p>
           </div>
         </div>
 
@@ -91,16 +97,14 @@ export function CaseTransfersPanel({
           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition-colors shrink-0"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Schedule Pickup / Transfer</span>
+          <span>{t('panelScheduleBtn')}</span>
         </Link>
       </div>
 
       {loading ? (
-        <div className="p-5 text-sm text-surface-500">Loading ground transfers…</div>
+        <div className="p-5 text-sm text-surface-500">{t('loading')}</div>
       ) : transfers.length === 0 ? (
-        <div className="p-5 text-sm text-surface-500">
-          No transfers scheduled yet for this case. Confirming airport pickup above or clicking Schedule Pickup creates a dispatch record automatically.
-        </div>
+        <div className="p-5 text-sm text-surface-500">{t('panelEmpty')}</div>
       ) : (
         <div className="divide-y divide-surface-200">
           {transfers.map((tr) => {
@@ -112,6 +116,10 @@ export function CaseTransfersPanel({
                 : tr.status === 'IN_PROGRESS'
                 ? 'warning'
                 : 'info';
+            const isDirect = tr.destinationType === 'HOSPITAL_DIRECT';
+            const isStay =
+              tr.destinationType === 'HOTEL' || tr.destinationType === 'GUEST_HOUSE';
+
             return (
               <div
                 key={tr.id}
@@ -125,6 +133,27 @@ export function CaseTransfersPanel({
                     <Badge variant={badgeVariant} size="sm" dot>
                       {localizeEnumLabel(tr.status, tEnums, 'status')}
                     </Badge>
+                    {tr.isUrgent && (
+                      <Badge variant="danger" size="sm" dot>
+                        {t('urgentBadge')}
+                      </Badge>
+                    )}
+                    {isDirect && (
+                      <Badge variant="warning" size="sm">
+                        <span className="inline-flex items-center gap-1">
+                          <Stethoscope className="w-3 h-3" aria-hidden="true" />
+                          {t('destHospitalShort')}
+                        </span>
+                      </Badge>
+                    )}
+                    {isStay && (
+                      <Badge variant="info" size="sm">
+                        <span className="inline-flex items-center gap-1">
+                          <Building2 className="w-3 h-3" aria-hidden="true" />
+                          {t('destStayShort')}
+                        </span>
+                      </Badge>
+                    )}
                     {tr.appointment && (
                       <Badge variant="default" size="sm">
                         {localizeEnumLabel(tr.appointment.appointmentType, tEnums, 'label')}
@@ -136,10 +165,26 @@ export function CaseTransfersPanel({
                     <span className="tabular-nums">
                       {formatLocalizedDate(tr.scheduledAt, locale, 'dateTime')}
                     </span>
+                    {tr.flightNumber ? ` · ${tr.flightNumber}` : ''}
+                    {tr.terminalInfo ? ` (${tr.terminalInfo})` : ''}
                   </p>
-                  {(tr.driverName || tr.vehicleType) && (
+                  {(tr.assignedReceiver || tr.driverName || tr.vehicleType) && (
                     <p className="text-xs text-surface-500">
-                      {[tr.driverName, tr.driverPhone, tr.vehicleType].filter(Boolean).join(' · ')}
+                      {[
+                        tr.assignedReceiver
+                          ? `${t('receiverPrefix')}: ${tr.assignedReceiver.fullName}${
+                              tr.assignedReceiver.phone ? ` (${tr.assignedReceiver.phone})` : ''
+                            }`
+                          : null,
+                        tr.driverName
+                          ? `${t('driverPrefix')}: ${tr.driverName}${
+                              tr.driverPhone ? ` (${tr.driverPhone})` : ''
+                            }`
+                          : null,
+                        tr.vehicleType,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                   )}
                 </div>
@@ -148,7 +193,7 @@ export function CaseTransfersPanel({
                   href={`${transfersBaseHref}?caseId=${encodeURIComponent(caseId)}`}
                   className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-md text-xs font-semibold border border-surface-300 bg-white text-surface-700 hover:bg-surface-50 shrink-0"
                 >
-                  Manage Dispatch
+                  {t('panelManageBtn')}
                 </Link>
               </div>
             );

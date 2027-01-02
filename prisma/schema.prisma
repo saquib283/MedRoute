@@ -169,6 +169,22 @@ enum TransferStatus {
   CANCELLED
 }
 
+enum TransferDestinationType {
+  GUEST_HOUSE
+  HOTEL
+  HOSPITAL_DIRECT
+  AIRPORT
+  OTHER
+}
+
+enum TransferRoutingReason {
+  STANDARD_RECOVERY_STAY
+  PATIENT_REQUEST
+  CLINICAL_URGENCY
+  SAME_DAY_APPOINTMENT
+  COORDINATOR_DECISION
+}
+
 enum VisaLetterStatus {
   REQUESTED
   GENERATED
@@ -247,6 +263,7 @@ model User {
   hotel               Hotel?           @relation("HotelStaff", fields: [hotelId], references: [id])
   createdBills        MedicalBill[]    @relation("CreatedBills")
   managedLeads        Lead[]           @relation("ManagerLeads")
+  receivedTransfers   TransferBooking[] @relation("TransferReceiver")
   leadActivities      LeadActivity[]   @relation("LeadActivityActor")
 
   @@index([hotelId])
@@ -916,33 +933,47 @@ model VisaAssistance {
 }
 
 model TransferBooking {
-  id              String         @id @default(cuid())
-  caseId          String         @map("case_id")
-  appointmentId   String?        @map("appointment_id")
-  transferType    TransferType   @map("transfer_type")
-  status          TransferStatus @default(SCHEDULED)
-  scheduledAt     DateTime       @map("scheduled_at")
-  pickupLocation  String         @map("pickup_location")
-  dropLocation    String         @map("drop_location")
-  vehicleType     String?        @map("vehicle_type") // "SEDAN", "SUV", "AMBULANCE", "VAN"
-  driverName      String?        @map("driver_name")
-  driverPhone     String?        @map("driver_phone")
-  estimatedCost   Decimal?       @map("estimated_cost") @db.Decimal(10, 2)
-  actualCost      Decimal?       @map("actual_cost") @db.Decimal(10, 2)
-  passengerCount  Int            @default(1) @map("passenger_count")
-  specialRequests String?        @map("special_requests") @db.Text
-  notes           String?        @db.Text
-  completedAt     DateTime?      @map("completed_at")
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedAt       DateTime       @updatedAt @map("updated_at")
+  id                 String                   @id @default(cuid())
+  caseId             String                   @map("case_id")
+  appointmentId      String?                  @map("appointment_id")
+  hotelBookingId     String?                  @map("hotel_booking_id")
+  assignedReceiverId String?                  @map("assigned_receiver_id")
+  transferType       TransferType             @map("transfer_type")
+  destinationType    TransferDestinationType? @map("destination_type")
+  routingReason      TransferRoutingReason?   @map("routing_reason")
+  isUrgent           Boolean                  @default(false) @map("is_urgent")
+  status             TransferStatus           @default(SCHEDULED)
+  scheduledAt        DateTime                 @map("scheduled_at")
+  pickupLocation     String                   @map("pickup_location")
+  dropLocation       String                   @map("drop_location")
+  flightNumber       String?                  @map("flight_number")
+  terminalInfo       String?                  @map("terminal_info")
+  vehicleType        String?                  @map("vehicle_type") // "SEDAN", "SUV", "AMBULANCE", "VAN"
+  driverName         String?                  @map("driver_name")
+  driverPhone        String?                  @map("driver_phone")
+  estimatedCost      Decimal?                 @map("estimated_cost") @db.Decimal(10, 2)
+  actualCost         Decimal?                 @map("actual_cost") @db.Decimal(10, 2)
+  passengerCount     Int                      @default(1) @map("passenger_count")
+  specialRequests    String?                  @map("special_requests") @db.Text
+  notes              String?                  @db.Text
+  pickedUpAt         DateTime?                @map("picked_up_at")
+  completedAt        DateTime?                @map("completed_at")
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
 
   // Relations
-  case        Case         @relation(fields: [caseId], references: [id])
-  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  case             Case          @relation(fields: [caseId], references: [id])
+  appointment      Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  hotelBooking     HotelBooking? @relation(fields: [hotelBookingId], references: [id], onDelete: SetNull)
+  assignedReceiver User?         @relation("TransferReceiver", fields: [assignedReceiverId], references: [id], onDelete: SetNull)
 
   @@index([caseId])
   @@index([appointmentId])
+  @@index([hotelBookingId])
+  @@index([assignedReceiverId])
   @@index([transferType])
+  @@index([destinationType])
+  @@index([isUrgent])
   @@index([scheduledAt])
   @@map("transfer_bookings")
 }
@@ -1410,6 +1441,7 @@ model HotelBooking {
   case               Case?               @relation(fields: [caseId], references: [id])
   invoice            Invoice?            @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   formCRegistrations FormCRegistration[]
+  transfers          TransferBooking[]
 
   @@index([patientId])
   @@index([hotelId])

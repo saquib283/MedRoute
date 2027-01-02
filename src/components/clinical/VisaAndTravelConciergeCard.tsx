@@ -114,6 +114,19 @@ export function VisaAndTravelConciergeCard({
   const [airportPickupRequired, setAirportPickupRequired] = useState(
     () => travelLogistics?.airportPickupRequired ?? true
   );
+  const [pickupDestinationPreference, setPickupDestinationPreference] = useState<
+    'GUEST_HOUSE' | 'HOSPITAL_DIRECT'
+  >(() =>
+    travelLogistics?.pickupDestinationPreference === 'HOSPITAL_DIRECT'
+      ? 'HOSPITAL_DIRECT'
+      : 'GUEST_HOUSE'
+  );
+  const [pickupUrgentRequested, setPickupUrgentRequested] = useState(
+    () => Boolean(travelLogistics?.pickupUrgentRequested)
+  );
+  const [pickupPreferenceNotes, setPickupPreferenceNotes] = useState(
+    () => travelLogistics?.pickupPreferenceNotes || ''
+  );
   const [pickupConfirmed, setPickupConfirmed] = useState(
     () => Boolean(travelLogistics?.pickupConfirmed)
   );
@@ -191,6 +204,13 @@ export function VisaAndTravelConciergeCard({
       setArrivalAt(toDateTimeLocalValue(travelLogistics?.arrivalAt));
       setArrivalAirport(travelLogistics?.arrivalAirport || '');
       setAirportPickupRequired(travelLogistics?.airportPickupRequired ?? true);
+      setPickupDestinationPreference(
+        travelLogistics?.pickupDestinationPreference === 'HOSPITAL_DIRECT'
+          ? 'HOSPITAL_DIRECT'
+          : 'GUEST_HOUSE'
+      );
+      setPickupUrgentRequested(Boolean(travelLogistics?.pickupUrgentRequested));
+      setPickupPreferenceNotes(travelLogistics?.pickupPreferenceNotes || '');
       setPickupConfirmed(Boolean(travelLogistics?.pickupConfirmed));
       setPickupDriverNotes(travelLogistics?.pickupDriverNotes || '');
       setWheelchairSsrCode(travelLogistics?.wheelchairSsrCode || 'NONE');
@@ -271,6 +291,22 @@ export function VisaAndTravelConciergeCard({
         arrivalAt: arrivalAt ? parseIstDateTimeInputToIso(arrivalAt) : null,
         arrivalAirport: arrivalAirport.trim() || null,
         airportPickupRequired,
+        ...(airportPickupRequired
+          ? {
+              pickupDestinationPreference,
+              pickupUrgentRequested:
+                pickupDestinationPreference === 'HOSPITAL_DIRECT'
+                  ? pickupUrgentRequested
+                  : false,
+              pickupRoutingReason:
+                pickupDestinationPreference === 'HOSPITAL_DIRECT'
+                  ? pickupUrgentRequested
+                    ? 'CLINICAL_URGENCY'
+                    : 'PATIENT_REQUEST'
+                  : 'STANDARD_RECOVERY_STAY',
+              pickupPreferenceNotes: pickupPreferenceNotes.trim() || null,
+            }
+          : {}),
         ...(role === 'STAFF'
           ? {
               pickupConfirmed,
@@ -481,6 +517,25 @@ export function VisaAndTravelConciergeCard({
                 )}
               </div>
             </div>
+
+            {travelLogistics?.airportPickupRequired !== false &&
+              travelLogistics?.pickupDestinationPreference === 'HOSPITAL_DIRECT' && (
+                <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <span className="font-semibold block">
+                      {travelLogistics.pickupUrgentRequested
+                        ? t('destDirectUrgentSummary')
+                        : t('destDirectSummary')}
+                    </span>
+                    {travelLogistics.pickupPreferenceNotes && (
+                      <span className="text-warning-800 block mt-0.5">
+                        {travelLogistics.pickupPreferenceNotes}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
             {travelLogistics?.pickupConfirmed && travelLogistics.pickupDriverNotes && (
               <div className="p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900 flex items-start gap-2">
@@ -756,6 +811,91 @@ export function VisaAndTravelConciergeCard({
                   </span>
                 </label>
 
+                {airportPickupRequired && (
+                  <div className="ps-7 space-y-3">
+                    <p className="text-xs font-semibold text-surface-700">
+                      {t('pickupDestHeading')}
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-label={t('pickupDestHeading')}
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                    >
+                      <label
+                        className={`flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${
+                          pickupDestinationPreference === 'GUEST_HOUSE'
+                            ? 'border-primary-600 bg-primary-50/60'
+                            : 'border-surface-300 bg-white hover:bg-surface-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={`pickup-dest-${caseId}`}
+                          checked={pickupDestinationPreference === 'GUEST_HOUSE'}
+                          onChange={() => {
+                            setPickupDestinationPreference('GUEST_HOUSE');
+                            setPickupUrgentRequested(false);
+                          }}
+                          className="mt-0.5 h-4 w-4 text-primary-600 focus:ring-primary-600"
+                        />
+                        <span className="text-xs leading-relaxed">
+                          <strong className="font-semibold text-surface-900 block">
+                            {t('pickupDestStayTitle')}
+                          </strong>
+                          <span className="text-surface-600">{t('pickupDestStayDesc')}</span>
+                        </span>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition-colors ${
+                          pickupDestinationPreference === 'HOSPITAL_DIRECT'
+                            ? 'border-warning-500 bg-warning-50/60'
+                            : 'border-surface-300 bg-white hover:bg-surface-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={`pickup-dest-${caseId}`}
+                          checked={pickupDestinationPreference === 'HOSPITAL_DIRECT'}
+                          onChange={() => setPickupDestinationPreference('HOSPITAL_DIRECT')}
+                          className="mt-0.5 h-4 w-4 text-warning-600 focus:ring-warning-600"
+                        />
+                        <span className="text-xs leading-relaxed">
+                          <strong className="font-semibold text-surface-900 block">
+                            {t('pickupDestHospitalTitle')}
+                          </strong>
+                          <span className="text-surface-600">{t('pickupDestHospitalDesc')}</span>
+                        </span>
+                      </label>
+                    </div>
+
+                    {pickupDestinationPreference === 'HOSPITAL_DIRECT' && (
+                      <label className="flex items-start gap-2.5 min-h-11 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pickupUrgentRequested}
+                          onChange={(e) => setPickupUrgentRequested(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-danger-400 text-danger-600 focus:ring-danger-600"
+                        />
+                        <span className="text-xs text-surface-700 leading-relaxed">
+                          <strong className="font-medium text-danger-800 block">
+                            {t('pickupUrgentLabel')}
+                          </strong>
+                          {t('pickupUrgentDesc')}
+                        </span>
+                      </label>
+                    )}
+
+                    <Input
+                      label={t('pickupPrefNotesLabel')}
+                      type="text"
+                      placeholder={t('pickupPrefNotesPlaceholder')}
+                      value={pickupPreferenceNotes}
+                      onChange={(e) => setPickupPreferenceNotes(e.target.value)}
+                    />
+                  </div>
+                )}
+
                 {role === 'STAFF' && (
                   <div className="pt-3 border-t border-surface-200 space-y-3">
                     <label className="flex items-center gap-3 min-h-11 cursor-pointer">
@@ -779,7 +919,26 @@ export function VisaAndTravelConciergeCard({
                   </div>
                 )}
 
-                {travelLogistics?.pickupConfirmed && travelLogistics.pickupDriverNotes && (
+                {travelLogistics?.airportPickupRequired !== false &&
+              travelLogistics?.pickupDestinationPreference === 'HOSPITAL_DIRECT' && (
+                <div className="p-3 rounded-md bg-warning-50 border border-warning-200 text-xs text-warning-900 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-warning-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <span className="font-semibold block">
+                      {travelLogistics.pickupUrgentRequested
+                        ? t('destDirectUrgentSummary')
+                        : t('destDirectSummary')}
+                    </span>
+                    {travelLogistics.pickupPreferenceNotes && (
+                      <span className="text-warning-800 block mt-0.5">
+                        {travelLogistics.pickupPreferenceNotes}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+            {travelLogistics?.pickupConfirmed && travelLogistics.pickupDriverNotes && (
                   <div className="p-3 rounded-md bg-success-50 border border-success-200 text-xs text-success-900 flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-success-700 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>

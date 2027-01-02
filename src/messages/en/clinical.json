@@ -99,7 +99,18 @@
       "savedToastTitle": "Travel Concierge Saved",
       "networkError": "Network error saving travel logistics. Please try again.",
       "connectionErrorTitle": "Connection Error"
-    }
+    },
+    "pickupDestHeading": "Where should we take you from the airport?",
+    "pickupDestStayTitle": "Guest House / Recovery Hotel",
+    "pickupDestStayDesc": "Standard check-in at your arranged recovery stay first.",
+    "pickupDestHospitalTitle": "Direct to Hospital / Doctor",
+    "pickupDestHospitalDesc": "Go straight from the airport to meet your specialist or hospital desk.",
+    "pickupUrgentLabel": "Mark as urgent arrival",
+    "pickupUrgentDesc": "Alerts your coordinator and assigned doctor immediately so medical support is ready.",
+    "pickupPrefNotesLabel": "Terminal or pickup note (Optional)",
+    "pickupPrefNotesPlaceholder": "e.g. Severe pain, need wheelchair at Terminal 3 Gate 4",
+    "destDirectUrgentSummary": "Urgent Direct-to-Hospital Pickup Requested",
+    "destDirectSummary": "Direct-to-Hospital / Doctor Pickup Requested"
   },
   "documentsPanel": {
     "title": "Case Documents & Official Certificates",

@@ -89,7 +89,16 @@
       }
     },
     "selectCaseAria": "Выбрать активный кейс лечения",
-    "switchingCaseStatus": "Обновление данных кейса…"
+    "switchingCaseStatus": "Обновление данных кейса…",
+    "pickupCardTitle": "Ближайшая встреча в аэропорту",
+    "pickupUrgentBadge": "Срочно",
+    "pickupStatusEnRoute": "Команда в пути",
+    "pickupStatusScheduled": "Запланировано",
+    "pickupRouteLabel": "Маршрут",
+    "pickupDestHospital": "Прямо в клинику",
+    "pickupReceiverLabel": "Координатор",
+    "pickupDriverLabel": "Водитель",
+    "pickupViewTravel": "Открыть детали рейса и трансфера →"
   },
   "journey": {
     "title": "Мой путь лечения",
@@ -257,7 +266,10 @@
       "partnerHotelFallback": "Отель-партнёр",
       "hotelStaySummary": "{roomType} · ночей: {nights} ({checkIn} – {checkOut})",
       "manageStaysLink": "Все бронирования",
-      "nightsLabel": "ночей: {nights}"
+      "nightsLabel": "ночей: {nights}",
+      "urgentTag": "Срочно",
+      "directHospitalTag": "Прямо в клинику",
+      "receiverLabel": "Координатор: {name} {phone}"
     },
     "billsTab": {
       "heading": "Счета и оплаты по случаю",

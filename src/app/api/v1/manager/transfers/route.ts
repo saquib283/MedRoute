@@ -6,7 +6,17 @@ import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
-import { Prisma } from '@prisma/client';
+import {
+  TRANSFER_DESTINATION_TYPES,
+  TRANSFER_ROUTING_REASONS,
+} from '@/lib/constants';
+import {
+  dispatchTransferNotifications,
+  resolveDefaultPickupDestination,
+  suggestVehicleForRouting,
+  syncTransferBookingToTravelLogistics,
+} from '@/lib/services/transfer-sync.service';
+import type { TravelLogisticsPayload } from '@/lib/validation/lifecycle-schemas';
 import { z } from 'zod';
 
 const nullableTrimmedString = z
@@ -30,10 +40,18 @@ const ALLOWED_TRANSFER_TRANSITIONS: Record<string, ReadonlySet<string>> = {
 const createTransferSchema = z.object({
   caseId: z.string().trim().min(1),
   appointmentId: nullableTrimmedString,
+  hotelBookingId: nullableTrimmedString,
+  assignedReceiverId: nullableTrimmedString,
+  selfAssign: z.boolean().optional(),
   transferType: z.enum(['AIRPORT_PICKUP', 'AIRPORT_DROP', 'HOSPITAL_TRANSFER', 'HOTEL_TRANSFER']),
+  destinationType: z.enum(TRANSFER_DESTINATION_TYPES).nullable().optional(),
+  routingReason: z.enum(TRANSFER_ROUTING_REASONS).nullable().optional(),
+  isUrgent: z.boolean().optional(),
   scheduledAt: z.string().trim().min(1),
   pickupLocation: z.string().trim().min(1),
   dropLocation: z.string().trim().min(1),
+  flightNumber: nullableTrimmedString,
+  terminalInfo: nullableTrimmedString,
   vehicleType: nullableTrimmedString,
   driverName: nullableTrimmedString,
   driverPhone: nullableTrimmedString,
@@ -45,7 +63,22 @@ const createTransferSchema = z.object({
 
 const updateTransferSchema = z.object({
   status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  transferType: z
+    .enum(['AIRPORT_PICKUP', 'AIRPORT_DROP', 'HOSPITAL_TRANSFER', 'HOTEL_TRANSFER'])
+    .optional(),
   appointmentId: nullableTrimmedString,
+  hotelBookingId: nullableTrimmedString,
+  assignedReceiverId: nullableTrimmedString,
+  selfAssign: z.boolean().optional(),
+  redirectToHospital: z.boolean().optional(),
+  destinationType: z.enum(TRANSFER_DESTINATION_TYPES).nullable().optional(),
+  routingReason: z.enum(TRANSFER_ROUTING_REASONS).nullable().optional(),
+  isUrgent: z.boolean().optional(),
+  scheduledAt: z.string().trim().min(1).optional(),
+  pickupLocation: z.string().trim().min(1).optional(),
+  dropLocation: z.string().trim().min(1).optional(),
+  flightNumber: nullableTrimmedString,
+  terminalInfo: nullableTrimmedString,
   vehicleType: nullableTrimmedString,
   driverName: nullableTrimmedString,
   driverPhone: nullableTrimmedString,
@@ -55,6 +88,48 @@ const updateTransferSchema = z.object({
   specialRequests: nullableTrimmedString,
   notes: nullableTrimmedString,
 });
+
+/** Strip passport/attendant fields before returning travelLogistics snapshot in transfer listings */
+function projectArrivalSnapshot(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const l = raw as TravelLogisticsPayload;
+  return {
+    arrivalAirline: l.arrivalAirline ?? null,
+    arrivalFlightNo: l.arrivalFlightNo ?? null,
+    arrivalAt: l.arrivalAt ?? null,
+    arrivalAirport: l.arrivalAirport ?? null,
+    airportPickupRequired: l.airportPickupRequired ?? true,
+    pickupConfirmed: Boolean(l.pickupConfirmed),
+    pickupDestinationPreference: l.pickupDestinationPreference ?? null,
+    pickupUrgentRequested: Boolean(l.pickupUrgentRequested),
+    pickupRoutingReason: l.pickupRoutingReason ?? null,
+    pickupPreferenceNotes: l.pickupPreferenceNotes ?? null,
+    wheelchairSsrCode: l.wheelchairSsrCode ?? null,
+    companionCount: Array.isArray(l.attendants) ? l.attendants.length : 0,
+  };
+}
+
+function getWindowBounds(windowParam: string | null, now: Date): { gte?: Date; lt?: Date } | null {
+  if (!windowParam || windowParam === 'all') return null;
+  const start = new Date(now);
+  if (windowParam === 'today') {
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return { gte: start, lt: end };
+  }
+  if (windowParam === '48h') {
+    start.setHours(start.getHours() - 2);
+    const end = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    return { gte: start, lt: end };
+  }
+  if (windowParam === '7d') {
+    start.setHours(start.getHours() - 2);
+    const end = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return { gte: start, lt: end };
+  }
+  return null;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,16 +142,41 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const caseId = searchParams.get('caseId');
+    const windowParam = searchParams.get('window');
+    const urgentOnly = searchParams.get('urgent') === 'true';
+    const unassignedOnly = searchParams.get('unassigned') === 'true';
+    const destinationType = searchParams.get('destinationType');
+    const transferType = searchParams.get('transferType');
+    const includePendingArrivals = searchParams.get('includePendingArrivals') === '1';
+
+    const scopeCaseFilter =
+      userRole === 'MANAGER'
+        ? {
+            OR: [{ managerId: userId }, { patient: { assignedManagerId: userId } }],
+          }
+        : undefined;
 
     const where: Record<string, unknown> = {};
     if (caseId) where.caseId = caseId;
-    if (userRole === 'MANAGER') {
-      where.case = {
-        OR: [
-          { managerId: userId },
-          { patient: { assignedManagerId: userId } },
-        ],
-      };
+    if (scopeCaseFilter) where.case = scopeCaseFilter;
+    if (urgentOnly) {
+      where.OR = [{ isUrgent: true }, { destinationType: 'HOSPITAL_DIRECT' }];
+    }
+    if (unassignedOnly) {
+      where.assignedReceiverId = null;
+      where.driverName = null;
+      where.status = 'SCHEDULED';
+    }
+    if (destinationType && destinationType !== 'ALL') {
+      where.destinationType = destinationType;
+    }
+    if (transferType && transferType !== 'ALL') {
+      where.transferType = transferType;
+    }
+    const now = new Date();
+    const bounds = getWindowBounds(windowParam, now);
+    if (bounds) {
+      where.scheduledAt = bounds;
     }
 
     const transfers = await prisma.transferBooking.findMany({
@@ -88,25 +188,174 @@ export async function GET(request: NextRequest) {
             appointmentType: true,
             scheduledAt: true,
             status: true,
-            hospital: { select: { name: true } },
-            doctor: { select: { fullName: true } },
+            hospital: { select: { id: true, name: true, city: true } },
+            doctor: { select: { id: true, fullName: true } },
           },
+        },
+        hotelBooking: {
+          select: {
+            id: true,
+            bookingNo: true,
+            status: true,
+            checkInDate: true,
+            hotel: { select: { id: true, name: true, city: true, address: true } },
+          },
+        },
+        assignedReceiver: {
+          select: { id: true, fullName: true, phone: true },
         },
         case: {
           select: {
             id: true,
+            status: true,
+            isUrgent: true,
+            arrivalDate: true,
+            travelLogistics: true,
+            hospital: { select: { id: true, name: true, city: true } },
+            primaryDoctor: { select: { id: true, fullName: true } },
+            hotelBookings: {
+              where: { status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] } },
+              select: {
+                id: true,
+                bookingNo: true,
+                status: true,
+                checkInDate: true,
+                hotel: { select: { id: true, name: true, city: true, address: true } },
+              },
+              orderBy: { checkInDate: 'asc' },
+              take: 3,
+            },
             patient: {
               select: {
-                user: { select: { fullName: true } },
+                user: { select: { fullName: true, phone: true } },
               },
             },
           },
         },
       },
-      orderBy: { scheduledAt: 'asc' },
+      orderBy: [{ isUrgent: 'desc' }, { scheduledAt: 'asc' }],
     });
 
-    return apiSuccess({ transfers });
+    const sanitizedTransfers = transfers.map((tr) => ({
+      ...tr,
+      case: {
+        ...tr.case,
+        travelLogistics: projectArrivalSnapshot(tr.case.travelLogistics),
+      },
+    }));
+
+    let pendingFlightArrivals: Array<Record<string, unknown>> = [];
+    if (includePendingArrivals && typeof prisma.case?.findMany === 'function') {
+      const candidateCases = await prisma.case.findMany({
+        where: {
+          status: { not: 'CLOSED' },
+          arrivalDate: { not: null },
+          ...(scopeCaseFilter ?? {}),
+          transferBookings: {
+            none: {
+              transferType: 'AIRPORT_PICKUP',
+              status: { not: 'CANCELLED' },
+            },
+          },
+        },
+        select: {
+          id: true,
+          status: true,
+          isUrgent: true,
+          arrivalDate: true,
+          travelLogistics: true,
+          hospital: { select: { id: true, name: true, city: true } },
+          primaryDoctor: { select: { id: true, fullName: true } },
+          hotelBookings: {
+            where: { status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] } },
+            select: {
+              id: true,
+              bookingNo: true,
+              status: true,
+              checkInDate: true,
+              hotel: { select: { id: true, name: true, city: true, address: true } },
+            },
+            orderBy: { checkInDate: 'asc' },
+            take: 3,
+          },
+          patient: {
+            select: {
+              user: { select: { fullName: true, phone: true } },
+            },
+          },
+        },
+        orderBy: { arrivalDate: 'asc' },
+        take: 25,
+      });
+
+      pendingFlightArrivals = candidateCases
+        .map((c) => {
+          const snapshot = projectArrivalSnapshot(c.travelLogistics);
+          if (snapshot && snapshot.airportPickupRequired === false) return null;
+          const suggested = resolveDefaultPickupDestination({
+            logistics: (c.travelLogistics ?? null) as TravelLogisticsPayload | null,
+            hospital: c.hospital,
+            hotelBookings: c.hotelBookings,
+            caseIsUrgent: c.isUrgent,
+          });
+          return {
+            caseId: c.id,
+            patientName: c.patient.user.fullName,
+            patientPhone: c.patient.user.phone,
+            arrivalAt: snapshot?.arrivalAt || c.arrivalDate?.toISOString() || null,
+            arrivalAirport: snapshot?.arrivalAirport || null,
+            arrivalAirline: snapshot?.arrivalAirline || null,
+            arrivalFlightNo: snapshot?.arrivalFlightNo || null,
+            wheelchairSsrCode: snapshot?.wheelchairSsrCode || null,
+            companionCount: snapshot?.companionCount ?? 0,
+            pickupPreferenceNotes: snapshot?.pickupPreferenceNotes || null,
+            caseIsUrgent: c.isUrgent,
+            hospital: c.hospital,
+            primaryDoctor: c.primaryDoctor,
+            hotelBookings: c.hotelBookings,
+            suggestedDestination: suggested,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => Boolean(row));
+    }
+
+    let caseOptions: Array<Record<string, unknown>> = [];
+    if (includePendingArrivals && typeof prisma.case?.findMany === 'function') {
+      const openCases = await prisma.case.findMany({
+        where: {
+          status: { not: 'CLOSED' },
+          ...(scopeCaseFilter ?? {}),
+        },
+        select: {
+          id: true,
+          status: true,
+          hospital: { select: { id: true, name: true, city: true } },
+          hotelBookings: {
+            where: { status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] } },
+            select: {
+              id: true,
+              bookingNo: true,
+              status: true,
+              checkInDate: true,
+              hotel: { select: { id: true, name: true, city: true, address: true } },
+            },
+            orderBy: { checkInDate: 'asc' },
+            take: 3,
+          },
+          patient: { select: { user: { select: { fullName: true } } } },
+        },
+        orderBy: { lastUpdatedAt: 'desc' },
+        take: 100,
+      });
+      caseOptions = openCases;
+    }
+
+    return apiSuccess({
+      transfers: sanitizedTransfers,
+      pendingFlightArrivals,
+      caseOptions,
+      currentUserId: userId,
+    });
   } catch (err) {
     console.error('Failed to load transfers:', err);
     return apiError(ERROR_CODES.INTERNAL_ERROR, 'Internal Server Error', 500);
@@ -147,6 +396,8 @@ export async function POST(request: NextRequest) {
         id: true,
         status: true,
         managerId: true,
+        hospitalId: true,
+        isUrgent: true,
         patient: {
           select: {
             userId: true,
@@ -185,21 +436,90 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (parsed.data.hotelBookingId) {
+      const booking = await prisma.hotelBooking.findUnique({
+        where: { id: parsed.data.hotelBookingId },
+        select: { id: true, caseId: true },
+      });
+      if (!booking || booking.caseId !== caseId) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'Selected stay booking does not belong to this case',
+          400
+        );
+      }
+    }
+
+    const resolvedReceiverId: string | null = parsed.data.selfAssign
+      ? userId
+      : parsed.data.assignedReceiverId ?? null;
+    let receiverInfo: { id: string; fullName: string; phone: string | null } | null = null;
+    if (resolvedReceiverId) {
+      const receiverUser = await prisma.user.findUnique({
+        where: { id: resolvedReceiverId },
+        select: { id: true, fullName: true, phone: true, role: true, isActive: true },
+      });
+      if (
+        !receiverUser ||
+        !receiverUser.isActive ||
+        (receiverUser.role !== 'MANAGER' && receiverUser.role !== 'ADMIN')
+      ) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'Assigned receiver must be an active coordinator or administrator',
+          400
+        );
+      }
+      receiverInfo = {
+        id: receiverUser.id,
+        fullName: receiverUser.fullName,
+        phone: receiverUser.phone,
+      };
+    }
+
+    const isUrgent = Boolean(parsed.data.isUrgent);
+    const resolvedDestinationType =
+      parsed.data.destinationType ??
+      (parsed.data.transferType === 'AIRPORT_DROP'
+        ? 'AIRPORT'
+        : parsed.data.transferType === 'HOSPITAL_TRANSFER'
+        ? 'HOSPITAL_DIRECT'
+        : parsed.data.transferType === 'HOTEL_TRANSFER'
+        ? 'HOTEL'
+        : parsed.data.hotelBookingId
+        ? 'HOTEL'
+        : null);
+    const resolvedVehicleType = suggestVehicleForRouting({
+      isUrgent,
+      routingReason: parsed.data.routingReason ?? null,
+      currentVehicleType: parsed.data.vehicleType ?? null,
+    });
+
     const transfer = await prisma.transferBooking.create({
       data: {
         caseId: parsed.data.caseId,
         appointmentId: parsed.data.appointmentId ?? null,
+        hotelBookingId: parsed.data.hotelBookingId ?? null,
+        assignedReceiverId: resolvedReceiverId,
         transferType: parsed.data.transferType,
+        destinationType: resolvedDestinationType,
+        routingReason: parsed.data.routingReason ?? null,
+        isUrgent,
         scheduledAt: scheduledDate,
         pickupLocation: parsed.data.pickupLocation,
         dropLocation: parsed.data.dropLocation,
-        vehicleType: parsed.data.vehicleType ?? null,
+        flightNumber: parsed.data.flightNumber ?? null,
+        terminalInfo: parsed.data.terminalInfo ?? null,
+        vehicleType: resolvedVehicleType,
         driverName: parsed.data.driverName ?? null,
         driverPhone: parsed.data.driverPhone ?? null,
         estimatedCost: parsed.data.estimatedCost ?? null,
         passengerCount: parsed.data.passengerCount,
         specialRequests: parsed.data.specialRequests ?? null,
         notes: parsed.data.notes ?? null,
+      },
+      include: {
+        assignedReceiver: { select: { id: true, fullName: true, phone: true } },
       },
     });
 
@@ -211,6 +531,9 @@ export async function POST(request: NextRequest) {
       newValue: {
         caseId: transfer.caseId,
         transferType: transfer.transferType,
+        destinationType: transfer.destinationType,
+        isUrgent: transfer.isUrgent,
+        assignedReceiverId: transfer.assignedReceiverId,
         status: transfer.status,
         scheduledAt: scheduledDate.toISOString(),
         passengerCount: transfer.passengerCount,
@@ -220,76 +543,30 @@ export async function POST(request: NextRequest) {
       route: '/api/v1/manager/transfers',
     });
 
-    // Sync AIRPORT_PICKUP bookings back to Case.travelLogistics & ARRANGE_LOGISTICS step
-    if (transfer.transferType === 'AIRPORT_PICKUP' && transfer.status !== 'CANCELLED') {
-      try {
-        const currentCase = await prisma.case.findUnique({
-          where: { id: transfer.caseId },
-          select: { travelLogistics: true, arrivalDate: true },
-        });
-        const existingLogistics =
-          currentCase?.travelLogistics &&
-          typeof currentCase.travelLogistics === 'object' &&
-          !Array.isArray(currentCase.travelLogistics)
-            ? (currentCase.travelLogistics as Record<string, unknown>)
-            : {};
-        const driverNoteParts = [
-          transfer.driverName ? `Driver: ${transfer.driverName}` : null,
-          transfer.driverPhone ? `(${transfer.driverPhone})` : null,
-          transfer.vehicleType ? `· ${transfer.vehicleType}` : null,
-        ].filter(Boolean);
-        const mergedLogistics = {
-          ...existingLogistics,
-          airportPickupRequired: true,
-          pickupConfirmed: true,
-          ...(driverNoteParts.length > 0 && !existingLogistics.pickupDriverNotes
-            ? { pickupDriverNotes: driverNoteParts.join(' ') }
-            : {}),
-          updatedAt: new Date().toISOString(),
-        };
-        await prisma.case.update({
-          where: { id: transfer.caseId },
-          data: {
-            travelLogistics: mergedLogistics as Prisma.InputJsonValue,
-            ...(!currentCase?.arrivalDate ? { arrivalDate: scheduledDate } : {}),
-          },
-        });
-        if (typeof prisma.clinicalStep?.updateMany === 'function') {
-          await prisma.clinicalStep.updateMany({
-            where: {
-              caseId: transfer.caseId,
-              actionType: 'ARRANGE_LOGISTICS',
-              status: { not: 'COMPLETED' },
-            },
-            data: { status: 'COMPLETED', completedAt: new Date() },
-          });
-        }
-      } catch (syncErr) {
-        console.warn('[TransferBooking -> TravelLogistics Sync Error]', syncErr);
-      }
+    try {
+      await syncTransferBookingToTravelLogistics({
+        transfer,
+        receiver: receiverInfo,
+      });
+    } catch (syncErr) {
+      console.warn('[TransferBooking -> TravelLogistics Sync Error]', syncErr);
     }
 
-    if (
-      caseRecord.patient?.userId &&
-      caseRecord.patient.userId !== userId &&
-      typeof prisma.notification?.createMany === 'function'
-    ) {
-      try {
-        await prisma.notification.createMany({
-          data: [
-            {
-              userId: caseRecord.patient.userId,
-              channel: 'IN_APP',
-              title: 'Ground Transfer Scheduled',
-              body: `Your ${transfer.transferType.replace(/_/g, ' ').toLowerCase()} from ${transfer.pickupLocation} to ${transfer.dropLocation} has been scheduled.`,
-              triggerEvent: 'TRANSFER_SCHEDULED',
-            },
-          ],
-        });
-      } catch (notifyErr) {
-        console.warn('[Transfer Create Notification Error]', notifyErr);
-      }
-    }
+    await dispatchTransferNotifications({
+      event: 'CREATED',
+      actorUserId: userId,
+      caseId: transfer.caseId,
+      transferType: transfer.transferType,
+      destinationType: transfer.destinationType,
+      pickupLocation: transfer.pickupLocation,
+      dropLocation: transfer.dropLocation,
+      flightNumber: transfer.flightNumber,
+      isUrgent: transfer.isUrgent,
+      receiverName: receiverInfo?.fullName ?? null,
+      driverName: transfer.driverName,
+      status: transfer.status,
+      hotelBookingId: transfer.hotelBookingId,
+    });
 
     return apiSuccess({ transfer }, undefined, 201);
   } catch (err) {
@@ -314,11 +591,13 @@ export async function PUT(request: NextRequest) {
     const existing = await prisma.transferBooking.findUnique({
       where: { id },
       include: {
+        assignedReceiver: { select: { id: true, fullName: true, phone: true } },
         case: {
           select: {
             id: true,
             status: true,
             managerId: true,
+            hospital: { select: { id: true, name: true, city: true } },
             patient: { select: { userId: true, assignedManagerId: true } },
           },
         },
@@ -363,12 +642,32 @@ export async function PUT(request: NextRequest) {
         );
       }
       updateData.status = parsed.data.status;
+      if (parsed.data.status === 'IN_PROGRESS' && !existing.pickedUpAt) {
+        updateData.pickedUpAt = new Date();
+      }
       if (parsed.data.status === 'COMPLETED') {
         updateData.completedAt = existing.completedAt ?? new Date();
       } else if (existing.status === 'COMPLETED') {
         updateData.completedAt = null;
       }
     }
+
+    if (parsed.data.transferType !== undefined) updateData.transferType = parsed.data.transferType;
+    if (parsed.data.pickupLocation !== undefined) {
+      updateData.pickupLocation = parsed.data.pickupLocation;
+    }
+    if (parsed.data.dropLocation !== undefined) {
+      updateData.dropLocation = parsed.data.dropLocation;
+    }
+    if (parsed.data.scheduledAt !== undefined) {
+      const isoScheduled = parseIstDateTimeInputToIso(parsed.data.scheduledAt);
+      const parsedDate = isoScheduled ? new Date(isoScheduled) : new Date(NaN);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid scheduledAt date', 400);
+      }
+      updateData.scheduledAt = parsedDate;
+    }
+
     if (parsed.data.appointmentId !== undefined) {
       if (parsed.data.appointmentId) {
         const appt = await prisma.appointment.findUnique({
@@ -385,6 +684,100 @@ export async function PUT(request: NextRequest) {
       }
       updateData.appointmentId = parsed.data.appointmentId;
     }
+
+    if (parsed.data.hotelBookingId !== undefined) {
+      if (parsed.data.hotelBookingId) {
+        const booking = await prisma.hotelBooking.findUnique({
+          where: { id: parsed.data.hotelBookingId },
+          select: { id: true, caseId: true },
+        });
+        if (!booking || booking.caseId !== existing.case.id) {
+          return apiError(
+            ERROR_CODES.BAD_REQUEST,
+            'Selected stay booking does not belong to this case',
+            400
+          );
+        }
+      }
+      updateData.hotelBookingId = parsed.data.hotelBookingId;
+    }
+
+    let receiverInfo = existing.assignedReceiver;
+    if (parsed.data.selfAssign === true || parsed.data.assignedReceiverId !== undefined) {
+      const targetReceiverId =
+        parsed.data.selfAssign === true ? userId : parsed.data.assignedReceiverId ?? null;
+      if (targetReceiverId) {
+        const receiverUser = await prisma.user.findUnique({
+          where: { id: targetReceiverId },
+          select: { id: true, fullName: true, phone: true, role: true, isActive: true },
+        });
+        if (
+          !receiverUser ||
+          !receiverUser.isActive ||
+          (receiverUser.role !== 'MANAGER' && receiverUser.role !== 'ADMIN')
+        ) {
+          return apiError(
+            ERROR_CODES.BAD_REQUEST,
+            'Assigned receiver must be an active coordinator or administrator',
+            400
+          );
+        }
+        updateData.assignedReceiverId = receiverUser.id;
+        receiverInfo = {
+          id: receiverUser.id,
+          fullName: receiverUser.fullName,
+          phone: receiverUser.phone,
+        };
+      } else {
+        updateData.assignedReceiverId = null;
+        receiverInfo = null;
+      }
+    }
+
+    // 1-click redirect shortcut: Guest House / Hotel -> Direct to Hospital / Doctor
+    if (parsed.data.redirectToHospital === true) {
+      if (!existing.case.hospital?.name) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'Assign a hospital to this case before redirecting directly to the hospital',
+          400
+        );
+      }
+      const hospitalLabel = `${existing.case.hospital.name}${
+        existing.case.hospital.city ? ` (${existing.case.hospital.city})` : ''
+      }`;
+      updateData.destinationType = 'HOSPITAL_DIRECT';
+      if (parsed.data.dropLocation === undefined) {
+        updateData.dropLocation = hospitalLabel;
+      }
+      updateData.hotelBookingId = null;
+      const nextUrgent = parsed.data.isUrgent ?? existing.isUrgent;
+      updateData.isUrgent = nextUrgent;
+      updateData.routingReason =
+        parsed.data.routingReason ??
+        (nextUrgent ? 'CLINICAL_URGENCY' : 'COORDINATOR_DECISION');
+      if (parsed.data.vehicleType === undefined) {
+        const suggested = suggestVehicleForRouting({
+          isUrgent: nextUrgent,
+          routingReason: updateData.routingReason as string,
+          currentVehicleType: existing.vehicleType,
+        });
+        if (suggested) updateData.vehicleType = suggested;
+      }
+    } else {
+      if (parsed.data.destinationType !== undefined) {
+        updateData.destinationType = parsed.data.destinationType;
+      }
+      if (parsed.data.routingReason !== undefined) {
+        updateData.routingReason = parsed.data.routingReason;
+      }
+      if (parsed.data.isUrgent !== undefined) {
+        updateData.isUrgent = parsed.data.isUrgent;
+      }
+    }
+
+    if (parsed.data.flightNumber !== undefined) updateData.flightNumber = parsed.data.flightNumber;
+    if (parsed.data.terminalInfo !== undefined) updateData.terminalInfo = parsed.data.terminalInfo;
     if (parsed.data.vehicleType !== undefined) updateData.vehicleType = parsed.data.vehicleType;
     if (parsed.data.driverName !== undefined) updateData.driverName = parsed.data.driverName;
     if (parsed.data.driverPhone !== undefined) updateData.driverPhone = parsed.data.driverPhone;
@@ -397,7 +790,14 @@ export async function PUT(request: NextRequest) {
     const updated = await prisma.transferBooking.update({
       where: { id },
       data: updateData,
+      include: {
+        assignedReceiver: { select: { id: true, fullName: true, phone: true } },
+      },
     });
+
+    const redirectedToHospital =
+      updated.destinationType === 'HOSPITAL_DIRECT' &&
+      existing.destinationType !== 'HOSPITAL_DIRECT';
 
     await createAuditLog({
       actorId: userId,
@@ -406,12 +806,21 @@ export async function PUT(request: NextRequest) {
       entityId: updated.id,
       oldValue: {
         status: existing.status,
+        destinationType: existing.destinationType,
+        dropLocation: existing.dropLocation,
+        assignedReceiverId: existing.assignedReceiverId,
+        isUrgent: existing.isUrgent,
         completedAt: existing.completedAt,
       },
       newValue: {
         status: updated.status,
+        destinationType: updated.destinationType,
+        dropLocation: updated.dropLocation,
+        assignedReceiverId: updated.assignedReceiverId,
+        isUrgent: updated.isUrgent,
         completedAt: updated.completedAt,
         driverAssigned: Boolean(updated.driverName),
+        ...(redirectedToHospital ? { redirectedToHospital: true } : {}),
         ...(parsed.data.actualCost !== undefined ? { actualCostUpdated: true } : {}),
       },
       ipAddress: getClientIP(request),
@@ -419,33 +828,50 @@ export async function PUT(request: NextRequest) {
       route: '/api/v1/manager/transfers',
     });
 
-    if (
-      existing.case.patient?.userId &&
-      existing.case.patient.userId !== userId &&
-      typeof prisma.notification?.createMany === 'function'
-    ) {
-      const statusChanged = parsed.data.status !== undefined && parsed.data.status !== existing.status;
-      const driverChanged =
-        (parsed.data.driverName !== undefined && parsed.data.driverName !== existing.driverName) ||
-        (parsed.data.driverPhone !== undefined && parsed.data.driverPhone !== existing.driverPhone);
-      if (statusChanged || driverChanged) {
-        try {
-          await prisma.notification.createMany({
-            data: [
-              {
-                userId: existing.case.patient.userId,
-                channel: 'IN_APP',
-                title: 'Ground Transfer Updated',
-                body: `Your ${updated.transferType.replace(/_/g, ' ').toLowerCase()} is now ${updated.status.replace(/_/g, ' ').toLowerCase()}${updated.driverName ? ` (Driver: ${updated.driverName})` : ''}.`,
-                triggerEvent: 'TRANSFER_UPDATED',
-              },
-            ],
-          });
-        } catch (notifyErr) {
-          console.warn('[Transfer Update Notification Error]', notifyErr);
-        }
-      }
+    try {
+      await syncTransferBookingToTravelLogistics({
+        transfer: updated,
+        receiver: receiverInfo,
+      });
+    } catch (syncErr) {
+      console.warn('[TransferBooking Update -> TravelLogistics Sync Error]', syncErr);
     }
+
+    const statusChanged =
+      parsed.data.status !== undefined && parsed.data.status !== existing.status;
+    const driverChanged =
+      (parsed.data.driverName !== undefined && parsed.data.driverName !== existing.driverName) ||
+      (parsed.data.driverPhone !== undefined && parsed.data.driverPhone !== existing.driverPhone) ||
+      updated.assignedReceiverId !== existing.assignedReceiverId;
+
+    const notificationEvent = redirectedToHospital
+      ? 'REDIRECTED_TO_HOSPITAL'
+      : statusChanged && updated.status === 'IN_PROGRESS'
+      ? 'EN_ROUTE'
+      : statusChanged && updated.status === 'COMPLETED'
+      ? 'COMPLETED'
+      : 'UPDATED';
+
+    await dispatchTransferNotifications({
+      event: notificationEvent,
+      actorUserId: userId,
+      caseId: updated.caseId,
+      transferType: updated.transferType,
+      destinationType: updated.destinationType,
+      pickupLocation: updated.pickupLocation,
+      dropLocation: updated.dropLocation,
+      flightNumber: updated.flightNumber,
+      isUrgent: updated.isUrgent,
+      receiverName: receiverInfo?.fullName ?? null,
+      driverName: updated.driverName,
+      status: updated.status,
+      hotelBookingId: updated.hotelBookingId,
+      previousHotelBookingId:
+        existing.hotelBookingId && existing.hotelBookingId !== updated.hotelBookingId
+          ? existing.hotelBookingId
+          : null,
+      notifyDriverOrStatusChange: statusChanged || driverChanged,
+    });
 
     return apiSuccess({ transfer: updated });
   } catch (err) {

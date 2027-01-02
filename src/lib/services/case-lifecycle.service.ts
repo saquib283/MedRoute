@@ -15,8 +15,13 @@ import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
 import { ERROR_CODES } from '@/lib/api/errors';
 import {
   FOLLOW_UP_MILESTONE_LABELS,
+  NOTIFICATION_TRIGGERS,
   isClinicalDocumentCategory,
 } from '@/lib/constants';
+import {
+  syncTravelLogisticsToTransferBooking,
+  type ActiveHotelBookingRef,
+} from '@/lib/services/transfer-sync.service';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   formatPatientForViewer,
@@ -1987,6 +1992,18 @@ export async function updateCaseTravelLogistics(params: {
     ...(isStaff && parsed.data.pickupDriverNotes !== undefined
       ? { pickupDriverNotes: parsed.data.pickupDriverNotes?.trim() || null }
       : {}),
+    ...(parsed.data.pickupDestinationPreference !== undefined
+      ? { pickupDestinationPreference: parsed.data.pickupDestinationPreference }
+      : {}),
+    ...(parsed.data.pickupUrgentRequested !== undefined
+      ? { pickupUrgentRequested: parsed.data.pickupUrgentRequested }
+      : {}),
+    ...(parsed.data.pickupRoutingReason !== undefined
+      ? { pickupRoutingReason: parsed.data.pickupRoutingReason }
+      : {}),
+    ...(parsed.data.pickupPreferenceNotes !== undefined
+      ? { pickupPreferenceNotes: parsed.data.pickupPreferenceNotes?.trim() || null }
+      : {}),
     ...(parsed.data.wheelchairSsrCode !== undefined
       ? { wheelchairSsrCode: parsed.data.wheelchairSsrCode }
       : {}),
@@ -2035,52 +2052,36 @@ export async function updateCaseTravelLogistics(params: {
     },
   });
 
-  // Keep TransferBooking in sync when staff confirms airport pickup inside Tab 3
-  if (
-    isStaff &&
-    mergedLogistics.pickupConfirmed === true &&
-    mergedLogistics.airportPickupRequired !== false &&
-    mergedLogistics.arrivalAt &&
-    typeof prisma.transferBooking?.findFirst === 'function' &&
-    typeof prisma.transferBooking?.create === 'function'
-  ) {
-    try {
-      const existingPickup = await prisma.transferBooking.findFirst({
-        where: {
-          caseId: params.caseId,
-          transferType: 'AIRPORT_PICKUP',
-          status: { not: 'CANCELLED' },
-        },
-        select: { id: true },
-      });
-      const scheduledPickupDate = new Date(mergedLogistics.arrivalAt);
-      if (!existingPickup && !Number.isNaN(scheduledPickupDate.getTime())) {
-        const companionCount = Array.isArray(mergedLogistics.attendants)
-          ? mergedLogistics.attendants.length
-          : 0;
-        const specialParts = [
-          mergedLogistics.arrivalFlightNo ? `Flight: ${mergedLogistics.arrivalFlightNo}` : null,
-          mergedLogistics.wheelchairSsrCode && mergedLogistics.wheelchairSsrCode !== 'NONE'
-            ? `SSR: ${mergedLogistics.wheelchairSsrCode}`
-            : null,
-        ].filter(Boolean);
-        await prisma.transferBooking.create({
-          data: {
-            caseId: params.caseId,
-            transferType: 'AIRPORT_PICKUP',
-            status: 'SCHEDULED',
-            scheduledAt: scheduledPickupDate,
-            pickupLocation: mergedLogistics.arrivalAirport?.trim() || 'Arrival Airport',
-            dropLocation: access.targetCase.hospital?.name || 'Partner Hospital / Recovery Stay',
-            passengerCount: Math.max(1, companionCount + 1),
-            specialRequests: specialParts.length > 0 ? specialParts.join(' · ') : null,
-            notes: mergedLogistics.pickupDriverNotes?.trim() || null,
-          },
-        });
-      }
-    } catch (syncErr) {
-      console.warn('[TravelLogistics -> TransferBooking Sync Error]', syncErr);
-    }
+  // Keep TransferBooking in sync when flight, SSR, preference, or staff pickup confirmation changes
+  try {
+    const activeHotelBookings: ActiveHotelBookingRef[] =
+      typeof prisma.hotelBooking?.findMany === 'function'
+        ? await prisma.hotelBooking.findMany({
+            where: {
+              caseId: params.caseId,
+              status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] },
+            },
+            select: {
+              id: true,
+              bookingNo: true,
+              status: true,
+              hotel: { select: { id: true, name: true, city: true, address: true } },
+            },
+            orderBy: { checkInDate: 'asc' },
+          })
+        : [];
+    await syncTravelLogisticsToTransferBooking({
+      caseId: params.caseId,
+      mergedLogistics,
+      isStaff,
+      hospital: access.targetCase.hospital
+        ? { id: access.targetCase.hospital.id, name: access.targetCase.hospital.name }
+        : null,
+      hotelBookings: activeHotelBookings,
+      caseIsUrgent: access.targetCase.isUrgent,
+    });
+  } catch (syncErr) {
+    console.warn('[TravelLogistics -> TransferBooking Sync Error]', syncErr);
   }
 
   if (prisma.clinicalStep?.updateMany) {
@@ -2145,16 +2146,55 @@ export async function updateCaseTravelLogistics(params: {
 
   const notifyManagerId =
     access.targetCase.managerId ?? access.targetCase.patient?.assignedManagerId ?? null;
-  if (params.actor.role === 'PATIENT' && notifyManagerId) {
-    await dispatchLifecycleNotifications([
-      {
+  const urgentOrDirect =
+    mergedLogistics.pickupUrgentRequested === true ||
+    mergedLogistics.pickupDestinationPreference === 'HOSPITAL_DIRECT';
+  const becameUrgentOrDirect =
+    (mergedLogistics.pickupUrgentRequested === true &&
+      existingLogistics.pickupUrgentRequested !== true) ||
+    (mergedLogistics.pickupDestinationPreference === 'HOSPITAL_DIRECT' &&
+      existingLogistics.pickupDestinationPreference !== 'HOSPITAL_DIRECT');
+
+  if (params.actor.role === 'PATIENT') {
+    const notifications: Array<{
+      userId: string;
+      channel: 'IN_APP';
+      title: string;
+      body: string;
+      triggerEvent: string;
+    }> = [];
+    const patientDisplayName = access.targetCase.patient.user?.fullName || 'Patient';
+    if (notifyManagerId) {
+      notifications.push({
         userId: notifyManagerId,
         channel: 'IN_APP',
-        title: 'Patient Travel & MED-X Details Updated',
-        body: `${access.targetCase.patient.user?.fullName || 'Patient'} updated their flight itinerary and MED-X companion details.`,
-        triggerEvent: 'CASE_STATUS_CHANGE',
-      },
-    ]);
+        title: urgentOrDirect
+          ? '[URGENT] Patient Requested Direct Hospital Pickup'
+          : 'Patient Travel & Arrival Details Updated',
+        body: urgentOrDirect
+          ? `${patientDisplayName} requested direct hospital / doctor pickup${mergedLogistics.arrivalFlightNo ? ` (Flight ${mergedLogistics.arrivalFlightNo})` : ''}${mergedLogistics.pickupPreferenceNotes ? `: ${mergedLogistics.pickupPreferenceNotes}` : '.'}`
+          : `${patientDisplayName} updated their flight itinerary and arrival details.`,
+        triggerEvent: urgentOrDirect
+          ? NOTIFICATION_TRIGGERS.URGENT_ARRIVAL_REQUESTED
+          : NOTIFICATION_TRIGGERS.ARRIVAL_PREFERENCE_UPDATED,
+      });
+    }
+    const doctorUserId =
+      (access.targetCase.primaryDoctor as { userId?: string | null } | null)?.userId ?? null;
+    if (becameUrgentOrDirect && doctorUserId && doctorUserId !== params.actor.userId) {
+      notifications.push({
+        userId: doctorUserId,
+        channel: 'IN_APP',
+        title: mergedLogistics.pickupUrgentRequested
+          ? '[URGENT] Patient Requested Direct Airport-to-Doctor Review'
+          : 'Patient Requested Direct Airport-to-Doctor Visit',
+        body: `${patientDisplayName}${mergedLogistics.arrivalFlightNo ? ` (Flight ${mergedLogistics.arrivalFlightNo})` : ''} requested to come straight from the airport for review${mergedLogistics.pickupPreferenceNotes ? `: ${mergedLogistics.pickupPreferenceNotes}` : '.'}`,
+        triggerEvent: NOTIFICATION_TRIGGERS.URGENT_ARRIVAL_REQUESTED,
+      });
+    }
+    if (notifications.length > 0) {
+      await dispatchLifecycleNotifications(notifications);
+    }
   } else if (
     isStaff &&
     parsed.data.pickupConfirmed === true &&
@@ -2167,7 +2207,7 @@ export async function updateCaseTravelLogistics(params: {
         channel: 'IN_APP',
         title: 'Airport Concierge Pickup Confirmed',
         body: `Your hospital airport transfer has been confirmed${mergedLogistics.arrivalFlightNo ? ` for flight ${mergedLogistics.arrivalFlightNo}` : ''}.`,
-        triggerEvent: 'CASE_STATUS_CHANGE',
+        triggerEvent: NOTIFICATION_TRIGGERS.CASE_STATUS_CHANGE,
       },
     ]);
   }

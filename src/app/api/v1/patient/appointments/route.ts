@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
     // Locate patient
     const patient = await prisma.patient.findFirst({
       where: { userId: authUser!.userId },
+      select: { id: true },
     });
 
     if (!patient) {
@@ -95,6 +96,7 @@ export async function GET(request: NextRequest) {
       const activeCase = await prisma.case.findFirst({
         where: { patientId: patient.id, status: { not: 'CLOSED' } },
         orderBy: { createdAt: 'desc' },
+        select: { id: true },
       });
       activeCaseId = activeCase ? activeCase.id : null;
     }

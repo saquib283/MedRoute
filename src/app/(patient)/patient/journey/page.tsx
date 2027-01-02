@@ -616,10 +616,22 @@ export default function PatientJourneyPage() {
                 ) : (
                   activeCase.transferBookings.map((tr: JourneyCase) => (
                     <Card key={tr.id} className="p-4 bg-white border border-surface-200">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded">
-                          {localizeEnumLabel(tr.transferType, tEnums, 'label')}
-                        </span>
+                      <div className="flex justify-between items-start gap-2 mb-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded">
+                            {localizeEnumLabel(tr.transferType, tEnums, 'label')}
+                          </span>
+                          {tr.isUrgent && (
+                            <span className="text-xs font-semibold text-danger-700 bg-danger-50 border border-danger-200 px-2 py-0.5 rounded">
+                              {t('travelTab.urgentTag')}
+                            </span>
+                          )}
+                          {tr.destinationType === 'HOSPITAL_DIRECT' && (
+                            <span className="text-xs font-medium text-warning-800 bg-warning-50 border border-warning-200 px-2 py-0.5 rounded">
+                              {t('travelTab.directHospitalTag')}
+                            </span>
+                          )}
+                        </div>
                         <StatusBadge status={tr.status} />
                       </div>
                       <div className="flex items-center gap-2 text-sm text-surface-700 mt-2">
@@ -627,16 +639,30 @@ export default function PatientJourneyPage() {
                         <ArrowRight className="w-3 h-3 text-surface-400 rtl-flip" aria-hidden="true" />
                         <span>{tr.dropLocation}</span>
                       </div>
-                      <div className="flex items-center justify-between mt-2 text-xs text-surface-500">
-                        <span className="tabular-nums">{formatDateTime(tr.scheduledAt)}</span>
-                        {tr.driverName && (
-                          <span>
-                            {t('travelTab.driverLabel', {
-                              name: tr.driverName,
-                              phone: tr.driverPhone || '',
-                            })}
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs text-surface-500">
+                        <span className="tabular-nums">
+                          {formatDateTime(tr.scheduledAt)}
+                          {tr.flightNumber ? ` · ${tr.flightNumber}` : ''}
+                          {tr.terminalInfo ? ` (${tr.terminalInfo})` : ''}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {tr.assignedReceiver?.fullName && (
+                            <span>
+                              {t('travelTab.receiverLabel', {
+                                name: tr.assignedReceiver.fullName,
+                                phone: tr.assignedReceiver.phone || '',
+                              })}
+                            </span>
+                          )}
+                          {tr.driverName && (
+                            <span>
+                              {t('travelTab.driverLabel', {
+                                name: tr.driverName,
+                                phone: tr.driverPhone || '',
+                              })}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {(tr.vehicleType || tr.passengerCount || tr.specialRequests || tr.appointment) && (
                         <div className="mt-2.5 pt-2.5 border-t border-surface-100 flex flex-wrap gap-2 text-xs text-surface-600">
