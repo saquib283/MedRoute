@@ -727,7 +727,10 @@
       "vilPrompt": "Assalomu alaykum, Hindiston tibbiy vizasi uchun taklifnoma (VIL) boʻyicha yordam kerak edi.",
       "reportsLabel": "Yuklangan tahlillarni koʻrish",
       "reportsPrompt": "Assalomu alaykum, Hujjatlar boʻlimiga yangi tibbiy tahlillarni yukladim. Shifokor koʻrib chiqa oladimi?"
-    }
+    },
+    "todayLabel": "Bugun",
+    "yesterdayLabel": "Kecha",
+    "composerHint": "Enter — yuborish · Shift+Enter — yangi qator"
   },
   "grievance": {
     "title": "Yordam va murojaatlar",

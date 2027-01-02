@@ -1211,7 +1211,23 @@
       "sending": "Yuborilmoqda...",
       "sendBtn": "Yuborish",
       "noActiveTitle": "Faol suhbat tanlanmagan",
-      "noActiveSubtitle": "Suhbat tarixini ochish va diagnostik savollarga javob berish uchun yon roʻyxatdan bemorni tanlang."
+      "noActiveSubtitle": "Suhbat tarixini ochish va diagnostik savollarga javob berish uchun yon roʻyxatdan bemorni tanlang.",
+      "inboxTitle": "Xabarlar",
+      "allThreads": "Barchasi",
+      "unreadFilter": "O‘qilmagan",
+      "todayLabel": "Bugun",
+      "yesterdayLabel": "Kecha",
+      "noMessagesYetTitle": "Suhbatni boshlang",
+      "composerHint": "Enter — yuborish · Shift+Enter — yangi qator",
+      "quickRepliesAria": "Koordinator tezkor javoblari",
+      "quickReplies": {
+        "pickupLabel": "Aeroportda kutib olish",
+        "pickupPrompt": "Aeroportda kutib olish tasdiqlandi. Jamoamiz sizni chiqish joyida ism yozilgan lavha bilan kutib oladi va manzilga yetkazadi.",
+        "apptLabel": "Shifokor qabuli",
+        "apptPrompt": "Shifokor qabuli tasdiqlandi. Iltimos, tibbiy hujjatlar va pasportingizni tayyor holda saqlang.",
+        "docsLabel": "Tahlillarni so‘rash",
+        "docsPrompt": "Shifokor ko‘rib chiqishi uchun so‘nggi tahlil natijalari yoki tekshiruv suratlarini Hujjatlar bo‘limiga yuklang."
+      }
     },
     "patients": {
       "loading": "Bemorlar yuklanmoqda...",
@@ -1249,7 +1265,18 @@
       "noDocuments": "Tibbiy hisobotlar yuklanmagan.",
       "downloadBtn": "Yuklab olish",
       "noSelectedTitle": "Bemor tanlanmagan",
-      "noSelectedSubtitle": "Shoshilinch aloqa, tibbiy profil va yuklangan hujjatlarni ko‘rish uchun ro‘yxatdan bemorni tanlang."
+      "noSelectedSubtitle": "Shoshilinch aloqa, tibbiy profil va yuklangan hujjatlarni ko‘rish uchun ro‘yxatdan bemorni tanlang.",
+      "rosterCountLabel": "{total} tadan {count} tasi ko‘rsatilmoqda",
+      "filterAllShort": "Barchasi",
+      "passportPrefix": "Pasport:",
+      "messagePatientBtn": "Xabar yozish",
+      "openLatestCaseBtn": "Holatni ochish",
+      "phoneColumnLabel": "Telefon",
+      "emailColumnLabel": "Email",
+      "readOnlyNotice": "Faqat ko‘rish",
+      "primaryConditionLabel": "Asosiy holat / murojaat sababi",
+      "surgeriesLabel": "O‘tkazilgan operatsiyalar",
+      "specialtiesLabel": "Kerakli mutaxassisliklar"
     },
     "cases": {
       "backToCases": "Ishlarga qaytish",

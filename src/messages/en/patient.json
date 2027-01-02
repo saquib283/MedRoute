@@ -727,7 +727,10 @@
       "vilPrompt": "Hi, I need assistance with my Indian Medical Visa Invitation Letter (VIL).",
       "reportsLabel": "Review Uploaded Reports",
       "reportsPrompt": "Hi, I have uploaded new medical reports to my Document Vault. Could the doctor review them?"
-    }
+    },
+    "todayLabel": "Today",
+    "yesterdayLabel": "Yesterday",
+    "composerHint": "Enter to send · Shift+Enter for new line"
   },
   "grievance": {
     "title": "Help & Concerns",

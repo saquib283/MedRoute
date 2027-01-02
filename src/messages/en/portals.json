@@ -1211,7 +1211,23 @@
       "sending": "Sending...",
       "sendBtn": "Send",
       "noActiveTitle": "No Conversation Active",
-      "noActiveSubtitle": "Select a patient record from the sidebar list to retrieve conversation history and respond to diagnostic inquiries."
+      "noActiveSubtitle": "Select a patient record from the sidebar list to retrieve conversation history and respond to diagnostic inquiries.",
+      "inboxTitle": "Messages",
+      "allThreads": "All",
+      "unreadFilter": "Unread",
+      "todayLabel": "Today",
+      "yesterdayLabel": "Yesterday",
+      "noMessagesYetTitle": "Start the conversation",
+      "composerHint": "Enter to send · Shift+Enter for new line",
+      "quickRepliesAria": "Quick coordinator replies",
+      "quickReplies": {
+        "pickupLabel": "Airport Pickup",
+        "pickupPrompt": "Your airport pickup is confirmed. Our team will meet you outside arrivals with a placard and take you directly to your destination.",
+        "apptLabel": "Appointment Update",
+        "apptPrompt": "Your specialist consultation is confirmed. Please keep your medical reports and passport ready before the visit.",
+        "docsLabel": "Request Reports",
+        "docsPrompt": "Could you please upload your latest lab reports or scans to your Document Vault so the doctor can review them?"
+      }
     },
     "patients": {
       "loading": "Loading patients...",
@@ -1249,7 +1265,18 @@
       "noDocuments": "No medical reports uploaded.",
       "downloadBtn": "Download",
       "noSelectedTitle": "No Patient Selected",
-      "noSelectedSubtitle": "Select a patient from the list to review emergency details, medical profiles, and uploaded records."
+      "noSelectedSubtitle": "Select a patient from the list to review emergency details, medical profiles, and uploaded records.",
+      "rosterCountLabel": "Showing {count} of {total}",
+      "filterAllShort": "All",
+      "passportPrefix": "Passport:",
+      "messagePatientBtn": "Message",
+      "openLatestCaseBtn": "Open Case",
+      "phoneColumnLabel": "Phone",
+      "emailColumnLabel": "Email",
+      "readOnlyNotice": "Read-only view",
+      "primaryConditionLabel": "Primary Condition",
+      "surgeriesLabel": "Past Surgeries",
+      "specialtiesLabel": "Specialties Required"
     },
     "cases": {
       "backToCases": "Back to Cases",
