@@ -1,0 +1,280 @@
+{
+  "nav": {
+    "brandAlt": "Afzal Healthcare — MediRoute India",
+    "treatments": "Treatments",
+    "hospitals": "Hospitals",
+    "howItWorks": "How It Works",
+    "partners": "Partners",
+    "contact": "Contact",
+    "freeEstimate": "Free Estimate",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "changeLanguage": "Change language",
+    "selectLanguage": "Select language"
+  },
+  "footer": {
+    "tagline": "Cross-border medical travel coordination connecting international patients with accredited hospitals in India.",
+    "companyCol": "Navigation",
+    "contactCol": "Coordination Desk",
+    "terms": "Terms & Conditions",
+    "privacy": "Privacy Policy",
+    "disclaimer": "Afzal Healthcare acts as a healthcare coordinator and patient facilitator; medical care is delivered independently by accredited hospitals.",
+    "copyright": "© 2026 Afzal Healthcare (MediRoute India). All rights reserved."
+  },
+  "home": {
+    "metaTitle": "Afzal Healthcare — Coordinated Medical Care in India",
+    "metaDescription": "Request specialist medical opinions, itemized treatment cost estimates, visa invitation letters, and recovery stays across accredited Indian hospitals.",
+    "heroTitle": "Coordinated hospital care in India.",
+    "heroBody": "One international desk connecting Uzbekistan, CIS, and GCC families to accredited Indian specialists, itemized estimates, medical visas, and recovery stays.",
+    "heroPrimaryCta": "Request Free Estimate",
+    "heroSecondaryCta": "How it works",
+    "heroImageAlt": "Daylit modern accredited hospital atrium in India",
+    "sla1Value": "15m",
+    "sla1Label": "Urgent response SLA",
+    "sla2Value": "60m",
+    "sla2Label": "Priority review SLA",
+    "sla3Value": "EN·UZ·RU",
+    "sla3Label": "Language-routed desk",
+    "slabNote": "Inquiry-only public desk · JCI & NABH accredited Indian hospital network",
+    "rail1": "Submit condition online",
+    "rail2": "Specialist review & estimate",
+    "rail3": "Visa Invitation Letter (VIL)",
+    "rail4": "Recovery stay & Fit-to-Fly",
+    "step1Code": "LD-YYYY",
+    "step2Code": "15–240m",
+    "step3Code": "VIL / 24h Form 'C'",
+    "step4Code": "Fit-to-Fly",
+    "atriumHeading": "Built around one accountable coordination desk.",
+    "atriumSubheading": "No brokers, no scattered email chains — every milestone stays structured across hospitals, visas, and recovery stays.",
+    "trustRow1Title": "Accredited Hospital Network",
+    "trustRow1Desc": "JCI and NABH accredited partner hospitals across major Indian medical hubs.",
+    "trustRow2Title": "Private Document Handling",
+    "trustRow2Desc": "No sensitive files are uploaded on this public website; coordinators guide secure sharing after inquiry.",
+    "trustRow3Title": "Multilingual Support",
+    "trustRow3Desc": "Dedicated coordinators supporting English, Uzbek, and Russian inquiries.",
+    "formSectionTitle": "Request a free estimate",
+    "formSectionSubtitle": "No passport or account required. Tracking ID issued instantly.",
+    "journeyHeading": "How your treatment journey is coordinated",
+    "journeySubheading": "Four structured phases managed by one dedicated international patient coordinator.",
+    "step1Title": "Share your medical concern",
+    "step1Desc": "Submit your diagnosis or symptoms online. A language-matched coordinator reviews your case within SLA.",
+    "step2Title": "Specialist review & estimate",
+    "step2Desc": "We obtain opinions and itemized treatment plans from accredited hospital specialists.",
+    "step3Title": "Visa letter & arrival logistics",
+    "step3Desc": "Receive your Visa Invitation Letter (VIL), airport pickup, hospital scheduling, and nearby recovery hotel booking.",
+    "step4Title": "Recovery & Fit-to-Fly clearance",
+    "step4Desc": "Follow post-discharge milestones, Fit-to-Fly sign-off, and remote follow-up check-ins back home.",
+    "specialtiesHeading": "Core medical specialties",
+    "specialtiesSubheading": "Explore specialty coordination pathways and request a targeted hospital opinion.",
+    "viewAllTreatments": "View all specialties",
+    "exploreSpecialty": "Explore pathway",
+    "hospitalsHeading": "Accredited hospital network",
+    "hospitalsSubheading": "We coordinate treatment across JCI and NABH accredited Indian hospitals matched to your clinical needs.",
+    "hospitalsCta": "View partner hospitals",
+    "closingHeading": "Need help choosing a hospital or specialty?",
+    "closingBody": "Share your medical concern in 60 seconds and receive a direct response from an English-, Uzbek-, or Russian-speaking coordinator.",
+    "closingPrimaryCta": "Request Free Estimate",
+    "closingSecondaryCta": "Contact Desk"
+  },
+  "specialties": {
+    "metaTitle": "Medical Specialties — Afzal Healthcare",
+    "metaDescription": "Explore cardiology, oncology, orthopedics, neurosurgery, transplant, IVF, and multi-specialty treatment coordination in India.",
+    "heading": "Medical specialties we coordinate",
+    "subheading": "Each inquiry is triaged to specialists across accredited partner hospitals based on clinical need, travel readiness, and preferred language.",
+    "backToAll": "All specialties",
+    "requestTitle": "Request a {specialty} evaluation",
+    "items": {
+      "cardiology": {
+        "name": "Cardiology & Cardiac Surgery",
+        "summary": "Bypass surgery, valve repair and replacement, interventional cardiology, and adult or pediatric heart evaluations.",
+        "detail": "Coordinators request echo, angiogram, or lab reports directly after your inquiry so cardiac teams can advise on surgical vs. catheter-based options and expected inpatient recovery length."
+      },
+      "oncology": {
+        "name": "Oncology & Surgical Oncology",
+        "summary": "Multidisciplinary tumor board reviews, surgical resection, radiation planning, and systemic oncology coordination.",
+        "detail": "Share pathology, biopsy, and PET-CT imaging securely after inquiry to receive a structured opinion and phased treatment estimate before booking travel."
+      },
+      "orthopedics": {
+        "name": "Orthopedics & Joint Replacement",
+        "summary": "Knee and hip replacement, sports ligament reconstruction, revision arthroplasty, and mobility rehabilitation.",
+        "detail": "We coordinate hospital admission, assistive recovery room stays near the treating center, and post-operative physiotherapy schedules prior to your return flight."
+      },
+      "neurosurgery": {
+        "name": "Neurosurgery & Spine",
+        "summary": "Minimally invasive spine procedures, cranial surgery evaluations, neurology second opinions, and neuro-rehabilitation.",
+        "detail": "Recent MRI and CT scans help neurosurgeons determine procedural suitability, inpatient stay duration, and Fit-to-Fly post-op recovery timelines."
+      },
+      "transplant": {
+        "name": "Organ & Bone Marrow Transplant",
+        "summary": "Evaluation and statutory compliance guidance for liver, kidney, and bone marrow transplant programs in India.",
+        "detail": "Transplant cases follow India's statutory THOTA authorization rules. Our coordinators outline donor documentation, evaluation stays, and hospital review steps transparently."
+      },
+      "ivf": {
+        "name": "IVF & Reproductive Medicine",
+        "summary": "Fertility evaluations, assisted reproduction cycles, and discreet international scheduling with specialist clinics.",
+        "detail": "Pre-travel hormone panels and cycle timing are coordinated remotely to minimize time spent away from home during active treatment stages."
+      },
+      "general": {
+        "name": "General Surgery & Multi-Specialty",
+        "summary": "Second opinions, minimally invasive laparoscopic procedures, urology, GI, and coordinated multi-department diagnostics.",
+        "detail": "Not sure which department fits? Describe your symptoms or diagnosis and our triage desk will route your inquiry to the right specialty team."
+      }
+    }
+  },
+  "hospitals": {
+    "metaTitle": "Partner Hospitals — Afzal Healthcare",
+    "metaDescription": "Discover accredited partner hospitals and specialist departments coordinated through Afzal Healthcare in India.",
+    "heading": "Accredited partner hospitals",
+    "subheading": "Clinical care is delivered independently by accredited hospitals matched to your diagnosis, preferred city, and recovery logistics.",
+    "liveBadge": "Live directory synced with MedRoute",
+    "doctorsHeading": "Featured specialists",
+    "languagesLabel": "Languages",
+    "emptyTitle": "Hospital matching tailored to your case",
+    "emptyBody": "Share your medical concern to receive curated options from accredited JCI and NABH partner hospitals across India matched to your specialty and budget.",
+    "emptyCta": "Request hospital options",
+    "viewWebsite": "Hospital website"
+  },
+  "howItWorks": {
+    "metaTitle": "How It Works — Afzal Healthcare",
+    "metaDescription": "Step-by-step international medical travel workflow from initial inquiry and cost estimate through visa support, recovery stay, and Fit-to-Fly clearance.",
+    "heading": "From inquiry to safe return home",
+    "subheading": "One transparent, documented workflow inside the Afzal Healthcare coordination platform.",
+    "steps": [
+      {
+        "title": "Submit inquiry without paperwork",
+        "desc": "Send your basic contact info and condition summary in English, Uzbek, or Russian. No passport is required at this stage."
+      },
+      {
+        "title": "Coordinator triage & specialist review",
+        "desc": "Your inquiry receives a reference number and is routed to a coordinator who guides you on sharing relevant diagnostic reports securely."
+      },
+      {
+        "title": "Itemized estimate & Visa Invitation Letter",
+        "desc": "Once a hospital specialist reviews your case, we share an itemized cost estimate and coordinate your official Visa Invitation Letter (VIL) for medical visa filing."
+      },
+      {
+        "title": "Arrival, hospital care & recovery stay",
+        "desc": "We arrange airport transfers, hospital admission support, nearby recovery hotel stays, and mandatory Form 'C' arrival registration with our hotel partners."
+      },
+      {
+        "title": "Fit-to-Fly clearance & follow-up",
+        "desc": "Before departure, your treating physician completes a Fit-to-Fly clearance checklist, followed by Day 7, Day 30, and Day 90 remote check-ins."
+      }
+    ],
+    "ctaHeading": "Start with a free medical inquiry",
+    "ctaBody": "Receive your tracking reference number immediately after submitting.",
+    "ctaButton": "Get Free Estimate"
+  },
+  "partners": {
+    "metaTitle": "Referral Partners & Agencies — Afzal Healthcare",
+    "metaDescription": "Partner with Afzal Healthcare to refer international patients for coordinated hospital care across accredited Indian medical centers.",
+    "heading": "For referral partners & referring physicians",
+    "subheading": "Facilitator agencies, clinics, ministries, and insurers can refer cases with dedicated attribution and transparent milestone tracking.",
+    "point1Title": "Dedicated referral attribution",
+    "point1Desc": "Every partner receives a unique referral code (?ref=) that automatically attributes incoming web inquiries to your organization.",
+    "point2Title": "Single coordination desk",
+    "point2Desc": "Structured estimates, Visa Invitation Letters (VIL), recovery hotel coordination, and clear discharge summaries.",
+    "point3Title": "Multilingual patient care",
+    "point3Desc": "Coordinators communicate with referred patients and families in English, Uzbek, and Russian.",
+    "formTitle": "Discuss a partnership",
+    "formSubtitle": "Tell us about your clinic, agency, or referral region. Include your partner code if you already have one."
+  },
+  "contact": {
+    "metaTitle": "Contact Coordination Desk — Afzal Healthcare",
+    "metaDescription": "Reach the Afzal Healthcare international patient coordination team via form, email, or WhatsApp.",
+    "heading": "Contact our coordination desk",
+    "subheading": "Share a brief callback request or reach our international patient team directly.",
+    "emailLabel": "Email",
+    "phoneLabel": "Phone",
+    "whatsappLabel": "WhatsApp",
+    "whatsappCta": "Message on WhatsApp",
+    "deskNote": "Have a tracking reference already? Share it by email or WhatsApp so our coordinators can pull up your case right away.",
+    "formTitle": "Request a callback"
+  },
+  "estimate": {
+    "metaTitle": "Free Medical Opinion & Estimate — Afzal Healthcare",
+    "metaDescription": "Submit a medical inquiry to receive specialist options and an itemized treatment estimate. No passport or account required.",
+    "heading": "Free medical opinion & cost estimate",
+    "subheading": "Takes about 60 seconds. No passport or account required to start your specialist evaluation."
+  },
+  "inquiryForm": {
+    "fullNameLabel": "Patient full name",
+    "fullNamePlaceholder": "Aziza Karimova",
+    "phoneLabel": "WhatsApp / Phone number",
+    "phonePlaceholder": "90 123 4567",
+    "dialCodeLabel": "Country dial code",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "patient@example.com",
+    "countryLabel": "Home country / Nationality",
+    "countryPlaceholder": "e.g., Uzbekistan, UAE",
+    "specialtyLabel": "Medical specialty",
+    "specialtyPlaceholder": "Select specialty...",
+    "notesLabel": "Medical summary or questions",
+    "notesPlaceholder": "Briefly describe your diagnosis, symptoms, or desired procedure...",
+    "optionalHeading": "Additional details",
+    "optionalTag": "Optional",
+    "languageLabel": "Preferred coordinator language",
+    "travelWindowLabel": "Preferred travel window",
+    "travelWindowPlaceholder": "Select timeframe...",
+    "budgetLabel": "Estimated budget (USD)",
+    "budgetPlaceholder": "5000",
+    "urgencyLabel": "Urgency level",
+    "hasReportsLabel": "Diagnostic reports / recent scans ready",
+    "passportReadyLabel": "Valid passport ready for travel",
+    "submitButton": "Submit Free Inquiry",
+    "partnerFullNameLabel": "Contact name / Organization",
+    "partnerFullNamePlaceholder": "Dr. Timur Rahimov — Tashkent Med",
+    "partnerCountryLabel": "Country / Referral region",
+    "partnerCountryPlaceholder": "e.g., Uzbekistan, Kazakhstan, UAE",
+    "partnerNotesLabel": "Clinic, agency, or partnership inquiry",
+    "partnerNotesPlaceholder": "Tell us about your organization, monthly referral focus, or existing partner code...",
+    "partnerSubmitButton": "Submit Partnership Inquiry",
+    "submitting": "Submitting...",
+    "confidentialNote": "Encrypted submission · Routed directly to Afzal Healthcare coordinators",
+    "receiptTitle": "Inquiry received",
+    "receiptSubtitle": "Your case has been logged in our coordination CRM.",
+    "refLabel": "Reference number",
+    "slaLabel": "Target response window",
+    "slaMinutes": "{count} mins",
+    "slaHours": "{count} hours",
+    "receiptBody": "Save your reference number {ref}. A coordinator will respond within {sla} to review your details and request any relevant reports.",
+    "contactDeskCta": "Contact Coordination Desk",
+    "whatsappCta": "Continue on WhatsApp",
+    "submitAnother": "Submit another inquiry",
+    "errorFallback": "Unable to submit your inquiry right now. Please try again.",
+    "networkError": "Network error. Please check your connection and try again.",
+    "turnstileError": "Please complete the security check before submitting.",
+    "urgency": {
+      "ROUTINE": "Routine",
+      "SEMI_URGENT": "Semi-Urgent",
+      "URGENT": "Urgent"
+    },
+    "travelWindows": {
+      "IMMEDIATE_7D": "Within 7 days",
+      "WITHIN_30D": "Within 30 days",
+      "WITHIN_90D": "Within 90 days",
+      "EXPLORING": "Exploring options"
+    }
+  },
+  "legal": {
+    "termsMetaTitle": "Terms & Conditions — Afzal Healthcare",
+    "termsMetaDesc": "Terms governing medical travel coordination services provided by Afzal Healthcare.",
+    "termsTitle": "Terms & Conditions",
+    "termsIntro": "Afzal Healthcare (MediRoute India) acts strictly as a cross-border healthcare coordinator and patient facilitator. Independent JCI/NABH accredited hospitals and partner hotels deliver all clinical and accommodation services.",
+    "termsPoints": [
+      "Preliminary treatment estimates shared during inquiry triage are informational and subject to final confirmation after in-person specialist evaluation.",
+      "Medical visa invitation letters (VIL) are issued by treating hospitals subject to complete passport documentation and statutory compliance.",
+      "Patients remain free to select or decline any recommended hospital, physician, or treatment plan."
+    ],
+    "privacyMetaTitle": "Privacy Policy — Afzal Healthcare",
+    "privacyMetaDesc": "How Afzal Healthcare handles inquiry data, passports, and medical records.",
+    "privacyTitle": "Privacy Policy",
+    "privacyIntro": "We collect only the contact and medical summary information you voluntarily submit to coordinate specialist review and travel support.",
+    "privacyPoints": [
+      "Inquiry details submitted on this site are transmitted over HTTPS directly to the Afzal Healthcare CRM for coordinator assignment and follow-up.",
+      "Diagnostic reports and passport numbers are never collected on this public website; coordinators share secure submission instructions after triage.",
+      "We do not sell personal or medical inquiry data to third-party advertisers."
+    ],
+    "deskLegalNote": "For questions about your inquiry data, contact our coordination desk directly by email."
+  }
+}

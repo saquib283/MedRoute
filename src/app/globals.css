@@ -109,6 +109,23 @@
   --animate-slide-down: slide-down 0.16s cubic-bezier(0.25, 1, 0.5, 1);
   --animate-slide-left: slide-left 0.18s cubic-bezier(0.25, 1, 0.5, 1);
   --animate-scale-in: scale-in 0.15s cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* ── Temporary /public-portal Atlas Tokens (removable) ─────────── */
+  --color-cotton: #fafaf7;
+  --color-paper: #ffffff;
+  --color-sand: #f2f0e9;
+  --color-sand-deep: #eae6dc;
+  --color-rule: #e2dfd6;
+  --color-rule-strong: #c9c4b8;
+  --color-ink: #15253b;
+  --color-ink-body: #3d4b5e;
+  --color-ink-muted: #526072;
+  --color-lapis: #1d4f91;
+  --color-lapis-deep: #153c70;
+  --color-lapis-wash: #edf2f9;
+  --color-lapis-border: #c3d3ea;
+  --color-ochre: #b87314;
+  --color-ochre-ink: #955b0d;
 }
 
 /* ─── Base Border & Browser-Generated UI Defaults ───────────────── */

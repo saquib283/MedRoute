@@ -49,6 +49,8 @@ export function SessionTimeoutProvider({ children }: { children: React.ReactNode
     pathname === '/forgot-password' ||
     pathname === '/inquire' ||
     pathname === '/inquiry' ||
+    pathname === '/public-portal' ||
+    pathname.startsWith('/public-portal/') ||
     pathname === '/privacy' ||
     pathname === '/terms' ||
     pathname.startsWith('/verify');

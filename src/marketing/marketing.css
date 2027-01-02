@@ -1,0 +1,83 @@
+/* Scoped Silk-Paper Atlas styling for the temporary /public-portal mount.
+ * Keeps all typography, focus, and surface overrides strictly inside .marketing-site
+ * so the Core MedRoute portals remain completely unaffected.
+ */
+
+.marketing-site {
+  --font-sans: var(--font-onest), "Onest", ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--color-cotton);
+  color: var(--color-ink);
+  font-family: var(--font-onest), "Onest", ui-sans-serif, system-ui, sans-serif;
+  accent-color: var(--color-lapis);
+  caret-color: var(--color-lapis);
+  overflow-x: clip;
+  text-rendering: optimizeLegibility;
+}
+
+.marketing-site button,
+.marketing-site input,
+.marketing-site select,
+.marketing-site textarea {
+  font-family: var(--font-onest), "Onest", ui-sans-serif, system-ui, sans-serif;
+}
+
+.marketing-site ::selection {
+  background-color: var(--color-lapis-wash);
+  color: var(--color-lapis-deep);
+}
+
+.marketing-site a {
+  text-underline-offset: 4px;
+}
+
+.marketing-site :where(a, button:not([role="combobox"]), summary, [role="button"], [role="radio"], [type="checkbox"]):focus-visible {
+  outline: 2px solid var(--color-lapis);
+  outline-offset: 2px;
+}
+
+.marketing-site :where(input, textarea, select, [role="combobox"]):focus-visible {
+  outline: none;
+}
+
+/* Subtle cotton-paper cartographic drafting grid */
+.marketing-site .atlas-grid {
+  background-color: var(--color-cotton);
+  background-image:
+    linear-gradient(to right, rgba(226, 223, 214, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 223, 214, 0.45) 1px, transparent 1px);
+  background-size: 96px 96px;
+}
+
+/* Signature interaction: flat paper-plane tint lift on specialty ledger rows */
+.marketing-site .ledger-row {
+  transition:
+    background-color 160ms cubic-bezier(0.25, 1, 0.5, 1),
+    color 160ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.marketing-site .ledger-row:hover,
+.marketing-site .ledger-row:focus-visible {
+  background-color: var(--color-lapis-wash);
+  color: var(--color-lapis-deep);
+}
+
+.marketing-site .ledger-row:hover .ledger-index,
+.marketing-site .ledger-row:focus-visible .ledger-index {
+  color: var(--color-ochre-ink);
+}
+
+.marketing-site .ledger-row:hover .ledger-arrow,
+.marketing-site .ledger-row:focus-visible .ledger-arrow {
+  transform: translateX(4px);
+}
+
+.marketing-site .ledger-arrow {
+  transition: transform 160ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-site .ledger-row,
+  .marketing-site .ledger-arrow {
+    transition: none !important;
+  }
+}

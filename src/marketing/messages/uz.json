@@ -1,0 +1,280 @@
+{
+  "nav": {
+    "brandAlt": "Afzal Healthcare — MediRoute India",
+    "treatments": "Yoʻnalishlar",
+    "hospitals": "Shifoxonalar",
+    "howItWorks": "Qanday ishlaydi",
+    "partners": "Hamkorlar",
+    "contact": "Aloqa",
+    "freeEstimate": "Bepul smeta",
+    "menu": "Menyu",
+    "closeMenu": "Menyuni yopish",
+    "changeLanguage": "Tilni oʻzgartirish",
+    "selectLanguage": "Tilni tanlash"
+  },
+  "footer": {
+    "tagline": "Xalqaro bemorlarni Hindistondagi akkreditatsiyadan oʻtgan shifoxonalar bilan bogʻlovchi tibbiy safar muvofiqlashtirish xizmati.",
+    "companyCol": "Sahifalar",
+    "contactCol": "Koordinatorlar boʻlimi",
+    "terms": "Foydalanish shartlari",
+    "privacy": "Maxfiylik siyosati",
+    "disclaimer": "Afzal Healthcare tibbiy safar muvofiqlashtiruvchisi sifatida ishlaydi; klinik yordam mustaqil ravishda akkreditatsiyadan oʻtgan shifoxonalar tomonidan koʻrsatiladi.",
+    "copyright": "© 2026 Afzal Healthcare (MediRoute India). Barcha huquqlar himoyalangan."
+  },
+  "home": {
+    "metaTitle": "Afzal Healthcare — Hindistonda muvofiqlashtirilgan davolanish",
+    "metaDescription": "Hindistondagi akkreditatsiyadan oʻtgan shifoxonalardan shifokor xulosasi, batafsil davolanish smetasi, viza taklifnomasi va tiklanish turar joyini soʻrang.",
+    "heroTitle": "Hindistonda muvofiqlashtirilgan tibbiy yordam.",
+    "heroBody": "Oʻzbekiston, MDH va Koʻrfaz oilalarini akkreditatsiyadan oʻtgan Hindiston mutaxassislari, batafsil smetalar, tibbiy viza va tiklanish turar joyi bilan bogʻlovchi yagona boʻlim.",
+    "heroPrimaryCta": "Bepul smeta soʻrash",
+    "heroSecondaryCta": "Qanday ishlaydi",
+    "heroImageAlt": "Hindistondagi zamonaviy akkreditatsiyadan oʻtgan shifoxona ichki hovlisi",
+    "sla1Value": "15d",
+    "sla1Label": "Shoshilinch javob SLA",
+    "sla2Value": "60d",
+    "sla2Label": "Tezkor koʻrik SLA",
+    "sla3Value": "EN·UZ·RU",
+    "sla3Label": "Tilga mos koordinator",
+    "slabNote": "Faqat soʻrov qabul qiluvchi ochiq sahifa · JCI va NABH shifoxonalar tarmogʻi",
+    "rail1": "Holatni onlayn yuborish",
+    "rail2": "Shifokor koʻrigi va smeta",
+    "rail3": "Viza taklifnomasi (VIL)",
+    "rail4": "Tiklanish va Fit-to-Fly",
+    "step1Code": "LD-YYYY",
+    "step2Code": "15–240d",
+    "step3Code": "VIL / 24s Form 'C'",
+    "step4Code": "Fit-to-Fly",
+    "atriumHeading": "Bitta masʼul koordinatorlar boʻlimi atrofida qurilgan.",
+    "atriumSubheading": "Vositachilarsiz va chalkash xatlarsiz — shifoxona, viza va tiklanish bosqichlari yagona tartibda.",
+    "trustRow1Title": "Akkreditatsiyadan oʻtgan tarmoq",
+    "trustRow1Desc": "Hindistonning yirik tibbiyot markazlaridagi JCI va NABH sertifikatli hamkor shifoxonalar.",
+    "trustRow2Title": "Maxfiy hujjat almashinuvi",
+    "trustRow2Desc": "Ushbu ochiq saytga tibbiy fayllar yuklanmaydi; koordinator murojaatdan soʻng xavfsiz yuborish tartibini tushuntiradi.",
+    "trustRow3Title": "Koʻp tilli qoʻllab-quvvatlash",
+    "trustRow3Desc": "Ingliz, oʻzbek va rus tillarida murojaat qiluvchi bemorlar uchun maxsus koordinatorlar.",
+    "formSectionTitle": "Bepul smeta soʻrash",
+    "formSectionSubtitle": "Pasport yoki hisob shart emas. Kuzatuv raqami darhol beriladi.",
+    "journeyHeading": "Davolanish jarayoni qanday tashkil etiladi",
+    "journeySubheading": "Bitta shaxsiy xalqaro bemorlar koordinatori boshqaradigan toʻrt aniq bosqich.",
+    "step1Title": "Muammongizni qisqacha yuboring",
+    "step1Desc": "Tashxis yoki shikoyatlaringizni onlayn qoldiring. Tilga mos koordinator murojaatingizni belgilangan vaqt ichida koʻrib chiqadi.",
+    "step2Title": "Shifokor koʻrigi va smeta",
+    "step2Desc": "Akkreditatsiyadan oʻtgan shifoxona mutaxassislaridan xulosa va batafsil davolanish rejasini olamiz.",
+    "step3Title": "Viza taklifnomasi va kutib olish",
+    "step3Desc": "Rasmiy viza taklifnomasi (VIL), aeroportdan kutib olish, shifoxona jadvali va yaqin mehmonxonani tashkil qilamiz.",
+    "step4Title": "Tiklanish va parvozga ruxsat",
+    "step4Desc": "Davolanishdan keyingi bosqichlar, Fit-to-Fly ruxsatnomasi va uyga qaytgandan keyingi masofaviy nazorat.",
+    "specialtiesHeading": "Asosiy tibbiy yoʻnalishlar",
+    "specialtiesSubheading": "Yoʻnalishlar bilan tanishing va tegishli mutaxassis xulosasini soʻrang.",
+    "viewAllTreatments": "Barcha yoʻnalishlar",
+    "exploreSpecialty": "Batafsil koʻrish",
+    "hospitalsHeading": "Akkreditatsiyadan oʻtgan shifoxonalar",
+    "hospitalsSubheading": "Tashxisingizga mos JCI va NABH sertifikatli Hindiston shifoxonalarida davolanishni muvofiqlashtiramiz.",
+    "hospitalsCta": "Hamkor shifoxonalarni koʻrish",
+    "closingHeading": "Shifoxona yoki yoʻnalish tanlashda yordam kerakmi?",
+    "closingBody": "Tibbiy savolingizni 60 soniyada qoldiring va ingliz, oʻzbek yoki rus tilida javob beruvchi koordinatordan bevosita yordam oling.",
+    "closingPrimaryCta": "Bepul smeta soʻrash",
+    "closingSecondaryCta": "Aloqa boʻlimi"
+  },
+  "specialties": {
+    "metaTitle": "Tibbiy yoʻnalishlar — Afzal Healthcare",
+    "metaDescription": "Hindistonda kardiologiya, onkologiya, ortopediya, neyroxirurgiya, transplantologiya, IVF va umumiy jarrohlik boʻyicha davolanishni muvofiqlashtirish.",
+    "heading": "Biz muvofiqlashtiradigan tibbiy yoʻnalishlar",
+    "subheading": "Har bir murojaat klinik ehtiyoj, safarga tayyorlik va qulay tilga koʻra akkreditatsiyadan oʻtgan shifoxona mutaxassislariga yoʻnaltiriladi.",
+    "backToAll": "Barcha yoʻnalishlar",
+    "requestTitle": "{specialty} boʻyicha xulosa soʻrash",
+    "items": {
+      "cardiology": {
+        "name": "Kardiologiya va yurak jarrohligi",
+        "summary": "Shuntlash amaliyoti, klapan almashtirish va tiklash, intervension kardiologiya hamda kattalar va bolalar yurak tekshiruvi.",
+        "detail": "Koordinatorlar murojaatingizdan soʻng exokardiografiya, angiografiya va tahlillarni bevosita soʻrab olib, jarrohlik yoki kateter usuli va tiklanish muddatini aniqlashga yordam beradi."
+      },
+      "oncology": {
+        "name": "Onkologiya va onkojarrohlik",
+        "summary": "Koʻp tarmoqli konsilium, jarrohlik davolash, nur terapiyasi va tizimli onkologiya muolajalarini muvofiqlashtirish.",
+        "detail": "Gistologiya, biopsiya va PET-KT natijalarini xavfsiz yuborib, safardan oldin tuzilgan xulosa va bosqichma-bosqich smeta oling."
+      },
+      "orthopedics": {
+        "name": "Ortopediya va boʻgʻim protezlash",
+        "summary": "Tizza va chanoq-son boʻgʻimini almashtirish, paylarni tiklash, revizion operatsiyalar va reabilitatsiya.",
+        "detail": "Shifoxonaga yotqizish, shifoxona yaqinida qulay tiklanish mehmonxonasi va qaytishdan oldingi fizioterapiya rejasini birga tashkil qilamiz."
+      },
+      "neurosurgery": {
+        "name": "Neyroxirurgiya va umurtqa pogʻonasi",
+        "summary": "Minimal invaziv umurtqa operatsiyalari, bosh miya jarrohligi boʻyicha baholash, nevrologik ikkinchi fikr va tiklanish.",
+        "detail": "Yaqinda olingan MRT va KT tasvirlari shifokorlarga amaliyot turini, yotish muddatini va parvozga ruxsat vaqtini aniqlash imkonini beradi."
+      },
+      "transplant": {
+        "name": "Organ va suyak iligi transplantatsiyasi",
+        "summary": "Hindistonda jigar, buyrak va suyak iligi transplantatsiyasi dasturlarini baholash va qonuniy hujjatlarda koʻmak.",
+        "detail": "Transplantatsiya jarayonlari Hindistonning THOTA qonuniy talablariga muvofiq olib boriladi. Koordinatorlar donor hujjatlari va koʻrik bosqichlarini aniq tushuntirib beradi."
+      },
+      "ivf": {
+        "name": "EKO (IVF) va reproduktiv tibbiyot",
+        "summary": "Bepushtlikni baholash, yordamchi reproduktiv dasturlar va maxfiy xalqaro qabul jadvali.",
+        "detail": "Safar oldidan gormon tahlillari va sikl muddatlari masofadan muvofiqlashtirilib, safar vaqti qisqartiriladi."
+      },
+      "general": {
+        "name": "Umumiy jarrohlik va koʻp tarmoqli yordam",
+        "summary": "Ikkinchi tibbiy fikr, laparoskopik amaliyotlar, urologiya, gastroenterologiya va kompleks diagnostika.",
+        "detail": "Qaysi boʻlim mosligini bilmasangiz, shikoyatlaringizni yozib qoldiring — biz sizni toʻgʻri mutaxassisga yoʻnaltiramiz."
+      }
+    }
+  },
+  "hospitals": {
+    "metaTitle": "Hamkor shifoxonalar — Afzal Healthcare",
+    "metaDescription": "Afzal Healthcare orqali Hindistonda muvofiqlashtiriladigan akkreditatsiyadan oʻtgan hamkor shifoxonalar va mutaxassislar.",
+    "heading": "Akkreditatsiyadan oʻtgan hamkor shifoxonalar",
+    "subheading": "Klinik yordam tashxisingiz, shahar va tiklanish sharoitlariga mos mustaqil akkreditatsiyadan oʻtgan shifoxonalar tomonidan koʻrsatiladi.",
+    "liveBadge": "MedRoute katalogi bilan jonli sinxronizatsiya",
+    "doctorsHeading": "Mutaxassis shifokorlar",
+    "languagesLabel": "Tillar",
+    "emptyTitle": "Sizning holatingizga mos shifoxona tanlash",
+    "emptyBody": "Yoʻnalishingiz va byudjetingizga mos Hindistondagi JCI va NABH sertifikatli shifoxonalar roʻyxatini olish uchun murojaat qoldiring.",
+    "emptyCta": "Shifoxona variantlarini soʻrash",
+    "viewWebsite": "Shifoxona sayti"
+  },
+  "howItWorks": {
+    "metaTitle": "Qanday ishlaydi — Afzal Healthcare",
+    "metaDescription": "Dastlabki murojaat va smetadan tortib viza yordami, tiklanish va parvozga ruxsatgacha boʻlgan bosqichma-bosqich jarayon.",
+    "heading": "Murojaatdan uyga xavfsiz qaytishgacha",
+    "subheading": "Afzal Healthcare muvofiqlashtirish tizimidagi yagona va shaffof jarayon.",
+    "steps": [
+      {
+        "title": "Hujjatlarsiz murojaat yuboring",
+        "desc": "Ingliz, oʻzbek yoki rus tilida aloqa maʼlumotlari va holatingizni qisqacha yuboring. Hozircha pasport talab etilmaydi."
+      },
+      {
+        "title": "Koordinator saralashi va shifokor koʻrigi",
+        "desc": "Murojaatingizga kuzatuv raqami beriladi va koordinator kerakli tahlillarni xavfsiz yuborish tartibini tushuntiradi."
+      },
+      {
+        "title": "Batafsil smeta va viza taklifnomasi",
+        "desc": "Mutaxassis koʻrib chiqqach, batafsil narx smetasi va tibbiy viza uchun rasmiy taklifnoma (VIL) tayyorlanadi."
+      },
+      {
+        "title": "Kutib olish, davolanish va tiklanish",
+        "desc": "Aeroport transferi, shifoxonaga yotqizish, yaqin mehmonxonada tiklanish va majburiy Form 'C' roʻyxatga olish tashkil etiladi."
+      },
+      {
+        "title": "Parvozga ruxsat va kuzatuv",
+        "desc": "Joʻnashdan oldin shifokor Fit-to-Fly ruxsatnomasini beradi, soʻngra 7-, 30- va 90-kunlarda masofaviy hol-ahvol soʻraladi."
+      }
+    ],
+    "ctaHeading": "Bepul tibbiy murojaat bilan boshlang",
+    "ctaBody": "Yuborish bilan darhol kuzatuv raqamingizni olasiz.",
+    "ctaButton": "Bepul smeta olish"
+  },
+  "partners": {
+    "metaTitle": "Hamkorlar va shifokorlar uchun — Afzal Healthcare",
+    "metaDescription": "Xalqaro bemorlarni Hindistondagi akkreditatsiyadan oʻtgan shifoxonalarga yoʻnaltirish uchun Afzal Healthcare bilan hamkorlik qiling.",
+    "heading": "Hamkor agentliklar va yoʻnaltiruvchi shifokorlar uchun",
+    "subheading": "Klinikalar, tibbiy agentliklar, vazirliklar va sugʻurta kompaniyalari bemorlarni aniq bogʻlash va shaffof kuzatuv bilan yoʻnaltirishi mumkin.",
+    "point1Title": "Aniq hamkor kodi",
+    "point1Desc": "Har bir hamkor oʻzining noyob hamkor kodini (?ref=) oladi va veb-murojaatlar avtomatik ravishda sizning tashkilotingizga bogʻlanadi.",
+    "point2Title": "Yagona koordinatorlar boʻlimi",
+    "point2Desc": "Tuzilgan smetalar, viza taklifnomalari (VIL), tiklanish mehmonxonasi va aniq chiqarish xulosalari.",
+    "point3Title": "Koʻp tilli bemor yordami",
+    "point3Desc": "Koordinatorlar bemor va yaqinlari bilan ingliz, oʻzbek va rus tillarida muloqot qiladi.",
+    "formTitle": "Hamkorlikni muhokama qilish",
+    "formSubtitle": "Klinika, agentlik yoki hududingiz haqida qisqacha yozing. Mavjud boʻlsa, hamkor kodingizni kiriting."
+  },
+  "contact": {
+    "metaTitle": "Koordinatorlar bilan aloqa — Afzal Healthcare",
+    "metaDescription": "Afzal Healthcare xalqaro bemorlar boʻlimi bilan shakl, elektron pochta yoki WhatsApp orqali bogʻlaning.",
+    "heading": "Koordinatorlar boʻlimi bilan aloqa",
+    "subheading": "Qayta qoʻngʻiroq soʻrovi qoldiring yoki jamoamizga toʻgʻridan-toʻgʻri yozing.",
+    "emailLabel": "Elektron pochta",
+    "phoneLabel": "Telefon",
+    "whatsappLabel": "WhatsApp",
+    "whatsappCta": "WhatsApp orqali yozish",
+    "deskNote": "Kuzatuv raqamingiz bormi? Email yoki WhatsApp orqali yuboring — koordinatorimiz ishingizni darhol topadi.",
+    "formTitle": "Qayta qoʻngʻiroq soʻrash"
+  },
+  "estimate": {
+    "metaTitle": "Bepul tibbiy xulosa va smeta — Afzal Healthcare",
+    "metaDescription": "Mutaxassis variantlari va batafsil davolanish smetasini olish uchun soʻrov qoldiring. Pasport yoki hisob shart emas.",
+    "heading": "Bepul tibbiy xulosa va smeta",
+    "subheading": "Taxminan 60 soniya vaqt oladi. Mutaxassis koʻrigini boshlash uchun pasport yoki hisob kerak emas."
+  },
+  "inquiryForm": {
+    "fullNameLabel": "Bemorning toʻliq ismi",
+    "fullNamePlaceholder": "Aziza Karimova",
+    "phoneLabel": "WhatsApp / Telefon raqami",
+    "phonePlaceholder": "90 123 4567",
+    "dialCodeLabel": "Davlat kodi",
+    "emailLabel": "Elektron pochta",
+    "emailPlaceholder": "patient@example.com",
+    "countryLabel": "Yashash davlati / Fuqarolik",
+    "countryPlaceholder": "Oʻzbekiston, Qozogʻiston",
+    "specialtyLabel": "Tibbiy yoʻnalish",
+    "specialtyPlaceholder": "Yoʻnalishni tanlang...",
+    "notesLabel": "Kasallik haqida qisqacha maʼlumot yoki savollar",
+    "notesPlaceholder": "Tashxis, shikoyatlar yoki kerakli muolajani qisqacha yozing...",
+    "optionalHeading": "Qoʻshimcha tafsilotlar",
+    "optionalTag": "Ixtiyoriy",
+    "languageLabel": "Koordinator bilan muloqot tili",
+    "travelWindowLabel": "Rejalashtirilgan safar muddati",
+    "travelWindowPlaceholder": "Muddatni tanlang...",
+    "budgetLabel": "Moʻljallangan byudjet (USD)",
+    "budgetPlaceholder": "5000",
+    "urgencyLabel": "Shoshilinchlik darajasi",
+    "hasReportsLabel": "Tekshiruv natijalari / yaqinda olingan tasvirlar tayyor",
+    "passportReadyLabel": "Safar uchun amal qiluvchi pasport tayyor",
+    "submitButton": "Bepul soʻrov yuborish",
+    "partnerFullNameLabel": "Aloqa shaxsi / Tashkilot nomi",
+    "partnerFullNamePlaceholder": "Dr. Timur Rahimov — Toshkent Med",
+    "partnerCountryLabel": "Davlat / Hudud",
+    "partnerCountryPlaceholder": "Oʻzbekiston, Qozogʻiston, BAA",
+    "partnerNotesLabel": "Klinika, agentlik yoki hamkorlik haqida",
+    "partnerNotesPlaceholder": "Tashkilotingiz, yoʻnalishingiz yoki mavjud hamkor kodingiz haqida qisqacha yozing...",
+    "partnerSubmitButton": "Hamkorlik soʻrovini yuborish",
+    "submitting": "Yuborilmoqda...",
+    "confidentialNote": "Shifrlangan yuborish · Toʻgʻridan-toʻgʻri Afzal Healthcare koordinatorlariga",
+    "receiptTitle": "Soʻrovingiz qabul qilindi",
+    "receiptSubtitle": "Murojaatingiz muvofiqlashtirish CRM tizimida roʻyxatga olindi.",
+    "refLabel": "Murojaat raqami",
+    "slaLabel": "Moʻljallangan javob vaqti",
+    "slaMinutes": "{count} daqiqa",
+    "slaHours": "{count} soat",
+    "receiptBody": "Murojaat raqamingizni saqlang: {ref}. Koordinatorimiz {sla} ichida bogʻlanib, kerakli tahlillar va keyingi qadamlarni tushuntiradi.",
+    "contactDeskCta": "Koordinatorlar bilan bogʻlanish",
+    "whatsappCta": "WhatsApp orqali davom etish",
+    "submitAnother": "Yana soʻrov yuborish",
+    "errorFallback": "Soʻrovni yuborib boʻlmadi. Iltimos, qayta urinib koʻring.",
+    "networkError": "Tarmoq xatoligi. Internet aloqasini tekshirib, qayta urinib koʻring.",
+    "turnstileError": "Yuborishdan oldin xavfsizlik tekshiruvidan oʻting.",
+    "urgency": {
+      "ROUTINE": "Oddiy",
+      "SEMI_URGENT": "Tezkor",
+      "URGENT": "Shoshilinch"
+    },
+    "travelWindows": {
+      "IMMEDIATE_7D": "7 kun ichida",
+      "WITHIN_30D": "30 kun ichida",
+      "WITHIN_90D": "90 kun ichida",
+      "EXPLORING": "Variantlarni oʻrganayapman"
+    }
+  },
+  "legal": {
+    "termsMetaTitle": "Foydalanish shartlari — Afzal Healthcare",
+    "termsMetaDesc": "Afzal Healthcare tibbiy safar muvofiqlashtirish xizmatlari shartlari.",
+    "termsTitle": "Foydalanish shartlari",
+    "termsIntro": "Afzal Healthcare (MediRoute India) faqat xalqaro tibbiy safar muvofiqlashtiruvchisi sifatida ishlaydi. Barcha klinik va mehmonxona xizmatlari mustaqil JCI/NABH akkreditatsiyasiga ega shifoxonalar va hamkor mehmonxonalar tomonidan koʻrsatiladi.",
+    "termsPoints": [
+      "Dastlabki murojaat bosqichida beriladigan smetalar maʼlumot beruvchi xarakterga ega va shifokor koʻrigidan keyin aniqlashtiriladi.",
+      "Tibbiy viza taklifnomalari (VIL) toʻliq pasport hujjatlari va qonuniy talablar bajarilganda davolovchi shifoxona tomonidan beriladi.",
+      "Bemor har qanday tavsiya etilgan shifoxona, shifokor yoki davolash rejasini erkin tanlash yoki rad etish huquqiga ega."
+    ],
+    "privacyMetaTitle": "Maxfiylik siyosati — Afzal Healthcare",
+    "privacyMetaDesc": "Afzal Healthcare murojaat maʼlumotlari, pasport va tibbiy hujjatlarni qanday himoya qiladi.",
+    "privacyTitle": "Maxfiylik siyosati",
+    "privacyIntro": "Biz faqat mutaxassis koʻrigi va safar yordamini tashkil qilish uchun siz ixtiyoriy yuborgan aloqa va tibbiy xulosa maʼlumotlarini yigʻamiz.",
+    "privacyPoints": [
+      "Ushbu saytdan yuborilgan murojaatlar HTTPS orqali toʻgʻridan-toʻgʻri Afzal Healthcare CRM tizimiga koordinator biriktirish uchun uzatiladi.",
+      "Tekshiruv natijalari va pasport raqamlari ushbu ochiq saytda yigʻilmaydi; koordinator saralashdan soʻng xavfsiz yuborish yoʻlini beradi.",
+      "Shaxsiy yoki tibbiy murojaat maʼlumotlari uchinchi tomon reklama beruvchilarga sotilmaydi."
+    ],
+    "deskLegalNote": "Murojaat maʼlumotlaringiz boʻyicha savollaringiz boʻlsa, koordinatorlar boʻlimiga email orqali yozing."
+  }
+}
