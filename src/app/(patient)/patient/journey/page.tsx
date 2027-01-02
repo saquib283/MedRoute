@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { JourneyTimeline, type JourneyTabId } from '@/components/patient/JourneyTimeline';
+import { VisaAndTravelConciergeCard } from '@/components/clinical/VisaAndTravelConciergeCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -64,6 +65,12 @@ export default function PatientJourneyPage() {
     fetch('/api/v1/patient/journey')
       .then(r => r.json())
       .then(d => {
+        if (typeof window !== 'undefined') {
+          const urlTab = new URLSearchParams(window.location.search).get('tab');
+          if (urlTab && ['timeline', 'treatment', 'travel', 'billing', 'discharge'].includes(urlTab)) {
+            setActiveTab(urlTab as JourneyTabId);
+          }
+        }
         if (d.success && Array.isArray(d.data?.cases)) {
           setCases(d.data.cases);
           if (d.data.cases.length > 0) setActiveCase(d.data.cases[0]);
@@ -513,7 +520,29 @@ export default function PatientJourneyPage() {
 
         {activeTab === 'travel' && (
           <TabPanel>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-6">
+              <VisaAndTravelConciergeCard
+                caseId={activeCase.id}
+                passportExpiry={activeCase.patientPassportExpiry}
+                travelLogistics={activeCase.travelLogistics}
+                role="PATIENT"
+                onSaved={() => {
+                  fetch('/api/v1/patient/journey')
+                    .then((r) => r.json())
+                    .then((d) => {
+                      if (d.success && Array.isArray(d.data?.cases)) {
+                        setCases(d.data.cases);
+                        const refreshed =
+                          d.data.cases.find((c: JourneyCase) => c.id === activeCase?.id) ||
+                          d.data.cases[0] ||
+                          null;
+                        setActiveCase(refreshed);
+                      }
+                    })
+                    .catch(() => {});
+                }}
+              />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Visa */}
               <div className="space-y-4">
                 <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
@@ -609,6 +638,31 @@ export default function PatientJourneyPage() {
                           </span>
                         )}
                       </div>
+                      {(tr.vehicleType || tr.passengerCount || tr.specialRequests || tr.appointment) && (
+                        <div className="mt-2.5 pt-2.5 border-t border-surface-100 flex flex-wrap gap-2 text-xs text-surface-600">
+                          {tr.vehicleType && (
+                            <span className="px-2 py-0.5 rounded bg-surface-100 text-surface-700">
+                              {tr.vehicleType}
+                            </span>
+                          )}
+                          {tr.passengerCount > 0 && (
+                            <span className="px-2 py-0.5 rounded bg-surface-100 text-surface-700 tabular-nums">
+                              {tr.passengerCount} pax
+                            </span>
+                          )}
+                          {tr.appointment && (
+                            <span className="px-2 py-0.5 rounded bg-primary-50 text-primary-700">
+                              {localizeEnumLabel(tr.appointment.appointmentType, tEnums, 'label')}
+                              {tr.appointment.hospital?.name ? ` · ${tr.appointment.hospital.name}` : ''}
+                            </span>
+                          )}
+                          {tr.specialRequests && (
+                            <span className="px-2 py-0.5 rounded bg-warning-50 text-warning-800">
+                              {tr.specialRequests}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </Card>
                   ))
                 )}
@@ -649,6 +703,7 @@ export default function PatientJourneyPage() {
                     ))}
                   </div>
                 )}
+              </div>
               </div>
             </div>
           </TabPanel>

@@ -97,6 +97,8 @@ export async function PATCH(
       status: body.status,
       decisionBranch: body.decisionBranch,
       doctorNotes: body.doctorNotes,
+      scheduledDate: body.scheduledDate,
+      timeSlot: body.timeSlot,
       actor: {
         userId: authUser.userId,
         role: authUser.role,

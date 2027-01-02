@@ -6,6 +6,8 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +29,8 @@ import {
 } from '@/components/ui/Table';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
-import { Car, Plus } from 'lucide-react';
+import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
+import { Car, Plus, Search } from 'lucide-react';
 
 type TransferType =
   | 'AIRPORT_PICKUP'
@@ -36,9 +39,20 @@ type TransferType =
   | 'HOTEL_TRANSFER';
 type TransferStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
+interface TransferAppointmentRef {
+  id: string;
+  appointmentType: string;
+  scheduledAt: string;
+  status?: string;
+  hospital?: { name: string } | null;
+  doctor?: { fullName: string } | null;
+}
+
 interface TransferRecord {
   id: string;
   caseId: string;
+  appointmentId?: string | null;
+  appointment?: TransferAppointmentRef | null;
   transferType: TransferType;
   scheduledAt: string;
   pickupLocation: string;
@@ -88,6 +102,9 @@ const TRANSFER_STATUSES: TransferStatus[] = [
 
 export default function ManagerTransfersPage() {
   const locale = useLocale();
+  const pathname = usePathname();
+  const isAdminView = pathname.startsWith('/admin');
+  const caseBaseHref = isAdminView ? '/admin/cases' : '/manager/cases';
   const t = useTranslations('portals.manager.transfers');
   const tEnums = useTranslations('enums');
   const tErrors = useTranslations('errors');
@@ -97,9 +114,12 @@ export default function ManagerTransfersPage() {
 
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [cases, setCases] = useState<CaseSummary[]>([]);
+  const [appointments, setAppointments] = useState<Array<TransferAppointmentRef & { caseId: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | TransferStatus>('ALL');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | TransferType>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<TransferRecord | null>(null);
@@ -107,6 +127,7 @@ export default function ManagerTransfersPage() {
 
   // Create form state
   const [caseId, setCaseId] = useState('');
+  const [appointmentId, setAppointmentId] = useState('');
   const [transferType, setTransferType] = useState<TransferType>('AIRPORT_PICKUP');
   const [scheduledAt, setScheduledAt] = useState('');
   const [pickupLocation, setPickupLocation] = useState('');
@@ -121,6 +142,7 @@ export default function ManagerTransfersPage() {
 
   // Edit form state
   const [editStatus, setEditStatus] = useState<TransferStatus>('SCHEDULED');
+  const [editAppointmentId, setEditAppointmentId] = useState('');
   const [editVehicleType, setEditVehicleType] = useState('');
   const [editPassengerCount, setEditPassengerCount] = useState('1');
   const [editDriverName, setEditDriverName] = useState('');
@@ -134,9 +156,10 @@ export default function ManagerTransfersPage() {
     setLoadError(null);
     setLoading(true);
     try {
-      const [transfersRes, casesRes] = await Promise.all([
+      const [transfersRes, casesRes, apptsRes] = await Promise.all([
         fetch('/api/v1/manager/transfers'),
         fetch('/api/v1/manager/cases'),
+        fetch('/api/v1/manager/appointments?limit=100'),
       ]);
       const transfersData = await transfersRes.json().catch(() => null);
       if (!transfersRes.ok || !transfersData?.success) {
@@ -151,7 +174,34 @@ export default function ManagerTransfersPage() {
           (c: CaseSummary) => c.status !== 'CLOSED'
         );
         setCases(openCases);
-        setCaseId((prev) => prev || openCases[0]?.id || '');
+        if (typeof window !== 'undefined') {
+          const sp = new URLSearchParams(window.location.search);
+          const qCase = sp.get('caseId');
+          const qAppt = sp.get('appointmentId');
+          const qType = sp.get('transferType');
+          if (qCase && openCases.some((c) => c.id === qCase)) {
+            setCaseId(qCase);
+            if (qAppt) setAppointmentId(qAppt);
+            if (qType && TRANSFER_TYPES.includes(qType as TransferType)) {
+              setTransferType(qType as TransferType);
+              setCreateOpen(true);
+            }
+          } else {
+            setCaseId((prev) => prev || openCases[0]?.id || '');
+          }
+        } else {
+          setCaseId((prev) => prev || openCases[0]?.id || '');
+        }
+      }
+
+      if (apptsRes.ok) {
+        const apptsData = await apptsRes.json().catch(() => null);
+        const list = Array.isArray(apptsData?.appointments)
+          ? apptsData.appointments
+          : Array.isArray(apptsData?.data?.appointments)
+          ? apptsData.data.appointments
+          : [];
+        setAppointments(list);
       }
     } catch (err) {
       console.error('Failed to load transfers:', err);
@@ -169,9 +219,34 @@ export default function ManagerTransfersPage() {
   }, [loadData]);
 
   const filteredTransfers = useMemo(() => {
-    if (statusFilter === 'ALL') return transfers;
-    return transfers.filter((item) => item.status === statusFilter);
-  }, [transfers, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return transfers.filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (typeFilter !== 'ALL' && item.transferType !== typeFilter) return false;
+      if (q) {
+        const haystack = [
+          item.case.patient.user.fullName,
+          item.caseId,
+          item.pickupLocation,
+          item.dropLocation,
+          item.driverName || '',
+          item.vehicleType || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [transfers, statusFilter, typeFilter, searchQuery]);
+
+  const caseAppointments = useMemo(
+    () =>
+      appointments.filter(
+        (a) => a.caseId === caseId && a.status !== 'CANCELLED'
+      ),
+    [appointments, caseId]
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,13 +263,15 @@ export default function ManagerTransfersPage() {
         return;
       }
       const parsedPassengers = Math.max(1, parseInt(passengerCount, 10) || 1);
+      const scheduledIso = parseIstDateTimeInputToIso(scheduledAt) ?? scheduledAt;
       const res = await fetch('/api/v1/manager/transfers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           caseId,
+          appointmentId: appointmentId || undefined,
           transferType,
-          scheduledAt,
+          scheduledAt: scheduledIso,
           pickupLocation: pickupLocation.trim(),
           dropLocation: dropLocation.trim(),
           vehicleType: vehicleType.trim() || undefined,
@@ -213,6 +290,7 @@ export default function ManagerTransfersPage() {
       }
       toast.success(t('createSuccess'));
       setCreateOpen(false);
+      setAppointmentId('');
       setPickupLocation('');
       setDropLocation('');
       setVehicleType('');
@@ -234,6 +312,7 @@ export default function ManagerTransfersPage() {
   const openEditModal = (transfer: TransferRecord) => {
     setEditingTransfer(transfer);
     setEditStatus(transfer.status);
+    setEditAppointmentId(transfer.appointmentId || '');
     setEditVehicleType(transfer.vehicleType || '');
     setEditPassengerCount(String(transfer.passengerCount || 1));
     setEditDriverName(transfer.driverName || '');
@@ -275,6 +354,7 @@ export default function ManagerTransfersPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: editStatus,
+          appointmentId: editAppointmentId || null,
           vehicleType: editVehicleType.trim() || null,
           passengerCount: parsedPassengers,
           driverName: editDriverName.trim() || null,
@@ -336,22 +416,52 @@ export default function ManagerTransfersPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('filterAria')}>
-        {(['ALL', ...TRANSFER_STATUSES] as const).map((st) => (
-          <button
-            key={st}
-            type="button"
-            aria-pressed={statusFilter === st}
-            onClick={() => setStatusFilter(st)}
-            className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
-              statusFilter === st
-                ? 'bg-surface-900 text-white border-surface-900'
-                : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-400'
-            }`}
-          >
-            {st === 'ALL' ? t('allStatuses') : localizeEnumLabel(st, tEnums, 'status')}
-          </button>
-        ))}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('filterAria')}>
+          {(['ALL', ...TRANSFER_STATUSES] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              aria-pressed={statusFilter === st}
+              onClick={() => setStatusFilter(st)}
+              className={`min-h-11 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border ${
+                statusFilter === st
+                  ? 'bg-surface-900 text-white border-surface-900'
+                  : 'bg-white text-surface-700 hover:bg-surface-50 border-surface-400'
+              }`}
+            >
+              {st === 'ALL' ? t('allStatuses') : localizeEnumLabel(st, tEnums, 'status')}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[200px]">
+            <Search className="w-4 h-4 text-surface-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search patient, route, driver…"
+              aria-label="Search transfers"
+              className="w-full min-h-11 ps-9 pe-3 rounded-md border border-surface-400 bg-white text-xs text-surface-900 placeholder:text-surface-500 focus:outline-none focus:border-primary-600"
+            />
+          </div>
+          <div className="min-w-[180px]">
+            <Select
+              ariaLabel="Filter by transfer type"
+              value={typeFilter}
+              onChange={(val) => setTypeFilter(val as 'ALL' | TransferType)}
+              options={[
+                { value: 'ALL', label: 'All transfer types' },
+                ...TRANSFER_TYPES.map((type) => ({
+                  value: type,
+                  label: localizeEnumLabel(type, tEnums, 'label'),
+                })),
+              ]}
+            />
+          </div>
+        </div>
       </div>
 
       <Card padding="none" className="overflow-hidden">
@@ -385,9 +495,12 @@ export default function ManagerTransfersPage() {
                 <TableRow key={tr.id}>
                   <TableCell dataLabel={t('colPatient')}>
                     <div className="space-y-0.5 min-w-0">
-                      <p className="text-sm font-semibold text-surface-900 truncate">
+                      <Link
+                        href={`${caseBaseHref}/${tr.caseId}?tab=visa_travel`}
+                        className="text-sm font-semibold text-primary-700 hover:underline truncate block"
+                      >
                         {tr.case.patient.user.fullName}
-                      </p>
+                      </Link>
                       <p className="text-xs font-mono text-surface-500">
                         {tr.caseId.slice(-8)}
                       </p>
@@ -407,6 +520,11 @@ export default function ManagerTransfersPage() {
                     <div className="space-y-0.5 min-w-0 text-xs">
                       <p className="text-surface-900 font-medium truncate">{tr.pickupLocation}</p>
                       <p className="text-surface-500 truncate">{tr.dropLocation}</p>
+                      {tr.appointment && (
+                        <p className="text-primary-700 font-medium truncate max-w-[220px]">
+                          Linked: {localizeEnumLabel(tr.appointment.appointmentType, tEnums, 'label')}
+                        </p>
+                      )}
                       {tr.specialRequests && (
                         <p className="text-primary-700 truncate max-w-[220px]" title={tr.specialRequests}>
                           {tr.specialRequests}
@@ -483,12 +601,29 @@ export default function ManagerTransfersPage() {
             required
             searchable
             value={caseId}
-            onChange={setCaseId}
+            onChange={(val) => {
+              setCaseId(val);
+              setAppointmentId('');
+            }}
             options={cases.map((c) => ({
               value: c.id,
               label: `${c.patient.user.fullName} · ${c.id.slice(-8)}`,
             }))}
           />
+          {caseAppointments.length > 0 && (
+            <Select
+              label="Linked Appointment (Optional)"
+              value={appointmentId}
+              onChange={setAppointmentId}
+              options={[
+                { value: '', label: 'None (standalone transfer)' },
+                ...caseAppointments.map((a) => ({
+                  value: a.id,
+                  label: `${localizeEnumLabel(a.appointmentType, tEnums, 'label')} · ${formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}`,
+                })),
+              ]}
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Select
               label={t('typeLabel')}
@@ -618,6 +753,26 @@ export default function ManagerTransfersPage() {
               label: localizeEnumLabel(st, tEnums, 'status'),
             }))}
           />
+          {editingTransfer && (
+            <Select
+              label="Linked Appointment (Optional)"
+              value={editAppointmentId}
+              onChange={setEditAppointmentId}
+              options={[
+                { value: '', label: 'None (standalone transfer)' },
+                ...appointments
+                  .filter(
+                    (a) =>
+                      a.caseId === editingTransfer.caseId &&
+                      (a.status !== 'CANCELLED' || a.id === editingTransfer.appointmentId)
+                  )
+                  .map((a) => ({
+                    value: a.id,
+                    label: `${localizeEnumLabel(a.appointmentType, tEnums, 'label')} · ${formatLocalizedDate(a.scheduledAt, locale, 'dateTime')}`,
+                  })),
+              ]}
+            />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Input
               label={t('vehicleLabel')}

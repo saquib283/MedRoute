@@ -1600,5 +1600,63 @@
       "slaFilterAria": "Filter by response time status",
       "ownerFilterAria": "Filter by assigned coordinator"
     }
+  },
+  "reminders": {
+    "title": "Follow-Up Due-Date Reminders",
+    "subtitle": "Overdue and upcoming post-return check-ins across appointments and recovery milestones.",
+    "refresh": "Refresh",
+    "sendSweep": "Send In-App Reminders",
+    "overdue": "Overdue",
+    "dueToday": "Due Today",
+    "upcoming": "Upcoming (14d)",
+    "loading": "Loading due follow-ups…",
+    "empty": "No follow-up check-ins are overdue or due in the next 14 days.",
+    "remindedCount": "Reminded {count}x",
+    "whatsappRemind": "WhatsApp Remind",
+    "openCase": "Open Case",
+    "dispatchSuccessTitle": "Reminders sent",
+    "dispatchSuccessBody": "{sent} in-app reminder(s) sent ({skipped} skipped inside 24h cooldown).",
+    "dispatchErrorTitle": "Could not send reminders",
+    "dispatchErrorBody": "Please try again in a moment.",
+    "channelNotice": "In-app alerts are active immediately. WhatsApp uses one-click pre-filled messages until WhatsApp Business API credentials are attached; email dispatch queues locally until SMTP is connected."
+  },
+  "testimonials": {
+    "staffTitle": "Discharge Testimonials",
+    "staffSubtitle": "Review patient stories captured at discharge. Only approved stories with explicit consent appear publicly.",
+    "kpiPending": "Pending Review",
+    "kpiApproved": "Approved",
+    "kpiConsented": "Publicly Consented",
+    "kpiRejected": "Not Published",
+    "filters": {
+      "ALL": "All",
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "loading": "Loading patient stories…",
+    "loadError": "Could not load testimonials.",
+    "reviewError": "Could not update testimonial status.",
+    "reviewSuccess": "Testimonial updated",
+    "approvedMsg": "Story marked as approved.",
+    "rejectedMsg": "Story marked as not published.",
+    "emptyTitle": "No testimonials in this view",
+    "emptyDesc": "Patient stories submitted after discharge will appear here for review.",
+    "consentYes": "Publish Consent",
+    "consentNo": "Internal Only",
+    "generalCare": "Partner Hospital",
+    "openCase": "Open Case",
+    "approveBtn": "Approve",
+    "rejectBtn": "Reject",
+    "internalPatientLabel": "Internal patient record",
+    "statuses": {
+      "PENDING": "Pending Review",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "confirmApproveTitle": "Approve Patient Testimonial?",
+    "confirmApprovePublicDesc": "This patient gave explicit consent. Approving publishes only their display name, country, rating, story, and hospital name on the public endpoint.",
+    "confirmApprovePrivateDesc": "This patient kept consent unchecked, so approving will keep it internal and NOT publish it publicly.",
+    "confirmRejectTitle": "Reject Testimonial?",
+    "confirmRejectDesc": "This story will be marked as rejected and excluded from public display."
   }
 }

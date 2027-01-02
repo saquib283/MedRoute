@@ -317,7 +317,9 @@
       "analytics": "Tahlil va daromad",
       "billing": "Hisoblar va komissiyalar",
       "compliance": "Qonuniy talablar",
-      "settings": "Tizim sozlamalari"
+      "settings": "Tizim sozlamalari",
+      "testimonials": "Bemor hikoyalari",
+      "transfers": "Aeroport va transferlar"
     },
     "breadcrumbs": {
       "clinicalPathway": "Davolash rejasi",

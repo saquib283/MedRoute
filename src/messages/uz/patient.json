@@ -30,7 +30,9 @@
     "myCareAccount": "Shaxsiy kabinet",
     "viewHealthProfile": "Tibbiy profilni koʻrish",
     "bookConsultation": "Konsultatsiyaga yozilish",
-    "bookShort": "Yozilish"
+    "bookShort": "Yozilish",
+    "testimonials": "Tajribangiz bilan boʻlishing",
+    "testimonialsShort": "Fikrlar"
   },
   "dashboard": {
     "welcomeBack": "Xush kelibsiz, {name}",
@@ -1244,6 +1246,58 @@
     "ePHI": {
       "term": "Maxfiy tibbiy maʼlumotlar",
       "plain": "Tibbiy xulosalaringiz, retseptlaringiz va pasport maʼlumotlaringiz — faqat davolovchi jamoangiz koʻra oladigan himoyalangan holda saqlanadi."
+    }
+  },
+  "dailyPlan": {
+    "title": "Kunlik parvarish rejasi",
+    "subtitle": "Jamoangiz yangilab boradigan tahlillar, qabul, amaliyot va tiklanish bosqichlari.",
+    "viewFullJourney": "Toʻliq jarayonni koʻrish",
+    "allCompleted": "Rejalashtirilgan barcha bosqichlar bajarildi.",
+    "todayHeading": "Bugun rejalashtirilgan",
+    "unscheduledTask": "Keyingi bosqich (sana aniqlanadi)",
+    "ownerLabel": "Masʼul",
+    "categories": {
+      "PRE_OP": "Tayyorgarlik",
+      "TREATMENT": "Davolanish",
+      "POST_OP": "Tiklanish",
+      "DISCHARGE": "Chiqish",
+      "REHAB": "Kuzatuv"
+    }
+  },
+  "testimonials": {
+    "title": "Chiqishdan keyingi fikr va hikoya",
+    "subtitle": "Davolanish tajribangizni ulashing va uni saytda eʼlon qilishga rozilik berishni tanlang.",
+    "loading": "Forma yuklanmoqda…",
+    "loadError": "Fikr formasini yuklab boʻlmadi.",
+    "submitError": "Fikrni yuborib boʻlmadi.",
+    "submitSuccessTitle": "Fikringiz uchun rahmat",
+    "submitSuccessBody": "Fikringiz saqlandi va koʻrib chiqish uchun jamoaga yuborildi.",
+    "notEligibleTitle": "Davolanish yakunlanish bosqichida ochiladi",
+    "notEligibleDesc": "Ishingiz tiklanish yoki chiqish bosqichiga oʻtganda shu yerda fikr qoldirishingiz mumkin.",
+    "allSubmittedTitle": "Rahmat — fikringiz qabul qilindi",
+    "allSubmittedDesc": "Yuborilgan hikoyangiz quyida koʻrinadi. Tasdiqlangan fikrni bevosita oʻzgartirib boʻlmaydi.",
+    "caseLabel": "Davolanish ishi",
+    "careCase": "Tibbiy ish",
+    "ratingLabel": "Umumiy baho",
+    "starAria": "5 yulduzdan {count}",
+    "displayNameLabel": "Ommaga koʻrinadigan ism",
+    "displayNamePlaceholder": "Masalan, Dilshod R.",
+    "countryLabel": "Mamlakat",
+    "countryPlaceholder": "Masalan, Oʻzbekiston",
+    "headlineLabel": "Qisqa sarlavha",
+    "headlinePlaceholder": "Masalan, Yuqori darajadagi yurak parvarishi",
+    "storyLabel": "Sizning hikoyangiz",
+    "storyPlaceholder": "Safar, shifoxona va koordinator yordami qanday kechganini yozing…",
+    "consentTitle": "Ushbu hikoyani Afzal Healthcare saytida eʼlon qilishga roziman",
+    "consentDesc": "Faqat ism, mamlakat, baho, sarlavha, hikoya va shifoxona nomi koʻrsatiladi. Email, telefon, pasport va tibbiy hujjatlar maxfiy qoladi.",
+    "submitBtn": "Fikrni yuborish",
+    "historyTitle": "Yuborilgan fikrlaringiz",
+    "publicStory": "Ommaviy eʼlon qilishga rozilik berilgan",
+    "privateFeedback": "Ichki maxfiy fikr",
+    "statuses": {
+      "PENDING": "Koʻrib chiqilmoqda",
+      "APPROVED": "Tasdiqlangan",
+      "REJECTED": "Eʼlon qilinmagan"
     }
   }
 }

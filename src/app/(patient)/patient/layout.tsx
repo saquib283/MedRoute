@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Receipt,
   Building2,
+  MessageSquareQuote,
 } from 'lucide-react';
 
 export default function PatientLayout({
@@ -160,6 +161,12 @@ export default function PatientLayout({
             shortLabel: tNav('supportShort'),
             href: '/patient/grievance',
             icon: <AlertTriangle className="w-4 h-4" />,
+          },
+          {
+            label: tNav('testimonials'),
+            shortLabel: tNav('testimonialsShort'),
+            href: '/patient/testimonials',
+            icon: <MessageSquareQuote className="w-4 h-4" />,
           },
           {
             label: tNav('privacy'),

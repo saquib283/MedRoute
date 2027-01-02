@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     const patient = await prisma.patient.findUnique({
       where: { userId: authUser!.userId },
-      select: { id: true },
+      select: { id: true, passportExpiry: true },
     });
     if (!patient) {
       return apiError(ERROR_CODES.NOT_FOUND, 'Patient not found', 404);
@@ -86,6 +86,8 @@ export async function GET(request: NextRequest) {
             actionType: true,
             requiredRole: true,
             actionUrl: true,
+            scheduledDate: true,
+            timeSlot: true,
             completedAt: true,
             createdAt: true,
             updatedAt: true,
@@ -182,6 +184,7 @@ export async function GET(request: NextRequest) {
           select: {
             id: true,
             caseId: true,
+            appointmentId: true,
             transferType: true,
             status: true,
             scheduledAt: true,
@@ -196,6 +199,14 @@ export async function GET(request: NextRequest) {
             completedAt: true,
             createdAt: true,
             updatedAt: true,
+            appointment: {
+              select: {
+                id: true,
+                appointmentType: true,
+                scheduledAt: true,
+                hospital: { select: { name: true } },
+              },
+            },
           },
           orderBy: { scheduledAt: 'asc' },
         },
@@ -368,6 +379,9 @@ export async function GET(request: NextRequest) {
 
     const sanitizedCases = cases.map((c) => ({
       ...c,
+      patientPassportExpiry: patient.passportExpiry
+        ? patient.passportExpiry.toISOString()
+        : null,
       notes: c.notes ? safeDecryptString(c.notes) : c.notes,
       travelLogistics: c.travelLogistics
         ? sanitizePatientTravelLogistics(c.travelLogistics)

@@ -38,6 +38,7 @@ import {
   Search,
   Pencil,
   CheckCircle2,
+  Car,
   X,
 } from 'lucide-react';
 
@@ -731,6 +732,17 @@ export default function AppointmentsManager() {
                               <ExternalLink className="w-3 h-3" aria-hidden="true" />
                             </a>
                           )}
+
+                        {!isTerminal && !isTeleconsult && appt.caseId && (
+                          <Link
+                            href={`/manager/transfers?caseId=${encodeURIComponent(appt.caseId)}&appointmentId=${encodeURIComponent(appt.id)}&transferType=HOSPITAL_TRANSFER`}
+                            aria-label="Schedule pickup for this appointment"
+                            title="Schedule pickup for this appointment"
+                            className="inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-700 text-xs font-medium transition-colors"
+                          >
+                            <Car className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
 
                         {!isTerminal && (
                           <>

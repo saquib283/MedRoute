@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Briefcase,
   Calendar,
+  Car,
   AlertTriangle,
   Users,
   UserPlus,
@@ -26,6 +27,7 @@ import {
   Hotel,
   Stethoscope,
   BarChart3,
+  MessageSquareQuote,
   Settings,
 } from 'lucide-react';
 
@@ -157,6 +159,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             label: t('items.appointments'),
           },
           {
+            href: '/admin/transfers',
+            icon: <Car className="w-4 h-4" />,
+            label: t('items.transfers'),
+          },
+          {
             href: '/admin/escalations',
             icon: <AlertTriangle className="w-4 h-4" />,
             label: t('items.escalations'),
@@ -228,6 +235,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             icon: <ShieldCheck className="w-4 h-4" />,
             label: t('items.compliance'),
             matchPrefixes: ['/admin/compliance', '/admin/audit-logs'],
+          },
+          {
+            href: '/admin/testimonials',
+            icon: <MessageSquareQuote className="w-4 h-4" />,
+            label: t('items.testimonials'),
           },
           {
             href: '/admin/settings',

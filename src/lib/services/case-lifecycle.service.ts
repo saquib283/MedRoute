@@ -2008,12 +2008,79 @@ export async function updateCaseTravelLogistics(params: {
     updatedAt: now.toISOString(),
   };
 
+  const arrivalDateSync =
+    parsed.data.arrivalAt !== undefined
+      ? parsed.data.arrivalAt
+        ? new Date(parsed.data.arrivalAt)
+        : null
+      : undefined;
+  const departureDateSync =
+    parsed.data.departureAt !== undefined
+      ? parsed.data.departureAt
+        ? new Date(parsed.data.departureAt)
+        : null
+      : undefined;
+
   await prisma.case.update({
     where: { id: params.caseId },
     data: {
       travelLogistics: mergedLogistics as unknown as Prisma.InputJsonValue,
+      ...(arrivalDateSync !== undefined && (!arrivalDateSync || !Number.isNaN(arrivalDateSync.getTime()))
+        ? { arrivalDate: arrivalDateSync }
+        : {}),
+      ...(departureDateSync !== undefined && (!departureDateSync || !Number.isNaN(departureDateSync.getTime()))
+        ? { departureDate: departureDateSync }
+        : {}),
     },
   });
+
+  // Keep TransferBooking in sync when staff confirms airport pickup inside Tab 3
+  if (
+    isStaff &&
+    mergedLogistics.pickupConfirmed === true &&
+    mergedLogistics.airportPickupRequired !== false &&
+    mergedLogistics.arrivalAt &&
+    typeof prisma.transferBooking?.findFirst === 'function' &&
+    typeof prisma.transferBooking?.create === 'function'
+  ) {
+    try {
+      const existingPickup = await prisma.transferBooking.findFirst({
+        where: {
+          caseId: params.caseId,
+          transferType: 'AIRPORT_PICKUP',
+          status: { not: 'CANCELLED' },
+        },
+        select: { id: true },
+      });
+      const scheduledPickupDate = new Date(mergedLogistics.arrivalAt);
+      if (!existingPickup && !Number.isNaN(scheduledPickupDate.getTime())) {
+        const companionCount = Array.isArray(mergedLogistics.attendants)
+          ? mergedLogistics.attendants.length
+          : 0;
+        const specialParts = [
+          mergedLogistics.arrivalFlightNo ? `Flight: ${mergedLogistics.arrivalFlightNo}` : null,
+          mergedLogistics.wheelchairSsrCode && mergedLogistics.wheelchairSsrCode !== 'NONE'
+            ? `SSR: ${mergedLogistics.wheelchairSsrCode}`
+            : null,
+        ].filter(Boolean);
+        await prisma.transferBooking.create({
+          data: {
+            caseId: params.caseId,
+            transferType: 'AIRPORT_PICKUP',
+            status: 'SCHEDULED',
+            scheduledAt: scheduledPickupDate,
+            pickupLocation: mergedLogistics.arrivalAirport?.trim() || 'Arrival Airport',
+            dropLocation: access.targetCase.hospital?.name || 'Partner Hospital / Recovery Stay',
+            passengerCount: Math.max(1, companionCount + 1),
+            specialRequests: specialParts.length > 0 ? specialParts.join(' · ') : null,
+            notes: mergedLogistics.pickupDriverNotes?.trim() || null,
+          },
+        });
+      }
+    } catch (syncErr) {
+      console.warn('[TravelLogistics -> TransferBooking Sync Error]', syncErr);
+    }
+  }
 
   if (prisma.clinicalStep?.updateMany) {
     if (mergedLogistics.pickupConfirmed === true) {
@@ -2075,10 +2142,12 @@ export async function updateCaseTravelLogistics(params: {
     ipAddress: params.actor.ipAddress,
   });
 
-  if (params.actor.role === 'PATIENT' && access.targetCase.managerId) {
+  const notifyManagerId =
+    access.targetCase.managerId ?? access.targetCase.patient?.assignedManagerId ?? null;
+  if (params.actor.role === 'PATIENT' && notifyManagerId) {
     await dispatchLifecycleNotifications([
       {
-        userId: access.targetCase.managerId,
+        userId: notifyManagerId,
         channel: 'IN_APP',
         title: 'Patient Travel & MED-X Details Updated',
         body: `${access.targetCase.patient.user?.fullName || 'Patient'} updated their flight itinerary and MED-X companion details.`,
@@ -2169,6 +2238,8 @@ export async function recordCaseFormC(params: {
     updatedAt: now.toISOString(),
   };
 
+  const arrivalDateSync2 = null;
+  void arrivalDateSync2;
   await prisma.case.update({
     where: { id: params.caseId },
     data: {

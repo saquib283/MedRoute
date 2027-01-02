@@ -31,6 +31,7 @@ import {
   FitToFlyData,
 } from '@/components/clinical/ClinicalRoadmapTree';
 import { PatientNextActionCard } from '@/components/clinical/PatientNextActionCard';
+import { DailyCarePlanCard } from '@/components/patient/DailyCarePlanCard';
 import { CASE_PHASE_GROUPS, getCasePhaseIndex } from '@/lib/constants';
 import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import type {
@@ -550,6 +551,21 @@ export default function PatientDashboard() {
           </Link>
         </Card>
       </div>
+
+      {/* ─── Daily Care Plan (Today & Upcoming) ──────────────────────────── */}
+      {!loadError && effectiveSteps.length > 0 && (
+        <DailyCarePlanCard
+          steps={effectiveSteps as unknown as {
+            id: string;
+            title: string;
+            category: string;
+            status: string;
+            requiredRole?: string | null;
+            scheduledDate?: string | null;
+            timeSlot?: string | null;
+          }[]}
+        />
+      )}
 
       {/* ─── Treatment Roadmap / Care Progress ───────────────────────────── */}
       {!loadError && effectiveSteps.length > 0 ? (

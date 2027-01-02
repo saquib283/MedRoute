@@ -243,3 +243,50 @@ export function isGoogleMeetUrl(url: string | null | undefined): boolean {
     return false;
   }
 }
+
+/**
+ * Parses a datetime-local string (`YYYY-MM-DDTHH:mm` or `YYYY-MM-DD`) strictly as
+ * India Standard Time (IST / UTC+05:30) and returns an ISO UTC string, preserving
+ * inputs that already include an explicit timezone offset (`Z` or `±HH:MM`).
+ */
+export function parseIstDateTimeInputToIso(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/Z$|[+-]\d{2}:\d{2}$/.test(trimmed)) {
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const normalized =
+    /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? `${trimmed}T00:00:00+05:30`
+      : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+      ? `${trimmed}:00+05:30`
+      : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)
+      ? `${trimmed}+05:30`
+      : trimmed;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/**
+ * Formats an ISO timestamp into a `YYYY-MM-DDTHH:mm` value in Asia/Kolkata (IST)
+ * so international users always view/edit India flight and pickup times accurately.
+ */
+export function formatDateTimeLocalInIst(raw: string | Date | null | undefined): string {
+  if (!raw) return '';
+  const date = raw instanceof Date ? raw : new Date(raw);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  const hour = pick('hour') === '24' ? '00' : pick('hour');
+  return `${pick('year')}-${pick('month')}-${pick('day')}T${hour}:${pick('minute')}`;
+}

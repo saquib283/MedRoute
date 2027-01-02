@@ -1123,7 +1123,8 @@
       "billing": "Bemor hisob-fakturalari",
       "accommodations": "Hamkor mehmonxonalar",
       "chat": "Chat markazi",
-      "transfers": "Aeroport va transferlar"
+      "transfers": "Aeroport va transferlar",
+      "testimonials": "Bemor hikoyalari"
     },
     "layout": {
       "verifyingSession": "Koordinator sessiyasi tekshirilmoqda…",

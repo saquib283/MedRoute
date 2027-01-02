@@ -317,7 +317,9 @@
       "analytics": "Аналитика и выручка",
       "billing": "Счета и комиссии",
       "compliance": "Требования и право",
-      "settings": "Системные настройки"
+      "settings": "Системные настройки",
+      "testimonials": "Отзывы пациентов",
+      "transfers": "Аэропорт и трансферы"
     },
     "breadcrumbs": {
       "clinicalPathway": "План лечения",

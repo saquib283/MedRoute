@@ -66,11 +66,12 @@ describe('Task 2: Clinical Pathway Service & Multi-Role Authorization', () => {
     jest.clearAllMocks();
   });
 
-  it('exposes 3 specialty preset templates with actionType and requiredRole metadata', () => {
+  it('exposes specialty preset templates including Uzbekistan donor prep with actionType and requiredRole metadata', () => {
     expect(PRESET_TEMPLATES.map((t) => t.id)).toEqual([
       'CARDIOLOGY',
       'ONCOLOGY',
       'ORTHOPEDICS',
+      'TRANSPLANT_UZBEKISTAN',
     ]);
     expect(PRESET_TEMPLATES[0].steps.some((s) => s.actionType === 'ISSUE_VIL')).toBe(true);
     expect(PRESET_TEMPLATES[0].steps.some((s) => s.requiredRole === 'DOCTOR')).toBe(true);

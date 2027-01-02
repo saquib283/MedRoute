@@ -66,6 +66,22 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Hybrid cron/admin route: strip spoofed x-user-* headers, attach verified JWT headers if present,
+  // and let the route handler enforce either valid `x-cron-secret` or ADMIN session.
+  if (pathname === '/api/v1/reminders/follow-ups/dispatch' && request.method === 'POST') {
+    const cleanHeaders = stripUserHeaders(request.headers);
+    const token = extractToken(request);
+    if (token) {
+      try {
+        const payload = await verifyAccessToken(token);
+        attachUserHeaders(cleanHeaders, payload);
+      } catch {
+        // Handler will require valid x-cron-secret if JWT is missing/invalid
+      }
+    }
+    return NextResponse.next({ request: { headers: cleanHeaders } });
+  }
+
   // Hybrid public route: allow unauthenticated locale read/write,
   // but attach verified x-user-* headers when a valid JWT is present.
   if (pathname === '/api/v1/auth/locale') {

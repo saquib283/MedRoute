@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/ui/PageLoader';
+import { FollowUpRemindersPanel } from '@/components/reminders/FollowUpRemindersPanel';
 import {
   Users,
   ClipboardList,
@@ -241,6 +242,8 @@ export default function ManagerDashboard() {
           </div>
         </Card>
       </div>
+
+      <FollowUpRemindersPanel role="MANAGER" />
     </div>
   );
 }

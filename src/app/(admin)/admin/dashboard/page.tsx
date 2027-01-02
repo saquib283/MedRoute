@@ -12,6 +12,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { FollowUpRemindersPanel } from '@/components/reminders/FollowUpRemindersPanel';
 import { formatLocalizedDate } from '@/lib/i18n/format';
 import {
   AlertTriangle,
@@ -564,6 +565,8 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </Card>
+
+      <FollowUpRemindersPanel role="ADMIN" />
     </div>
   );
 }

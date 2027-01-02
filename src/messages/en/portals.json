@@ -1123,7 +1123,8 @@
       "billing": "Patient Invoices",
       "accommodations": "Partner Hotels",
       "chat": "Chat Center",
-      "transfers": "Airport & Transfers"
+      "transfers": "Airport & Transfers",
+      "testimonials": "Patient Stories"
     },
     "layout": {
       "verifyingSession": "Verifying coordinator session…",

@@ -195,6 +195,12 @@ enum LeadActivityType {
   CONVERSION
 }
 
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ─── Core Models ────────────────────────────────────────────────────
 
 model User {
@@ -268,6 +274,7 @@ model Patient {
   medicalBills          MedicalBill[]
   hotelBookings         HotelBooking[]
   paymentClaims         PaymentClaim[]
+  testimonials          Testimonial[]
 
   @@map("patients")
 }
@@ -336,6 +343,7 @@ model Case {
   medicalBills          MedicalBill[]
   hotelBookings         HotelBooking[]
   paymentClaims         PaymentClaim[]
+  testimonial           Testimonial?
 
   @@index([patientId])
   @@index([managerId])
@@ -391,6 +399,7 @@ model Hospital {
   hospitalQuotes      HospitalQuote[]
   medicalBills        MedicalBill[]
   nearHotels          Hotel[]
+  testimonials        Testimonial[]
 
   @@index([city])
   @@index([isActive])
@@ -453,6 +462,7 @@ model Appointment {
   hospital Hospital @relation(fields: [hospitalId], references: [id])
   doctor   Doctor   @relation(fields: [doctorId], references: [id])
   creator  User     @relation("CreatedAppointments", fields: [createdBy], references: [id])
+  transfers TransferBooking[]
 
   @@index([caseId])
   @@index([patientId])
@@ -895,6 +905,7 @@ model VisaAssistance {
 model TransferBooking {
   id              String         @id @default(cuid())
   caseId          String         @map("case_id")
+  appointmentId   String?        @map("appointment_id")
   transferType    TransferType   @map("transfer_type")
   status          TransferStatus @default(SCHEDULED)
   scheduledAt     DateTime       @map("scheduled_at")
@@ -913,9 +924,11 @@ model TransferBooking {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   // Relations
-  case Case @relation(fields: [caseId], references: [id])
+  case        Case         @relation(fields: [caseId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
 
   @@index([caseId])
+  @@index([appointmentId])
   @@index([transferType])
   @@index([scheduledAt])
   @@map("transfer_bookings")
@@ -968,9 +981,11 @@ model FollowUp {
   notes          String?        @db.Text // Clinical notes from follow-up
   vitalSigns     Json?          @map("vital_signs") // { bp, heartRate, temp, weight }
   patientFeedback String?       @map("patient_feedback") @db.Text
-  meetingLink    String?        @map("meeting_link") // For video calls
-  createdAt      DateTime       @default(now()) @map("created_at")
-  updatedAt      DateTime       @updatedAt @map("updated_at")
+  meetingLink     String?       @map("meeting_link") // For video calls
+  reminderSentAt  DateTime?     @map("reminder_sent_at")
+  reminderCount   Int           @default(0) @map("reminder_count")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
   // Relations
   case   Case    @relation(fields: [caseId], references: [id])
@@ -980,6 +995,7 @@ model FollowUp {
   @@index([doctorId])
   @@index([scheduledAt])
   @@index([status])
+  @@index([status, scheduledAt])
   @@map("follow_ups")
 }
 
@@ -1235,6 +1251,8 @@ model ClinicalStep {
   actionType     String?   @map("action_type") // e.g., ISSUE_VIL, SIGN_PAC, SIGN_FIT_TO_FLY, UPLOAD_OCR_BILL, VIEW_RECORD
   requiredRole   String?   @map("required_role") // PATIENT, DOCTOR, MANAGER, ADMIN
   actionUrl      String?   @map("action_url")
+  scheduledDate  DateTime? @map("scheduled_date")
+  timeSlot       String?   @map("time_slot") @db.VarChar(60)
   completedAt    DateTime? @map("completed_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
@@ -1243,6 +1261,7 @@ model ClinicalStep {
   case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+  @@index([caseId, scheduledDate])
   @@index([category])
   @@map("clinical_steps")
 }
@@ -1636,4 +1655,37 @@ model LeadActivity {
   @@index([leadId, createdAt])
   @@index([dueAt])
   @@map("lead_activities")
+}
+
+// ─── Discharge Testimonials & Public Patient Stories ──────────────────
+
+model Testimonial {
+  id                 String            @id @default(cuid())
+  caseId             String            @unique @map("case_id")
+  patientId          String            @map("patient_id")
+  hospitalId         String?           @map("hospital_id")
+  specialisationName String?           @map("specialisation_name") @db.VarChar(120)
+  rating             Int
+  headline           String            @db.VarChar(160)
+  story              String            @db.Text
+  displayName        String            @map("display_name") @db.VarChar(120)
+  country            String            @db.VarChar(80)
+  locale             String            @default("en") @db.VarChar(10)
+  consentToPublish   Boolean           @default(false) @map("consent_to_publish")
+  status             TestimonialStatus @default(PENDING)
+  reviewedBy         String?           @map("reviewed_by")
+  reviewedAt         DateTime?         @map("reviewed_at")
+  reviewNotes        String?           @map("review_notes") @db.Text
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  // Relations
+  case     Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospital Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+
+  @@index([status, consentToPublish])
+  @@index([patientId])
+  @@index([hospitalId])
+  @@map("testimonials")
 }

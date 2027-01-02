@@ -1600,5 +1600,63 @@
       "slaFilterAria": "Javob vaqti holati boʻyicha filtrlash",
       "ownerFilterAria": "Biriktirilgan koordinator bo‘yicha filtrlash"
     }
+  },
+  "reminders": {
+    "title": "Nazorat koʻrigi eslatmalari",
+    "subtitle": "Muddati oʻtgan va yaqinlashayotgan barcha qayta koʻrik eslatmalari.",
+    "refresh": "Yangilash",
+    "sendSweep": "Eslatma yuborish",
+    "overdue": "Muddati oʻtgan",
+    "dueToday": "Bugun",
+    "upcoming": "Yaqin 14 kun",
+    "loading": "Eslatmalar yuklanmoqda…",
+    "empty": "Yaqin 14 kunda muddati kelgan nazorat koʻriklari yoʻq.",
+    "remindedCount": "{count} marta eslatilgan",
+    "whatsappRemind": "WhatsApp eslatma",
+    "openCase": "Ishni ochish",
+    "dispatchSuccessTitle": "Eslatmalar yuborildi",
+    "dispatchSuccessBody": "{sent} ta ilova ichidagi eslatma yuborildi ({skipped} tasi 24 soatlik cheklov sabab oʻtkazib yuborildi).",
+    "dispatchErrorTitle": "Eslatmalarni yuborib boʻlmadi",
+    "dispatchErrorBody": "Birozdan soʻng qayta urinib koʻring.",
+    "channelNotice": "Ilova ichidagi bildirishnomalar faol. WhatsApp uchun tayyor havola ishlaydi; SMTP ulanguncha email xabarlari navbatda turadi."
+  },
+  "testimonials": {
+    "staffTitle": "Bemor fikrlari va hikoyalari",
+    "staffSubtitle": "Chiqishdan keyin yuborilgan fikrlarni koʻrib chiqing. Faqat rozilik berilgan va tasdiqlanganlari ommaga chiqadi.",
+    "kpiPending": "Kutilmoqda",
+    "kpiApproved": "Tasdiqlangan",
+    "kpiConsented": "Rozilik bilan",
+    "kpiRejected": "Rad etilgan",
+    "filters": {
+      "ALL": "Barchasi",
+      "PENDING": "Kutilmoqda",
+      "APPROVED": "Tasdiqlangan",
+      "REJECTED": "Rad etilgan"
+    },
+    "loading": "Fikrlar yuklanmoqda…",
+    "loadError": "Fikrlarni yuklab boʻlmadi.",
+    "reviewError": "Holatni yangilab boʻlmadi.",
+    "reviewSuccess": "Holat yangilandi",
+    "approvedMsg": "Hikoya tasdiqlandi.",
+    "rejectedMsg": "Hikoya rad etildi.",
+    "emptyTitle": "Bu boʻlimda fikrlar yoʻq",
+    "emptyDesc": "Bemorlar chiqishdan keyin yuborgan fikrlar shu yerda koʻrinadi.",
+    "consentYes": "Eʼlon roziligi",
+    "consentNo": "Faqat ichki",
+    "generalCare": "Hamkor shifoxona",
+    "openCase": "Ishni ochish",
+    "approveBtn": "Tasdiqlash",
+    "rejectBtn": "Rad etish",
+    "internalPatientLabel": "Ichki bemor kartasi",
+    "statuses": {
+      "PENDING": "Kutilmoqda",
+      "APPROVED": "Tasdiqlangan",
+      "REJECTED": "Rad etilgan"
+    },
+    "confirmApproveTitle": "Fikrni tasdiqlaysizmi?",
+    "confirmApprovePublicDesc": "Bemor rozilik bergan. Tasdiqlangach faqat ism, mamlakat, baho, hikoya va shifoxona nomi ommaga koʻrinadi.",
+    "confirmApprovePrivateDesc": "Bemor ommaviy rozilik bermagan — tasdiqlansa ham ichki boʻlib qoladi.",
+    "confirmRejectTitle": "Fikrni rad etasizmi?",
+    "confirmRejectDesc": "Ushbu hikoya rad etilgan deb belgilanadi va saytda koʻrsatilmaydi."
   }
 }

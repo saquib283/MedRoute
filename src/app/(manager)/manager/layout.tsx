@@ -21,6 +21,7 @@ import {
   Calendar,
   Car,
   MessageSquare,
+  MessageSquareQuote,
   Receipt,
 } from 'lucide-react';
 
@@ -138,6 +139,7 @@ export default function ManagerLayout({
         label: t('nav.communicationSection'),
         items: [
           { label: t('nav.chat'), href: '/manager/chat', icon: <MessageSquare className="w-4 h-4" /> },
+          { label: t('nav.testimonials'), href: '/manager/testimonials', icon: <MessageSquareQuote className="w-4 h-4" /> },
         ],
       },
     ],

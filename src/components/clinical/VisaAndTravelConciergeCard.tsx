@@ -20,7 +20,11 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { SSR_ASSISTANCE_CODES, SSR_ASSISTANCE_LABELS } from '@/lib/constants';
 import { formatLocalizedDate, translateApiError } from '@/lib/i18n/format';
-import { isPassportValidForMedicalVisa } from '@/lib/validation/booking-helpers';
+import {
+  formatDateTimeLocalInIst,
+  isPassportValidForMedicalVisa,
+  parseIstDateTimeInputToIso,
+} from '@/lib/validation/booking-helpers';
 import type {
   MedicalAttendantRecord,
   TravelLogisticsPayload,
@@ -54,13 +58,7 @@ function toDateInputValue(val?: string | null): string {
 }
 
 function toDateTimeLocalValue(val?: string | null): string {
-  if (!val) return '';
-  const parsed = new Date(val);
-  if (Number.isNaN(parsed.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
-    parsed.getDate()
-  )}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+  return formatDateTimeLocalInIst(val);
 }
 
 function isMaskedPassportValue(val: string): boolean {
@@ -219,7 +217,8 @@ export function VisaAndTravelConciergeCard({
     if (!passportExpiryInput.trim()) {
       return { status: 'MISSING' as const, label: t('passportMissing') };
     }
-    const parsedArrival = arrivalAt ? new Date(arrivalAt) : null;
+    const parsedArrivalIso = arrivalAt ? parseIstDateTimeInputToIso(arrivalAt) : null;
+    const parsedArrival = parsedArrivalIso ? new Date(parsedArrivalIso) : null;
     const referenceDate =
       parsedArrival && !Number.isNaN(parsedArrival.getTime()) && parsedArrival > new Date()
         ? parsedArrival
@@ -269,7 +268,7 @@ export function VisaAndTravelConciergeCard({
         })),
         arrivalAirline: arrivalAirline.trim() || null,
         arrivalFlightNo: arrivalFlightNo.trim() || null,
-        arrivalAt: arrivalAt ? new Date(arrivalAt).toISOString() : null,
+        arrivalAt: arrivalAt ? parseIstDateTimeInputToIso(arrivalAt) : null,
         arrivalAirport: arrivalAirport.trim() || null,
         airportPickupRequired,
         ...(role === 'STAFF'
@@ -282,7 +281,7 @@ export function VisaAndTravelConciergeCard({
         dietaryPreferences: dietaryPreferences.trim() || null,
         departureAirline: departureAirline.trim() || null,
         departureFlightNo: departureFlightNo.trim() || null,
-        departureAt: departureAt ? new Date(departureAt).toISOString() : null,
+        departureAt: departureAt ? parseIstDateTimeInputToIso(departureAt) : null,
         visaNumber: visaNumber.trim() || null,
         visaExpiryDate: visaExpiryDate.trim() ? visaExpiryDate.trim() : null,
       };

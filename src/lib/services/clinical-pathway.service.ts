@@ -88,6 +88,8 @@ const clinicalStepInputSchema = z.object({
   actionType: optionalNullableString,
   requiredRole: optionalRequiredRole,
   actionUrl: optionalNullableString,
+  scheduledDate: optionalCompletedAt,
+  timeSlot: z.string().trim().max(60).nullable().optional().transform((v) => (v && v.length > 0 ? v : null)),
   completedAt: optionalCompletedAt,
 });
 
@@ -103,13 +105,17 @@ const updateStepSchema = z
     status: z.enum(STEP_STATUSES).optional(),
     decisionBranch: optionalNullableString,
     doctorNotes: optionalNullableString,
+    scheduledDate: optionalCompletedAt,
+    timeSlot: z.string().trim().max(60).nullable().optional().transform((v) => (v === undefined ? undefined : v && v.length > 0 ? v : null)),
   })
   .refine(
     (data) =>
       data.status !== undefined ||
       data.decisionBranch !== undefined ||
-      data.doctorNotes !== undefined,
-    { message: 'At least one field (status, decisionBranch, or doctorNotes) must be provided' }
+      data.doctorNotes !== undefined ||
+      data.scheduledDate !== undefined ||
+      data.timeSlot !== undefined,
+    { message: 'At least one field (status, decisionBranch, doctorNotes, scheduledDate, or timeSlot) must be provided' }
   );
 
 async function fetchClinicalCase(caseId: string) {
@@ -177,6 +183,8 @@ export interface UpdateStepParams {
   status?: unknown;
   decisionBranch?: unknown;
   doctorNotes?: unknown;
+  scheduledDate?: unknown;
+  timeSlot?: unknown;
   actor: { userId: string; role: string; ipAddress?: string };
 }
 
@@ -662,6 +670,8 @@ export async function replaceCasePathway(
           actionType: step.actionType ?? null,
           requiredRole: step.requiredRole ?? null,
           actionUrl: step.actionUrl ?? null,
+          scheduledDate: step.scheduledDate ? new Date(step.scheduledDate) : null,
+          timeSlot: step.timeSlot ?? null,
           completedAt:
             step.status === 'COMPLETED'
               ? step.completedAt
@@ -750,6 +760,8 @@ export async function updateSinglePathwayStep(
     status: params.status,
     decisionBranch: params.decisionBranch,
     doctorNotes: params.doctorNotes,
+    scheduledDate: params.scheduledDate,
+    timeSlot: params.timeSlot,
   });
   if (!parsed.success) {
     return {
@@ -801,6 +813,8 @@ export async function updateSinglePathwayStep(
     completedAt?: Date | null;
     decisionBranch?: string | null;
     doctorNotes?: string | null;
+    scheduledDate?: Date | null;
+    timeSlot?: string | null;
   } = {};
 
   if (parsed.data.status !== undefined) {
@@ -812,6 +826,12 @@ export async function updateSinglePathwayStep(
   }
   if (parsed.data.doctorNotes !== undefined) {
     updateData.doctorNotes = parsed.data.doctorNotes;
+  }
+  if (parsed.data.scheduledDate !== undefined) {
+    updateData.scheduledDate = parsed.data.scheduledDate ? new Date(parsed.data.scheduledDate) : null;
+  }
+  if (parsed.data.timeSlot !== undefined) {
+    updateData.timeSlot = parsed.data.timeSlot;
   }
 
   const updatedStep = await prisma.clinicalStep.update({

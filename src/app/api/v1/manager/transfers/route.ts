@@ -5,6 +5,8 @@ import { parseJsonBody } from '@/lib/api/request';
 import { apiError, apiSuccess } from '@/lib/api/response';
 import { ERROR_CODES } from '@/lib/api/errors';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/api/audit-logger';
+import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 const nullableTrimmedString = z
@@ -27,6 +29,7 @@ const ALLOWED_TRANSFER_TRANSITIONS: Record<string, ReadonlySet<string>> = {
 
 const createTransferSchema = z.object({
   caseId: z.string().trim().min(1),
+  appointmentId: nullableTrimmedString,
   transferType: z.enum(['AIRPORT_PICKUP', 'AIRPORT_DROP', 'HOSPITAL_TRANSFER', 'HOTEL_TRANSFER']),
   scheduledAt: z.string().trim().min(1),
   pickupLocation: z.string().trim().min(1),
@@ -42,6 +45,7 @@ const createTransferSchema = z.object({
 
 const updateTransferSchema = z.object({
   status: z.enum(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  appointmentId: nullableTrimmedString,
   vehicleType: nullableTrimmedString,
   driverName: nullableTrimmedString,
   driverPhone: nullableTrimmedString,
@@ -78,6 +82,16 @@ export async function GET(request: NextRequest) {
     const transfers = await prisma.transferBooking.findMany({
       where,
       include: {
+        appointment: {
+          select: {
+            id: true,
+            appointmentType: true,
+            scheduledAt: true,
+            status: true,
+            hospital: { select: { name: true } },
+            doctor: { select: { fullName: true } },
+          },
+        },
         case: {
           select: {
             id: true,
@@ -120,7 +134,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const scheduledDate = new Date(parsed.data.scheduledAt);
+    const isoScheduled = parseIstDateTimeInputToIso(parsed.data.scheduledAt);
+    const scheduledDate = isoScheduled ? new Date(isoScheduled) : new Date(NaN);
     if (Number.isNaN(scheduledDate.getTime())) {
       return apiError(ERROR_CODES.BAD_REQUEST, 'Invalid scheduledAt date', 400);
     }
@@ -156,9 +171,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (parsed.data.appointmentId) {
+      const appt = await prisma.appointment.findUnique({
+        where: { id: parsed.data.appointmentId },
+        select: { id: true, caseId: true },
+      });
+      if (!appt || appt.caseId !== caseId) {
+        return apiError(
+          ERROR_CODES.BAD_REQUEST,
+          'Selected appointment does not belong to this case',
+          400
+        );
+      }
+    }
+
     const transfer = await prisma.transferBooking.create({
       data: {
         caseId: parsed.data.caseId,
+        appointmentId: parsed.data.appointmentId ?? null,
         transferType: parsed.data.transferType,
         scheduledAt: scheduledDate,
         pickupLocation: parsed.data.pickupLocation,
@@ -189,6 +219,55 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent') || undefined,
       route: '/api/v1/manager/transfers',
     });
+
+    // Sync AIRPORT_PICKUP bookings back to Case.travelLogistics & ARRANGE_LOGISTICS step
+    if (transfer.transferType === 'AIRPORT_PICKUP' && transfer.status !== 'CANCELLED') {
+      try {
+        const currentCase = await prisma.case.findUnique({
+          where: { id: transfer.caseId },
+          select: { travelLogistics: true, arrivalDate: true },
+        });
+        const existingLogistics =
+          currentCase?.travelLogistics &&
+          typeof currentCase.travelLogistics === 'object' &&
+          !Array.isArray(currentCase.travelLogistics)
+            ? (currentCase.travelLogistics as Record<string, unknown>)
+            : {};
+        const driverNoteParts = [
+          transfer.driverName ? `Driver: ${transfer.driverName}` : null,
+          transfer.driverPhone ? `(${transfer.driverPhone})` : null,
+          transfer.vehicleType ? `· ${transfer.vehicleType}` : null,
+        ].filter(Boolean);
+        const mergedLogistics = {
+          ...existingLogistics,
+          airportPickupRequired: true,
+          pickupConfirmed: true,
+          ...(driverNoteParts.length > 0 && !existingLogistics.pickupDriverNotes
+            ? { pickupDriverNotes: driverNoteParts.join(' ') }
+            : {}),
+          updatedAt: new Date().toISOString(),
+        };
+        await prisma.case.update({
+          where: { id: transfer.caseId },
+          data: {
+            travelLogistics: mergedLogistics as Prisma.InputJsonValue,
+            ...(!currentCase?.arrivalDate ? { arrivalDate: scheduledDate } : {}),
+          },
+        });
+        if (typeof prisma.clinicalStep?.updateMany === 'function') {
+          await prisma.clinicalStep.updateMany({
+            where: {
+              caseId: transfer.caseId,
+              actionType: 'ARRANGE_LOGISTICS',
+              status: { not: 'COMPLETED' },
+            },
+            data: { status: 'COMPLETED', completedAt: new Date() },
+          });
+        }
+      } catch (syncErr) {
+        console.warn('[TransferBooking -> TravelLogistics Sync Error]', syncErr);
+      }
+    }
 
     if (
       caseRecord.patient?.userId &&
@@ -289,6 +368,22 @@ export async function PUT(request: NextRequest) {
       } else if (existing.status === 'COMPLETED') {
         updateData.completedAt = null;
       }
+    }
+    if (parsed.data.appointmentId !== undefined) {
+      if (parsed.data.appointmentId) {
+        const appt = await prisma.appointment.findUnique({
+          where: { id: parsed.data.appointmentId },
+          select: { id: true, caseId: true },
+        });
+        if (!appt || appt.caseId !== existing.case.id) {
+          return apiError(
+            ERROR_CODES.BAD_REQUEST,
+            'Selected appointment does not belong to this case',
+            400
+          );
+        }
+      }
+      updateData.appointmentId = parsed.data.appointmentId;
     }
     if (parsed.data.vehicleType !== undefined) updateData.vehicleType = parsed.data.vehicleType;
     if (parsed.data.driverName !== undefined) updateData.driverName = parsed.data.driverName;

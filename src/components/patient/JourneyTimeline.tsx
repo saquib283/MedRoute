@@ -67,6 +67,15 @@ export interface JourneyCaseData {
     estimatedArrival?: string | null;
     hospital?: { name: string } | null;
   }>;
+  travelLogistics?: {
+    arrivalAirline?: string | null;
+    arrivalFlightNo?: string | null;
+    arrivalAt?: string | null;
+    arrivalAirport?: string | null;
+    departureAirline?: string | null;
+    departureFlightNo?: string | null;
+    departureAt?: string | null;
+  } | null;
   transferBookings?: Array<{
     id: string;
     transferType: string;
@@ -74,6 +83,8 @@ export interface JourneyCaseData {
     dropLocation: string;
     scheduledAt: string;
     status: string;
+    driverName?: string | null;
+    vehicleType?: string | null;
   }>;
   hotelBookings?: Array<{
     id: string;
@@ -241,6 +252,25 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       });
     }
 
+    if (activeCase.travelLogistics?.arrivalFlightNo || activeCase.travelLogistics?.arrivalAt) {
+      const flightLabel = [
+        activeCase.travelLogistics.arrivalAirline,
+        activeCase.travelLogistics.arrivalFlightNo,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      travelItems.push({
+        id: 'inbound-flight',
+        title: flightLabel ? `Inbound Flight · ${flightLabel}` : 'Inbound Flight Scheduled',
+        subtitle: activeCase.travelLogistics.arrivalAirport || 'India Arrival Airport',
+        dateLabel: formatShortDate(activeCase.travelLogistics.arrivalAt, locale),
+        status: activePhaseIndex >= 2 ? 'completed' : phaseStatus(1) === 'active' ? 'active' : 'upcoming',
+        icon: <Plane className="w-4 h-4" aria-hidden="true" />,
+        actionLabel: t('links.visaTravel'),
+        onAction: () => onSelectTab('travel'),
+      });
+    }
+
     const arrivalTransfers = (activeCase.transferBookings || []).filter(
       (tb) =>
         tb.transferType === 'AIRPORT_PICKUP' ||
@@ -258,13 +288,16 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
           : phaseStatus(1) === 'active'
           ? 'active'
           : 'upcoming';
+      const extraMeta = [transfer.driverName, transfer.vehicleType].filter(Boolean).join(' · ');
       travelItems.push({
         id: `transfer-${transfer.id}`,
         title: localizeEnumLabel(transfer.transferType, tEnums, 'label'),
-        subtitle: `${transfer.pickupLocation} → ${transfer.dropLocation}`,
+        subtitle: `${transfer.pickupLocation} → ${transfer.dropLocation}${extraMeta ? ` (${extraMeta})` : ''}`,
         dateLabel: formatShortDate(transfer.scheduledAt, locale),
         status: transferStatus,
         icon: <Plane className="w-4 h-4" aria-hidden="true" />,
+        actionLabel: t('links.visaTravel'),
+        onAction: () => onSelectTab('travel'),
       });
     }
 
@@ -420,6 +453,25 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
       icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
     });
 
+    if (activeCase.travelLogistics?.departureFlightNo || activeCase.travelLogistics?.departureAt) {
+      const depFlightLabel = [
+        activeCase.travelLogistics.departureAirline,
+        activeCase.travelLogistics.departureFlightNo,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      homeItems.push({
+        id: 'departure-flight',
+        title: depFlightLabel ? `Return Flight · ${depFlightLabel}` : 'Return Flight Scheduled',
+        subtitle: activeCase.travelLogistics.arrivalAirport || 'Departure Airport',
+        dateLabel: formatShortDate(activeCase.travelLogistics.departureAt, locale),
+        status: isClosed ? 'completed' : phaseStatus(4) === 'active' ? 'active' : 'upcoming',
+        icon: <Plane className="w-4 h-4" aria-hidden="true" />,
+        actionLabel: t('links.visaTravel'),
+        onAction: () => onSelectTab('travel'),
+      });
+    }
+
     const departureTransfers = (activeCase.transferBookings || []).filter(
       (tb) => tb.transferType === 'AIRPORT_DROP'
     );
@@ -432,13 +484,16 @@ export function JourneyTimeline({ activeCase, onSelectTab }: JourneyTimelineProp
           : departureTransfer.status === 'IN_PROGRESS'
           ? 'active'
           : 'upcoming';
+      const depMeta = [departureTransfer.driverName, departureTransfer.vehicleType].filter(Boolean).join(' · ');
       homeItems.push({
         id: `transfer-${departureTransfer.id}`,
         title: localizeEnumLabel(departureTransfer.transferType, tEnums, 'label'),
-        subtitle: `${departureTransfer.pickupLocation} → ${departureTransfer.dropLocation}`,
+        subtitle: `${departureTransfer.pickupLocation} → ${departureTransfer.dropLocation}${depMeta ? ` (${depMeta})` : ''}`,
         dateLabel: formatShortDate(departureTransfer.scheduledAt, locale),
         status: depStatus,
         icon: <Plane className="w-4 h-4" aria-hidden="true" />,
+        actionLabel: t('links.visaTravel'),
+        onAction: () => onSelectTab('travel'),
       });
     }
 

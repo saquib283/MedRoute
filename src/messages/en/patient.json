@@ -30,7 +30,9 @@
     "myCareAccount": "My Care Account",
     "viewHealthProfile": "View health profile",
     "bookConsultation": "Book Consultation",
-    "bookShort": "Book"
+    "bookShort": "Book",
+    "testimonials": "Share Your Story",
+    "testimonialsShort": "Stories"
   },
   "dashboard": {
     "welcomeBack": "Welcome back, {name}",
@@ -1244,6 +1246,58 @@
     "ePHI": {
       "term": "Private Health Information",
       "plain": "Your medical reports, prescriptions, and passport details — kept locked, private, and visible only to your care team."
+    }
+  },
+  "dailyPlan": {
+    "title": "Daily Care Plan & Next Steps",
+    "subtitle": "Scheduled tests, admission, procedure, and recovery milestones updated by your care team.",
+    "viewFullJourney": "View full journey",
+    "allCompleted": "All scheduled milestones are complete.",
+    "todayHeading": "Scheduled Today",
+    "unscheduledTask": "Upcoming step (date to be confirmed)",
+    "ownerLabel": "Team",
+    "categories": {
+      "PRE_OP": "Preparation",
+      "TREATMENT": "Treatment",
+      "POST_OP": "Recovery",
+      "DISCHARGE": "Discharge",
+      "REHAB": "Follow-Up"
+    }
+  },
+  "testimonials": {
+    "title": "Discharge Story & Feedback",
+    "subtitle": "Share your care experience after treatment and choose whether we may feature it publicly.",
+    "loading": "Loading feedback form…",
+    "loadError": "Could not load your feedback form.",
+    "submitError": "Could not submit your story.",
+    "submitSuccessTitle": "Thank you for sharing",
+    "submitSuccessBody": "Your feedback was saved and sent to our team for review.",
+    "notEligibleTitle": "Opens after treatment begins discharge",
+    "notEligibleDesc": "Once your case reaches post-treatment, recovery, or discharge, you can share a testimonial here.",
+    "allSubmittedTitle": "Thank you — feedback received",
+    "allSubmittedDesc": "Your submitted story is shown below. Approved stories cannot be edited directly.",
+    "caseLabel": "Care Case",
+    "careCase": "Medical Case",
+    "ratingLabel": "Overall Experience",
+    "starAria": "{count} out of 5 stars",
+    "displayNameLabel": "Name Shown Publicly",
+    "displayNamePlaceholder": "e.g. Dilshod R.",
+    "countryLabel": "Country",
+    "countryPlaceholder": "e.g. Uzbekistan",
+    "headlineLabel": "Short Headline",
+    "headlinePlaceholder": "e.g. Smooth cardiac care and attentive support",
+    "storyLabel": "Your Story",
+    "storyPlaceholder": "Tell future patients how your care, travel, and coordination went…",
+    "consentTitle": "Allow Afzal Healthcare to publish this story publicly",
+    "consentDesc": "Only your display name, country, rating, headline, story, and hospital name are shared if approved. Your email, phone, passport, and medical records stay private.",
+    "submitBtn": "Submit Feedback",
+    "historyTitle": "Your Submitted Stories",
+    "publicStory": "Consent granted for public display",
+    "privateFeedback": "Private internal feedback",
+    "statuses": {
+      "PENDING": "Pending Review",
+      "APPROVED": "Approved",
+      "REJECTED": "Not Published"
     }
   }
 }

@@ -317,7 +317,9 @@
       "analytics": "Analytics & Revenue",
       "billing": "Billing & Commissions",
       "compliance": "Compliance & Legal",
-      "settings": "System Settings"
+      "settings": "System Settings",
+      "testimonials": "Patient Stories",
+      "transfers": "Airport & Transfers"
     },
     "breadcrumbs": {
       "clinicalPathway": "Care Plan",

@@ -27,6 +27,7 @@ import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/Confirm
 import { toast } from '@/components/ui/Toast';
 import { useUnsavedChangesGuard } from '@/lib/hooks/useUnsavedChangesGuard';
 import { VisaAndTravelConciergeCard } from '@/components/clinical/VisaAndTravelConciergeCard';
+import { CaseTransfersPanel } from '@/components/clinical/CaseTransfersPanel';
 import { CaseDocumentsManagerPanel } from '@/components/clinical/CaseDocumentsManagerPanel';
 import { PathwayBuilderEditor } from '@/components/clinical/PathwayBuilderEditor';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -2716,6 +2717,8 @@ export function CaseCommandWorkspace({
             role="STAFF"
             onSaved={() => void fetchLifecycle({ silent: true, hydrateScope: 'NONE' })}
           />
+
+          <CaseTransfersPanel caseId={caseId} role={role === 'ADMIN' ? 'ADMIN' : 'MANAGER'} />
 
           {/* Case Documents Verification & VIL / FRRO Certificate Issuance */}
           <CaseDocumentsManagerPanel
