@@ -13,7 +13,6 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 const notoSansCyrillic = Noto_Sans({
   subsets: ["latin", "latin-ext", "cyrillic"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-cyrillic",
   display: "swap",
 });

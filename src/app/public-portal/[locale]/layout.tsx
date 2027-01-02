@@ -16,7 +16,6 @@ import '@/marketing/marketing.css';
 
 const onest = Onest({
   subsets: ['latin', 'cyrillic-ext'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-onest',
   display: 'swap',
 });
