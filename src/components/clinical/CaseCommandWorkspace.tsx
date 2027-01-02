@@ -48,7 +48,6 @@ import { formatDoctorDisplayName } from '@/lib/validation/booking-helpers';
 import {
   CLEAN_PRESET_TEMPLATES,
   computeFormCSlaStatus,
-  getRecommendedNextStatuses,
   validateCaseStatusTransition,
   type FitToFlyChecklistPayload,
   type FollowUpMilestone,
@@ -579,11 +578,6 @@ export function CaseCommandWorkspace({
   const totalUnpaidCount = unpaidBillCount + unpaidInvoicesCount;
 
   const currentCaseStatus = snapshot?.case?.status ?? '';
-
-  const recommendedNextStatuses = useMemo(
-    () => getRecommendedNextStatuses(currentCaseStatus, targetCarePath),
-    [currentCaseStatus, targetCarePath]
-  );
 
   const carePathOptions = useMemo(
     () =>
@@ -1866,39 +1860,6 @@ export function CaseCommandWorkspace({
                       </div>
                     </div>
                   </div>
-
-                  {recommendedNextStatuses.length > 0 && !(isClosed && role === 'MANAGER') && (
-                    <div className="space-y-2.5 pt-1">
-                      <span className="block text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('triage.recommendedNextLabel')}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {recommendedNextStatuses.map((nextOpt) => {
-                          const isSelected = targetStatus === nextOpt;
-                          return isSelected ? (
-                            <Badge key={nextOpt} variant="info" size="sm" dot>
-                              {t('triage.nextStageSelectedBadge')} · {localizeEnumLabel(nextOpt, tEnums, 'status')}
-                            </Badge>
-                          ) : (
-                            <Button
-                              key={nextOpt}
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => setTargetStatus(nextOpt)}
-                            >
-                              <span>
-                                {t('triage.selectNextStageBtn', {
-                                  stage: localizeEnumLabel(nextOpt, tEnums, 'status'),
-                                })}
-                              </span>
-                              <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
 
                   {isClosed && role === 'MANAGER' ? (
                     <p className="text-xs text-surface-500">{t('triage.closedLockedHelper')}</p>
