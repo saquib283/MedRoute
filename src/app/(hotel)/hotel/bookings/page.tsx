@@ -21,6 +21,8 @@ import { Tabs } from '@/components/ui/Tabs';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
+import { CheckCircle2, LogIn, LogOut } from 'lucide-react';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { toast } from '@/components/ui/Toast';
@@ -438,42 +440,41 @@ export default function HotelBookingsPage() {
                       <StatusBadge status={b.status} size="sm" />
                     </TableCell>
                     <TableCell dataLabel={t('colActions')} align="end" className="py-4">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                        {b.status === 'PENDING' && (
-                          <Button
-                            size="sm"
-                            isLoading={mutatingId === b.id}
-                            onClick={() =>
-                              setPendingBookingConfirm({ booking: b, nextStatus: 'CONFIRMED' })
-                            }
-                          >
-                            {t('confirmAction')}
-                          </Button>
-                        )}
-                        {b.status === 'CONFIRMED' && (
-                          <Button
-                            size="sm"
-                            isLoading={mutatingId === b.id}
-                            onClick={() =>
-                              setPendingBookingConfirm({ booking: b, nextStatus: 'CHECKED_IN' })
-                            }
-                          >
-                            {t('checkInAction')}
-                          </Button>
-                        )}
-                        {b.status === 'CHECKED_IN' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            isLoading={mutatingId === b.id}
-                            onClick={() =>
-                              setPendingBookingConfirm({ booking: b, nextStatus: 'COMPLETED' })
-                            }
-                          >
-                            {t('checkOutAction')}
-                          </Button>
-                        )}
-                        {(b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && (() => {
+                      {(() => {
+                        const actionItems: RowActionItem[] = [];
+                        if (b.status === 'PENDING') {
+                          actionItems.push({
+                            key: 'confirm',
+                            label: t('confirmAction'),
+                            icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                            disabled: mutatingId === b.id,
+                            onClick: () =>
+                              setPendingBookingConfirm({ booking: b, nextStatus: 'CONFIRMED' }),
+                          });
+                        }
+                        if (b.status === 'CONFIRMED') {
+                          actionItems.push({
+                            key: 'checkin',
+                            label: t('checkInAction'),
+                            icon: <LogIn className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                            disabled: mutatingId === b.id,
+                            onClick: () =>
+                              setPendingBookingConfirm({ booking: b, nextStatus: 'CHECKED_IN' }),
+                          });
+                        }
+                        if (b.status === 'CHECKED_IN') {
+                          actionItems.push({
+                            key: 'checkout',
+                            label: t('checkOutAction'),
+                            icon: <LogOut className="w-4 h-4 text-surface-600" />,
+                            disabled: mutatingId === b.id,
+                            onClick: () =>
+                              setPendingBookingConfirm({ booking: b, nextStatus: 'COMPLETED' }),
+                          });
+                        }
+                        if (b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') {
                           const stayWithLink = b as HotelStayRecord & {
                             hasLinkedCase?: boolean;
                             caseId?: string | null;
@@ -485,39 +486,36 @@ export default function HotelBookingsPage() {
                               reg.status === 'PENDING_SUBMISSION' || reg.status === 'OVERDUE'
                           );
                           if (hasOpenFormC) {
-                            return (
-                              <Link
-                                href="/hotel/form-c"
-                                aria-label={`View Form 'C' ${b.bookingNo}`}
-                                className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-primary-200 bg-primary-50/70 hover:bg-primary-100 text-xs font-medium text-primary-800 whitespace-nowrap transition-colors"
-                              >
-                                <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                                <span>View Form &apos;C&apos;</span>
-                              </Link>
-                            );
+                            actionItems.push({
+                              key: 'view-form-c',
+                              label: "View Form 'C'",
+                              href: '/hotel/form-c',
+                              icon: <FileCheck2 className="w-4 h-4 text-primary-600" />,
+                            });
+                          } else if (isLinkedToCase) {
+                            actionItems.push({
+                              key: 'register-form-c',
+                              label: t('registerFormCAction'),
+                              href: `/hotel/form-c/create?bookingId=${b.id}`,
+                              icon: <FileCheck2 className="w-4 h-4 text-primary-600" />,
+                            });
+                          } else {
+                            actionItems.push({
+                              key: 'no-case',
+                              label: 'No linked case (Form C)',
+                              icon: <FileCheck2 className="w-4 h-4 text-surface-400" />,
+                              disabled: true,
+                            });
                           }
-                          if (!isLinkedToCase) {
-                            return (
-                              <span
-                                title="Link this reservation to a medical travel case before registering Form 'C'."
-                                className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-surface-200 bg-surface-50 text-xs font-medium text-surface-500 whitespace-nowrap cursor-not-allowed"
-                              >
-                                No linked case
-                              </span>
-                            );
-                          }
-                          return (
-                            <Link
-                              href={`/hotel/form-c/create?bookingId=${b.id}`}
-                              aria-label={`${t('registerFormCAction')} ${b.bookingNo}`}
-                              className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-medium text-surface-800 whitespace-nowrap transition-colors"
-                            >
-                              <FileCheck2 className="w-3.5 h-3.5 text-primary-600" aria-hidden="true" />
-                              <span>{t('registerFormCAction')}</span>
-                            </Link>
-                          );
-                        })()}
-                      </div>
+                        }
+                        return (
+                          <RowActionsMenu
+                            items={actionItems}
+                            ariaLabel={`${t('colActions')} — ${b.bookingNo}`}
+                            disabled={mutatingId === b.id}
+                          />
+                        );
+                      })()}
                     </TableCell>
                   </TableRow>
                 );

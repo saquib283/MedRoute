@@ -17,6 +17,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu } from '@/components/ui/RowActionsMenu';
 import { toast } from '@/components/ui/Toast';
 import { translateApiError } from '@/lib/i18n/format';
 import {
@@ -517,41 +518,31 @@ const EMPTY_FORM: PartnerFormState = {
                       </TableCell>
 
                       <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5 align-top">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setPendingTogglePartner(partner)}
-                            isLoading={togglingId === partner.id}
-                            aria-label={
-                              partner.isActive
-                                ? t('deactivateAria', { name: partner.name })
-                                : t('activateAria', { name: partner.name })
-                            }
-                          >
-                            {partner.isActive ? (
-                              <>
-                                <ToggleRight className="w-4 h-4 text-success-600" aria-hidden="true" />
-                                {t('disableBtn')}
-                              </>
-                            ) : (
-                              <>
-                                <ToggleLeft className="w-4 h-4 text-surface-500" aria-hidden="true" />
-                                {t('enableBtn')}
-                              </>
-                            )}
-                          </Button>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openEditModal(partner)}
-                            aria-label={t('editAria', { name: partner.name })}
-                          >
-                            <Pencil className="w-4 h-4" aria-hidden="true" />
-                            {t('editBtn')}
-                          </Button>
-                        </div>
+                        <RowActionsMenu
+                          ariaLabel={`${t('thActions')} — ${partner.name}`}
+                          disabled={togglingId === partner.id}
+                          items={[
+                            {
+                              key: 'edit',
+                              label: t('editBtn'),
+                              icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                              onClick: () => openEditModal(partner),
+                            },
+                            {
+                              key: 'toggle',
+                              label: partner.isActive ? t('disableBtn') : t('enableBtn'),
+                              icon: partner.isActive ? (
+                                <ToggleRight className="w-4 h-4 text-danger-600" />
+                              ) : (
+                                <ToggleLeft className="w-4 h-4 text-primary-600" />
+                              ),
+                              variant: partner.isActive ? 'danger' : 'primary',
+                              dividerBefore: true,
+                              disabled: togglingId === partner.id,
+                              onClick: () => setPendingTogglePartner(partner),
+                            },
+                          ]}
+                        />
                       </TableCell>
                     </TableRow>
                   );

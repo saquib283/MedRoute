@@ -14,6 +14,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
+import { DollarSign, RotateCcw, XCircle } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { PageLoader } from '@/components/ui/PageLoader';
@@ -988,41 +990,51 @@ export default function AdminBillingMasterPage() {
                           {inv.issuedAt ? formatLocalizedDate(inv.issuedAt, locale, 'short') : '—'}
                         </TableCell>
                         <TableCell dataLabel={t('thActions')} align="end" className="px-4 py-3.5">
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {canMarkSent && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setPendingInvoiceAction({ invoice: inv, targetStatus: 'SENT' })}
-                              >
-                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{t('actionMarkSent')}</span>
-                              </Button>
-                            )}
-                            {canPay && (
-                              <Button size="sm" onClick={() => openPayModal(inv)}>
-                                {t('actionRecordPayment')}
-                              </Button>
-                            )}
-                            {canCancel && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setPendingInvoiceAction({ invoice: inv, targetStatus: 'CANCELLED' })}
-                              >
-                                {t('actionCancel')}
-                              </Button>
-                            )}
-                            {canRefund && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setPendingInvoiceAction({ invoice: inv, targetStatus: 'REFUNDED' })}
-                              >
-                                {t('actionRefund')}
-                              </Button>
-                            )}
-                          </div>
+                          {(() => {
+                            const actionItems: RowActionItem[] = [];
+                            if (canPay) {
+                              actionItems.push({
+                                key: 'pay',
+                                label: t('actionRecordPayment'),
+                                icon: <DollarSign className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                onClick: () => openPayModal(inv),
+                              });
+                            }
+                            if (canMarkSent) {
+                              actionItems.push({
+                                key: 'send',
+                                label: t('actionMarkSent'),
+                                icon: <Send className="w-4 h-4 text-surface-600" />,
+                                onClick: () => setPendingInvoiceAction({ invoice: inv, targetStatus: 'SENT' }),
+                              });
+                            }
+                            if (canRefund) {
+                              actionItems.push({
+                                key: 'refund',
+                                label: t('actionRefund'),
+                                icon: <RotateCcw className="w-4 h-4 text-warning-700" />,
+                                dividerBefore: actionItems.length > 0,
+                                onClick: () => setPendingInvoiceAction({ invoice: inv, targetStatus: 'REFUNDED' }),
+                              });
+                            }
+                            if (canCancel) {
+                              actionItems.push({
+                                key: 'cancel',
+                                label: t('actionCancel'),
+                                icon: <XCircle className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: !canRefund && actionItems.length > 0,
+                                onClick: () => setPendingInvoiceAction({ invoice: inv, targetStatus: 'CANCELLED' }),
+                              });
+                            }
+                            return (
+                              <RowActionsMenu
+                                items={actionItems}
+                                ariaLabel={`${t('thActions')} — ${inv.invoiceNumber}`}
+                              />
+                            );
+                          })()}
                         </TableCell>
                       </TableRow>
                     );
@@ -1101,27 +1113,32 @@ export default function AdminBillingMasterPage() {
                       </TableCell>
                       <TableCell dataLabel={t('thActions')} align="end" className="px-4 py-3.5">
                         {claim.status === 'PENDING_VERIFICATION' ? (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setClaimReviewNotes('');
-                                setPendingClaimReview({ claim, action: 'APPROVE' });
-                              }}
-                            >
-                              {t('approveBtn')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setClaimReviewNotes('');
-                                setPendingClaimReview({ claim, action: 'REJECT' });
-                              }}
-                            >
-                              {t('rejectBtn')}
-                            </Button>
-                          </div>
+                          <RowActionsMenu
+                            ariaLabel={`${t('thActions')} — ${claim.referenceNo || claim.id}`}
+                            items={[
+                              {
+                                key: 'approve',
+                                label: t('approveBtn'),
+                                icon: <FileCheck2 className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                onClick: () => {
+                                  setClaimReviewNotes('');
+                                  setPendingClaimReview({ claim, action: 'APPROVE' });
+                                },
+                              },
+                              {
+                                key: 'reject',
+                                label: t('rejectBtn'),
+                                icon: <XCircle className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: true,
+                                onClick: () => {
+                                  setClaimReviewNotes('');
+                                  setPendingClaimReview({ claim, action: 'REJECT' });
+                                },
+                              },
+                            ]}
+                          />
                         ) : (
                           <span className="text-xs text-surface-500">{claim.reviewNotes || '—'}</span>
                         )}
@@ -1437,19 +1454,25 @@ export default function AdminBillingMasterPage() {
                           )}
                         </TableCell>
                         <TableCell dataLabel={t('thActions')} align="end" className="px-4 py-3.5">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button size="sm" variant="secondary" onClick={() => openEditRule(r)}>
-                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('actionEdit')}</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setPendingRuleToggle({ rule: r, nextActive: !r.isActive })}
-                            >
-                              {r.isActive ? t('actionDeactivate') : t('actionActivate')}
-                            </Button>
-                          </div>
+                          <RowActionsMenu
+                            ariaLabel={`${t('thActions')} — ${r.partnerName || r.id}`}
+                            items={[
+                              {
+                                key: 'edit',
+                                label: t('actionEdit'),
+                                icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                                onClick: () => openEditRule(r),
+                              },
+                              {
+                                key: 'toggle',
+                                label: r.isActive ? t('actionDeactivate') : t('actionActivate'),
+                                icon: <Settings className="w-4 h-4 text-surface-500" />,
+                                variant: r.isActive ? 'danger' : 'primary',
+                                dividerBefore: true,
+                                onClick: () => setPendingRuleToggle({ rule: r, nextActive: !r.isActive }),
+                              },
+                            ]}
+                          />
                         </TableCell>
                       </TableRow>
                     );
@@ -1565,38 +1588,47 @@ export default function AdminBillingMasterPage() {
                         </TableCell>
                         <TableCell dataLabel={t('thActions')} align="end" className="px-4 py-3.5">
                           <div className="flex flex-col items-end gap-1">
-                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                              {(s.status === 'PENDING' || s.status === 'DISPUTED') && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
+                            {(() => {
+                              const items: RowActionItem[] = [];
+                              if (s.status === 'PENDING' || s.status === 'DISPUTED') {
+                                items.push({
+                                  key: 'approve',
+                                  label: t('actionApprove'),
+                                  icon: <FileCheck2 className="w-4 h-4 text-primary-600" />,
+                                  variant: 'primary',
+                                  disabled: processingSettlement,
+                                  onClick: () => setPendingSettlementAction({ settlement: s, targetStatus: 'APPROVED' }),
+                                });
+                              }
+                              if (s.status === 'APPROVED') {
+                                items.push({
+                                  key: 'record-utr',
+                                  label: t('recordUtrBtn'),
+                                  icon: <DollarSign className="w-4 h-4 text-primary-600" />,
+                                  variant: 'primary',
+                                  disabled: !invoiceIsPaid || processingSettlement,
+                                  onClick: () => handleProcessSettlement(s.id),
+                                });
+                              }
+                              if (s.status === 'PENDING' || s.status === 'APPROVED') {
+                                items.push({
+                                  key: 'dispute',
+                                  label: t('actionDispute'),
+                                  icon: <AlertCircle className="w-4 h-4 text-danger-600" />,
+                                  variant: 'danger',
+                                  dividerBefore: items.length > 0,
+                                  disabled: processingSettlement,
+                                  onClick: () => setPendingSettlementAction({ settlement: s, targetStatus: 'DISPUTED' }),
+                                });
+                              }
+                              return (
+                                <RowActionsMenu
+                                  items={items}
+                                  ariaLabel={`${t('thActions')} — ${s.settlementNumber}`}
                                   disabled={processingSettlement}
-                                  onClick={() => setPendingSettlementAction({ settlement: s, targetStatus: 'APPROVED' })}
-                                >
-                                  {t('actionApprove')}
-                                </Button>
-                              )}
-                              {s.status === 'APPROVED' && (
-                                <Button
-                                  size="sm"
-                                  disabled={!invoiceIsPaid || processingSettlement}
-                                  title={!invoiceIsPaid ? t('settlementNotPaidHint') : undefined}
-                                  onClick={() => handleProcessSettlement(s.id)}
-                                >
-                                  {t('recordUtrBtn')}
-                                </Button>
-                              )}
-                              {(s.status === 'PENDING' || s.status === 'APPROVED') && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={processingSettlement}
-                                  onClick={() => setPendingSettlementAction({ settlement: s, targetStatus: 'DISPUTED' })}
-                                >
-                                  {t('actionDispute')}
-                                </Button>
-                              )}
-                            </div>
+                                />
+                              );
+                            })()}
                             {s.status === 'APPROVED' && !invoiceIsPaid && (
                               <span className="text-xs text-warning-700">{t('settlementNotPaidHint')}</span>
                             )}

@@ -15,6 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -792,52 +793,56 @@ export default function PartnerAccommodationsWorkspace({
                         </TableCell>
 
                         <TableCell dataLabel={t('colActions')} align="end" className="px-3 py-3">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {canCheckIn && (
-                              <button
-                                type="button"
+                          {(() => {
+                            const actionItems: RowActionItem[] = [];
+                            if (canCheckIn) {
+                              actionItems.push({
+                                key: 'check-in',
+                                label: t('checkIn'),
+                                icon: <Bed className="w-4 h-4 text-info-700" />,
+                                variant: 'primary',
+                                disabled: isBusy,
+                                onClick: () => handleBookingStatusChange(b, 'CHECKED_IN'),
+                              });
+                            }
+                            if (canComplete) {
+                              actionItems.push({
+                                key: 'complete',
+                                label: t('complete'),
+                                icon: <RotateCcw className="w-4 h-4 text-success-700" />,
+                                variant: 'primary',
+                                disabled: isBusy,
+                                onClick: () => handleBookingStatusChange(b, 'COMPLETED'),
+                              });
+                            }
+                            if (canEditStay) {
+                              actionItems.push({
+                                key: 'edit-dates',
+                                label: t('editDates'),
+                                icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                                disabled: isBusy,
+                                onClick: () => openEditBookingModal(b),
+                              });
+                            }
+                            if (canCancel) {
+                              actionItems.push({
+                                key: 'cancel',
+                                label: t('cancel'),
+                                icon: <X className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: actionItems.length > 0,
+                                disabled: isBusy,
+                                onClick: () => handleBookingStatusChange(b, 'CANCELLED'),
+                              });
+                            }
+                            return (
+                              <RowActionsMenu
+                                items={actionItems}
+                                ariaLabel={`${t('colActions')} — ${b.bookingNo}`}
                                 disabled={isBusy}
-                                onClick={() => handleBookingStatusChange(b, 'CHECKED_IN')}
-                                className="min-h-11 px-2.5 bg-info-50 hover:bg-info-100 text-info-800 border border-info-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
-                              >
-                                {t('checkIn')}
-                              </button>
-                            )}
-                            {canComplete && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleBookingStatusChange(b, 'COMPLETED')}
-                                className="min-h-11 px-2.5 bg-success-50 hover:bg-success-100 text-success-800 border border-success-200 rounded-md text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
-                              >
-                                {t('complete')}
-                              </button>
-                            )}
-                            {canEditStay && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                aria-label={t('editDates')}
-                                title={t('editDates')}
-                                onClick={() => openEditBookingModal(b)}
-                                className="inline-flex items-center justify-center min-h-11 min-w-11 w-11 h-11 bg-white hover:bg-surface-50 text-surface-700 border border-surface-300 rounded-md transition-colors disabled:opacity-50"
-                              >
-                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                            )}
-                            {canCancel && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                aria-label={t('cancel')}
-                                title={t('cancel')}
-                                onClick={() => handleBookingStatusChange(b, 'CANCELLED')}
-                                className="inline-flex items-center justify-center min-h-11 min-w-11 w-11 h-11 bg-white hover:bg-danger-50 text-surface-500 hover:text-danger-700 border border-surface-300 hover:border-danger-200 rounded-md transition-colors disabled:opacity-50"
-                              >
-                                <X className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
+                              />
+                            );
+                          })()}
                         </TableCell>
                       </TableRow>
                     );

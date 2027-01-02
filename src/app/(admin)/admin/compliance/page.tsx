@@ -16,6 +16,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -2029,35 +2030,41 @@ export default function ComprehensiveComplianceHub() {
                         </div>
                       </TableCell>
                       <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {r.caseId && (
-                            <Link
-                              href={`/admin/cases/${r.caseId}`}
-                              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
-                            >
-                              {t('openCaseBtn')}
-                            </Link>
-                          )}
-                          {(r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE') && (
-                            <Button
-                              size="sm"
-                              className="min-h-11"
-                              onClick={() => openFormCUpdateModal(r, 'SUBMITTED_TO_BOI')}
-                            >
-                              {t('recordBoiRefBtn')}
-                            </Button>
-                          )}
-                          {r.status === 'SUBMITTED_TO_BOI' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              className="min-h-11"
-                              onClick={() => openFormCUpdateModal(r, 'ACKNOWLEDGED')}
-                            >
-                              {t('formC.ackBtn')}
-                            </Button>
-                          )}
-                        </div>
+                        {(() => {
+                          const items: RowActionItem[] = [];
+                          if (r.status === 'PENDING_SUBMISSION' || r.status === 'OVERDUE') {
+                            items.push({
+                              key: 'record-boi',
+                              label: t('recordBoiRefBtn'),
+                              icon: <FileCheck2 className="w-4 h-4 text-primary-600" />,
+                              variant: 'primary',
+                              onClick: () => openFormCUpdateModal(r, 'SUBMITTED_TO_BOI'),
+                            });
+                          }
+                          if (r.status === 'SUBMITTED_TO_BOI') {
+                            items.push({
+                              key: 'acknowledge',
+                              label: t('formC.ackBtn'),
+                              icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                              variant: 'primary',
+                              onClick: () => openFormCUpdateModal(r, 'ACKNOWLEDGED'),
+                            });
+                          }
+                          if (r.caseId) {
+                            items.push({
+                              key: 'open-case',
+                              label: t('openCaseBtn'),
+                              href: `/admin/cases/${r.caseId}`,
+                              icon: <ExternalLink className="w-4 h-4 text-surface-500" />,
+                            });
+                          }
+                          return (
+                            <RowActionsMenu
+                              items={items}
+                              ariaLabel={`${t('thActions')} — ${r.guestFullName || r.id}`}
+                            />
+                          );
+                        })()}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -2234,35 +2241,38 @@ export default function ComprehensiveComplianceHub() {
                           </div>
                         </TableCell>
                         <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                            {tx.caseId && (
-                              <Link
-                                href={`/admin/cases/${tx.caseId}`}
-                                className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-md border border-surface-300 bg-white text-[13px] font-medium text-surface-700 hover:bg-surface-50 transition-colors whitespace-nowrap"
-                              >
-                                {t('openCaseBtn')}
-                              </Link>
-                            )}
-                            {!isTerminal && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="min-h-11"
-                                  onClick={() => openEditThotaModal(tx)}
-                                >
-                                  {t('thota.editDocsBtn')}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  className="min-h-11"
-                                  onClick={() => openThotaStatusModal(tx)}
-                                >
-                                  {t('thota.reviewBtn')}
-                                </Button>
-                              </>
-                            )}
-                          </div>
+                          {(() => {
+                            const items: RowActionItem[] = [];
+                            if (!isTerminal) {
+                              items.push({
+                                key: 'review',
+                                label: t('thota.reviewBtn'),
+                                icon: <Heart className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                onClick: () => openThotaStatusModal(tx),
+                              });
+                              items.push({
+                                key: 'edit-docs',
+                                label: t('thota.editDocsBtn'),
+                                icon: <FileText className="w-4 h-4 text-surface-500" />,
+                                onClick: () => openEditThotaModal(tx),
+                              });
+                            }
+                            if (tx.caseId) {
+                              items.push({
+                                key: 'open-case',
+                                label: t('openCaseBtn'),
+                                href: `/admin/cases/${tx.caseId}`,
+                                icon: <ExternalLink className="w-4 h-4 text-surface-500" />,
+                              });
+                            }
+                            return (
+                              <RowActionsMenu
+                                items={items}
+                                ariaLabel={`${t('thActions')} — ${tx.id}`}
+                              />
+                            );
+                          })()}
                         </TableCell>
                       </TableRow>
                     );
@@ -2365,35 +2375,45 @@ export default function ComprehensiveComplianceHub() {
                         <StatusBadge status={g.status} />
                       </TableCell>
                       <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {!g.acknowledgedAt && g.status !== 'RESOLVED' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              className="min-h-11"
-                              isLoading={acknowledgingId === g.id}
-                              onClick={() => setPendingAckGrievance(g)}
-                            >
-                              {t('acknowledgeBtn')}
-                            </Button>
-                          )}
-                          {g.status !== 'RESOLVED' && g.status !== 'ESCALATED_TO_NABH' && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              isLoading={escalatingId === g.id}
-                              onClick={() => openEscalateGrievance(g)}
-                              className="min-h-11 text-danger-700 border-danger-200 hover:bg-danger-50"
-                            >
-                              {t('grievances.escalateBtn')}
-                            </Button>
-                          )}
-                          {g.status !== 'RESOLVED' && (
-                            <Button size="sm" className="min-h-11" onClick={() => handleResolveGrievance(g.id)}>
-                              {t('resolveBtn')}
-                            </Button>
-                          )}
-                        </div>
+                        {(() => {
+                          const items: RowActionItem[] = [];
+                          if (g.status !== 'RESOLVED') {
+                            items.push({
+                              key: 'resolve',
+                              label: t('resolveBtn'),
+                              icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                              variant: 'primary',
+                              onClick: () => handleResolveGrievance(g.id),
+                            });
+                          }
+                          if (!g.acknowledgedAt && g.status !== 'RESOLVED') {
+                            items.push({
+                              key: 'acknowledge',
+                              label: t('acknowledgeBtn'),
+                              icon: <Clock className="w-4 h-4 text-surface-600" />,
+                              disabled: acknowledgingId === g.id,
+                              onClick: () => setPendingAckGrievance(g),
+                            });
+                          }
+                          if (g.status !== 'RESOLVED' && g.status !== 'ESCALATED_TO_NABH') {
+                            items.push({
+                              key: 'escalate',
+                              label: t('grievances.escalateBtn'),
+                              icon: <AlertTriangle className="w-4 h-4 text-danger-600" />,
+                              variant: 'danger',
+                              dividerBefore: items.length > 0,
+                              disabled: escalatingId === g.id,
+                              onClick: () => openEscalateGrievance(g),
+                            });
+                          }
+                          return (
+                            <RowActionsMenu
+                              items={items}
+                              ariaLabel={`${t('thActions')} — ${g.ticketNumber}`}
+                              disabled={acknowledgingId === g.id || escalatingId === g.id}
+                            />
+                          );
+                        })()}
                       </TableCell>
                     </TableRow>
                   ))}

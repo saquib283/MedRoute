@@ -2,11 +2,11 @@
 
 /**
  * Afzal Healthcare — Manager Patient Cohort & Dossier Desk
- * Unified hairline split-pane workspace: scannable roster on the left with urgency pills
- * and a clean, non-nested medical dossier on the right (no empty dashed dead space on desktop).
+ * Clean single-viewport hairline split-pane layout: quiet scannable roster on the left,
+ * flush-aligned single-sheet medical dossier on the right (zero double-boxed sub-cards).
  */
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
@@ -168,6 +168,12 @@ function urgencyBadgeVariant(level: string): 'danger' | 'warning' | 'default' {
   return 'default';
 }
 
+function urgencyDotColor(level: string): string {
+  if (level === 'URGENT') return 'bg-danger-500';
+  if (level === 'SEMI_URGENT') return 'bg-warning-500';
+  return 'bg-surface-300';
+}
+
 export default function PatientsRoster() {
   const locale = useLocale();
   const t = useTranslations('portals.manager.patients');
@@ -179,6 +185,8 @@ export default function PatientsRoster() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState<UrgencyFilter>('ALL');
+
+  const dossierScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,6 +212,13 @@ export default function PatientsRoster() {
       cancelled = true;
     };
   }, []);
+
+  // Always reset dossier scroll back to top when switching patients
+  useEffect(() => {
+    if (dossierScrollRef.current) {
+      dossierScrollRef.current.scrollTop = 0;
+    }
+  }, [selectedId]);
 
   const urgencyCounts = useMemo(() => {
     const counts = { ALL: patients.length, URGENT: 0, SEMI_URGENT: 0, ROUTINE: 0 };
@@ -263,29 +278,30 @@ export default function PatientsRoster() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Integrated Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
+    <div className="h-[calc(100dvh-7.25rem)] min-h-[540px] flex flex-col gap-3">
+      {/* Compact Header Row — leaves maximum viewport room for the split-pane desk */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] leading-[1.2] text-surface-900">
             {t('title')}
           </h1>
-          <p className="text-xs sm:text-sm text-surface-500 mt-1">{t('subtitle')}</p>
+          <p className="text-xs sm:text-sm text-surface-500">{t('subtitle')}</p>
         </div>
-        <span className="text-xs font-medium text-surface-600 tabular-nums shrink-0">
+        <span className="text-xs font-medium text-surface-500 tabular-nums shrink-0">
           {t('rosterCountLabel', { count: filteredPatients.length, total: patients.length })}
         </span>
       </div>
 
-      {/* Unified Hairline Split-Pane Workspace */}
-      <div className="flex rounded-xl border border-surface-200 bg-white shadow-xs overflow-hidden min-h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-11.5rem)]">
+      {/* Unified Hairline Split-Pane Sheet (fits cleanly inside the viewport) */}
+      <div className="flex-1 min-h-0 flex rounded-xl border border-surface-200 bg-white shadow-xs overflow-hidden">
         {/* Left Roster Pane */}
         <aside
           aria-label={t('title')}
-          className={`w-full lg:w-[360px] xl:w-[400px] lg:shrink-0 border-e border-surface-200 flex-col bg-white ${
+          className={`w-full lg:w-[340px] xl:w-[368px] lg:shrink-0 border-e border-surface-200 flex-col bg-white ${
             selectedPatient ? 'hidden lg:flex' : 'flex'
           }`}
         >
+          {/* Search & Balanced Filter Strip */}
           <div className="p-3.5 border-b border-surface-200 space-y-2.5 shrink-0">
             <div className="relative">
               <Search
@@ -298,14 +314,14 @@ export default function PatientsRoster() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('searchPlaceholder')}
-                className="w-full h-10 ps-9 pe-3 rounded-lg border border-surface-200 bg-surface-50/80 text-xs text-surface-900 placeholder:text-surface-400 caret-primary-600 focus:outline-none focus:bg-white focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition-all"
+                className="w-full h-9 ps-9 pe-3 rounded-lg border border-surface-200 bg-surface-50/80 text-xs text-surface-900 placeholder:text-surface-400 caret-primary-600 focus:outline-none focus:bg-white focus:border-primary-600 focus:ring-2 focus:ring-primary-100 transition-all"
               />
             </div>
 
             <div
               role="group"
               aria-label={t('filterAria')}
-              className="flex items-center gap-1 overflow-x-auto chat-scrollbar pb-0.5"
+              className="flex items-center gap-1 p-0.5 rounded-lg bg-surface-100"
             >
               {(['ALL', 'URGENT', 'SEMI_URGENT', 'ROUTINE'] as UrgencyFilter[]).map((key) => {
                 const active = urgencyFilter === key;
@@ -317,18 +333,22 @@ export default function PatientsRoster() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setUrgencyFilter(key)}
-                    className={`flex-none min-h-8 px-2.5 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`flex-1 min-w-0 min-h-8 px-1.5 rounded-md text-[11px] font-medium transition-all inline-flex items-center justify-center gap-1 whitespace-nowrap ${
                       active
                         ? key === 'URGENT'
-                          ? 'bg-danger-700 text-white'
-                          : 'bg-surface-900 text-white'
-                        : 'bg-surface-100 text-surface-700 hover:bg-surface-200'
+                          ? 'bg-danger-700 text-white shadow-2xs'
+                          : 'bg-white text-surface-900 shadow-2xs'
+                        : 'text-surface-600 hover:text-surface-900'
                     }`}
                   >
-                    <span>{label}</span>
+                    <span className="truncate">{label}</span>
                     <span
-                      className={`text-[11px] tabular-nums ${
-                        active ? 'text-white/85' : 'text-surface-500'
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        active
+                          ? key === 'URGENT'
+                            ? 'text-white/85'
+                            : 'text-surface-500'
+                          : 'text-surface-400'
                       }`}
                     >
                       {urgencyCounts[key]}
@@ -339,6 +359,7 @@ export default function PatientsRoster() {
             </div>
           </div>
 
+          {/* Quiet Scannable Patient List (single status line, no stacked pill soup) */}
           <div className="flex-1 overflow-y-auto divide-y divide-surface-100 chat-scrollbar">
             {filteredPatients.length === 0 ? (
               <div className="p-8 text-center text-xs text-surface-500 leading-relaxed">
@@ -348,8 +369,7 @@ export default function PatientsRoster() {
               filteredPatients.map((patient) => {
                 const isSelected = selectedPatient?.id === patient.id;
                 const primaryCase = patient.cases?.[0];
-                const isUrgent = patient.urgencyLevel === 'URGENT';
-                const isSemi = patient.urgencyLevel === 'SEMI_URGENT';
+                const metaParts = [patient.nationality, patient.primaryLanguage].filter(Boolean);
 
                 return (
                   <button
@@ -357,13 +377,13 @@ export default function PatientsRoster() {
                     type="button"
                     aria-current={isSelected ? 'true' : undefined}
                     onClick={() => setSelectedId(patient.id)}
-                    className={`w-full text-start px-3.5 py-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                    className={`w-full text-start px-3.5 py-3 flex items-center gap-3 transition-colors cursor-pointer ${
                       isSelected ? 'bg-primary-50/90' : 'bg-white hover:bg-surface-50'
                     }`}
                   >
                     <div
                       aria-hidden="true"
-                      className={`w-10 h-10 rounded-full border font-semibold text-xs flex items-center justify-center shrink-0 select-none ${
+                      className={`w-9 h-9 rounded-full border font-semibold text-xs flex items-center justify-center shrink-0 select-none ${
                         isSelected
                           ? 'bg-primary-600 text-white border-primary-600'
                           : 'bg-surface-100 text-surface-700 border-surface-200'
@@ -372,34 +392,38 @@ export default function PatientsRoster() {
                       {getInitials(patient.user.fullName)}
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
                         <p
-                          className={`truncate text-sm ${
-                            isSelected ? 'font-semibold text-primary-900' : 'font-semibold text-surface-900'
+                          className={`truncate text-sm leading-tight ${
+                            isSelected
+                              ? 'font-semibold text-primary-900'
+                              : 'font-semibold text-surface-900'
                           }`}
                         >
                           {patient.user.fullName}
                         </p>
-                        {(isUrgent || isSemi) && (
-                          <Badge variant={urgencyBadgeVariant(patient.urgencyLevel)} size="sm" dot>
-                            {localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
-                          </Badge>
-                        )}
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${urgencyDotColor(
+                            patient.urgencyLevel
+                          )}`}
+                          title={localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
+                          aria-label={localizeEnumLabel(patient.urgencyLevel, tEnums, 'label')}
+                        />
                       </div>
 
                       <p className="text-xs text-surface-500 truncate">
-                        {[patient.nationality, patient.primaryLanguage].filter(Boolean).join(' · ')}
+                        {metaParts.join(' · ')}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {primaryCase ? (
-                          <CaseStatusBadge status={primaryCase.status} />
-                        ) : (
-                          <span className="text-[11px] text-surface-500">{t('noCareCases')}</span>
-                        )}
+                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-surface-500">
+                        <span className="truncate font-medium text-surface-600">
+                          {primaryCase
+                            ? localizeEnumLabel(primaryCase.status, tEnums, 'status')
+                            : t('noCareCases')}
+                        </span>
                         {patient.documents.length > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-surface-500 tabular-nums">
+                          <span className="inline-flex items-center gap-1 tabular-nums shrink-0 text-surface-400">
                             <FileText className="w-3 h-3" aria-hidden="true" />
                             <span>{patient.documents.length}</span>
                           </span>
@@ -413,18 +437,18 @@ export default function PatientsRoster() {
           </div>
         </aside>
 
-        {/* Right Patient Dossier Pane */}
+        {/* Right Patient Dossier Pane — Single Clean White Sheet with Hairline Dividers */}
         <section
           aria-label={selectedPatient ? selectedPatient.user.fullName : t('dossierTitle')}
-          className={`flex-1 min-w-0 flex-col bg-surface-50/40 ${
+          className={`flex-1 min-w-0 flex-col bg-white ${
             selectedPatient ? 'flex' : 'hidden lg:flex'
           }`}
         >
           {selectedPatient ? (
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              {/* Patient Header Bar */}
-              <header className="px-5 sm:px-6 py-4 bg-white border-b border-surface-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-                <div className="flex items-center gap-3.5 min-w-0">
+              {/* Patient Header Bar (fixed, crisp hairline below) */}
+              <header className="px-5 sm:px-6 py-3.5 border-b border-surface-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => setSelectedId(null)}
@@ -436,7 +460,7 @@ export default function PatientsRoster() {
 
                   <div
                     aria-hidden="true"
-                    className="w-12 h-12 rounded-full bg-primary-50 text-primary-800 border border-primary-200 font-bold text-sm flex items-center justify-center shrink-0"
+                    className="w-11 h-11 rounded-full bg-primary-50 text-primary-800 border border-primary-200 font-bold text-sm flex items-center justify-center shrink-0"
                   >
                     {getInitials(selectedPatient.user.fullName)}
                   </div>
@@ -446,23 +470,29 @@ export default function PatientsRoster() {
                       <h2 className="text-lg font-bold tracking-[-0.015em] text-surface-900 truncate">
                         {selectedPatient.user.fullName}
                       </h2>
-                      <Badge variant={urgencyBadgeVariant(selectedPatient.urgencyLevel)} size="sm" dot>
+                      <Badge
+                        variant={urgencyBadgeVariant(selectedPatient.urgencyLevel)}
+                        size="sm"
+                        dot
+                      >
                         {localizeEnumLabel(selectedPatient.urgencyLevel, tEnums, 'label')}
                       </Badge>
                     </div>
-                    <p className="text-xs text-surface-500 truncate mt-0.5">
+                    <p className="text-xs text-surface-500 truncate mt-0.5 tabular-nums">
                       {[selectedPatient.nationality, selectedPatient.primaryLanguage]
                         .filter(Boolean)
                         .join(' · ')}
-                      {selectedPatient.passportNo ? ` · ${t('passportPrefix')} ${selectedPatient.passportNo}` : ''}
+                      {selectedPatient.passportNo
+                        ? ` · ${t('passportPrefix')} ${selectedPatient.passportNo}`
+                        : ''}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <Link
                     href="/manager/chat"
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-xs font-semibold text-surface-700 transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 rounded-lg border border-surface-300 bg-white hover:bg-surface-50 text-xs font-semibold text-surface-700 transition-colors"
                   >
                     <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{t('messagePatientBtn')}</span>
@@ -470,7 +500,7 @@ export default function PatientsRoster() {
                   {latestCase && (
                     <Link
                       href={`/manager/cases/${latestCase.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold transition-colors"
                     >
                       <span>{t('openLatestCaseBtn')}</span>
                       <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -479,131 +509,131 @@ export default function PatientsRoster() {
                 </div>
               </header>
 
-              {/* Scrollable Hairline-Divided Dossier Body */}
-              <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-6 chat-scrollbar">
-                <div className="max-w-3xl space-y-6">
-                  {/* Vital & Contact Ledger Strip */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-surface-200 border border-surface-200 rounded-lg overflow-hidden">
-                    <div className="p-3.5 bg-white">
+              {/* Flush-Aligned Single-Sheet Scrollable Dossier */}
+              <div
+                ref={dossierScrollRef}
+                className="flex-1 overflow-y-auto divide-y divide-surface-200 chat-scrollbar"
+              >
+                {/* Section 1: Vitals & Direct Contact Strip (full width, flush) */}
+                <div className="grid grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-surface-100 bg-surface-50/60">
+                  <div className="px-5 sm:px-6 py-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
+                      {t('dobLabel')}
+                    </p>
+                    <p className="text-sm font-semibold text-surface-900 mt-0.5 tabular-nums">
+                      {formatLocalizedDate(selectedPatient.dob, locale, 'short')}
+                    </p>
+                  </div>
+                  <div className="px-5 sm:px-6 py-3.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
+                      {t('bloodGroupLabel')}
+                    </p>
+                    <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                      {selectedPatient.bloodGroup || '—'}
+                    </p>
+                  </div>
+                  <div className="px-5 sm:px-6 py-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
+                      {t('phoneColumnLabel')}
+                    </p>
+                    {selectedPatient.user.phone ? (
+                      <a
+                        href={`tel:${selectedPatient.user.phone}`}
+                        className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline tabular-nums truncate max-w-full"
+                      >
+                        <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{selectedPatient.user.phone}</span>
+                      </a>
+                    ) : (
+                      <p className="text-sm text-surface-500 mt-0.5">—</p>
+                    )}
+                  </div>
+                  <div className="px-5 sm:px-6 py-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
+                      {t('emailColumnLabel')}
+                    </p>
+                    <a
+                      href={`mailto:${selectedPatient.user.email}`}
+                      className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-primary-700 hover:underline truncate max-w-full"
+                    >
+                      <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{selectedPatient.user.email}</span>
+                    </a>
+                  </div>
+                </div>
+
+                {/* Section 2: Medical Profile (no nested card border!) */}
+                <div className="px-5 sm:px-6 py-5 space-y-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Stethoscope className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-surface-900">{t('dossierTitle')}</h3>
+                    </div>
+                    <span className="text-[11px] font-medium text-surface-400">
+                      {t('readOnlyNotice')}
+                    </span>
+                  </div>
+
+                  {selectedPatient.medicalCondition && (
+                    <div className="space-y-1">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('dobLabel')}
+                        {t('primaryConditionLabel')}
                       </p>
-                      <p className="text-sm font-semibold text-surface-900 mt-1 tabular-nums">
-                        {formatLocalizedDate(selectedPatient.dob, locale, 'short')}
+                      <p className="text-sm text-surface-900 leading-relaxed max-w-3xl">
+                        {selectedPatient.medicalCondition}
                       </p>
                     </div>
-                    <div className="p-3.5 bg-white">
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-1">
+                    <div className="space-y-2">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('bloodGroupLabel')}
+                        {t('allergiesLabel')}
                       </p>
-                      <p className="text-sm font-semibold text-surface-900 mt-1">
-                        {selectedPatient.bloodGroup || '—'}
-                      </p>
-                    </div>
-                    <div className="p-3.5 bg-white min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('phoneColumnLabel')}
-                      </p>
-                      {selectedPatient.user.phone ? (
-                        <a
-                          href={`tel:${selectedPatient.user.phone}`}
-                          className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline tabular-nums truncate max-w-full"
-                        >
-                          <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{selectedPatient.user.phone}</span>
-                        </a>
+                      {selectedAllergies.length === 0 ? (
+                        <p className="text-xs text-surface-500">{t('noneDeclared')}</p>
                       ) : (
-                        <p className="text-sm text-surface-500 mt-1">—</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedAllergies.map((item) => (
+                            <Badge key={item} variant="danger" size="sm">
+                              {item}
+                            </Badge>
+                          ))}
+                        </div>
                       )}
                     </div>
-                    <div className="p-3.5 bg-white min-w-0">
+
+                    <div className="space-y-2">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('emailColumnLabel')}
+                        {t('chronicConditionsLabel')}
                       </p>
-                      <a
-                        href={`mailto:${selectedPatient.user.email}`}
-                        className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-primary-700 hover:underline truncate max-w-full"
-                      >
-                        <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{selectedPatient.user.email}</span>
-                      </a>
+                      {selectedConditions.length === 0 ? (
+                        <p className="text-xs text-surface-500">{t('noneDeclared')}</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedConditions.map((item) => (
+                            <Badge key={item} variant="warning" size="sm">
+                              {item}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Primary Medical Condition & Profile */}
-                  <div className="bg-white border border-surface-200 rounded-lg divide-y divide-surface-200">
-                    <div className="px-5 py-3.5 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <Stethoscope className="w-4 h-4 text-primary-600 shrink-0" aria-hidden="true" />
-                        <h3 className="text-sm font-semibold text-surface-900">{t('dossierTitle')}</h3>
-                      </div>
-                      <span className="text-[11px] font-medium text-surface-500">
-                        {t('readOnlyNotice')}
-                      </span>
-                    </div>
-
-                    {selectedPatient.medicalCondition && (
-                      <div className="px-5 py-4 space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                          {t('primaryConditionLabel')}
-                        </p>
-                        <p className="text-sm text-surface-900 leading-relaxed">
-                          {selectedPatient.medicalCondition}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      {/* Allergies */}
-                      <div className="space-y-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                          {t('allergiesLabel')}
-                        </p>
-                        {selectedAllergies.length === 0 ? (
-                          <p className="text-xs text-surface-500">{t('noneDeclared')}</p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {selectedAllergies.map((item) => (
-                              <Badge key={item} variant="danger" size="sm">
-                                {item}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Chronic Conditions */}
-                      <div className="space-y-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
-                          {t('chronicConditionsLabel')}
-                        </p>
-                        {selectedConditions.length === 0 ? (
-                          <p className="text-xs text-surface-500">{t('noneDeclared')}</p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {selectedConditions.map((item) => (
-                              <Badge key={item} variant="warning" size="sm">
-                                {item}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Active Medications */}
-                    <div className="px-5 py-4 space-y-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-surface-100">
+                    <div className="space-y-2">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
                         {t('medicationsLabel')}
                       </p>
                       {selectedMedications.length === 0 ? (
                         <p className="text-xs text-surface-500">{t('noneListed')}</p>
                       ) : (
-                        <ul className="divide-y divide-surface-100 border-t border-surface-100">
+                        <ul className="divide-y divide-surface-100">
                           {selectedMedications.map((med, idx) => (
                             <li
                               key={idx}
-                              className="py-2 flex items-baseline justify-between gap-4 text-xs"
+                              className="py-1.5 flex items-baseline justify-between gap-4 text-xs"
                             >
                               <span className="font-medium text-surface-900">
                                 {med.name || formatProfileItem(med)}
@@ -619,9 +649,8 @@ export default function PatientsRoster() {
                       )}
                     </div>
 
-                    {/* Past Surgeries & Required Specialties */}
                     {(selectedSurgeries.length > 0 || selectedSpecialties.length > 0) && (
-                      <div className="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-5">
+                      <div className="space-y-4">
                         {selectedSurgeries.length > 0 && (
                           <div className="space-y-1.5">
                             <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
@@ -651,133 +680,134 @@ export default function PatientsRoster() {
                       </div>
                     )}
                   </div>
+                </div>
 
-                  {/* Emergency Contact */}
-                  <div className="bg-white border border-surface-200 rounded-lg divide-y divide-surface-200">
-                    <div className="px-5 py-3 flex items-center gap-2">
-                      <ShieldAlert className="w-4 h-4 text-surface-500 shrink-0" aria-hidden="true" />
-                      <h3 className="text-sm font-semibold text-surface-900">
+                {/* Section 3: Emergency Contact (clean horizontal row) */}
+                <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <ShieldAlert className="w-4 h-4 text-surface-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-surface-500">
                         {t('emergencyContactTitle')}
-                      </h3>
-                    </div>
-                    <div className="px-5 py-3.5">
+                      </p>
                       {selectedPatient.emergencyContact ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                          <div>
-                            <p className="text-sm font-semibold text-surface-900">
-                              {selectedPatient.emergencyContact.name || '—'}
-                            </p>
-                            <p className="text-surface-500 mt-0.5">
-                              {t('relationPrefix')}{' '}
-                              {selectedPatient.emergencyContact.relation || '—'}
-                            </p>
-                          </div>
-                          {selectedPatient.emergencyContact.phone && (
-                            <a
-                              href={`tel:${selectedPatient.emergencyContact.phone}`}
-                              className="inline-flex items-center gap-1.5 min-h-10 px-3 rounded-md border border-surface-200 bg-surface-50 hover:bg-primary-50 hover:border-primary-200 text-primary-700 font-medium tabular-nums transition-colors"
-                            >
-                              <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{selectedPatient.emergencyContact.phone}</span>
-                            </a>
-                          )}
-                        </div>
+                        <p className="text-sm font-semibold text-surface-900 mt-0.5">
+                          {selectedPatient.emergencyContact.name || '—'}
+                          <span className="font-normal text-xs text-surface-500 ms-2">
+                            ({t('relationPrefix')}{' '}
+                            {selectedPatient.emergencyContact.relation || '—'})
+                          </span>
+                        </p>
                       ) : (
-                        <p className="text-xs text-surface-500">{t('noEmergencyContact')}</p>
+                        <p className="text-xs text-surface-500 mt-0.5">
+                          {t('noEmergencyContact')}
+                        </p>
                       )}
                     </div>
                   </div>
+                  {selectedPatient.emergencyContact?.phone && (
+                    <a
+                      href={`tel:${selectedPatient.emergencyContact.phone}`}
+                      className="inline-flex items-center gap-1.5 min-h-9 px-3 rounded-lg border border-surface-200 bg-surface-50 hover:bg-primary-50 hover:border-primary-200 text-xs font-semibold text-primary-700 tabular-nums transition-colors shrink-0"
+                    >
+                      <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{selectedPatient.emergencyContact.phone}</span>
+                    </a>
+                  )}
+                </div>
 
-                  {/* Care Cases & Documents (Side by Side on xl) */}
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                    <div className="bg-white border border-surface-200 rounded-lg divide-y divide-surface-200">
-                      <div className="px-5 py-3 flex items-center justify-between">
-                        <h3 className="text-sm font-semibold text-surface-900">
-                          {t('careCasesTitle')}
-                        </h3>
-                        <span className="text-xs text-surface-500 tabular-nums">
-                          {selectedPatient.cases.length}
-                        </span>
-                      </div>
-                      {selectedPatient.cases.length === 0 ? (
-                        <p className="px-5 py-4 text-xs text-surface-500">{t('noCareCases')}</p>
-                      ) : (
-                        <div className="divide-y divide-surface-100">
-                          {selectedPatient.cases.map((c) => (
-                            <Link
-                              key={c.id}
-                              href={`/manager/cases/${c.id}`}
-                              className="px-5 py-3 flex items-center justify-between gap-2 hover:bg-surface-50 transition-colors"
-                            >
-                              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                <CaseStatusBadge status={c.status} />
-                                {c.isUrgent && (
-                                  <Badge variant="danger" size="sm" dot>
-                                    {localizeEnumLabel('URGENT', tEnums, 'label')}
-                                  </Badge>
-                                )}
-                                <span className="text-[11px] text-surface-500 tabular-nums">
-                                  {formatLocalizedDate(c.createdAt, locale, 'short')}
-                                </span>
-                              </div>
-                              <span className="text-xs font-medium text-primary-700 shrink-0">
-                                {t('openCaseBtn')}
+                {/* Section 4: Care Cases & Documents (2-column hairline split, zero outer sub-cards) */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 divide-y xl:divide-y-0 xl:divide-x divide-surface-200">
+                  <div className="px-5 sm:px-6 py-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-surface-900">
+                        {t('careCasesTitle')}
+                      </h3>
+                      <span className="text-xs font-medium text-surface-400 tabular-nums">
+                        {selectedPatient.cases.length}
+                      </span>
+                    </div>
+                    {selectedPatient.cases.length === 0 ? (
+                      <p className="text-xs text-surface-500 py-2">{t('noCareCases')}</p>
+                    ) : (
+                      <div className="divide-y divide-surface-100">
+                        {selectedPatient.cases.map((c) => (
+                          <Link
+                            key={c.id}
+                            href={`/manager/cases/${c.id}`}
+                            className="py-2.5 flex items-center justify-between gap-2 hover:bg-surface-50/70 -mx-2 px-2 rounded-md transition-colors"
+                          >
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <CaseStatusBadge status={c.status} />
+                              {c.isUrgent && (
+                                <Badge variant="danger" size="sm" dot>
+                                  {localizeEnumLabel('URGENT', tEnums, 'label')}
+                                </Badge>
+                              )}
+                              <span className="text-[11px] text-surface-500 tabular-nums">
+                                {formatLocalizedDate(c.createdAt, locale, 'short')}
                               </span>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="bg-white border border-surface-200 rounded-lg divide-y divide-surface-200">
-                      <div className="px-5 py-3 flex items-center justify-between">
-                        <h3 className="text-sm font-semibold text-surface-900">
-                          {t('documentVaultTitle')}
-                        </h3>
-                        <span className="text-xs text-surface-500 tabular-nums">
-                          {selectedPatient.documents.length}
-                        </span>
-                      </div>
-                      {selectedPatient.documents.length === 0 ? (
-                        <p className="px-5 py-4 text-xs text-surface-500">{t('noDocuments')}</p>
-                      ) : (
-                        <div className="divide-y divide-surface-100">
-                          {selectedPatient.documents.map((doc) => (
-                            <div
-                              key={doc.id}
-                              className="px-5 py-2.5 flex items-center justify-between gap-3"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <FileText className="w-4 h-4 text-surface-400 shrink-0" aria-hidden="true" />
-                                <div className="min-w-0">
-                                  <p className="text-xs font-medium text-surface-900 truncate">
-                                    {doc.fileName}
-                                  </p>
-                                  <p className="text-[11px] text-surface-500 tabular-nums">
-                                    {[
-                                      localizeEnumLabel(doc.category, tEnums, 'label'),
-                                      formatFileSize(doc.fileSize),
-                                    ]
-                                      .filter(Boolean)
-                                      .join(' · ')}
-                                  </p>
-                                </div>
-                              </div>
-                              <a
-                                href={doc.fileUrl}
-                                download
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 min-h-10 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:bg-primary-50 shrink-0 transition-colors"
-                              >
-                                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{t('downloadBtn')}</span>
-                              </a>
                             </div>
-                          ))}
-                        </div>
-                      )}
+                            <span className="text-xs font-medium text-primary-700 shrink-0">
+                              {t('openCaseBtn')}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="px-5 sm:px-6 py-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-surface-900">
+                        {t('documentVaultTitle')}
+                      </h3>
+                      <span className="text-xs font-medium text-surface-400 tabular-nums">
+                        {selectedPatient.documents.length}
+                      </span>
                     </div>
+                    {selectedPatient.documents.length === 0 ? (
+                      <p className="text-xs text-surface-500 py-2">{t('noDocuments')}</p>
+                    ) : (
+                      <div className="divide-y divide-surface-100">
+                        {selectedPatient.documents.map((doc) => (
+                          <div
+                            key={doc.id}
+                            className="py-2 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <FileText
+                                className="w-4 h-4 text-surface-400 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-surface-900 truncate">
+                                  {doc.fileName}
+                                </p>
+                                <p className="text-[11px] text-surface-500 tabular-nums">
+                                  {[
+                                    localizeEnumLabel(doc.category, tEnums, 'label'),
+                                    formatFileSize(doc.fileSize),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                            </div>
+                            <a
+                              href={doc.fileUrl}
+                              download
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-md text-xs font-medium text-primary-700 hover:bg-primary-50 shrink-0 transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t('downloadBtn')}</span>
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

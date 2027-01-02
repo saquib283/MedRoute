@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
+import { Pencil, Power, RotateCcw } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -418,30 +420,34 @@ export default function AdminDoctorsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                      <div className="flex justify-end gap-1.5">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(d)}>
-                          {t('editBtn')}
-                        </Button>
-                        {d.isActive ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger-600 hover:text-danger-700"
-                            onClick={() => setStatusConfirm({ open: true, doctor: d, nextActive: false })}
-                          >
-                            {t('deactivateBtn')}
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-primary-700 hover:text-primary-800"
-                            onClick={() => setStatusConfirm({ open: true, doctor: d, nextActive: true })}
-                          >
-                            {tActions('reactivate')}
-                          </Button>
-                        )}
-                      </div>
+                      <RowActionsMenu
+                        ariaLabel={`${t('thActions')} — ${d.fullName}`}
+                        items={[
+                          {
+                            key: 'edit',
+                            label: t('editBtn'),
+                            icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                            onClick: () => openEdit(d),
+                          },
+                          d.isActive
+                            ? {
+                                key: 'deactivate',
+                                label: t('deactivateBtn'),
+                                icon: <Power className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: true,
+                                onClick: () => setStatusConfirm({ open: true, doctor: d, nextActive: false }),
+                              }
+                            : {
+                                key: 'reactivate',
+                                label: tActions('reactivate'),
+                                icon: <RotateCcw className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                dividerBefore: true,
+                                onClick: () => setStatusConfirm({ open: true, doctor: d, nextActive: true }),
+                              },
+                        ] satisfies RowActionItem[]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))

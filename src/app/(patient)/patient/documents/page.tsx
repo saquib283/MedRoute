@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { toast } from '@/components/ui/Toast';
 import { DOCUMENT_CATEGORY_LABELS } from '@/lib/constants';
 import {
@@ -912,27 +913,31 @@ export default function DocumentVaultPage() {
                       {formatLocalizedDate(doc.createdAt, locale, 'short')}
                     </TableCell>
                     <TableCell dataLabel={t('colActions')} align="end" className="py-3.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <a
-                          href={doc.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center w-11 h-11 text-surface-600 hover:text-primary-700 hover:bg-surface-100 rounded-md transition-colors"
-                          aria-label={t('downloadDocAria', { name: doc.fileName })}
-                        >
-                          <Download className="w-4 h-4" aria-hidden="true" />
-                        </a>
-                        {canPatientDeleteDocument(doc.verificationStatus) && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget({ id: doc.id, name: doc.fileName })}
-                            className="inline-flex items-center justify-center w-11 h-11 text-surface-500 hover:text-danger-700 hover:bg-danger-50 rounded-md transition-colors"
-                            aria-label={t('deleteDocAria', { name: doc.fileName })}
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
+                      <RowActionsMenu
+                        ariaLabel={`${t('colActions')} — ${doc.fileName}`}
+                        items={[
+                          {
+                            key: 'download',
+                            label: t('downloadDocAria', { name: doc.fileName }),
+                            href: doc.fileUrl,
+                            external: true,
+                            icon: <Download className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                          },
+                          ...(canPatientDeleteDocument(doc.verificationStatus)
+                            ? [
+                                {
+                                  key: 'delete',
+                                  label: t('deleteDocAria', { name: doc.fileName }),
+                                  icon: <Trash2 className="w-4 h-4 text-danger-600" />,
+                                  variant: 'danger' as const,
+                                  dividerBefore: true,
+                                  onClick: () => setDeleteTarget({ id: doc.id, name: doc.fileName }),
+                                } satisfies RowActionItem,
+                              ]
+                            : []),
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}

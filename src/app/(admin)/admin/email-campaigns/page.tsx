@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
+import { Eye, XCircle } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -246,19 +248,29 @@ export default function EmailCampaignsPage() {
                           : formatLocalizedDate(c.createdAt, locale, 'short')}
                     </TableCell>
                     <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => setViewingCampaign(c)}>{t('viewBtn')}</Button>
-                        {c.status === 'QUEUED' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger-600 hover:text-danger-700"
-                            onClick={() => handleCancel(c.id, c.name)}
-                          >
-                            {t('cancelBtn')}
-                          </Button>
-                        )}
-                      </div>
+                      <RowActionsMenu
+                        ariaLabel={`${t('thActions')} — ${c.name}`}
+                        items={[
+                          {
+                            key: 'view',
+                            label: t('viewBtn'),
+                            icon: <Eye className="w-4 h-4 text-surface-600" />,
+                            onClick: () => setViewingCampaign(c),
+                          },
+                          ...(c.status === 'QUEUED'
+                            ? [
+                                {
+                                  key: 'cancel',
+                                  label: t('cancelBtn'),
+                                  icon: <XCircle className="w-4 h-4 text-danger-600" />,
+                                  variant: 'danger' as const,
+                                  dividerBefore: true,
+                                  onClick: () => handleCancel(c.id, c.name),
+                                } satisfies RowActionItem,
+                              ]
+                            : []),
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { LOCALE_META, normalizeLocale } from '@/i18n/config';
@@ -1510,27 +1511,32 @@ export function LeadsPipelineWorkspace({ role }: LeadsPipelineWorkspaceProps) {
                       </TableCell>
 
                       <TableCell align="end" dataLabel={t('pipeline.colActions')} className="px-4 py-2.5 align-middle">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {!lead.assignedManagerId &&
+                        <RowActionsMenu
+                          ariaLabel={`${t('pipeline.colActions')} — ${lead.fullName}`}
+                          disabled={claimingId === lead.id}
+                          items={[
+                            ...(!lead.assignedManagerId &&
                             lead.status !== 'CONVERTED' &&
-                            lead.status !== 'LOST' && (
-                              <button
-                                type="button"
-                                disabled={claimingId === lead.id}
-                                onClick={() => requestClaimLead(lead)}
-                                className="inline-flex items-center justify-center min-h-11 lg:min-h-9 px-2.5 rounded-md bg-primary-50 hover:bg-primary-100 text-primary-800 border border-primary-200 text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50"
-                              >
-                                {t('pipeline.claimBtn')}
-                              </button>
-                            )}
-                          <Link
-                            href={`${basePath}/${lead.id}`}
-                            className="inline-flex items-center justify-center gap-1 min-h-11 lg:min-h-9 px-2.5 rounded-md bg-white hover:bg-surface-100 text-surface-700 hover:text-surface-900 border border-surface-300 hover:border-surface-400 text-xs font-medium transition-colors whitespace-nowrap"
-                          >
-                            <span>{t('pipeline.openDossierBtn')}</span>
-                            <ChevronRight className="w-3.5 h-3.5 text-surface-400 rtl-flip" aria-hidden="true" />
-                          </Link>
-                        </div>
+                            lead.status !== 'LOST'
+                              ? [
+                                  {
+                                    key: 'claim',
+                                    label: t('pipeline.claimBtn'),
+                                    icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                                    variant: 'primary' as const,
+                                    disabled: claimingId === lead.id,
+                                    onClick: () => requestClaimLead(lead),
+                                  } satisfies RowActionItem,
+                                ]
+                              : []),
+                            {
+                              key: 'open-dossier',
+                              label: t('pipeline.openDossierBtn'),
+                              href: `${basePath}/${lead.id}`,
+                              icon: <ChevronRight className="w-4 h-4 text-surface-500 rtl-flip" />,
+                            },
+                          ]}
+                        />
                       </TableCell>
                     </TableRow>
                   );

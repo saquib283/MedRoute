@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
+import { KeyRound, Pencil, Power, RotateCcw } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -539,33 +541,54 @@ export default function AdminUsersPage() {
                         </TableCell>
                         <TableCell dataLabel={t('thJoined')} numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(u.createdAt, locale, 'short')}</TableCell>
                         <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                          <div className="flex items-center justify-end gap-1">
-                            {canEditUser(u) && (
-                              <>
-                                <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>{t('editBtn')}</Button>
-                                <Button variant="ghost" size="sm" onClick={() => requestResetPassword(u)}>{t('resetPwdBtn')}</Button>
-                                {u.isActive ? (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="text-danger-600 hover:text-danger-700"
-                                    onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'deactivate' })}
-                                  >
-                                    {t('deactivateBtn')}
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="text-primary-700 hover:text-primary-800"
-                                    onClick={() => setConfirmAction({ open: true, userId: u.id, userName: u.fullName, action: 'reactivate' })}
-                                  >
-                                    {tActions('reactivate')}
-                                  </Button>
-                                )}
-                              </>
-                            )}
-                          </div>
+                          {canEditUser(u) ? (
+                            <RowActionsMenu
+                              ariaLabel={`${t('thActions')} — ${u.fullName}`}
+                              items={[
+                                {
+                                  key: 'edit',
+                                  label: t('editBtn'),
+                                  icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                                  onClick: () => openEdit(u),
+                                },
+                                {
+                                  key: 'reset-password',
+                                  label: t('resetPwdBtn'),
+                                  icon: <KeyRound className="w-4 h-4 text-surface-500" />,
+                                  onClick: () => requestResetPassword(u),
+                                },
+                                u.isActive
+                                  ? {
+                                      key: 'deactivate',
+                                      label: t('deactivateBtn'),
+                                      icon: <Power className="w-4 h-4 text-danger-600" />,
+                                      variant: 'danger',
+                                      dividerBefore: true,
+                                      onClick: () =>
+                                        setConfirmAction({
+                                          open: true,
+                                          userId: u.id,
+                                          userName: u.fullName,
+                                          action: 'deactivate',
+                                        }),
+                                    }
+                                  : {
+                                      key: 'reactivate',
+                                      label: tActions('reactivate'),
+                                      icon: <RotateCcw className="w-4 h-4 text-primary-600" />,
+                                      variant: 'primary',
+                                      dividerBefore: true,
+                                      onClick: () =>
+                                        setConfirmAction({
+                                          open: true,
+                                          userId: u.id,
+                                          userName: u.fullName,
+                                          action: 'reactivate',
+                                        }),
+                                    },
+                              ] satisfies RowActionItem[]}
+                            />
+                          ) : null}
                         </TableCell>
                       </TableRow>
                     ))

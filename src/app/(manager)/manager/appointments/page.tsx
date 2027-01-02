@@ -18,6 +18,7 @@ import { Select } from '@/components/ui/Select';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -718,119 +719,89 @@ export default function AppointmentsManager() {
                       </div>
                     </TableCell>
                     <TableCell align="end" dataLabel={t('colActions')} className="px-3.5 py-3">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {isTeleconsult &&
-                          isSafeHttpUrl(appt.meetingUrl) &&
-                          appt.meetingUrl &&
-                          !isTerminal && (
-                            <a
-                              href={appt.meetingUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideoBtn')}
-                              title={isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideoBtn')}
-                              className="inline-flex items-center justify-center gap-1 min-h-11 min-w-11 px-2.5 rounded-md border border-primary-200 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-medium transition-colors"
-                            >
-                              <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          )}
-
-                        {!isTerminal && !isTeleconsult && appt.caseId && (
-                          <Link
-                            href={`/manager/transfers?caseId=${encodeURIComponent(appt.caseId)}&appointmentId=${encodeURIComponent(appt.id)}&transferType=HOSPITAL_TRANSFER`}
-                            aria-label="Schedule pickup for this appointment"
-                            title="Schedule pickup for this appointment"
-                            className="inline-flex items-center justify-center min-h-11 min-w-11 px-2.5 rounded-md border border-surface-300 bg-white hover:bg-surface-50 text-surface-700 text-xs font-medium transition-colors"
-                          >
-                            <Car className="w-3.5 h-3.5" aria-hidden="true" />
-                          </Link>
-                        )}
-
-                        {!isTerminal && (
-                          <>
-                            {/* 1 Primary Contextual Action */}
-                            {canConfirm ? (
-                              <Button
-                                size="sm"
-                                disabled={submitting}
-                                onClick={() =>
-                                  setPendingQuickAction({
-                                    appt,
-                                    targetStatus: AppointmentStatus.CONFIRMED,
-                                  })
-                                }
-                              >
-                                {t('confirmBtn')}
-                              </Button>
-                            ) : canComplete ? (
-                              <Button
-                                size="sm"
-                                disabled={submitting}
-                                onClick={() =>
-                                  setPendingQuickAction({
-                                    appt,
-                                    targetStatus: AppointmentStatus.COMPLETED,
-                                  })
-                                }
-                              >
-                                {t('completeBtn')}
-                              </Button>
-                            ) : null}
-
-                            {/* Compact Secondary Actions */}
-                            {canConfirm && canComplete && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                aria-label={t('completeBtn')}
-                                title={t('completeBtn')}
-                                onClick={() =>
-                                  setPendingQuickAction({
-                                    appt,
-                                    targetStatus: AppointmentStatus.COMPLETED,
-                                  })
-                                }
-                                className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-surface-50 hover:text-surface-900 transition-colors disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              aria-label={t('rescheduleVideoBtn')}
-                              title={t('rescheduleVideoBtn')}
-                              onClick={() => {
-                                setFormError('');
-                                setReschedulingAppt(appt);
-                                setRescheduleDateStr('');
-                                setEditMode(appt.mode || APPOINTMENT_MODES.IN_PERSON);
-                                setEditMeetingUrl(appt.meetingUrl || '');
-                                setEditInterpreterLanguage(appt.interpreterLanguage || '');
-                              }}
-                              className="inline-flex items-center justify-center gap-1 min-h-11 px-2.5 rounded-md border border-surface-400 bg-white text-surface-700 hover:bg-surface-50 hover:text-surface-900 text-xs font-medium transition-colors disabled:opacity-50"
-                            >
-                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{tCommonActions('edit')}</span>
-                            </button>
-
-                            {canCancel && (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                aria-label={t('cancelBtn')}
-                                title={t('cancelBtn')}
-                                onClick={() => setCancellingAppt(appt)}
-                                className="inline-flex items-center justify-center min-h-11 w-11 rounded-md border border-surface-400 bg-white text-surface-600 hover:bg-danger-50 hover:text-danger-700 hover:border-danger-200 transition-colors disabled:opacity-50"
-                              >
-                                <X className="w-4 h-4" aria-hidden="true" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
+                      {(() => {
+                        const actionItems: RowActionItem[] = [];
+                        if (isTeleconsult && isSafeHttpUrl(appt.meetingUrl) && appt.meetingUrl && !isTerminal) {
+                          actionItems.push({
+                            key: 'join',
+                            label: isGoogleMeetUrl(appt.meetingUrl) ? t('joinGoogleMeet') : t('joinVideoBtn'),
+                            href: appt.meetingUrl,
+                            external: true,
+                            icon: <Video className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                          });
+                        }
+                        if (!isTerminal && canConfirm) {
+                          actionItems.push({
+                            key: 'confirm',
+                            label: t('confirmBtn'),
+                            icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                            disabled: submitting,
+                            onClick: () =>
+                              setPendingQuickAction({
+                                appt,
+                                targetStatus: AppointmentStatus.CONFIRMED,
+                              }),
+                          });
+                        }
+                        if (!isTerminal && canComplete) {
+                          actionItems.push({
+                            key: 'complete',
+                            label: t('completeBtn'),
+                            icon: <CheckCircle2 className="w-4 h-4 text-success-600" />,
+                            variant: canConfirm ? 'default' : 'primary',
+                            disabled: submitting,
+                            onClick: () =>
+                              setPendingQuickAction({
+                                appt,
+                                targetStatus: AppointmentStatus.COMPLETED,
+                              }),
+                          });
+                        }
+                        if (!isTerminal && !isTeleconsult && appt.caseId) {
+                          actionItems.push({
+                            key: 'transfer',
+                            label: 'Schedule Pickup / Transfer',
+                            href: `/manager/transfers?caseId=${encodeURIComponent(appt.caseId)}&appointmentId=${encodeURIComponent(appt.id)}&transferType=HOSPITAL_TRANSFER`,
+                            icon: <Car className="w-4 h-4 text-surface-500" />,
+                          });
+                        }
+                        if (!isTerminal) {
+                          actionItems.push({
+                            key: 'edit',
+                            label: tCommonActions('edit'),
+                            icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                            disabled: submitting,
+                            onClick: () => {
+                              setFormError('');
+                              setReschedulingAppt(appt);
+                              setRescheduleDateStr('');
+                              setEditMode(appt.mode || APPOINTMENT_MODES.IN_PERSON);
+                              setEditMeetingUrl(appt.meetingUrl || '');
+                              setEditInterpreterLanguage(appt.interpreterLanguage || '');
+                            },
+                          });
+                        }
+                        if (!isTerminal && canCancel) {
+                          actionItems.push({
+                            key: 'cancel',
+                            label: t('cancelBtn'),
+                            icon: <X className="w-4 h-4 text-danger-600" />,
+                            variant: 'danger',
+                            dividerBefore: true,
+                            disabled: submitting,
+                            onClick: () => setCancellingAppt(appt),
+                          });
+                        }
+                        return (
+                          <RowActionsMenu
+                            items={actionItems}
+                            ariaLabel={`${t('colActions')} — ${appt.patient.user.fullName}`}
+                            disabled={submitting}
+                          />
+                        );
+                      })()}
                     </TableCell>
                   </TableRow>
                 );

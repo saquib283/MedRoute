@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
@@ -42,6 +43,8 @@ import {
 import {
   Building2,
   Car,
+  CheckCircle2,
+  Pencil,
   Phone,
   PlaneLanding,
   Plus,
@@ -1031,67 +1034,67 @@ export default function ManagerTransfersPage() {
                     </TableCell>
 
                     <TableCell align="end" dataLabel={t('colActions')}>
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        {!isMine &&
-                          tr.status !== 'COMPLETED' &&
-                          tr.status !== 'CANCELLED' && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              disabled={actingId === tr.id}
-                              onClick={() => void handleQuickAction(tr, 'SELF_ASSIGN')}
-                            >
-                              <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('illReceiveBtn')}</span>
-                            </Button>
-                          )}
-                        {tr.transferType === 'AIRPORT_PICKUP' &&
+                      {(() => {
+                        const actionItems: RowActionItem[] = [];
+                        if (!isMine && tr.status !== 'COMPLETED' && tr.status !== 'CANCELLED') {
+                          actionItems.push({
+                            key: 'self-assign',
+                            label: t('illReceiveBtn'),
+                            icon: <UserCheck className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                            disabled: actingId === tr.id,
+                            onClick: () => void handleQuickAction(tr, 'SELF_ASSIGN'),
+                          });
+                        }
+                        if (
+                          tr.transferType === 'AIRPORT_PICKUP' &&
                           !isDirect &&
                           tr.case.hospital?.name &&
                           tr.status !== 'COMPLETED' &&
-                          tr.status !== 'CANCELLED' && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              disabled={actingId === tr.id}
-                              onClick={() => void handleQuickAction(tr, 'REDIRECT_HOSPITAL')}
-                            >
-                              <Stethoscope className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>{t('redirectToDoctorBtn')}</span>
-                            </Button>
-                          )}
-                        {tr.status === 'SCHEDULED' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
+                          tr.status !== 'CANCELLED'
+                        ) {
+                          actionItems.push({
+                            key: 'redirect-hospital',
+                            label: t('redirectToDoctorBtn'),
+                            icon: <Stethoscope className="w-4 h-4 text-warning-700" />,
+                            disabled: actingId === tr.id,
+                            onClick: () => void handleQuickAction(tr, 'REDIRECT_HOSPITAL'),
+                          });
+                        }
+                        if (tr.status === 'SCHEDULED') {
+                          actionItems.push({
+                            key: 'start',
+                            label: t('startPickupBtn'),
+                            icon: <Car className="w-4 h-4 text-surface-600" />,
+                            disabled: actingId === tr.id,
+                            onClick: () => void handleQuickAction(tr, 'START'),
+                          });
+                        }
+                        if (tr.status === 'IN_PROGRESS') {
+                          actionItems.push({
+                            key: 'complete',
+                            label: t('completePickupBtn'),
+                            icon: <CheckCircle2 className="w-4 h-4 text-success-600" />,
+                            variant: 'primary',
+                            disabled: actingId === tr.id,
+                            onClick: () => void handleQuickAction(tr, 'COMPLETE'),
+                          });
+                        }
+                        actionItems.push({
+                          key: 'update',
+                          label: t('updateBtn'),
+                          icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                          dividerBefore: actionItems.length > 0,
+                          onClick: () => openEditModal(tr),
+                        });
+                        return (
+                          <RowActionsMenu
+                            items={actionItems}
+                            ariaLabel={`${t('colActions')} — ${tr.case.patient.user.fullName}`}
                             disabled={actingId === tr.id}
-                            onClick={() => void handleQuickAction(tr, 'START')}
-                          >
-                            {t('startPickupBtn')}
-                          </Button>
-                        )}
-                        {tr.status === 'IN_PROGRESS' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={actingId === tr.id}
-                            onClick={() => void handleQuickAction(tr, 'COMPLETE')}
-                          >
-                            {t('completePickupBtn')}
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openEditModal(tr)}
-                        >
-                          {t('updateBtn')}
-                        </Button>
-                      </div>
+                          />
+                        );
+                      })()}
                     </TableCell>
                   </TableRow>
                 );

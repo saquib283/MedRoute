@@ -13,13 +13,14 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu } from '@/components/ui/RowActionsMenu';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
 import { CASE_STATUS_ORDER } from '@/lib/constants';
 import { validateCaseStatusTransition } from '@/lib/validation/lifecycle-schemas';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
-import { AlertTriangle, ExternalLink, FileCheck2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, FileCheck2, Settings2 } from 'lucide-react';
 
 interface AdminCase {
   id: string;
@@ -450,17 +451,24 @@ export default function AdminCasesPage() {
                       </div>
                     </TableCell>
                     <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        <Link
-                          href={`/admin/cases/${c.id}`}
-                          className="inline-flex items-center justify-center min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium border border-primary-700/20 shadow-2xs transition-colors whitespace-nowrap"
-                        >
-                          {t('openWorkspaceBtn')}
-                        </Link>
-                        <Button variant="ghost" size="sm" onClick={() => openQuickEditModal(c)}>
-                          {t('manageBtn')}
-                        </Button>
-                      </div>
+                      <RowActionsMenu
+                        ariaLabel={`${t('thActions')} — ${c.patient.user.fullName}`}
+                        items={[
+                          {
+                            key: 'open',
+                            label: t('openWorkspaceBtn'),
+                            href: `/admin/cases/${c.id}`,
+                            icon: <ExternalLink className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                          },
+                          {
+                            key: 'manage',
+                            label: t('manageBtn'),
+                            icon: <Settings2 className="w-4 h-4 text-surface-500" />,
+                            onClick: () => openQuickEditModal(c),
+                          },
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))

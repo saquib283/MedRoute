@@ -16,6 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { toast } from '@/components/ui/Toast';
 import {
   APPOINTMENT_MODES,
@@ -43,6 +44,7 @@ import {
   Video,
   Languages,
   ExternalLink,
+  X,
 } from 'lucide-react';
 
 interface Hospital {
@@ -801,34 +803,39 @@ export default function AppointmentsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell dataLabel={t('colActions')} align="end" className="py-3.5">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        {canJoinVideo && app.meetingUrl && (
-                          <a
-                            href={app.meetingUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 min-h-11 px-3 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition-colors"
-                          >
-                            <Video className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{isGoogleMeetUrl(app.meetingUrl) ? t('joinGoogleMeet') : t('joinVideo')}</span>
-                          </a>
-                        )}
-                        {app.status !== 'CANCELLED' && app.status !== 'COMPLETED' && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger-700 hover:text-danger-800 hover:bg-danger-50"
-                            onClick={() => {
+                      {(() => {
+                        const items: RowActionItem[] = [];
+                        if (canJoinVideo && app.meetingUrl) {
+                          items.push({
+                            key: 'join',
+                            label: isGoogleMeetUrl(app.meetingUrl) ? t('joinGoogleMeet') : t('joinVideo'),
+                            href: app.meetingUrl,
+                            external: true,
+                            icon: <Video className="w-4 h-4 text-primary-600" />,
+                            variant: 'primary',
+                          });
+                        }
+                        if (app.status !== 'CANCELLED' && app.status !== 'COMPLETED') {
+                          items.push({
+                            key: 'cancel',
+                            label: t('cancelBtn'),
+                            icon: <X className="w-4 h-4 text-danger-600" />,
+                            variant: 'danger',
+                            dividerBefore: items.length > 0,
+                            onClick: () => {
                               setCancelTarget(app);
                               setCancelReason('');
                               setCancelError('');
-                            }}
-                          >
-                            {t('cancelBtn')}
-                          </Button>
-                        )}
-                      </div>
+                            },
+                          });
+                        }
+                        return (
+                          <RowActionsMenu
+                            items={items}
+                            ariaLabel={`${t('colActions')} — ${formatDoctorDisplayName(app.doctor.fullName)}`}
+                          />
+                        );
+                      })()}
                     </TableCell>
                   </TableRow>
                 );

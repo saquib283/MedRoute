@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu } from '@/components/ui/RowActionsMenu';
+import { Pencil, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
@@ -263,17 +265,25 @@ export default function EmailTemplatesPage() {
                       <TableCell dataLabel={t('thCategory')} className="px-5 py-3.5"><Badge variant="primary">{getCategoryLabel(tpl.category)}</Badge></TableCell>
                       <TableCell dataLabel={t('thUpdated')} numeric className="px-5 py-3.5 text-surface-500 text-xs">{formatLocalizedDate(tpl.updatedAt, locale, 'short')}</TableCell>
                       <TableCell dataLabel={t('thActions')} align="end" className="px-5 py-3.5">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(tpl)}>{t('editBtn')}</Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger-600 hover:text-danger-700"
-                            onClick={() => setDeleteTarget({ open: true, id: tpl.id, name: tpl.name })}
-                          >
-                            {t('deleteBtn')}
-                          </Button>
-                        </div>
+                        <RowActionsMenu
+                          ariaLabel={`${t('thActions')} — ${tpl.name}`}
+                          items={[
+                            {
+                              key: 'edit',
+                              label: t('editBtn'),
+                              icon: <Pencil className="w-4 h-4 text-surface-500" />,
+                              onClick: () => openEdit(tpl),
+                            },
+                            {
+                              key: 'delete',
+                              label: t('deleteBtn'),
+                              icon: <Trash2 className="w-4 h-4 text-danger-600" />,
+                              variant: 'danger',
+                              dividerBefore: true,
+                              onClick: () => setDeleteTarget({ open: true, id: tpl.id, name: tpl.name }),
+                            },
+                          ]}
+                        />
                       </TableCell>
                     </TableRow>
                   );

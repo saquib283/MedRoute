@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Tabs, TabPanel } from '@/components/ui/Tabs';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from '@/components/ui/Table';
+import { RowActionsMenu, type RowActionItem } from '@/components/ui/RowActionsMenu';
 import { Modal } from '@/components/ui/Modal';
 import { PriceTag } from '@/components/ui/PriceTag';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
@@ -957,28 +958,26 @@ function ManagerBillingContent() {
                           <TableCell dataLabel={t('colStatus')} className="px-3 py-3">{renderStatusBadge(bill.status)}</TableCell>
 
                           <TableCell align="end" dataLabel={t('colActions')} className="px-3 py-3">
-                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                              {bill.fileUrl && (
-                                <a
-                                  href={bill.fileUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={t('downloadPdfAria', { billNumber: bill.billNumber })}
-                                  className="inline-flex items-center justify-center min-h-11 min-w-11 text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-md transition-colors"
-                                  title={t('downloadPdfTitle')}
-                                >
-                                  <Download className="w-4 h-4" aria-hidden="true" />
-                                </a>
-                              )}
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => openBillDetails(bill)}
-                              >
-                                {t('viewSettleBtn')}
-                              </Button>
-                            </div>
+                            <RowActionsMenu
+                              ariaLabel={`${t('colActions')} — ${bill.billNumber}`}
+                              items={[
+                                {
+                                  key: 'view-settle',
+                                  label: t('viewSettleBtn'),
+                                  icon: <CreditCard className="w-4 h-4 text-primary-600" />,
+                                  variant: 'primary',
+                                  onClick: () => openBillDetails(bill),
+                                },
+                                {
+                                  key: 'download',
+                                  label: t('downloadPdfTitle'),
+                                  href: bill.fileUrl || undefined,
+                                  external: true,
+                                  icon: <Download className="w-4 h-4 text-surface-500" />,
+                                  hidden: !bill.fileUrl,
+                                },
+                              ]}
+                            />
                           </TableCell>
                         </TableRow>
                       );
@@ -1077,38 +1076,42 @@ function ManagerBillingContent() {
                           {inv.dueDate ? formatLocalizedDate(inv.dueDate, locale, 'short') : '—'}
                         </TableCell>
                         <TableCell dataLabel={t('invoicesTab.colActions')} align="end" className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {canMarkSent && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'SENT' })}
-                              >
-                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{t('invoicesTab.markSentBtn')}</span>
-                              </Button>
-                            )}
-                            {canRecordPay && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => openInvoicePaymentModal(inv)}
-                              >
-                                {t('invoicesTab.recordPaymentBtn')}
-                              </Button>
-                            )}
-                            {canCancel && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'CANCELLED' })}
-                              >
-                                {t('invoicesTab.cancelInvoiceBtn')}
-                              </Button>
-                            )}
-                          </div>
+                          {(() => {
+                            const items: RowActionItem[] = [];
+                            if (canRecordPay) {
+                              items.push({
+                                key: 'record-payment',
+                                label: t('invoicesTab.recordPaymentBtn'),
+                                icon: <DollarSign className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                onClick: () => openInvoicePaymentModal(inv),
+                              });
+                            }
+                            if (canMarkSent) {
+                              items.push({
+                                key: 'mark-sent',
+                                label: t('invoicesTab.markSentBtn'),
+                                icon: <Send className="w-4 h-4 text-surface-600" />,
+                                onClick: () => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'SENT' }),
+                              });
+                            }
+                            if (canCancel) {
+                              items.push({
+                                key: 'cancel-invoice',
+                                label: t('invoicesTab.cancelInvoiceBtn'),
+                                icon: <Ban className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: items.length > 0,
+                                onClick: () => setPendingInvoiceStatus({ invoice: inv, targetStatus: 'CANCELLED' }),
+                              });
+                            }
+                            return (
+                              <RowActionsMenu
+                                items={items}
+                                ariaLabel={`${t('invoicesTab.colActions')} — ${inv.invoiceNumber}`}
+                              />
+                            );
+                          })()}
                         </TableCell>
                       </TableRow>
                     );
@@ -1191,29 +1194,32 @@ function ManagerBillingContent() {
                       </TableCell>
                       <TableCell dataLabel={t('claimsTab.colActions')} align="end" className="px-4 py-3">
                         {claim.status === 'PENDING_VERIFICATION' ? (
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => {
-                                setClaimReviewNotes('');
-                                setPendingClaimReview({ claim, action: 'APPROVE' });
-                              }}
-                            >
-                              {t('claimsTab.approveBtn')}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setClaimReviewNotes('');
-                                setPendingClaimReview({ claim, action: 'REJECT' });
-                              }}
-                            >
-                              {t('claimsTab.rejectBtn')}
-                            </Button>
-                          </div>
+                          <RowActionsMenu
+                            ariaLabel={`${t('claimsTab.colActions')} — ${claim.referenceNo || claim.id}`}
+                            items={[
+                              {
+                                key: 'approve',
+                                label: t('claimsTab.approveBtn'),
+                                icon: <CheckCircle2 className="w-4 h-4 text-primary-600" />,
+                                variant: 'primary',
+                                onClick: () => {
+                                  setClaimReviewNotes('');
+                                  setPendingClaimReview({ claim, action: 'APPROVE' });
+                                },
+                              },
+                              {
+                                key: 'reject',
+                                label: t('claimsTab.rejectBtn'),
+                                icon: <X className="w-4 h-4 text-danger-600" />,
+                                variant: 'danger',
+                                dividerBefore: true,
+                                onClick: () => {
+                                  setClaimReviewNotes('');
+                                  setPendingClaimReview({ claim, action: 'REJECT' });
+                                },
+                              },
+                            ]}
+                          />
                         ) : (
                           <span className="text-xs text-surface-500">
                             {claim.reviewNotes || '—'}

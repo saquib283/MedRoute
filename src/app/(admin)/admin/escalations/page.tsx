@@ -15,11 +15,13 @@ import { Badge, CaseStatusBadge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/Table';
+import { RowActionsMenu } from '@/components/ui/RowActionsMenu';
 import { toast } from '@/components/ui/Toast';
 import { formatLocalizedDate, localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -327,24 +329,26 @@ export default function AdminEscalationsPage() {
                   </TableCell>
 
                   <TableCell dataLabel={t('colActions')} align="end" className="px-5 py-4 align-top">
-                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                      <Link
-                        href={`/admin/cases/${e.id}`}
-                        className="inline-flex items-center justify-center min-h-11 px-3.5 rounded-md bg-primary-600 hover:bg-primary-700 text-white text-[13px] font-medium border border-primary-700/20 shadow-2xs transition-colors"
-                      >
-                        {t('openCaseBtn')}
-                      </Link>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          setResolveConfirm({ open: true, id: e.id, name: e.patient.user.fullName })
-                        }
-                      >
-                        {t('resolveBtn')}
-                      </Button>
-                    </div>
+                    <RowActionsMenu
+                      ariaLabel={`${t('colActions')} — ${e.patient.user.fullName}`}
+                      items={[
+                        {
+                          key: 'open-case',
+                          label: t('openCaseBtn'),
+                          href: `/admin/cases/${e.id}`,
+                          icon: <ExternalLink className="w-4 h-4 text-primary-600" />,
+                          variant: 'primary',
+                        },
+                        {
+                          key: 'resolve',
+                          label: t('resolveBtn'),
+                          icon: <CheckCircle2 className="w-4 h-4 text-success-600" />,
+                          dividerBefore: true,
+                          onClick: () =>
+                            setResolveConfirm({ open: true, id: e.id, name: e.patient.user.fullName }),
+                        },
+                      ]}
+                    />
                   </TableCell>
                 </TableRow>
               ))}
