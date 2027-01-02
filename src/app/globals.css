@@ -642,15 +642,52 @@ textarea:user-invalid {
   border-color: var(--color-danger-500);
 }
 
-/* ─── Native Modal Dialog Scroll & Backdrop Containment ─────────── */
+/* ─── Native Modal Dialog Scroll, Backdrop & Motion ─────────────── */
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modal-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 dialog:modal {
   overscroll-behavior: contain;
+}
+
+dialog[open].modal-surface {
+  animation: modal-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(15, 23, 42, 0.4);
+  background-color: rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+dialog[open].modal-surface::backdrop {
+  animation: modal-backdrop-enter 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.modal-shadow {
+  box-shadow:
+    0 24px 48px -12px rgba(15, 23, 42, 0.18),
+    0 8px 16px -6px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(15, 23, 42, 0.04);
 }
 
 /* ─── RTL Support Utilities ─────────────────────────────────────── */
@@ -851,6 +888,8 @@ dialog::backdrop {
   .animate-pulse,
   [style*="shrink-progress"],
   .edge-fade-scroller,
+  dialog[open].modal-surface,
+  dialog[open].modal-surface::backdrop,
   .auth-orbit-slow,
   .auth-orbit-inner,
   .auth-orbit-reverse,

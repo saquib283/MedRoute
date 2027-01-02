@@ -2,7 +2,8 @@
 
 /**
  * Afzal Healthcare — Accessible Native Modal Dialog
- * Crisp 8px radius, hairline border, and restrained clinical header.
+ * Refined institutional sheet: layered shadow, soft blurred backdrop, clean header
+ * with optional tonal icon badge, thin scrollbar body, and calm pinned footer band.
  */
 
 import React, { useEffect, useId, useRef } from 'react';
@@ -173,27 +174,45 @@ export function Modal({
       onClose={handleNativeClose}
       {...({ closedby: closedByMode } as Record<string, unknown>)}
       className={`
+        modal-surface modal-shadow
         m-auto w-[calc(100%-2rem)] ${resolvedMaxWidth}
-        rounded-lg border border-surface-200 bg-white p-0 text-surface-900 shadow-md
-        max-h-[min(90dvh,48rem)] overflow-hidden overscroll-contain
-        open:flex open:flex-col open:animate-scale-in
+        rounded-xl border border-surface-200/90 bg-white p-0 text-surface-900
+        max-h-[min(90dvh,52rem)] overflow-hidden overscroll-contain
+        open:flex open:flex-col
         ${printSurface ? 'print-dialog-surface' : ''}
       `}
     >
-      <div className={`flex items-start justify-between gap-4 border-b border-surface-200 px-5 py-4 bg-white shrink-0 ${printSurface ? 'no-print' : ''}`}>
-        <div className="min-w-0">
-          <h2
-            id={titleId}
-            className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2"
-          >
-            {icon && <span className="text-primary-600 shrink-0" aria-hidden="true">{icon}</span>}
-            <span>{title}</span>
-          </h2>
-          {subtitle && (
-            <p id={descId} className="text-[13px] text-surface-500 mt-1 leading-relaxed">
-              {subtitle}
-            </p>
+      {/* Header */}
+      <div
+        className={`flex items-start justify-between gap-4 border-b border-surface-150 px-6 pt-5 pb-4 bg-white shrink-0 ${
+          printSurface ? 'no-print' : ''
+        }`}
+      >
+        <div className="flex items-start gap-3.5 min-w-0">
+          {icon && (
+            <div
+              aria-hidden="true"
+              className="w-9 h-9 rounded-lg bg-primary-50 border border-primary-100 text-primary-700 flex items-center justify-center shrink-0 mt-0.5"
+            >
+              {icon}
+            </div>
           )}
+          <div className="min-w-0">
+            <h2
+              id={titleId}
+              className="text-[17px] font-semibold tracking-[-0.02em] leading-[1.3] text-surface-900 text-balance"
+            >
+              {title}
+            </h2>
+            {subtitle && (
+              <p
+                id={descId}
+                className="text-[13px] text-surface-500 mt-1 leading-[1.45]"
+              >
+                {subtitle}
+              </p>
+            )}
+          </div>
         </div>
 
         <button
@@ -203,16 +222,24 @@ export function Modal({
           }}
           disabled={preventClose}
           aria-label={tCommon('closeDialog')}
-          className="inline-flex items-center justify-center w-11 h-11 -me-2 -mt-1.5 rounded-md text-surface-500 hover:text-surface-800 hover:bg-surface-100 transition-colors disabled:opacity-50"
+          className="inline-flex items-center justify-center w-9 h-9 -me-1.5 -mt-0.5 rounded-lg text-surface-400 hover:text-surface-700 hover:bg-surface-100 active:bg-surface-150 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="p-5 overflow-y-auto flex-1 min-h-0 overscroll-contain">{children}</div>
+      {/* Scrollable Body */}
+      <div className="px-6 py-5 overflow-y-auto flex-1 min-h-0 overscroll-contain chat-scrollbar">
+        {children}
+      </div>
 
+      {/* Pinned Footer */}
       {footer && (
-        <div className={`px-5 py-4 border-t border-surface-200 bg-surface-50 flex flex-wrap items-center justify-end gap-3 shrink-0 ${printSurface ? 'no-print' : ''}`}>
+        <div
+          className={`px-6 py-3.5 border-t border-surface-150 bg-surface-50/70 flex flex-wrap items-center justify-end gap-2.5 shrink-0 ${
+            printSurface ? 'no-print' : ''
+          }`}
+        >
           {footer}
         </div>
       )}
