@@ -749,7 +749,7 @@
       "doctorPlaceholderFirst": "Select a hospital first…",
       "doctorHelperEmpty": "No active doctors found for this hospital.",
       "doctorHelperFiltered": "Only active doctors affiliated with the selected hospital are listed.",
-      "presetField": "Seed 7-Stage MVT Pathway Preset (Optional)",
+      "presetField": "Care Checklist Template (Optional)",
       "presetHelper": "Only replaces pathway steps if no milestones have been completed yet.",
       "handoffNotesField": "Clinical Handoff Notes (Optional)",
       "handoffNotesPlaceholder": "Summarize main symptoms, medical scans, or urgent review notes…",

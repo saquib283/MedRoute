@@ -1533,505 +1533,535 @@ export function CaseCommandWorkspace({
         })}
       </div>
 
-      {/* ─── Tab 1: Care Team & Stage Control (flat 5/7 split, zero nested cards) ── */}
-      {activeTab === 'triage' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Care Team Sheet (5/12, sticky on desktop) */}
-          <Card padding="none" className="lg:col-span-5 lg:sticky lg:top-20 overflow-hidden">
-            <div className="px-5 py-4 border-b border-surface-200 flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
-                <Stethoscope className="w-[18px] h-[18px] text-primary-600 shrink-0" aria-hidden="true" />
-                <span>{t('triage.assignTitle')}</span>
-              </h2>
-              {hasAssignedTeam && !isEditingTeam && !isClosed && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsEditingTeam(true)}
-                  className="shrink-0"
-                >
-                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('triage.reassignTeamBtn')}</span>
-                </Button>
-              )}
-            </div>
+      {/* ─── Tab 1: Care Team & Stage Control (generous 5/7 split, single primary CTA) ── */}
+      {activeTab === 'triage' && (() => {
+        const hasPendingStageChanges =
+          targetStatus !== currentCaseStatus ||
+          targetCarePath !== (c.carePathType || 'UNDECIDED') ||
+          caseNotes !== (c.notes || '') ||
+          isUrgent !== Boolean(c.isUrgent) ||
+          escalationNote.trim() !== (c.escalationNote || '').trim() ||
+          Boolean(overrideReason.trim());
 
-            {hasAssignedTeam && !isEditingTeam ? (
-              <div className="px-5 py-1">
-                <dl className="divide-y divide-surface-200">
-                  <div className="py-4 flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
+        const noteParagraphs = caseNotes
+          .split(/\n{2,}/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+            {/* Care Team Sheet (5/12, sticky on desktop) */}
+            <Card padding="none" className="lg:col-span-5 lg:sticky lg:top-24 overflow-hidden">
+              <div className="px-6 py-5 border-b border-surface-200 flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2.5 min-w-0">
+                  <Stethoscope className="w-[18px] h-[18px] text-primary-600 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t('triage.assignTitle')}</span>
+                </h2>
+                {hasAssignedTeam && !isEditingTeam && !isClosed && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsEditingTeam(true)}
+                    className="shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('triage.reassignTeamBtn')}</span>
+                  </Button>
+                )}
+              </div>
+
+              {hasAssignedTeam && !isEditingTeam ? (
+                <div className="px-6 py-2">
+                  <dl className="divide-y divide-surface-200">
+                    <div className="py-5 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                          {t('triage.hospitalField')}
+                        </dt>
+                        <dd className="text-[15px] font-semibold text-surface-900">
+                          {snapshot.hospital?.name}
+                        </dd>
+                        {(snapshot.hospital?.city || snapshot.hospital?.accreditation) && (
+                          <p className="text-[13px] text-surface-500">
+                            {[snapshot.hospital?.city, snapshot.hospital?.accreditation]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <Badge variant="success" size="sm" dot>
+                        {t('triage.assignedBadge')}
+                      </Badge>
+                    </div>
+
+                    <div className="py-5 space-y-1">
                       <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
-                        {t('triage.hospitalField')}
+                        {t('triage.doctorField')}
                       </dt>
-                      <dd className="text-[15px] font-semibold text-surface-900 mt-1">
-                        {snapshot.hospital?.name}
+                      <dd className="text-[15px] font-semibold text-surface-900">
+                        {snapshot.primaryDoctor
+                          ? formatDoctorDisplayName(snapshot.primaryDoctor.fullName)
+                          : t('unassigned')}
                       </dd>
-                      {(snapshot.hospital?.city || snapshot.hospital?.accreditation) && (
-                        <p className="text-[13px] text-surface-500 mt-0.5">
-                          {[snapshot.hospital?.city, snapshot.hospital?.accreditation]
+                      {snapshot.primaryDoctor && (
+                        <p className="text-[13px] text-surface-500">
+                          {[
+                            snapshot.primaryDoctor.specialisation?.name,
+                            snapshot.primaryDoctor.qualification,
+                          ]
                             .filter(Boolean)
                             .join(' · ')}
                         </p>
                       )}
                     </div>
-                    <Badge variant="success" size="sm" dot>
-                      {t('triage.assignedBadge')}
-                    </Badge>
-                  </div>
+                  </dl>
 
-                  <div className="py-4 space-y-0.5">
-                    <dt className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
-                      {t('triage.doctorField')}
-                    </dt>
-                    <dd className="text-[15px] font-semibold text-surface-900 mt-1">
-                      {snapshot.primaryDoctor
-                        ? formatDoctorDisplayName(snapshot.primaryDoctor.fullName)
-                        : t('unassigned')}
-                    </dd>
-                    {snapshot.primaryDoctor && (
-                      <p className="text-[13px] text-surface-500 mt-0.5">
-                        {[
-                          snapshot.primaryDoctor.specialisation?.name,
-                          snapshot.primaryDoctor.qualification,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                  {Boolean(c.escalationNote?.trim()) && (
+                    <div className="border-t border-surface-200 py-5 space-y-1.5">
+                      <p className="text-xs font-semibold text-danger-700 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t('triage.escalationField')}</span>
                       </p>
-                    )}
-                  </div>
-                </dl>
-
-                {Boolean(c.escalationNote?.trim()) && (
-                  <div className="border-t border-surface-200 py-4 space-y-1">
-                    <p className="text-xs font-semibold text-danger-700 flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{t('triage.escalationField')}</span>
-                    </p>
-                    <p className="text-sm text-surface-800 leading-relaxed">
-                      {c.escalationNote}
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <form onSubmit={handleAssignClinicalTeam} className="p-5 space-y-4">
-                <p className="text-xs text-surface-600 leading-relaxed">
-                  {t('triage.assignSubtitle')}
-                </p>
-
-                <Select
-                  label={t('triage.hospitalField')}
-                  searchable
-                  required
-                  options={hospitalOptions}
-                  value={selectedHospitalId}
-                  onChange={(val) => {
-                    setSelectedHospitalId(val);
-                    const stillValid = (snapshot.availableDoctors || []).some(
-                      (d) => d.id === selectedDoctorId && d.hospitalId === val
-                    );
-                    if (!stillValid) setSelectedDoctorId('');
-                  }}
-                  placeholder={t('triage.hospitalPlaceholder')}
-                  disabled={isClosed}
-                />
-
-                <Select
-                  label={t('triage.doctorField')}
-                  searchable
-                  required
-                  options={doctorOptions}
-                  value={selectedDoctorId}
-                  onChange={setSelectedDoctorId}
-                  placeholder={
-                    selectedHospitalId
-                      ? t('triage.doctorPlaceholderHospital')
-                      : t('triage.doctorPlaceholderFirst')
-                  }
-                  helperText={
-                    selectedHospitalId && doctorOptions.length === 0
-                      ? t('triage.doctorHelperEmpty')
-                      : t('triage.doctorHelperFiltered')
-                  }
-                  disabled={isClosed || !selectedHospitalId}
-                />
-
-                <Select
-                  label={t('triage.presetField')}
-                  options={specialtyPresetOptions}
-                  value={selectedSpecialtyId}
-                  onChange={setSelectedSpecialtyId}
-                  helperText={t('triage.presetHelper')}
-                  disabled={isClosed}
-                />
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="triage-assignment-notes"
-                    className="block text-xs font-semibold text-surface-600"
-                  >
-                    {t('triage.handoffNotesField')}
-                  </label>
-                  <textarea
-                    id="triage-assignment-notes"
-                    rows={3}
-                    value={assignmentNotes}
-                    onChange={(e) => setAssignmentNotes(e.target.value)}
-                    disabled={isClosed}
-                    placeholder={t('triage.handoffNotesPlaceholder')}
-                    className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100"
-                  />
-                </div>
-
-                <div className="pt-2 border-t border-surface-200 flex items-center justify-end gap-2">
-                  {hasAssignedTeam && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={isAssigningTeam}
-                      onClick={() => {
-                        setSelectedHospitalId(c.hospitalId || '');
-                        setSelectedDoctorId(c.primaryDoctorId || '');
-                        setSelectedSpecialtyId('');
-                        setAssignmentNotes('');
-                        setIsEditingTeam(false);
-                      }}
-                    >
-                      {t('triage.cancelReassignBtn')}
-                    </Button>
+                      <p className="text-sm text-surface-800 leading-relaxed">
+                        {c.escalationNote}
+                      </p>
+                    </div>
                   )}
-                  <Button
-                    type="submit"
-                    size="sm"
-                    isLoading={isAssigningTeam}
-                    disabled={isClosed || !selectedHospitalId || !selectedDoctorId}
-                  >
-                    {isAssigningTeam ? t('triage.assigningBtn') : t('triage.assignBtn')}
-                  </Button>
                 </div>
-              </form>
-            )}
-          </Card>
+              ) : (
+                <form onSubmit={handleAssignClinicalTeam} className="flex flex-col">
+                  <div className="p-6 space-y-5">
+                    <p className="text-[13px] text-surface-500 leading-relaxed">
+                      {t('triage.assignSubtitle')}
+                    </p>
 
-          {/* Stage, Readiness & Notes Sheet (7/12, flat hairlines, zero Russian-doll boxes) */}
-          <Card padding="none" className="lg:col-span-7 overflow-hidden">
-            <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2">
-                  <ShieldCheck className="w-[18px] h-[18px] text-primary-600 shrink-0" aria-hidden="true" />
-                  <span>{t('triage.statusTitle')}</span>
-                </h2>
-                <p className="text-[13px] text-surface-500">
-                  {t('triage.currentStageLabel')} · {t(`triage.phases.${CASE_PHASE_GROUPS[currentPhaseIdx].key}`)}
-                </p>
-              </div>
-              <div className="w-32 grid grid-cols-6 gap-1" aria-hidden="true">
-                {CASE_PHASE_GROUPS.map((phase, idx) => (
-                  <div
-                    key={phase.key}
-                    className={`h-1.5 rounded-full ${
-                      idx < currentPhaseIdx
-                        ? 'bg-primary-500'
-                        : idx === currentPhaseIdx
-                        ? 'bg-primary-700'
-                        : 'bg-surface-200'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
+                    <div className="space-y-5">
+                      <Select
+                        label={t('triage.hospitalField')}
+                        searchable
+                        required
+                        options={hospitalOptions}
+                        value={selectedHospitalId}
+                        onChange={(val) => {
+                          setSelectedHospitalId(val);
+                          const stillValid = (snapshot.availableDoctors || []).some(
+                            (d) => d.id === selectedDoctorId && d.hospitalId === val
+                          );
+                          if (!stillValid) setSelectedDoctorId('');
+                        }}
+                        placeholder={t('triage.hospitalPlaceholder')}
+                        disabled={isClosed}
+                      />
 
-            {/* Flat hairline Readiness Gate strip */}
-            <div className="grid grid-cols-3 gap-px bg-surface-200 border-y border-surface-200">
-              <div className="bg-surface-50/70 px-4 py-3 flex flex-col gap-1.5 min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 truncate">
-                  {t('triage.passportGateLabel')}
-                </span>
-                <Badge variant={hasVerifiedPassport ? 'success' : 'warning'} dot size="sm" className="w-fit">
-                  {hasVerifiedPassport ? t('triage.verified') : t('triage.unverified')}
-                </Badge>
-              </div>
-              <div className="bg-surface-50/70 px-4 py-3 flex flex-col gap-1.5 min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 truncate">
-                  {t('triage.ftfGateLabel')}
-                </span>
-                <Badge variant={hasClearedFitToFly ? 'success' : 'default'} dot size="sm" className="w-fit">
-                  {hasClearedFitToFly ? t('triage.cleared') : t('triage.pending')}
-                </Badge>
-              </div>
-              <div className="bg-surface-50/70 px-4 py-3 flex flex-col gap-1.5 min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 truncate">
-                  {t('triage.billingGateLabel')}
-                </span>
-                <Badge
-                  variant={totalUnpaidCount === 0 ? 'success' : 'warning'}
-                  dot
-                  size="sm"
-                  className="w-fit"
-                >
-                  {totalUnpaidCount === 0
-                    ? t('triage.settled')
-                    : t('triage.unpaidCount', { count: totalUnpaidCount })}
-                </Badge>
-              </div>
-            </div>
+                      <Select
+                        label={t('triage.doctorField')}
+                        searchable
+                        required
+                        options={doctorOptions}
+                        value={selectedDoctorId}
+                        onChange={setSelectedDoctorId}
+                        placeholder={
+                          selectedHospitalId
+                            ? t('triage.doctorPlaceholderHospital')
+                            : t('triage.doctorPlaceholderFirst')
+                        }
+                        helperText={
+                          selectedHospitalId && doctorOptions.length === 0
+                            ? t('triage.doctorHelperEmpty')
+                            : t('triage.doctorHelperFiltered')
+                        }
+                        disabled={isClosed || !selectedHospitalId}
+                      />
 
-            <form onSubmit={handleSaveCaseStatusAndNotes} className="divide-y divide-surface-200">
-              {/* Stage Transition Section */}
-              <div className="p-5 space-y-4">
-                {!(isClosed && role === 'MANAGER') && (
-                  <div className="max-w-sm">
-                    <Select
-                      label={t('triage.carePathLabel')}
-                      value={targetCarePath}
-                      onChange={setTargetCarePath}
-                      options={carePathOptions}
-                    />
+                      <Select
+                        label={t('triage.presetField')}
+                        options={specialtyPresetOptions}
+                        value={selectedSpecialtyId}
+                        onChange={setSelectedSpecialtyId}
+                        helperText={t('triage.presetHelper')}
+                        disabled={isClosed}
+                      />
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="triage-assignment-notes"
+                          className="block text-xs font-semibold text-surface-700"
+                        >
+                          {t('triage.handoffNotesField')}
+                        </label>
+                        <textarea
+                          id="triage-assignment-notes"
+                          rows={3}
+                          value={assignmentNotes}
+                          onChange={(e) => setAssignmentNotes(e.target.value)}
+                          disabled={isClosed}
+                          placeholder={t('triage.handoffNotesPlaceholder')}
+                          className="w-full p-3 rounded-md border border-surface-300 hover:border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none disabled:bg-surface-100 transition-colors"
+                        />
+                      </div>
+                    </div>
                   </div>
-                )}
 
-                <div className="flex flex-col gap-3">
-                  <div className="space-y-1">
-                    <span className="text-xs font-medium text-surface-500 block">
-                      {t('triage.recommendedNextLabel')}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <CaseStatusBadge status={currentCaseStatus} />
-                      {targetStatus !== currentCaseStatus && (
-                        <>
-                          <ArrowRight className="w-3.5 h-3.5 text-primary-600 rtl-flip" aria-hidden="true" />
-                          <CaseStatusBadge status={targetStatus} />
-                        </>
-                      )}
+                  <div className="px-6 py-4 bg-surface-50/80 border-t border-surface-200 flex items-center justify-end gap-2.5">
+                    {hasAssignedTeam && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isAssigningTeam}
+                        onClick={() => {
+                          setSelectedHospitalId(c.hospitalId || '');
+                          setSelectedDoctorId(c.primaryDoctorId || '');
+                          setSelectedSpecialtyId('');
+                          setAssignmentNotes('');
+                          setIsEditingTeam(false);
+                        }}
+                      >
+                        {t('triage.cancelReassignBtn')}
+                      </Button>
+                    )}
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant={hasAssignedTeam ? 'secondary' : 'primary'}
+                      isLoading={isAssigningTeam}
+                      disabled={isClosed || !selectedHospitalId || !selectedDoctorId}
+                    >
+                      {isAssigningTeam ? t('triage.assigningBtn') : t('triage.assignBtn')}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </Card>
+
+            {/* Stage, Readiness & Notes Sheet (7/12, open breathing room, single primary CTA) */}
+            <Card padding="none" className="lg:col-span-7 overflow-hidden">
+              <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-surface-900 flex items-center gap-2.5">
+                    <ShieldCheck className="w-[18px] h-[18px] text-primary-600 shrink-0" aria-hidden="true" />
+                    <span>{t('triage.statusTitle')}</span>
+                  </h2>
+                  <p className="text-[13px] text-surface-500">
+                    {t('triage.currentStageLabel')} · {t(`triage.phases.${CASE_PHASE_GROUPS[currentPhaseIdx].key}`)}
+                  </p>
+                </div>
+                <div className="w-32 grid grid-cols-6 gap-1.5 shrink-0" aria-hidden="true">
+                  {CASE_PHASE_GROUPS.map((phase, idx) => (
+                    <div
+                      key={phase.key}
+                      className={`h-1.5 rounded-full ${
+                        idx < currentPhaseIdx
+                          ? 'bg-primary-500'
+                          : idx === currentPhaseIdx
+                          ? 'bg-primary-700'
+                          : 'bg-surface-200'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Clean open Readiness Gate strip (no cramped mini-boxes) */}
+              <div className="px-6 py-4 bg-surface-50/70 border-y border-surface-200 flex flex-wrap items-center gap-x-8 gap-y-3">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-500">
+                    {t('triage.passportGateLabel')}
+                  </span>
+                  <Badge variant={hasVerifiedPassport ? 'success' : 'warning'} dot size="sm" className="w-fit">
+                    {hasVerifiedPassport ? t('triage.verified') : t('triage.unverified')}
+                  </Badge>
+                </div>
+                <div className="flex flex-col gap-1 min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-500">
+                    {t('triage.ftfGateLabel')}
+                  </span>
+                  <Badge variant={hasClearedFitToFly ? 'success' : 'default'} dot size="sm" className="w-fit">
+                    {hasClearedFitToFly ? t('triage.cleared') : t('triage.pending')}
+                  </Badge>
+                </div>
+                <div className="flex flex-col gap-1 min-w-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-surface-500">
+                    {t('triage.billingGateLabel')}
+                  </span>
+                  <Badge
+                    variant={totalUnpaidCount === 0 ? 'success' : 'warning'}
+                    dot
+                    size="sm"
+                    className="w-fit"
+                  >
+                    {totalUnpaidCount === 0
+                      ? t('triage.settled')
+                      : t('triage.unpaidCount', { count: totalUnpaidCount })}
+                  </Badge>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveCaseStatusAndNotes} className="divide-y divide-surface-200">
+                {/* Care Track & Stage Transition */}
+                <div className="p-6 space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-end">
+                    {!(isClosed && role === 'MANAGER') ? (
+                      <Select
+                        label={t('triage.carePathLabel')}
+                        value={targetCarePath}
+                        onChange={setTargetCarePath}
+                        options={carePathOptions}
+                      />
+                    ) : (
+                      <div />
+                    )}
+
+                    <div className="space-y-1.5 min-w-0 pb-1">
+                      <span className="block text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                        {t('triage.currentStageLabel')}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 min-h-9">
+                        <CaseStatusBadge status={currentCaseStatus} />
+                        {targetStatus !== currentCaseStatus && (
+                          <>
+                            <ArrowRight className="w-3.5 h-3.5 text-primary-600 shrink-0 rtl-flip" aria-hidden="true" />
+                            <CaseStatusBadge status={targetStatus} />
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   {recommendedNextStatuses.length > 0 && !(isClosed && role === 'MANAGER') && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {recommendedNextStatuses.map((nextOpt, idx) => {
-                        const isSelected = targetStatus === nextOpt;
-                        return isSelected ? (
-                          <Badge key={nextOpt} variant="info" size="sm" dot>
-                            {t('triage.nextStageSelectedBadge')}
-                          </Badge>
-                        ) : (
-                          <Button
-                            key={nextOpt}
-                            type="button"
-                            variant={idx === 0 ? 'primary' : 'secondary'}
-                            size="sm"
-                            onClick={() => setTargetStatus(nextOpt)}
-                          >
-                            <span>
-                              {t('triage.selectNextStageBtn', {
-                                stage: localizeEnumLabel(nextOpt, tEnums, 'status'),
-                              })}
-                            </span>
-                            <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
-                          </Button>
-                        );
-                      })}
+                    <div className="space-y-2.5 pt-1">
+                      <span className="block text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                        {t('triage.recommendedNextLabel')}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {recommendedNextStatuses.map((nextOpt) => {
+                          const isSelected = targetStatus === nextOpt;
+                          return isSelected ? (
+                            <Badge key={nextOpt} variant="info" size="sm" dot>
+                              {t('triage.nextStageSelectedBadge')} · {localizeEnumLabel(nextOpt, tEnums, 'status')}
+                            </Badge>
+                          ) : (
+                            <Button
+                              key={nextOpt}
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setTargetStatus(nextOpt)}
+                            >
+                              <span>
+                                {t('triage.selectNextStageBtn', {
+                                  stage: localizeEnumLabel(nextOpt, tEnums, 'status'),
+                                })}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
+                            </Button>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
+
+                  {isClosed && role === 'MANAGER' ? (
+                    <p className="text-xs text-surface-500">{t('triage.closedLockedHelper')}</p>
+                  ) : (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowStagePicker((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 min-h-9 text-xs font-semibold text-primary-700 hover:text-primary-800 transition-colors"
+                      >
+                        {showStagePicker ? (
+                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {showStagePicker
+                            ? t('triage.hideStageListBtn')
+                            : t('triage.chooseOtherStageBtn')}
+                        </span>
+                      </button>
+
+                      {showStagePicker && (
+                        <div className="mt-3 space-y-4 pt-4 border-t border-surface-200">
+                          {CASE_PHASE_GROUPS.map((group) => (
+                            <div key={group.key} className="space-y-2">
+                              <span className="text-xs font-medium text-surface-500 block">
+                                {t(`triage.phases.${group.key}`)}
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                {group.statuses.map((st) => {
+                                  const isSelected = targetStatus === st;
+                                  const isCurrent = currentCaseStatus === st;
+                                  return (
+                                    <button
+                                      key={st}
+                                      type="button"
+                                      onClick={() => setTargetStatus(st)}
+                                      className={`min-h-10 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                                        isSelected
+                                          ? 'bg-primary-600 text-white border-primary-600'
+                                          : isCurrent
+                                          ? 'bg-primary-50 text-primary-800 border-primary-200'
+                                          : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-100'
+                                      }`}
+                                    >
+                                      {localizeEnumLabel(st, tEnums, 'status')}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!liveTransitionGuard.ok && (
+                    <div
+                      role="alert"
+                      className="p-3.5 rounded-md bg-warning-50 border border-warning-200 text-warning-900 text-sm flex items-start gap-2.5"
+                    >
+                      <AlertTriangle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs">{t('triage.guardrailActiveTitle')}</p>
+                        <p className="text-sm text-warning-800">{liveTransitionGuard.message}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {role === 'ADMIN' &&
+                    (!rawGuardWithoutOverride.ok ||
+                      Boolean(overrideReason.trim()) ||
+                      (isClosed && targetStatus !== 'CLOSED')) && (
+                      <Input
+                        label={t('triage.overrideField')}
+                        type="text"
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        placeholder={t('triage.overridePlaceholder')}
+                        helperText={t('triage.overrideHelper')}
+                      />
+                    )}
                 </div>
 
-                {isClosed && role === 'MANAGER' ? (
-                  <p className="text-xs text-surface-500">{t('triage.closedLockedHelper')}</p>
-                ) : (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setShowStagePicker((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 min-h-11 text-xs font-medium text-primary-700 hover:text-primary-800"
-                    >
-                      {showStagePicker ? (
-                        <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>
-                        {showStagePicker
-                          ? t('triage.hideStageListBtn')
-                          : t('triage.chooseOtherStageBtn')}
-                      </span>
-                    </button>
-
-                    {showStagePicker && (
-                      <div className="mt-2 space-y-3 pt-3 border-t border-surface-200">
-                        {CASE_PHASE_GROUPS.map((group) => (
-                          <div key={group.key} className="space-y-1.5">
-                            <span className="text-xs font-medium text-surface-500 block">
-                              {t(`triage.phases.${group.key}`)}
-                            </span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {group.statuses.map((st) => {
-                                const isSelected = targetStatus === st;
-                                const isCurrent = currentCaseStatus === st;
-                                return (
-                                  <button
-                                    key={st}
-                                    type="button"
-                                    onClick={() => setTargetStatus(st)}
-                                    className={`min-h-11 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                                      isSelected
-                                        ? 'bg-primary-600 text-white border-primary-600'
-                                        : isCurrent
-                                        ? 'bg-primary-50 text-primary-800 border-primary-200'
-                                        : 'bg-white text-surface-700 border-surface-400 hover:bg-surface-100'
-                                    }`}
-                                  >
-                                    {localizeEnumLabel(st, tEnums, 'status')}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
+                {/* Clean Coordinator Case Assessment Notes */}
+                <div className="p-6 space-y-3">
+                  {!showNotesEditor && caseNotes === (c.notes || '') ? (
+                    <>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500">
+                          {t('triage.caseNotesField')}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setShowNotesEditor(true)}
+                          className="shrink-0"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{caseNotes.trim() ? t('triage.editNotesBtn') : t('triage.addNotesBtn')}</span>
+                        </Button>
                       </div>
-                    )}
-                  </div>
-                )}
-
-                {!liveTransitionGuard.ok && (
-                  <div
-                    role="alert"
-                    className="p-3 rounded-md bg-warning-50 border border-warning-200 text-warning-900 text-sm flex items-start gap-2"
-                  >
-                    <AlertTriangle className="w-4 h-4 text-warning-600 shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="space-y-0.5">
-                      <p className="font-medium text-xs">{t('triage.guardrailActiveTitle')}</p>
-                      <p className="text-sm text-warning-800">{liveTransitionGuard.message}</p>
-                    </div>
-                  </div>
-                )}
-
-                {role === 'ADMIN' &&
-                  (!rawGuardWithoutOverride.ok ||
-                    Boolean(overrideReason.trim()) ||
-                    (isClosed && targetStatus !== 'CLOSED')) && (
-                    <Input
-                      label={t('triage.overrideField')}
-                      type="text"
-                      value={overrideReason}
-                      onChange={(e) => setOverrideReason(e.target.value)}
-                      placeholder={t('triage.overridePlaceholder')}
-                      helperText={t('triage.overrideHelper')}
-                    />
-                  )}
-              </div>
-
-              {/* Flat Assessment Notes Section */}
-              <div className="p-5 space-y-2">
-                {!showNotesEditor && caseNotes === (c.notes || '') ? (
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block">
-                        {t('triage.caseNotesField')}
-                      </span>
-                      {caseNotes.trim() ? (
-                        <p className="text-sm text-surface-800 leading-relaxed whitespace-pre-line max-w-[60ch]">
-                          {caseNotes}
-                        </p>
+                      {noteParagraphs.length > 0 ? (
+                        <div className="space-y-2 text-sm text-surface-800 leading-relaxed max-w-[65ch]">
+                          {noteParagraphs.map((para, idx) => (
+                            <p key={idx} className="whitespace-pre-line">
+                              {para}
+                            </p>
+                          ))}
+                        </div>
                       ) : (
                         <p className="text-sm text-surface-500">{t('triage.caseNotesPlaceholder')}</p>
                       )}
+                    </>
+                  ) : (
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="case-triage-notes"
+                        className="block text-xs font-semibold uppercase tracking-[0.05em] text-surface-600"
+                      >
+                        {t('triage.caseNotesField')}
+                      </label>
+                      <textarea
+                        id="case-triage-notes"
+                        rows={4}
+                        value={caseNotes}
+                        onChange={(e) => setCaseNotes(e.target.value)}
+                        placeholder={t('triage.caseNotesPlaceholder')}
+                        className="w-full p-3 rounded-md border border-surface-300 hover:border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none transition-colors"
+                      />
                     </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setShowNotesEditor(true)}
-                      className="shrink-0"
-                    >
-                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{caseNotes.trim() ? t('triage.editNotesBtn') : t('triage.addNotesBtn')}</span>
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="case-triage-notes"
-                      className="block text-xs font-semibold text-surface-600"
-                    >
-                      {t('triage.caseNotesField')}
-                    </label>
-                    <textarea
-                      id="case-triage-notes"
-                      rows={3}
-                      value={caseNotes}
-                      onChange={(e) => setCaseNotes(e.target.value)}
-                      placeholder={t('triage.caseNotesPlaceholder')}
-                      className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm leading-relaxed text-surface-900 placeholder:text-surface-500 focus:border-primary-600 focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Flat Urgency & Escalation Controls */}
-              <div className="p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2.5 min-h-11 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isUrgent}
-                      onChange={(e) => setIsUrgent(e.target.checked)}
-                      className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
-                    />
-                    <span className="text-sm font-medium text-surface-800">
-                      {t('triage.urgentCheckbox')}
-                    </span>
-                  </label>
-
-                  {!isUrgent && !escalationNote.trim() && !showEscalationInput && (
-                    <button
-                      type="button"
-                      onClick={() => setShowEscalationInput(true)}
-                      className="inline-flex items-center gap-1 min-h-11 text-xs font-medium text-surface-600 hover:text-danger-700"
-                    >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{t('triage.addEscalationBtn')}</span>
-                    </button>
                   )}
                 </div>
 
-                {(isUrgent || Boolean(escalationNote.trim()) || showEscalationInput) && (
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="case-escalation-note"
-                      className="block text-xs font-semibold text-danger-700"
-                    >
-                      {t('triage.escalationField')}
+                {/* Urgency & Escalation Controls */}
+                <div className="px-6 py-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2.5 min-h-9 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isUrgent}
+                        onChange={(e) => setIsUrgent(e.target.checked)}
+                        className="h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
+                      />
+                      <span className="text-sm font-medium text-surface-800">
+                        {t('triage.urgentCheckbox')}
+                      </span>
                     </label>
-                    <textarea
-                      id="case-escalation-note"
-                      rows={2}
-                      value={escalationNote}
-                      onChange={(e) => setEscalationNote(e.target.value)}
-                      placeholder={t('triage.escalationPlaceholder')}
-                      className="w-full p-2.5 rounded-md border border-danger-200 bg-danger-50/40 text-sm leading-relaxed text-danger-900 placeholder:text-danger-700/60 focus:border-danger-400 focus:outline-none"
-                    />
-                  </div>
-                )}
-              </div>
 
-              <div className="px-5 py-3.5 bg-surface-50/60 flex justify-end">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant={targetStatus !== currentCaseStatus ? 'primary' : 'secondary'}
-                  isLoading={isSavingStatus}
-                  disabled={!liveTransitionGuard.ok}
-                >
-                  {isSavingStatus ? t('triage.savingStatusBtn') : t('triage.saveStatusBtn')}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
+                    {!isUrgent && !escalationNote.trim() && !showEscalationInput && (
+                      <button
+                        type="button"
+                        onClick={() => setShowEscalationInput(true)}
+                        className="inline-flex items-center gap-1 min-h-9 text-xs font-semibold text-surface-600 hover:text-danger-700 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t('triage.addEscalationBtn')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {(isUrgent || Boolean(escalationNote.trim()) || showEscalationInput) && (
+                    <div className="space-y-1.5 pt-1">
+                      <label
+                        htmlFor="case-escalation-note"
+                        className="block text-xs font-semibold text-danger-700"
+                      >
+                        {t('triage.escalationField')}
+                      </label>
+                      <textarea
+                        id="case-escalation-note"
+                        rows={2}
+                        value={escalationNote}
+                        onChange={(e) => setEscalationNote(e.target.value)}
+                        placeholder={t('triage.escalationPlaceholder')}
+                        className="w-full p-3 rounded-md border border-danger-200 bg-danger-50/40 text-sm leading-relaxed text-danger-900 placeholder:text-danger-700/60 focus:border-danger-400 focus:outline-none transition-colors"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Crisp Single-CTA Footer */}
+                <div className="px-6 py-4 bg-surface-50/80 flex items-center justify-end gap-3">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant={hasPendingStageChanges ? 'primary' : 'secondary'}
+                    isLoading={isSavingStatus}
+                    disabled={!liveTransitionGuard.ok}
+                  >
+                    {isSavingStatus ? t('triage.savingStatusBtn') : t('triage.saveStatusBtn')}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
+        );
+      })()}
 
       {/* ─── Tab 2: Treatment Plan & Cost Estimate ─────────────────────── */}
       {activeTab === 'treatment_plan' && (
