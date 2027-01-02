@@ -63,6 +63,7 @@ import {
   ArrowRight,
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -1883,39 +1884,102 @@ export function CaseCommandWorkspace({
                         </span>
                       </button>
 
-                      {showStagePicker && (
-                        <div className="mt-3 space-y-4 pt-4 border-t border-surface-200">
-                          {CASE_PHASE_GROUPS.map((group) => (
-                            <div key={group.key} className="space-y-2">
-                              <span className="text-xs font-medium text-surface-500 block">
-                                {t(`triage.phases.${group.key}`)}
-                              </span>
-                              <div className="flex flex-wrap gap-2">
-                                {group.statuses.map((st) => {
-                                  const isSelected = targetStatus === st;
-                                  const isCurrent = currentCaseStatus === st;
-                                  return (
-                                    <button
-                                      key={st}
-                                      type="button"
-                                      onClick={() => setTargetStatus(st)}
-                                      className={`min-h-10 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
-                                        isSelected
-                                          ? 'bg-primary-600 text-white border-primary-600'
-                                          : isCurrent
-                                          ? 'bg-primary-50 text-primary-800 border-primary-200'
-                                          : 'bg-white text-surface-700 border-surface-300 hover:bg-surface-100'
+                      {showStagePicker && (() => {
+                        const currentStatusIdx = CASE_STATUS_ORDER.indexOf(
+                          currentCaseStatus as (typeof CASE_STATUS_ORDER)[number]
+                        );
+                        return (
+                          <div
+                            role="group"
+                            aria-label={t('triage.lifecycleStatusField')}
+                            className="mt-3 rounded-lg border border-surface-200 bg-surface-50/50 divide-y divide-surface-200 overflow-hidden"
+                          >
+                            {CASE_PHASE_GROUPS.map((group, groupIdx) => {
+                              const isPastPhase = groupIdx < currentPhaseIdx;
+                              const isActivePhase = groupIdx === currentPhaseIdx;
+                              return (
+                                <div
+                                  key={group.key}
+                                  className={`flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 py-3 ${
+                                    isActivePhase ? 'bg-white' : ''
+                                  }`}
+                                >
+                                  <div className="sm:w-44 shrink-0 flex items-center gap-2.5 min-w-0">
+                                    {isPastPhase ? (
+                                      <CheckCircle2
+                                        className="w-3.5 h-3.5 text-primary-600 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : isActivePhase ? (
+                                      <span
+                                        className="w-2.5 h-2.5 mx-0.5 rounded-full bg-primary-600 ring-4 ring-primary-100 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <span
+                                        className="w-2.5 h-2.5 mx-0.5 rounded-full border border-surface-300 bg-white shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span
+                                      className={`text-xs font-semibold truncate ${
+                                        isActivePhase
+                                          ? 'text-surface-900'
+                                          : isPastPhase
+                                          ? 'text-surface-700'
+                                          : 'text-surface-500'
                                       }`}
                                     >
-                                      {localizeEnumLabel(st, tEnums, 'status')}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                                      {t(`triage.phases.${group.key}`)}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex-1 flex flex-wrap gap-1.5 min-w-0">
+                                    {group.statuses.map((st) => {
+                                      const isSelected = targetStatus === st;
+                                      const isCurrent = currentCaseStatus === st;
+                                      const stIdx = CASE_STATUS_ORDER.indexOf(
+                                        st as (typeof CASE_STATUS_ORDER)[number]
+                                      );
+                                      const isPastStage =
+                                        currentStatusIdx >= 0 && stIdx >= 0 && stIdx < currentStatusIdx;
+
+                                      return (
+                                        <button
+                                          key={st}
+                                          type="button"
+                                          aria-pressed={isSelected}
+                                          onClick={() => setTargetStatus(st)}
+                                          className={`inline-flex items-center gap-1.5 min-h-9 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                                            isSelected
+                                              ? 'bg-primary-600 text-white border border-primary-600 shadow-2xs'
+                                              : isCurrent
+                                              ? 'bg-primary-50 text-primary-800 border border-primary-200 hover:bg-primary-100'
+                                              : isPastStage
+                                              ? 'bg-white text-surface-600 border border-surface-200 hover:bg-surface-100 hover:text-surface-900'
+                                              : 'bg-white text-surface-700 border border-surface-200 hover:bg-surface-100 hover:border-surface-300 hover:text-surface-900'
+                                          }`}
+                                        >
+                                          {isSelected && (
+                                            <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                          )}
+                                          {!isSelected && isCurrent && (
+                                            <span
+                                              className="w-1.5 h-1.5 rounded-full bg-primary-600 shrink-0"
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                          <span>{localizeEnumLabel(st, tEnums, 'status')}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
