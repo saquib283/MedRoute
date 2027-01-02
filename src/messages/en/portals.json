@@ -1109,6 +1109,19 @@
         "MEDICAL_OPINION": "Hospital Medical Opinion",
         "PRESCRIPTION": "Doctor Prescription",
         "MEDICAL_REPORT": "Medical Diagnostic Report"
+      },
+      "travelRecHeading": "Travel to India Recommendation",
+      "recommendedTrackLabel": "Recommended Care Track",
+      "travelRecAdvanceHint": "Saving advances this case to Tests & Pre-Treatment Check and notifies the coordinator and patient to begin visa and travel planning.",
+      "travelRecLabels": {
+        "INDIA_TRAVEL_REQUIRED": "Come to India for Care",
+        "REMOTE_ONLY": "Remote Only (No Travel)",
+        "NEEDS_MORE_TESTS": "Need More Tests First"
+      },
+      "trackOptions": {
+        "DIAGNOSTIC_EVALUATION": "Diagnostic Tests & Evaluation",
+        "NON_SURGICAL_CARE": "Non-Surgical Treatment",
+        "SURGICAL_PROCEDURE": "Surgical Procedure"
       }
     }
   },

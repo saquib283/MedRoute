@@ -366,6 +366,9 @@ const newPatientConversionSchema = z.object({
     .optional()
     .default('UNDECIDED'),
   notes: optionalTrimmedString(4000),
+  scheduleInitialConsult: z.boolean().optional(),
+  initialConsultAt: optionalParseableDateString('initial consultation date/time'),
+  initialConsultInterpreter: optionalTrimmedString(64),
 });
 
 const existingPatientConversionSchema = z.object({
@@ -385,6 +388,9 @@ const existingPatientConversionSchema = z.object({
     .optional()
     .default('UNDECIDED'),
   notes: optionalTrimmedString(4000),
+  scheduleInitialConsult: z.boolean().optional(),
+  initialConsultAt: optionalParseableDateString('initial consultation date/time'),
+  initialConsultInterpreter: optionalTrimmedString(64),
 });
 
 export const convertLeadSchema = z.discriminatedUnion('mode', [

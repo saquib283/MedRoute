@@ -1109,6 +1109,19 @@
         "MEDICAL_OPINION": "Shifoxona tibbiy xulosasi",
         "PRESCRIPTION": "Shifokor retsepti",
         "MEDICAL_REPORT": "Tibbiy diagnostika hisoboti"
+      },
+      "travelRecHeading": "Hindistonga safar bo‘yicha tavsiya",
+      "recommendedTrackLabel": "Tavsiya etilgan davolash yo‘nalishi",
+      "travelRecAdvanceHint": "Saqlash holatni «Tekshiruvlar va tayyorgarlik» bosqichiga o‘tkazadi hamda viza va safarni boshlash uchun koordinator va bemorni xabardor qiladi.",
+      "travelRecLabels": {
+        "INDIA_TRAVEL_REQUIRED": "Hindistonga kelish tavsiya etiladi",
+        "REMOTE_ONLY": "Faqat masofaviy (safar shart emas)",
+        "NEEDS_MORE_TESTS": "Avval qo‘shimcha tahlillar kerak"
+      },
+      "trackOptions": {
+        "DIAGNOSTIC_EVALUATION": "Diagnostika va tekshiruvlar",
+        "NON_SURGICAL_CARE": "Operatsiyasiz davolash",
+        "SURGICAL_PROCEDURE": "Jarrohlik amaliyoti"
       }
     }
   },

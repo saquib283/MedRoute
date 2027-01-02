@@ -15,6 +15,7 @@ import { appendChainedAuditEntry } from '@/lib/legal/audit-chain';
 import { convertCurrencyAmount, loadExchangeRates } from '@/lib/services/billing.service';
 import { assertManagerCapacity } from '@/lib/services/system-settings.service';
 import { buildPathwayStepsForCarePath } from '@/lib/validation/lifecycle-schemas';
+import { parseIstDateTimeInputToIso } from '@/lib/validation/booking-helpers';
 import {
   computeLeadSlaState,
   convertLeadSchema,
@@ -39,6 +40,7 @@ export interface ConvertedLeadPayload {
   userId: string;
   mode: 'NEW_PATIENT' | 'EXISTING_PATIENT';
   generatedTemporaryPassword?: string;
+  initialAppointmentId?: string;
 }
 
 export interface LeadsFunnelAnalyticsPayload {
@@ -470,6 +472,47 @@ export async function convertLeadToPatientCase(
       })),
     });
 
+    let initialAppointmentId: string | undefined;
+    if (data.scheduleInitialConsult) {
+      if (!hospitalId || !primaryDoctorId || !data.initialConsultAt) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message:
+            'Hospital, doctor, and consultation date/time are required to schedule the initial video consultation',
+          status: 400,
+        };
+      }
+      const isoConsult = parseIstDateTimeInputToIso(data.initialConsultAt);
+      const consultDate = isoConsult ? new Date(isoConsult) : new Date(NaN);
+      if (Number.isNaN(consultDate.getTime())) {
+        return {
+          ok: false,
+          code: ERROR_CODES.BAD_REQUEST,
+          message: 'Invalid initial consultation date/time',
+          status: 400,
+        };
+      }
+      if (typeof tx.appointment?.create === 'function') {
+        const appt = await tx.appointment.create({
+          data: {
+            caseId: createdCase.id,
+            patientId: targetPatientId,
+            hospitalId,
+            doctorId: primaryDoctorId,
+            appointmentType: 'SECOND_OPINION',
+            mode: 'TELECONSULTATION',
+            status: 'SCHEDULED',
+            scheduledAt: consultDate,
+            interpreterLanguage: data.initialConsultInterpreter?.trim() || null,
+            createdBy: actor.userId,
+          },
+          select: { id: true },
+        });
+        initialAppointmentId = appt.id;
+      }
+    }
+
     const claimed = await tx.lead.updateMany({
       where: {
         id: lead.id,
@@ -552,9 +595,23 @@ export async function convertLeadToPatientCase(
       notifications.push({
         userId: doctorUserId,
         channel: 'IN_APP',
-        title: 'New Case Assigned for Review',
-        body: `${lead.fullName} (${lead.nationality}) has been assigned to your clinical queue.`,
+        title: initialAppointmentId
+          ? 'New Case & Video Consultation Scheduled'
+          : 'New Case Assigned for Review',
+        body: initialAppointmentId
+          ? `${lead.fullName} (${lead.nationality}) was assigned to your queue with an initial video consultation scheduled.`
+          : `${lead.fullName} (${lead.nationality}) has been assigned to your clinical queue.`,
         triggerEvent: 'CASE_ASSIGNED',
+      });
+    }
+
+    if (initialAppointmentId && targetUserId && targetUserId !== actor.userId) {
+      notifications.push({
+        userId: targetUserId,
+        channel: 'IN_APP',
+        title: 'Initial Video Consultation Scheduled',
+        body: 'Your care coordinator scheduled an initial online consultation with your specialist. Open Appointments for details.',
+        triggerEvent: 'APPOINTMENT_BOOKED',
       });
     }
 
@@ -571,6 +628,7 @@ export async function convertLeadToPatientCase(
         userId: targetUserId,
         mode: data.mode,
         ...(generatedTemporaryPassword ? { generatedTemporaryPassword } : {}),
+        ...(initialAppointmentId ? { initialAppointmentId } : {}),
       },
     };
     });

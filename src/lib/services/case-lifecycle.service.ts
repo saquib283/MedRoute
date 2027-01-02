@@ -57,6 +57,7 @@ import {
   validateFitToFlySafetyChecklist,
   canShowRoadmapCertificateDownload,
   derivePatientNextActions,
+  resolveDoctorTravelDecision,
   type MedicalAttendantRecord,
   type TreatmentPlanPayload,
   type TravelLogisticsPayload,
@@ -1019,6 +1020,15 @@ export async function publishCaseTreatmentPlan(params: {
       ? (existingPlan?.doctorOpinionNotes ?? null)
       : (parsed.data.doctorOpinionNotes ?? null);
 
+  const resolvedTravelRec =
+    parsed.data.travelRecommendation !== undefined
+      ? parsed.data.travelRecommendation
+      : (existingPlan?.travelRecommendation ?? null);
+  const resolvedRecommendedPath =
+    parsed.data.recommendedCarePath !== undefined
+      ? parsed.data.recommendedCarePath
+      : (existingPlan?.recommendedCarePath ?? null);
+
   const treatmentPlan: TreatmentPlanPayload = {
     diagnosis: parsed.data.diagnosis,
     procedureName: parsed.data.procedureName,
@@ -1031,6 +1041,8 @@ export async function publishCaseTreatmentPlan(params: {
     inclusions: parsed.data.inclusions ?? [],
     exclusions: parsed.data.exclusions ?? [],
     doctorOpinionNotes: resolvedOpinionNotes,
+    travelRecommendation: resolvedTravelRec,
+    recommendedCarePath: resolvedRecommendedPath,
     publishedAt: nowIso,
     publishedBy: params.actor.userId,
     consentAcceptedAt: null,
@@ -1041,13 +1053,16 @@ export async function publishCaseTreatmentPlan(params: {
     rejectionReason: null,
   };
 
-  // Publishing or revising a treatment plan resets consentAcceptedAt to null,
-  // so a previously PLAN_CONFIRMED pre-arrival case reverts to UNDER_REVIEW until re-accepted.
-  const nextStatus: CaseStatus =
-    access.targetCase.status === 'INQUIRY_RECEIVED' ||
-    access.targetCase.status === 'PLAN_CONFIRMED'
-      ? 'UNDER_REVIEW'
-      : access.targetCase.status;
+  // Resolve case stage & care track progression based on the doctor's explicit travel recommendation.
+  // Revising a previously accepted plan resets consentAcceptedAt to null so consent is re-confirmed.
+  const travelDecision = resolveDoctorTravelDecision({
+    currentStatus: access.targetCase.status,
+    currentCarePathType: access.targetCase.carePathType,
+    travelRecommendation: parsed.data.travelRecommendation ?? null,
+    recommendedCarePath: parsed.data.recommendedCarePath ?? null,
+  });
+  const nextStatus: CaseStatus = travelDecision.nextStatus as CaseStatus;
+  const nextCarePathType = travelDecision.nextCarePathType;
 
   const completeMdt =
     params.actor.role === 'DOCTOR' ||
@@ -1059,6 +1074,9 @@ export async function publishCaseTreatmentPlan(params: {
       data: {
         treatmentPlan: treatmentPlan as unknown as Prisma.InputJsonValue,
         status: nextStatus,
+        ...(nextCarePathType !== (access.targetCase.carePathType ?? 'UNDECIDED')
+          ? { carePathType: nextCarePathType as never }
+          : {}),
       },
     });
 
@@ -1177,6 +1195,9 @@ export async function publishCaseTreatmentPlan(params: {
     newValue: {
       lifecycleAction: 'PUBLISH_TREATMENT_PLAN',
       status: nextStatus,
+      carePathType: nextCarePathType,
+      travelRecommendation: treatmentPlan.travelRecommendation ?? null,
+      recommendedCarePath: treatmentPlan.recommendedCarePath ?? null,
       diagnosis: treatmentPlan.diagnosis,
       procedureName: treatmentPlan.procedureName,
       estimatedCostUsd: treatmentPlan.estimatedCostUsd,
@@ -1194,25 +1215,68 @@ export async function publishCaseTreatmentPlan(params: {
   }> = [];
 
   if (access.targetCase.patient.userId) {
+    const patientTitle =
+      parsed.data.travelRecommendation === 'INDIA_TRAVEL_REQUIRED'
+        ? 'Doctor Recommends Coming to India'
+        : parsed.data.travelRecommendation === 'REMOTE_ONLY'
+        ? 'Doctor Completed Remote Opinion — No Travel Needed'
+        : parsed.data.travelRecommendation === 'NEEDS_MORE_TESTS'
+        ? 'Additional Medical Reports Requested'
+        : treatmentPlan.estimatedCostUsd > 0
+        ? 'Treatment Plan & Cost Estimate Ready'
+        : 'Specialist Treatment Plan Ready';
+    const patientBody =
+      parsed.data.travelRecommendation === 'INDIA_TRAVEL_REQUIRED'
+        ? `Your specialist recommends traveling to India for ${treatmentPlan.procedureName}. Your coordinator will guide you through passport, visa invitation letter, and flight pickup steps.`
+        : parsed.data.travelRecommendation === 'REMOTE_ONLY'
+        ? `Your specialist reviewed your case (${treatmentPlan.procedureName}) and indicated no travel to India is currently needed.`
+        : parsed.data.travelRecommendation === 'NEEDS_MORE_TESTS'
+        ? `Your specialist needs additional reports before finalizing a travel recommendation for ${treatmentPlan.procedureName}. Open your Document Vault to upload them.`
+        : treatmentPlan.estimatedCostUsd > 0
+        ? `Your hospital treatment plan (${treatmentPlan.procedureName}) and all-in quote (${treatmentPlan.currency} ${treatmentPlan.estimatedCostUsd.toLocaleString()}) are ready for your review and consent.`
+        : `Your treating specialist submitted clinical recommendations (${treatmentPlan.procedureName}); your care coordinator is finalizing the cost estimate.`;
+
     publishNotifications.push({
       userId: access.targetCase.patient.userId,
       channel: 'IN_APP',
-      title:
-        treatmentPlan.estimatedCostUsd > 0
-          ? 'Treatment Plan & Cost Estimate Ready'
-          : 'Specialist Treatment Plan Ready',
-      body:
-        treatmentPlan.estimatedCostUsd > 0
-          ? `Your hospital treatment plan (${treatmentPlan.procedureName}) and all-in quote (${treatmentPlan.currency} ${treatmentPlan.estimatedCostUsd.toLocaleString()}) are ready for your review and consent.`
-          : `Your treating specialist submitted clinical recommendations (${treatmentPlan.procedureName}); your care coordinator is finalizing the cost estimate.`,
+      title: patientTitle,
+      body: patientBody,
       triggerEvent: 'CASE_STATUS_CHANGE',
     });
   }
 
-  if (isDoctorActor && hadAcceptedConsent) {
-    const managerRecipientId =
-      access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
-    if (managerRecipientId) {
+  const managerRecipientId =
+    access.targetCase.managerId || access.targetCase.patient.assignedManagerId;
+  if (
+    isDoctorActor &&
+    managerRecipientId &&
+    (hadAcceptedConsent || parsed.data.travelRecommendation)
+  ) {
+    if (parsed.data.travelRecommendation === 'INDIA_TRAVEL_REQUIRED') {
+      publishNotifications.push({
+        userId: managerRecipientId,
+        channel: 'IN_APP',
+        title: 'Doctor Recommended India Travel — Proceed with Visa & Plan',
+        body: `Doctor recommended India travel (${nextCarePathType.replace(/_/g, ' ')}) for ${treatmentPlan.procedureName}. Case moved to Tests & Pre-Treatment Check to begin visa, quote, and arrival logistics.`,
+        triggerEvent: 'CASE_STATUS_CHANGE',
+      });
+    } else if (parsed.data.travelRecommendation === 'REMOTE_ONLY') {
+      publishNotifications.push({
+        userId: managerRecipientId,
+        channel: 'IN_APP',
+        title: 'Remote Opinion Only — No Travel Required',
+        body: `Doctor recommended remote care only for ${treatmentPlan.procedureName}. Case set to Second Opinion track.`,
+        triggerEvent: 'CASE_STATUS_CHANGE',
+      });
+    } else if (parsed.data.travelRecommendation === 'NEEDS_MORE_TESTS') {
+      publishNotifications.push({
+        userId: managerRecipientId,
+        channel: 'IN_APP',
+        title: 'Doctor Requested Additional Reports',
+        body: `Doctor requested additional tests/reports before deciding on travel for ${treatmentPlan.procedureName}.`,
+        triggerEvent: 'CASE_STATUS_CHANGE',
+      });
+    } else if (hadAcceptedConsent) {
       publishNotifications.push({
         userId: managerRecipientId,
         channel: 'IN_APP',

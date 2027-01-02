@@ -1109,6 +1109,19 @@
         "MEDICAL_OPINION": "Медицинское заключение клиники",
         "PRESCRIPTION": "Врачебный рецепт",
         "MEDICAL_REPORT": "Диагностический отчёт"
+      },
+      "travelRecHeading": "Рекомендация по поездке в Индию",
+      "recommendedTrackLabel": "Рекомендуемый план лечения",
+      "travelRecAdvanceHint": "Сохранение переведёт случай на этап «Обследования и подготовка» и уведомит координатора и пациента о начале оформления визы и перелёта.",
+      "travelRecLabels": {
+        "INDIA_TRAVEL_REQUIRED": "Рекомендован приезд в Индию",
+        "REMOTE_ONLY": "Только удалённо (без поездки)",
+        "NEEDS_MORE_TESTS": "Сначала нужны доп. анализы"
+      },
+      "trackOptions": {
+        "DIAGNOSTIC_EVALUATION": "Диагностика и обследования",
+        "NON_SURGICAL_CARE": "Безоперационное лечение",
+        "SURGICAL_PROCEDURE": "Хирургическая операция"
       }
     }
   },

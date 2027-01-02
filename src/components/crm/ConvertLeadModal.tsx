@@ -17,11 +17,12 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog, type ConfirmDialogDetail } from '@/components/ui/ConfirmDialog';
 import { toast } from '@/components/ui/Toast';
-import { CARE_PATH_TYPES, MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
+import { CARE_PATH_TYPES, COMMON_LANGUAGES, MVT_SPECIALTY_OPTIONS } from '@/lib/constants';
 import { localizeEnumLabel, translateApiError } from '@/lib/i18n/format';
 import {
   formatDoctorDisplayName,
   isPassportValidForMedicalVisa,
+  parseIstDateTimeInputToIso,
 } from '@/lib/validation/booking-helpers';
 import type {
   DoctorDirectoryItem,
@@ -107,6 +108,9 @@ function ConvertLeadModalBody({
   const [specialtyId, setSpecialtyId] = useState(lead.specialtyInterest || '');
   const [carePathType, setCarePathType] = useState<string>('UNDECIDED');
   const [notes, setNotes] = useState('');
+  const [scheduleInitialConsult, setScheduleInitialConsult] = useState(false);
+  const [initialConsultAt, setInitialConsultAt] = useState('');
+  const [initialConsultInterpreter, setInitialConsultInterpreter] = useState('');
 
   const carePathOptions: SelectOption[] = useMemo(
     () =>
@@ -195,6 +199,17 @@ function ConvertLeadModalBody({
       return;
     }
 
+    if (scheduleInitialConsult) {
+      if (!hospitalId || !primaryDoctorId) {
+        setFormError(t('convertModal.consultNeedsTeamError'));
+        return;
+      }
+      if (!initialConsultAt) {
+        setFormError(t('convertModal.consultDateRequiredError'));
+        return;
+      }
+    }
+
     setConfirmOpen(true);
   };
 
@@ -202,6 +217,16 @@ function ConvertLeadModalBody({
     setFormError(null);
     setIsSubmitting(true);
     try {
+      const consultFields =
+        scheduleInitialConsult && hospitalId && primaryDoctorId && initialConsultAt
+          ? {
+              scheduleInitialConsult: true,
+              initialConsultAt: parseIstDateTimeInputToIso(initialConsultAt) ?? initialConsultAt,
+              ...(initialConsultInterpreter.trim()
+                ? { initialConsultInterpreter: initialConsultInterpreter.trim() }
+                : {}),
+            }
+          : {};
       const payload =
         mode === 'NEW_PATIENT'
           ? {
@@ -217,6 +242,7 @@ function ConvertLeadModalBody({
               specialtyId: specialtyId || null,
               carePathType,
               notes: notes.trim() || null,
+              ...consultFields,
             }
           : {
               mode: 'EXISTING_PATIENT' as const,
@@ -226,6 +252,7 @@ function ConvertLeadModalBody({
               specialtyId: specialtyId || null,
               carePathType,
               notes: notes.trim() || null,
+              ...consultFields,
             };
 
       const res = await fetch(`/api/v1/leads/${lead.id}/convert`, {
@@ -598,6 +625,44 @@ function ConvertLeadModalBody({
             onChange={setSpecialtyId}
             options={specialtyOptions}
           />
+        )}
+
+        {hospitalId && primaryDoctorId && (
+          <div className="p-3.5 rounded-lg border border-surface-200 bg-surface-50 space-y-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={scheduleInitialConsult}
+                onChange={(e) => setScheduleInitialConsult(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-surface-400 text-primary-600 focus:ring-primary-600"
+              />
+              <span className="text-xs leading-relaxed">
+                <strong className="font-semibold text-surface-900 block">
+                  {t('convertModal.scheduleConsultLabel')}
+                </strong>
+                <span className="text-surface-600">{t('convertModal.scheduleConsultDesc')}</span>
+              </span>
+            </label>
+            {scheduleInitialConsult && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <DatePicker
+                  label={t('convertModal.consultDateLabel')}
+                  includeTime
+                  value={initialConsultAt}
+                  onChange={setInitialConsultAt}
+                />
+                <Select
+                  label={t('convertModal.consultInterpreterLabel')}
+                  value={initialConsultInterpreter}
+                  onChange={setInitialConsultInterpreter}
+                  options={[
+                    { value: '', label: t('convertModal.consultInterpreterNone') },
+                    ...COMMON_LANGUAGES.map((lang) => ({ value: lang, label: lang })),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
         )}
 
         <div className="space-y-1.5">

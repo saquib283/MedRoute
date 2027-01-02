@@ -22,6 +22,23 @@ export const medicalAttendantSchema = z.object({
 
 export type MedicalAttendantRecord = z.infer<typeof medicalAttendantSchema>;
 
+export const TRAVEL_RECOMMENDATION_VALUES = [
+  'INDIA_TRAVEL_REQUIRED',
+  'REMOTE_ONLY',
+  'NEEDS_MORE_TESTS',
+] as const;
+
+export type TravelRecommendationValue = (typeof TRAVEL_RECOMMENDATION_VALUES)[number];
+
+export const RECOMMENDED_CARE_PATH_VALUES = [
+  'SECOND_OPINION',
+  'DIAGNOSTIC_EVALUATION',
+  'NON_SURGICAL_CARE',
+  'SURGICAL_PROCEDURE',
+] as const;
+
+export type RecommendedCarePathValue = (typeof RECOMMENDED_CARE_PATH_VALUES)[number];
+
 export interface TreatmentPlanPayload {
   diagnosis: string;
   procedureName: string;
@@ -34,6 +51,8 @@ export interface TreatmentPlanPayload {
   inclusions?: string[];
   exclusions?: string[];
   doctorOpinionNotes?: string | null;
+  travelRecommendation?: TravelRecommendationValue | null;
+  recommendedCarePath?: RecommendedCarePathValue | null;
   publishedAt?: string | null;
   publishedBy?: string | null;
   consentAcceptedAt?: string | null;
@@ -56,6 +75,8 @@ export const treatmentPlanSchema = z.object({
   inclusions: z.array(z.string().trim().min(1)).optional(),
   exclusions: z.array(z.string().trim().min(1)).optional(),
   doctorOpinionNotes: z.string().max(4000).nullable().optional(),
+  travelRecommendation: z.enum(TRAVEL_RECOMMENDATION_VALUES).nullable().optional(),
+  recommendedCarePath: z.enum(RECOMMENDED_CARE_PATH_VALUES).nullable().optional(),
   publishedAt: z.string().nullable().optional(),
   publishedBy: z.string().nullable().optional(),
   consentAcceptedAt: z.string().nullable().optional(),
@@ -199,7 +220,79 @@ export const publishTreatmentPlanMutationSchema = z.object({
   inclusions: z.array(z.string().trim().min(1)).optional(),
   exclusions: z.array(z.string().trim().min(1)).optional(),
   doctorOpinionNotes: z.string().max(4000).nullable().optional(),
+  travelRecommendation: z.enum(TRAVEL_RECOMMENDATION_VALUES).nullable().optional(),
+  recommendedCarePath: z.enum(RECOMMENDED_CARE_PATH_VALUES).nullable().optional(),
 });
+
+/**
+ * Pure transition helper for when a treating doctor or admin records a travel decision
+ * while publishing/revising a treatment plan on a pre-arrival case.
+ */
+export function resolveDoctorTravelDecision(input: {
+  currentStatus: string;
+  currentCarePathType?: string | null;
+  travelRecommendation?: TravelRecommendationValue | null;
+  recommendedCarePath?: RecommendedCarePathValue | null;
+}): {
+  nextStatus: string;
+  nextCarePathType: string;
+  autoAdvanced: boolean;
+} {
+  const existingTrack = input.currentCarePathType?.trim().toUpperCase() || 'UNDECIDED';
+  const preArrivalStatus =
+    input.currentStatus === 'INQUIRY_RECEIVED' ||
+    input.currentStatus === 'UNDER_REVIEW' ||
+    input.currentStatus === 'PLAN_CONFIRMED';
+
+  // Default status progression when no explicit recommendation overrides it
+  const baseStatus =
+    input.currentStatus === 'INQUIRY_RECEIVED' || input.currentStatus === 'PLAN_CONFIRMED'
+      ? 'UNDER_REVIEW'
+      : input.currentStatus;
+
+  if (!preArrivalStatus || !input.travelRecommendation) {
+    return {
+      nextStatus: baseStatus,
+      nextCarePathType: existingTrack,
+      autoAdvanced: false,
+    };
+  }
+
+  if (input.travelRecommendation === 'INDIA_TRAVEL_REQUIRED') {
+    const inIndiaTracks = new Set([
+      'DIAGNOSTIC_EVALUATION',
+      'NON_SURGICAL_CARE',
+      'SURGICAL_PROCEDURE',
+    ]);
+    const nextTrack =
+      input.recommendedCarePath && inIndiaTracks.has(input.recommendedCarePath)
+        ? input.recommendedCarePath
+        : inIndiaTracks.has(existingTrack)
+        ? existingTrack
+        : 'DIAGNOSTIC_EVALUATION';
+    return {
+      nextStatus: 'PRE_OP_CLEARANCE',
+      nextCarePathType: nextTrack,
+      autoAdvanced:
+        input.currentStatus !== 'PRE_OP_CLEARANCE' || existingTrack !== nextTrack,
+    };
+  }
+
+  if (input.travelRecommendation === 'REMOTE_ONLY') {
+    return {
+      nextStatus: baseStatus,
+      nextCarePathType: 'SECOND_OPINION',
+      autoAdvanced: existingTrack !== 'SECOND_OPINION',
+    };
+  }
+
+  // NEEDS_MORE_TESTS: hold in UNDER_REVIEW until patient uploads missing reports
+  return {
+    nextStatus: 'UNDER_REVIEW',
+    nextCarePathType: existingTrack,
+    autoAdvanced: input.currentStatus !== 'UNDER_REVIEW',
+  };
+}
 
 export const acceptTreatmentPlanMutationSchema = z.object({
   action: z.literal('ACCEPT_TREATMENT_PLAN'),

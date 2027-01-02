@@ -1201,7 +1201,14 @@
       "handoverNotesPlaceholder": "Summarize pre-conversion discussions, uploaded reports, or special travel needs...",
       "cancel": "Cancel",
       "submitNew": "Create Patient & Open Case",
-      "submitExisting": "Create Case on Existing Patient"
+      "submitExisting": "Create Case on Existing Patient",
+      "scheduleConsultLabel": "Schedule initial video consultation with doctor",
+      "scheduleConsultDesc": "Books an online Second Opinion visit right away so the doctor can review records and decide if India travel is needed.",
+      "consultDateLabel": "Consultation Date & Time (IST)",
+      "consultInterpreterLabel": "Interpreter Language (Optional)",
+      "consultInterpreterNone": "None needed",
+      "consultNeedsTeamError": "Select both a hospital and doctor to schedule the initial consultation.",
+      "consultDateRequiredError": "Please choose a date and time for the initial consultation."
     },
     "dossier": {
       "loading": "Loading lead details...",

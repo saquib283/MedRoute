@@ -1201,7 +1201,14 @@
       "handoverNotesPlaceholder": "Konvertatsiyadan oldingi suhbatlar, yuklangan tekshiruvlar yoki safar ehtiyojlarini yozing...",
       "cancel": "Bekor qilish",
       "submitNew": "Bemor yaratish va ishni ochish",
-      "submitExisting": "Mavjud bemorga ish yaratish"
+      "submitExisting": "Mavjud bemorga ish yaratish",
+      "scheduleConsultLabel": "Shifokor bilan dastlabki video-konsultatsiyani belgilash",
+      "scheduleConsultDesc": "Shifokor hujjatlarni ko‘rib, Hindistonga safar kerakligini hal qilishi uchun darhol onlayn «Ikkinchi fikr» qabulini yaratadi.",
+      "consultDateLabel": "Konsultatsiya sanasi va vaqti (IST)",
+      "consultInterpreterLabel": "Tarjimon tili (ixtiyoriy)",
+      "consultInterpreterNone": "Kerak emas",
+      "consultNeedsTeamError": "Dastlabki konsultatsiya uchun shifoxona va shifokorni tanlang.",
+      "consultDateRequiredError": "Dastlabki konsultatsiya uchun sana va vaqtni tanlang."
     },
     "dossier": {
       "loading": "Murojaat tafsilotlari yuklanmoqda...",

@@ -262,6 +262,12 @@ export default function DoctorCaseWorkspacePage({
   const [planHospitalLos, setPlanHospitalLos] = useState('3');
   const [planRecoveryLos, setPlanRecoveryLos] = useState('7');
   const [planOpinionNotes, setPlanOpinionNotes] = useState('');
+  const [planTravelRec, setPlanTravelRec] = useState<
+    'INDIA_TRAVEL_REQUIRED' | 'REMOTE_ONLY' | 'NEEDS_MORE_TESTS' | ''
+  >('');
+  const [planRecommendedPath, setPlanRecommendedPath] = useState<
+    'SECOND_OPINION' | 'DIAGNOSTIC_EVALUATION' | 'NON_SURGICAL_CARE' | 'SURGICAL_PROCEDURE'
+  >('DIAGNOSTIC_EVALUATION');
   const [savingPlan, setSavingPlan] = useState(false);
 
   // Post-return follow-up feedback drafts keyed by milestone
@@ -341,6 +347,15 @@ export default function DoctorCaseWorkspacePage({
       setPlanHospitalLos(String(plan?.hospitalLosDays ?? 3));
       setPlanRecoveryLos(String(plan?.recoveryStayDays ?? 7));
       setPlanOpinionNotes(plan?.doctorOpinionNotes || '');
+      setPlanTravelRec(plan?.travelRecommendation ?? '');
+      if (
+        plan?.recommendedCarePath === 'SECOND_OPINION' ||
+        plan?.recommendedCarePath === 'DIAGNOSTIC_EVALUATION' ||
+        plan?.recommendedCarePath === 'NON_SURGICAL_CARE' ||
+        plan?.recommendedCarePath === 'SURGICAL_PROCEDURE'
+      ) {
+        setPlanRecommendedPath(plan.recommendedCarePath);
+      }
       if (!plan?.publishedAt && (caseStatus === 'INQUIRY_RECEIVED' || caseStatus === 'UNDER_REVIEW')) {
         setShowPlanEditor(true);
       }
@@ -565,6 +580,13 @@ export default function DoctorCaseWorkspacePage({
           inclusions: treatmentPlan?.inclusions ?? [],
           exclusions: treatmentPlan?.exclusions ?? [],
           doctorOpinionNotes: planOpinionNotes.trim() || null,
+          travelRecommendation: planTravelRec || null,
+          recommendedCarePath:
+            planTravelRec === 'INDIA_TRAVEL_REQUIRED'
+              ? planRecommendedPath
+              : planTravelRec === 'REMOTE_ONLY'
+              ? 'SECOND_OPINION'
+              : null,
         }),
       });
       const json = await res.json();
@@ -1168,6 +1190,28 @@ export default function DoctorCaseWorkspacePage({
 
             {treatmentPlan?.procedureName && (
               <div className="space-y-3 text-sm">
+                {treatmentPlan.travelRecommendation && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        treatmentPlan.travelRecommendation === 'INDIA_TRAVEL_REQUIRED'
+                          ? 'primary'
+                          : treatmentPlan.travelRecommendation === 'REMOTE_ONLY'
+                          ? 'success'
+                          : 'warning'
+                      }
+                      size="sm"
+                      dot
+                    >
+                      {t(`caseWorkspace.travelRecLabels.${treatmentPlan.travelRecommendation}`)}
+                    </Badge>
+                    {treatmentPlan.recommendedCarePath && (
+                      <span className="text-xs text-surface-600">
+                        {localizeEnumLabel(treatmentPlan.recommendedCarePath, tEnums, 'label')}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <span className="text-xs font-semibold uppercase tracking-[0.05em] text-surface-500 block mb-0.5">{t('caseWorkspace.diagnosisLabel')}</span>
@@ -1283,6 +1327,83 @@ export default function DoctorCaseWorkspacePage({
                     placeholder={t('caseWorkspace.opinionNotesPlaceholder')}
                     className="w-full p-2.5 rounded-md border border-surface-400 bg-white text-sm text-surface-900 leading-relaxed focus:border-primary-600 focus:outline-none"
                   />
+                </div>
+
+                {/* Doctor Travel Decision — auto-proceeds case when India travel is recommended */}
+                <div className="p-3.5 rounded-lg border border-surface-200 bg-surface-50 space-y-3">
+                  <p className="text-xs font-semibold text-surface-800">
+                    {t('caseWorkspace.travelRecHeading')}
+                  </p>
+                  <div
+                    role="radiogroup"
+                    aria-label={t('caseWorkspace.travelRecHeading')}
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                  >
+                    {(
+                      [
+                        'INDIA_TRAVEL_REQUIRED',
+                        'REMOTE_ONLY',
+                        'NEEDS_MORE_TESTS',
+                      ] as const
+                    ).map((option) => {
+                      const active = planTravelRec === option;
+                      return (
+                        <label
+                          key={option}
+                          className={`flex items-start gap-2 p-2.5 rounded-md border cursor-pointer text-xs transition-colors ${
+                            active
+                              ? 'border-primary-600 bg-primary-50/80 text-primary-900 font-semibold'
+                              : 'border-surface-300 bg-white text-surface-700 hover:bg-surface-100'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="doctor-travel-rec"
+                            checked={active}
+                            onChange={() => setPlanTravelRec(option)}
+                            className="mt-0.5 h-4 w-4 text-primary-600 focus:ring-primary-600"
+                          />
+                          <span>{t(`caseWorkspace.travelRecLabels.${option}`)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {planTravelRec === 'INDIA_TRAVEL_REQUIRED' && (
+                    <div className="pt-1 space-y-1">
+                      <label
+                        htmlFor="doc-rec-care-path"
+                        className="block text-xs font-semibold text-surface-600"
+                      >
+                        {t('caseWorkspace.recommendedTrackLabel')}
+                      </label>
+                      <select
+                        id="doc-rec-care-path"
+                        value={planRecommendedPath}
+                        onChange={(e) =>
+                          setPlanRecommendedPath(
+                            e.target.value as
+                              | 'DIAGNOSTIC_EVALUATION'
+                              | 'NON_SURGICAL_CARE'
+                              | 'SURGICAL_PROCEDURE'
+                          )
+                        }
+                        className="w-full sm:w-auto min-h-11 px-3 rounded-md border border-surface-400 bg-white text-xs text-surface-900 focus:border-primary-600 focus:outline-none"
+                      >
+                        <option value="DIAGNOSTIC_EVALUATION">
+                          {t('caseWorkspace.trackOptions.DIAGNOSTIC_EVALUATION')}
+                        </option>
+                        <option value="NON_SURGICAL_CARE">
+                          {t('caseWorkspace.trackOptions.NON_SURGICAL_CARE')}
+                        </option>
+                        <option value="SURGICAL_PROCEDURE">
+                          {t('caseWorkspace.trackOptions.SURGICAL_PROCEDURE')}
+                        </option>
+                      </select>
+                      <p className="text-[11px] text-surface-500">
+                        {t('caseWorkspace.travelRecAdvanceHint')}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex justify-end">
